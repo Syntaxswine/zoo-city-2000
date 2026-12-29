@@ -1203,5 +1203,6 @@ export function createRenderer(canvas, initialWorld, art) {
   }
   function setSky(value) { sky=value; }
 
-  return { get rail() { return railway(); }, draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setMist(on) { mist=!!on; }, setDusk, setSky, get dusk() { return sky?.night ?? duskAmount; }, get view() { return view; } };
+  return { get rail() { return railway(); }, tripsAt: i => street?.tripsAt(i) || [],
+    draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setMist(on) { mist=!!on; }, setDusk, setSky, get dusk() { return sky?.night ?? duskAmount; }, get view() { return view; } };
 }

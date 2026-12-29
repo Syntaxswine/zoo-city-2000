@@ -730,7 +730,7 @@ export function createUI(app) {
     }
   }
 
-  function cardForTile(i, pinned) {
+  function cardForTile(i, pinned, trips) {
     const w = world();
     const rep = lotReport(w, i);
     const tx = rep.tx, ty = rep.ty;
@@ -780,6 +780,15 @@ export function createUI(app) {
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
     if (w.rail[i]) railStatus(w, i, lines);
+    if (trips?.length) {
+      const run = trips[0];
+      const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
+      const title = run.freight ? "Commercial truck" : "Household car";
+      const line = w.road[i] ? `${xy(run.origin)} ↔ ${xy(run.destination)}`
+        : `To ${xy(run.destination)} · ${plural(run.route.length / 2, "road step")} each way`;
+      const more = trips.length > 1 ? ` · +${plural(trips.length - 1, "other route")}` : "";
+      lines.push(serviceStatus(`${title} · ${run.purpose}`, line + more));
+    }
     const loss = s?.refuse?.penalty[site];
     if (loss && !waste) lines.push(el("div", "warn", `Nearby dump · −${loss} land value here`));
     if (rep.zone === ZONE.R && rep.tier && s?.refuse && (s.total.garbage || s.total.sanitation || w.flags.campaign?.chapter >= 3)) {
@@ -964,7 +973,7 @@ export function createUI(app) {
       env.append(measure);
     }
     lines.push(env);
-    const local = [w.road[i] && `Traffic ${rep.traffic}`, rep.dread && `Dread ${rep.dread}`, rep.fireCov && "Fire cover", rep.policeCov && `Police cover −${rep.policeCov}`].filter(Boolean);
+    const local = [w.road[i] && `Commuter traffic ${rep.traffic}`, rep.dread && `Dread ${rep.dread}`, rep.fireCov && "Fire cover", rep.policeCov && `Police cover −${rep.policeCov}`].filter(Boolean);
     if (local.length) lines.push(el("div", "dim", local.join(" · ")));
     if (w.use[i] && (rep.zone !== ZONE.NONE || w.road[i] !== ROAD.NONE || w.rail[i])) {
       const code = w.use[i];
@@ -1196,8 +1205,10 @@ export function createUI(app) {
   function updateHover(info) {
     const key = !info ? "" : info.citizen != null ? `c${info.citizen}` : info.walker ? `w${info.walker.id}` : `t${info.tile}`;
     const w = world();
-    // Cheap change detection: rebuild on a new target or on a tick.
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}`;
+    // A delivery can depart or park between ticks, including on a pinned road.
+    const trips = info?.tile != null ? app.renderer?.tripsAt?.(anchorOf(w, info.tile)) : null;
+    const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length].join("/")).join(",");
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;
@@ -1222,7 +1233,7 @@ export function createUI(app) {
       return;
     }
     const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target)
-      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned);
+      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(".btnrow button")[activeAction]?.focus({ preventScroll: true });

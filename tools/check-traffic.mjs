@@ -1,6 +1,7 @@
 // node tools/check-traffic.mjs
 import assert from "node:assert/strict";
-import { createWorld, ROAD, TERRAIN } from "../js/sim/world.js";
+import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
+import { CLASS } from "../js/sim/wealth.js";
 import { createStreetLife } from "../js/street-life.js";
 import { hornSprite } from "../js/art/horns.js";
 
@@ -11,7 +12,6 @@ function district(seed, spacing, count = 2) {
   const w = createWorld({ seed, w: 32, h: 32 });
   w.road.fill(0);
   w.terrain.fill(TERRAIN.GRASS);
-  w.citizens.length = 1200;
   for (let x = 4; x <= 13; x++) for (let y = 4; y <= 13; y++) {
     if ((x-4) % spacing === 0 || (y-4) % spacing === 0) w.road[at(x, y)] = ROAD.ROAD;
   }
@@ -22,6 +22,25 @@ function district(seed, spacing, count = 2) {
   }
   w.infrastructure = { refuse: { depots } };
   return w;
+}
+
+// Commuters criss-cross the collection route. Two stores send trucks
+// towards the same factories. All of them have to make it back home.
+function rushHour(w) {
+  function site(x, y, zone) {
+    const i = at(x,y);
+    w.zone[i] = zone;
+    w.tier[i] = 3;
+    if (zone === ZONE.R) {
+      w.klass[i] = CLASS.AFFLUENT;
+      w.occupants[i] = 1;
+    } else w.staff[i] = 1;
+    return i;
+  }
+  for (const [x,y,a,b] of [[6,3,8,14],[10,3,6,14],[3,10,14,6],[3,6,14,10],[12,14,8,3],[14,8,3,12]])
+    w.citizens.push({home:site(x,y,ZONE.R), job:site(a,b,ZONE.I)});
+  site(4,14,ZONE.C);
+  site(12,3,ZONE.C);
 }
 
 // Check the four separating axes independently of the motion controller.
@@ -36,7 +55,9 @@ function separate(a, b) {
 }
 
 function trace(seed, grid, fps, trucks) {
-  const city = district(seed, grid, trucks), before = JSON.stringify(city);
+  const city = district(seed, grid, trucks);
+  rushHour(city);
+  const before = JSON.stringify(city);
   const street = createStreetLife(city);
   const initial = [...street.list()];
   assert.equal(initial.filter(c => c.round).length, trucks);
@@ -85,6 +106,7 @@ function trace(seed, grid, fps, trucks) {
     if (c.round) assert(stats[i].delivered > 0, "truck did not reach tip");
   }
   assert(honks && reverses && squeezes);
+  assert(initial.some(c => c.run?.freight) && initial.some(c => c.run && !c.run.freight));
   assert.equal(JSON.stringify(city), before);
   return [honks, reverses, squeezes, ...initial.map(c => [c.trip, c.pose.tx, c.pose.ty])];
 }

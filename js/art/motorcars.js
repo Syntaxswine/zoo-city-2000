@@ -19,12 +19,46 @@ const paints = [false, true].map(night => liveries.map(ramp => Object.freeze({
 })));
 export const carPaint = (index, night) => paints[+night][index % liveries.length];
 
+// Short wheelbase stake truck. Recess the bed behind the driver's cab
+// so the planking is visible when the last consignment comes off.
+function goodsBody(panel, full, scale) {
+  function box(x, y, z, length, width, height, side, end, top) {
+    const a = x + length, b = y + width, h = z + height;
+    for (const v of [y,b]) panel(side, [x,v,z], [a,v,z], [a,v,h], [x,v,h]);
+    for (const u of [x,a]) panel(end, [u,y,z], [u,b,z], [u,b,h], [u,y,h]);
+    panel(top, [x,y,h], [a,y,h], [a,b,h], [x,b,h]);
+  }
+  box(-4.85,-1.9,3.5, 4.38,3.8,1, "L","M","s");
+  if (scale > 1) for (let v = -1.2; v < 1.6; v += .6)
+    box(-4.75,v,4.5, 4.18,.06,.02, "q","q","q");
+  if (full) for (const [x,y,h,ink] of [[-4.56,-1.6,4.1,"t"],[-4.56,.06,5.4,"u"],[-2.6,-1.6,6.2,"u"],[-2.6,.06,4.7,"t"]]) {
+    box(x,y,4.5, 1.8,1.53,h, ink,"s","V");
+    // The steel straps wrap both faces. A paper label crosses the seam.
+    for (const dx of [.24,1.38]) box(x+dx,y-.02,4.5, .13,1.57,h+.05, "1","T","W");
+    box(x,y+.64,4.51, 1.81,.2,h+.08, "U","T","P");
+    if (scale > 1) {
+      box(x+.53,y+.47,h+4.6, .65,.55,.04, "U","U","v");
+      for (const z of [h+2,h+3.7]) box(x-.02,y-.01,z, 1.84,1.55,.16, "r","r","U");
+    }
+  }
+  for (const z of [4.6,5.76]) {
+    for (const v of [-1.89,1.73]) box(-4.8,v,z, 4.3,.16,.92, "M","L","O");
+    box(-4.84,-1.87,z, .18,3.74,.92, "L","M","O");
+  }
+  for (const v of [-1.95,1.78]) for (const x of [-4.82,-2.88,-.81]) {
+    box(x,v,3.9, .23,.17,3.33, "<","1","*");
+    if (scale > 1) box(x,v-.02,6.16, .21,.21,.3, "S","&","S");
+  }
+  for (const v of [-1.35,.99]) box(-4.9,v,4, .16,.36,1.2, "1","1","*");
+}
+
 // A little depth buffer for the convex panels of the coachwork. u runs
 // toward the bonnet, v to the driver's right. The units are solid.js's:
 // 16 across a tile, z in vertical projection pixels.
 function drawCar(model, heading, scale) {
   const truck = model.startsWith("tipper-");
-  const van = model === "van" || truck, taxi = model === "taxi";
+  const lorry = model === "lorry" || model === "lorry-full";
+  const van = model === "van" || truck || lorry, taxi = model === "taxi";
   const angle = heading * TAU / HEADINGS;
   const c = Math.cos(angle), s = Math.sin(angle);
   const ox = (truck ? 25 : 17) * scale, oy = (truck ? 26 : 20) * scale;
@@ -83,8 +117,9 @@ function drawCar(model, heading, scale) {
 
   // Chassis, cabin and the long narrow bonnet with its centre hinge.
   shell("N", [-4.35, 4.38, 1.35, 1.7, .35], [-4.4, 4.38, 1.56, 3.9, .4, "<"]);
-  shell("N", [-4.38, 1.68, 1.48, 2.6, .4], [-4.19, 1.6, 1.72, 5.9, .36, "MMN"],
-    [-4.19, 1.6, 1.72, 6.3, .36, "O"]);
+  const rear = lorry ? -.56 : -4.19;
+  shell("N", [rear-.19, 1.68, 1.48, 2.6, .4], [rear, 1.6, 1.72, 5.9, .36, "MMN"],
+    [rear, 1.6, 1.72, 6.3, .36, "O"]);
   shell("O", [1, 4.5, 1.25, 3, .1], [1, 4.36, 1.13, 5.77, .12, "LMN"],
     [1, 4.25, .88, 6.45, .18, "NNO"]);
   panel("*", [1, -.08, 6.49], [4.33, -.08, 6.49], [4.33, .08, 6.49], [1, .08, 6.49]);
@@ -106,6 +141,8 @@ function drawCar(model, heading, scale) {
   if (truck) {
     shell("1", [-6.54, -.34, 1.56, 1.96, .12], [-6.54, -.34, 1.82, 3.61, .12, "<"]);
     tipperBody(panel, model.slice(7), scale);
+  } else if (lorry) {
+    goodsBody(panel, model === "lorry-full", scale);
   } else if (van) {
     shell("v", [-4.69, -.47, 1.89, 3.3, .19], [-4.69, -.47, 1.89, 6.2, .19, "MMN"],
       [-4.69, -.47, 1.89, 10.8, .19, "uVv"], [-4.48, -.56, 1.58, 11.66, .29, "Vv"]);
@@ -158,9 +195,9 @@ function drawCar(model, heading, scale) {
         panel((i + j) % 2 ? "<" : "v", [a, v, z], [b, v, z], [b, v, h], [a, v, h]);
       }
     }
-    if (truck) {
+    if (truck || lorry) {
       disc("V", .52, side*1.75, 4.13, .34);
-      disc("j", .52, side*1.77, 4.13, .19);
+      disc(lorry ? "L" : "j", .52, side*1.77, 4.13, .19);
     } else if (van) {
       // A painted parcel and two speed stripes on the delivery body.
       const v = side * 1.91;
@@ -188,11 +225,11 @@ function drawCar(model, heading, scale) {
       disc("W", x, side * 1.96, 2.2, .55);
       disc("(", x, side * 1.99, 2.2, .32);
     }
-    if (van && !truck) for (const h of [6.8, 9.6]) {
+    if (model === "van") for (const h of [6.8, 9.6]) {
       const v = side * 1.48;
       panel("W", [-4.72, v, h], [-4.72, v-.39*side, h], [-4.72, v-.39*side, h+.38], [-4.72, v, h+.38]);
     }
-    disc("8", truck ? -6.64 : -4.72, side * 1.46, 3.44, .21, true);
+    disc("8", truck ? -6.64 : lorry ? -4.9 : -4.72, side * 1.46, 3.44, .21, true);
     disc("&", 4.44, side * 1.52, 4.95, .58, true);
     disc("9", 4.47, side * 1.52, 4.95, .41, true);
   }

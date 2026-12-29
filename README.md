@@ -128,9 +128,21 @@ windows light up as buildings fill and the terraced towers catch the
 light from below. **Menu → Options → City mist** switches off the drifting
 fog for this browser. Planning layers always give you a clear view.
 
-At a tight corner,
-cars and garbage trucks can back up to let another driver through. Some
-drivers honk and edge into the gap. Others take the next turn. A long
+**Street traffic** starts at occupied addresses. Affluent homes send
+saloons and the occasional taxi to work, shops and other destinations.
+Rail commuters keep their train journeys. Staffed tier 2 and 3 businesses
+on high-density commercial land send delivery vans and stake trucks for
+stock. Watch a truck load crates at a factory and drop them at the store.
+Without a supplier, businesses can import from an edge road or deliver
+an order to another shop or a home.
+
+**Inspect** a dispatching building or a road to see the purpose and
+destination of an active trip. Both ends need accessible streets. Vehicles
+share limited road space and take turns leaving crowded blocks. A trip
+ends back at the address that sent it.
+
+At a tight corner, cars, delivery trucks and garbage trucks can back up
+to let another driver through. Some honk and edge into the gap. A long
 queue keeps its vehicles, even when a train is blocking the crossing.
 To silence the horns, switch off **Traffic horns** in **Menu → Options**.
 The little lettering above the bonnet stays visible with the sound off.

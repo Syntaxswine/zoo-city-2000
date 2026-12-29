@@ -1,9 +1,10 @@
-// A view of the street only. No citizen, trip, traffic count or save data
-// is created here. Positions are in painter coordinates (integer = centre).
+// Road animation follows real addresses without changing commute counts
+// or save data. Positions are in painter coordinates (integer = centre).
 import { ROAD } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { collectionRound, truckBody } from "./collection.js";
+import { motorTrips } from "./motor-trips.js";
 import { dumpFlues } from "./art/refuse.js";
 import { streetMarker } from "./art/streetlights.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -77,17 +78,9 @@ export function createStreetLife(world, crossing = () => false) {
   const { w, h, seedNum } = world;
   const step = [1, w, -1, -w];
   const exits = new Map(), bins = new Map(), cleared = new Map();
-  let cars = [], serial = 0, target = 0, fleet = 0, refill = 0, elapsed = 0;
-
-  function route(i, incoming, id, trip) {
-    const ways = exits.get(i);
-    const forward = ways.length === 1 ? ways : ways.filter(d => d !== reverse(incoming));
-    const through = forward.filter(d => exits.get(i + step[d]).length > 1);
-    const choices = through.length ? through : forward;
-    const pick = roll(i, id + 937 * trip, seedNum);
-    const straight = choices.includes(incoming) && roll(trip, i + id, 23) < .35;
-    return segment(i, incoming, straight ? incoming : choices[Math.floor(choices.length * pick)]);
-  }
+  let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
+  const departed = new Map();
+  let refill = 0, elapsed = 0, requests;
 
   // Trucks and ordinary traffic share the turn geometry, right-hand
   // lane and collision checks. Each depot keeps its own vehicle.
@@ -115,25 +108,38 @@ export function createStreetLife(world, crossing = () => false) {
 
   function spawn() {
     dispatch();
-    // A van waiting at a garage must not fill a reserved truck slot.
+    // One active vehicle per address. Never spend a collector's reserved
+    // space on another motorist, even while its garage is blocked.
     const limit = target - fleet + cars.filter(c => c.round).length;
-    const candidates = [...exits.keys()];
-    // Spread new cars through the network, away from occupied junctions.
-    for (let k = 0; k < candidates.length && cars.length < limit; k++) {
-      const j = k + Math.floor(roll(serial, k + 192, seedNum) * (candidates.length - k));
-      [candidates[k], candidates[j]] = [candidates[j], candidates[k]];
-      const i = candidates[k], ways = exits.get(i);
-      if (world.wall[i] || ways.length < 2 || crossing(i)) continue;
-      const incoming = reverse(ways[Math.floor(roll(i, serial, seedNum) * ways.length)]);
-      const road = route(i, incoming, serial, 0);
-      const t = .15 + .7 * roll(i, serial, 402);
-      const pose = position(road, t, w);
-      if (cars.some(c => Math.hypot(pose.tx - c.pose.tx, pose.ty - c.pose.ty) < 2.4)) continue;
+    const active = new Set(), busy = new Set();
+    for (const { run } of cars) if (run) {
+      active.add(run.origin);
+      busy.add(run.stop);
+    }
+    const { queue, plan } = requests;
+    // A busy doorstep can miss several openings. Give the longest-waiting
+    // address first choice on the next pass, even across monthly refreshes.
+    queue.sort((a, b) => (departed.get(a.i) ?? -1) - (departed.get(b.i) ?? -1));
+    // On a busy network, callers rotate when they get back. On quieter
+    // roads the same neighbours can keep driving, so allow a closer merge
+    // after the initial dispatch. Both clearances exceed the longest truck.
+    const gap = elapsed && queue.length <= target - fleet ? 1.7 : 2.4;
+    for (const source of queue) {
+      if (cars.length >= limit) break;
+      if (active.has(source.i) || source.stranded) continue;
+      const run = plan(source, busy);
+      if (!run) { source.stranded = true; continue; }
+      const incoming = direction(run.route.at(-1).i, run.gate);
+      const road = leg(run, 0, incoming), t = .73, pose = position(road, t, w);
+      if (cars.some(c => Math.hypot(pose.tx - c.pose.tx, pose.ty - c.pose.ty) < gap)) continue;
       const id = serial++;
-      const model = id % 4 === 1 ? "van" : id % 5 === 0 ? "taxi" : "saloon";
-      const speed = (model === "van" ? 1.24 : 1.5) + .36 * roll(id, 53, seedNum);
-      const paint = model === "taxi" ? 2 : id + world.variant[i];
-      cars.push({ id, road, t, pose, model, speed, arrived: elapsed, trip: 0, wait: 0, drive: 1, paint });
+      departed.set(source.i, id);
+      const model = run.freight ? (++freight % 3 ? "lorry" : "van") : (++passengers % 5 ? "saloon" : "taxi");
+      const speed = (run.freight ? 1.24 : 1.5) + .36 * roll(id, 53, seedNum);
+      const paint = model === "taxi" ? 2 : id + world.variant[run.origin];
+      cars.push({ id, road, t, pose, model, speed, arrived: elapsed, trip: 0, wait: 0, drive: 0, paint,
+        run, index:0, hold:0, loaded:run.freight && !run.collect });
+      busy.add(run.stop);
     }
   }
 
@@ -153,8 +159,8 @@ export function createStreetLife(world, crossing = () => false) {
       }
       if (ways.length) exits.set(i, ways);
     }
-    // Revalidate only the current segment. A new block on the far side of
-    // town must not reset the car already passing the player's window.
+    // Keep valid trips in flight through a monthly refresh or a distant edit.
+    requests = motorTrips(world, exits, step);
     const depots = world.infrastructure?.refuse?.depots;
     bins.clear();
     if (depots) for (const depot of depots.values()) for (const i of depot.pickups) {
@@ -172,15 +178,14 @@ export function createStreetLife(world, crossing = () => false) {
       if (car.last && (!legal(car.last.road) || car.last.round !== round)) car.last = null;
       if (car.last) car.last.pending = null;
       if (!legal(r)) return false;
-      if (!round) return true;
-      const site = depots?.get(depot);
-      if (!site?.connected || site.gate !== round.gate || site.tip !== round.tip) return false;
-      return round.route.every(({ i }, k, path) => exits.get(i)?.includes(direction(i, path[(k+1)%path.length].i)));
+      if (round) {
+        const site = depots?.get(depot);
+        if (!site?.connected || site.gate !== round.gate || site.tip !== round.tip) return false;
+      } else if (!requests.current(car.run)) return false;
+      return (round || car.run).route.every(({ i }, k, path) => exits.get(i)?.includes(direction(i, path[(k+1)%path.length].i)));
     });
     fleet = depots ? [...depots.values()].filter(d => d.connected && exits.has(d.gate)).length : 0;
-    target = fleet + Math.min(48, Math.floor((exits.size + 2) / 7), 1 + Math.floor(world.citizens.length / 24 + exits.size / 20));
-    let room = target - fleet;
-    cars = cars.filter(c => c.round || room-- > 0);
+    target = fleet + Math.min(48, Math.max(1, Math.floor((exits.size + 2) / 7)), requests.queue.length);
     if (cars.length < target) spawn();
   }
 
@@ -188,14 +193,13 @@ export function createStreetLife(world, crossing = () => false) {
   const toEdge = c => (1 - c.t) * c.road.length;
   // Prediction and actual movement must choose the same exit, including
   // when a truck is about to finish one round and set off on the next.
-  function onward(car, r, trip, round, index) {
-    if (!round) return { road: route(nextTile(r), r.outgoing, car.id, trip + (car.detour || 0)) };
-    index = (index + 1) % round.route.length;
-    if (!index) {
+  function onward(car, r, round, index) {
+    index = (index + 1) % (round || car.run).route.length;
+    if (round && !index) {
       const depot = world.infrastructure.refuse.depots.get(car.depot);
       round = car.pending ??= collectionRound(world, depot, round.next) || round;
     }
-    return { road: leg(round, index, r.outgoing), round, index };
+    return { road: leg(round || car.run, index, r.outgoing), round, index };
   }
 
   // Reserve the swept lane just ahead of each driver. A whole-tile lock
@@ -207,12 +211,12 @@ export function createStreetLife(world, crossing = () => false) {
     if (!car.path || car.pathStart + 2 * STRIDE <= start) {
       car.pathStart = start;
       car.path = [];
-      let leg = car, run = start, trip = car.trip;
+      let leg = car, run = start;
       for (let k = 0; k < 20; k++) {
         run += STRIDE;
         if (run >= leg.road.length) {
           run -= leg.road.length;
-          leg = onward(car, leg.road, ++trip, leg.round, leg.index);
+          leg = onward(car, leg.road, leg.round, leg.index);
         }
         car.path.push(position(leg.road, run / leg.road.length, w));
       }
@@ -307,8 +311,6 @@ export function createStreetLife(world, crossing = () => false) {
     if (point.road !== car.road) {
       Object.assign(car, car.last);
       car.last = null;
-      // Ordinary motorists can take a different exit on the second try.
-      car.detour = (car.detour || 0) + 1;
       car.trip--;
     }
     car.backing -= d;
@@ -323,6 +325,11 @@ export function createStreetLife(world, crossing = () => false) {
     if (car.hold > 0) {
       car.hold = Math.max(0, car.hold - seconds);
       if (car.unloading && car.hold < 1) car.loaded = false;
+      if (car.run?.freight && car.hold < .6) car.loaded = car.index ? car.run.collect : !car.run.collect;
+      // Rotate scarce slots at the address after a complete round trip.
+      // No waiting driver, even in a long jam, ever times out.
+      if (!car.hold && car.run && !car.index)
+        car.parked = requests.queue.length > target - fleet || requests.upgrade(car.run);
       if (!car.hold) car.unloading = false;
       return true;
     }
@@ -336,16 +343,17 @@ export function createStreetLife(world, crossing = () => false) {
     if (crossing(next) && toEdge(car) > .34 && (1 - t) * r.length <= .5) return false;
     let round = car.round, index = car.index, stop;
     // Crossing the same curb a second time after reversing is not a new stop.
-    if (round && (car.served ?? -1) < car.trip && car.t < .5 && t >= .5) {
-      const here = round.route[index];
-      if (here.pickup || here.unload) {
+    const curb = round ? .5 : .24; // pause on the approach, before turning back
+    if ((car.served ?? -1) < car.trip && car.t < curb && t >= curb) {
+      const here = (round || car.run).route[index];
+      if (here.pickup || here.unload || here.visit || here.home) {
         stop = here;
-        t = .5;
+        t = curb;
       }
     }
     if (t >= 1) {
       const remaining = (t - 1) * r.length;
-      ({ road: r, index, round } = onward(car, r, car.trip + 1, round, index));
+      ({ road: r, index, round } = onward(car, r, round, index));
       t = remaining / r.length;
     }
     const pose = position(r, t, w);
@@ -359,7 +367,7 @@ export function createStreetLife(world, crossing = () => false) {
         car.arrived = elapsed;
         car.furthest = car.trip;
       }
-      if (round) Object.assign(car, { round, index, pending: index ? car.pending : null });
+      Object.assign(car, { round, index, pending: index ? car.pending : null });
     }
     if (car.force > 0) car.force -= speed * seconds;
     if (stop) {
@@ -369,7 +377,7 @@ export function createStreetLife(world, crossing = () => false) {
         cleared.set(stop.i, elapsed + 16);
       }
       car.unloading = !!stop.unload && car.loaded;
-      car.hold = car.unloading ? 1.68 : .74;
+      car.hold = car.unloading ? 1.68 : car.run?.freight ? 1.32 : .74;
       car.drive = 0;
     }
     car.road = r;
@@ -416,6 +424,7 @@ export function createStreetLife(world, crossing = () => false) {
           if (car.wait > .61) settle(car);
         }
       }
+      if (cars.some(c => c.parked)) cars = cars.filter(c => !c.parked);
     }
     for (const [i, until] of cleared) if (until <= elapsed) cleared.delete(i);
     refill -= dt;
@@ -439,7 +448,8 @@ export function createStreetLife(world, crossing = () => false) {
       const { tx, ty, angle } = car.pose;
       if (tx < range.x0 - 1 || tx > range.x1 + 1 || ty < range.y0 - 1 || ty > range.y1 + 1) continue;
       const heading = (Math.round(angle * HEADINGS / (Math.PI * 2)) + HEADINGS) % HEADINGS;
-      const sprite = motorcar(car.round ? truckBody(car) : car.model, heading, scale);
+      const model = car.round ? truckBody(car) : car.model === "lorry" && car.loaded ? "lorry-full" : car.model;
+      const sprite = motorcar(model, heading, scale);
       const liftY = lift(car);
       const item = { tx, ty, sprite, kind: "walker", ambientScale: scale, liftY, tint: carPaint(car.paint, night) };
       if (shadows) items.push({ ...item, sprite: roadPatch(heading, scale), alpha: .45, tint: null });
@@ -481,8 +491,15 @@ export function createStreetLife(world, crossing = () => false) {
         alpha: .43 * fade, keyAt, footprint: standing.footprint, z: Z_BUILDING + .5 });
     }
   }
+  function tripsAt(i) {
+    const trips = [];
+    for (const { run } of cars) {
+      if (run && (run.origin === i || (world.road[i] && run.route.some(p => p.i === i)))) trips.push(run);
+    }
+    return trips;
+  }
   refresh();
-  return { refresh, update, append, signals, steam, list: () => cars };
+  return { refresh, update, append, signals, steam, tripsAt, list: () => cars };
 }
 
 // Look up the tallest exposed narrow stack in the actual industrial plan.

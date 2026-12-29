@@ -1,6 +1,7 @@
 // node tools/check-street-life.mjs
 import assert from "node:assert/strict";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
+import { CLASS } from "../js/sim/wealth.js";
 import { createStreetLife } from "../js/street-life.js";
 import { art } from "../js/art/index.js";
 import { motorcar, HEADINGS, carPaint } from "../js/art/motorcars.js";
@@ -41,7 +42,7 @@ for(const scale of [1,2,4]) {
 
 // All angle variants must exist at all three raster sizes. The paint and
 // headlamps are separate from the geometry, which should be cached.
-for (const model of ["saloon", "taxi", "van"]) for (const scale of [1, 2, 4]) {
+for (const model of ["saloon", "taxi", "van", "lorry", "lorry-full"]) for (const scale of [1, 2, 4]) {
   const shapes = new Set();
   for (let h = 0; h < HEADINGS; h++) {
     const sprite = motorcar(model, h, scale);
@@ -70,14 +71,34 @@ for (let j = 5; j <= 8; j++) {
   city.terrain[at(j, 9)] = TERRAIN.WATER;
   city.road[at(j, 9)] = ROAD.BRIDGE;
 }
+assert.equal(createStreetLife(city).list().length, 0, "roads alone do not create demand");
+function address(x, y, zone) {
+  const i = at(x, y);
+  city.zone[i] = zone;
+  city.tier[i] = 3;
+  if (zone === ZONE.R) {
+    city.occupants[i] = 1;
+    city.klass[i] = CLASS.AFFLUENT;
+  } else city.staff[i] = 1;
+  return i;
+}
+city.citizens.push({ home:address(4,8,ZONE.R), job:address(10,10,ZONE.I) });
+city.citizens.push({ home:address(17,4,ZONE.R), job:address(12,7,ZONE.I) });
+city.citizens.push({ home:address(2,4,ZONE.R), job:address(7,2,ZONE.I) });
+city.citizens.push({ home:address(3,21,ZONE.R), job:address(11,19,ZONE.I) });
+city.citizens.push({ home:address(21,10,ZONE.R), job:address(20,2,ZONE.I) });
+address(4,16,ZONE.C);
+address(7,19,ZONE.I);
+address(19,16,ZONE.C);
+address(15,19,ZONE.C);
+address(9,4,ZONE.C);
 const original = JSON.stringify(city);
 const street = createStreetLife(city);
 const previous = new Map(), turns = new Set();
 const range = { x0: 0, x1: 23, y0: 0, y1: 23 };
 let crossed = false;
 assert(street.list().length >= 3);
-assert.equal(street.list()[0].model, "taxi");
-assert.equal(new Set(street.list().map(c => c.model)).size, 3);
+assert.deepEqual(new Set(street.list().map(c => c.model)), new Set(["saloon","taxi","van","lorry"]));
 for (let frame = 0; frame < 3600; frame++) {
   street.update(1 / 60);
   const cars = street.list();
@@ -110,6 +131,7 @@ city.road.fill(0);
 street.refresh();
 assert.equal(street.list().length, 0);
 
+city.staff.fill(0);
 const factory = art.building(ZONE.I, 2, 0);
 const steam = [];
 for (let i = 0; i < 64; i++) street.steam(steam, factory, i, i % 24, Math.floor(i / 24), 4);
@@ -124,6 +146,10 @@ installCanvas();
 const motion = { matches: false };
 globalThis.matchMedia = () => motion;
 const w = createWorld({ seed: "Brookfield" });
+const home = 32 * w.w + 6;
+w.zone[home] = ZONE.R;
+w.klass[home] = CLASS.AFFLUENT;
+w.occupants[home] = w.tier[home] = 1;
 const canvas = createCanvas(520, 320), renderer = createRenderer(canvas, w, art);
 const [x, y] = toScreen(w.start.tx, w.start.ty);
 function picture(dt, mode = "off", brush = "R") {
@@ -131,6 +157,7 @@ function picture(dt, mode = "off", brush = "R") {
   return Buffer.from(canvas.getContext("2d").getImageData(0, 0, 520, 320).data);
 }
 const start = picture(0);
+assert.equal(renderer.tripsAt(home)[0].purpose, "Out of town");
 assert(start.equals(picture(0)));
 assert(!start.equals(picture(.25)));
 motion.matches = true;
@@ -138,4 +165,4 @@ assert(picture(0).equals(picture(.25)));
 motion.matches = false;
 for (const layer of ["lv", "health", "crime"]) assert(picture(null, layer).equals(picture(.25, layer)));
 assert(picture(null, "off", "farm").equals(picture(.25, "off", "farm")));
-console.log("Street life passed: all three vehicles, every heading and scale, turns, spacing, bridges, road edits, steam, pause, reduced motion, overlays and simulation isolation.");
+console.log("Street life passed: all models, every heading and scale, turns, spacing, bridges, road edits, steam, pause, reduced motion, overlays and simulation isolation.");
