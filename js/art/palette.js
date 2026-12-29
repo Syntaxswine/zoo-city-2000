@@ -47,6 +47,12 @@ export const RAMPS = {
   tile:     { keys: "BCDE",   hex: ["#46261C", "#6E3A24", "#9C552F", "#C47A45"] },
   timber:   { keys: "LMNO",   hex: ["#3D352C", "#5E5344", "#85775F", "#AE9E82"] },
   fabric:   { keys: "PQRS",   hex: ["#4C443C", "#71665A", "#9C8F7E", "#C8BCA8"] },
+  // Street architecture. Keep true black, event colours and lit glass free
+  // for the existing shadows, warnings and occupancy indicators.
+  limestone: { keys: "TUVv", hex: ["#504036", "#967758", "#D9B786", "#FFE6B1"] },
+  verdigris: { keys: "jkl|", hex: ["#193637", "#28534F", "#448278", "#81B2A0"] },
+  blueSteel: { keys: "_:;/", hex: ["#1C2B36", "#324656", "#536C7C", "#849DAD"] },
+  wine:      { keys: ",)~`", hex: ["#442631", "#723444", "#A3454A", "#DE8570"] },
   // 2026-09-23, the evening (PROPOSAL-SPRITE-UPGRADE, T1.5): NOTHING WAS
   // ADDED HERE, and the measurement is the reason. `art/dusk.js` projects
   // every key's evening colour onto the nearest key this palette already

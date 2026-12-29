@@ -440,7 +440,7 @@ export function createInput(canvas, app) {
   // ---- what the renderer and the card need --------------------------------------------------
   function hoverForRenderer() {
     const w = world();
-    const h = { tx: -1, ty: -1, pinned: false, drag: null, ghost: null };
+    const h = { tx: -1, ty: -1, pinned: false, pinnedCitizen: state.pinnedCitizen, drag: null, ghost: null };
     if (state.pinned != null) { h.tx = state.pinned % w.w; h.ty = (state.pinned / w.w) | 0; h.pinned = true; }
     else if (state.hover) { h.tx = state.hover[0]; h.ty = state.hover[1]; }
     if (state.drag && state.cost) h.drag = { tiles: state.cost.tiles, refused: state.cost.refused };

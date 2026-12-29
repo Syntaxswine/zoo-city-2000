@@ -11,7 +11,7 @@
 //                its ground as the olive tortoise was · no ONE ANIMAL (figures
 //                closer than one animal mid-stride AND coats closer than one
 //                animal shaded) · no two CLOSE figures on one ramp · not one
-//                key added to the palette
+//                new key used by the animals
 //   THE FIGURES  (T4.2) no ONE ANIMAL IN TWO COATS — no two figures closer
 //                than one animal is to itself mid-stride, whatever their coats
 //                · where two coats are too alike for the eye to split, the
@@ -32,7 +32,7 @@ import { installDom } from "./dom-shim.mjs";
 
 installDom();
 
-const { COATS, BUILDS, coatMap, coatMapOf, citizenSprite, CITIZEN_DETAILS, SPECIES_IDS } = await import("../js/art/citizens.js");
+const { COATS, BUILDS, coatMap, coatMapOf, citizenSprite, allCitizens, CITIZEN_DETAILS, SPECIES_IDS } = await import("../js/art/citizens.js");
 const { KEYS, RAMPS, colourOf } = await import("../js/art/palette.js");
 const { zooReadings, bareFigure, lost, GROUND_KEYS, LOST_CONTROL } = await import("./zooprobe.mjs");
 const { SPECIES_BY_ID } = await import("../js/sim/species.js");
@@ -75,7 +75,10 @@ const BEFORE_READS = {
   closeOnOneRamp: 9,
 };
 const GROUND = { grass: ["n", "o", "p"], road: ["3", "2"] };
-const PALETTE_KEYS = 74;
+// Pin the original animal palette separately from the four new street
+// ramps. A global key count alone would miss swapping a coat colour.
+const ANIMAL_KEYS = "mnopabcdeqrstuFGHIJK1234!@#$%^&*({}[]<>?wxyzWXYZfghiBCDELMNOPQRS056789A+=-";
+const STREET_RAMPS = { limestone: "TUVv", verdigris: "jkl|", blueSteel: "_:;/", wine: ",)~`" };
 
 check("the kit draws exactly the fourteen species, and has a coat for each", sameSet(SPECIES_IDS, FOURTEEN) && sameSet(Object.keys(COATS), FOURTEEN), `${SPECIES_IDS.length} drawn · ${Object.keys(COATS).length} coats`);
 check("the instrument judges on the ground spelt out here", JSON.stringify(GROUND_KEYS) === JSON.stringify(GROUND), JSON.stringify(GROUND_KEYS));
@@ -118,7 +121,15 @@ check("no coat is as lost on its ground as the olive tortoise was, in any look o
   lostNow.map((sp) => `${sp} ${now.species[sp].lost.distance.toFixed(1)} (${now.species[sp].lost.look}, ${now.species[sp].lost.nearest})`).join("; "));
 check("no ONE ANIMAL — no figures under the stride floor wearing coats under the shade floor", now.oneAnimal.length === 0, now.oneAnimal.map(pairName).join(", "));
 check("no two close figures on one ramp — a shaded one would wear the other's coat", now.closeOnOneRamp.length === 0, now.closeOnOneRamp.map(pairName).join(", "));
-check("not one key added to the palette", KEYS.length === PALETTE_KEYS && !Object.keys(RAMPS).some((r) => /dark/i.test(r)), `${KEYS.length} keys`);
+check("the only additions to the original 74 keys are the four street ramps",
+  ANIMAL_KEYS.length === 74 && sameSet(KEYS, [...ANIMAL_KEYS, ...Object.values(STREET_RAMPS).join("")]) &&
+  Object.entries(STREET_RAMPS).every(([name, keys]) => RAMPS[name]?.keys === keys) &&
+  !Object.keys(RAMPS).some(r => /dark/i.test(r)), `${KEYS.length} keys`);
+const foreign = allCitizens().filter(({ sprite }) => sprite.rows.some(row =>
+  [...row].some(key => key !== "." && !ANIMAL_KEYS.includes(key))));
+check("all animals, portraits and poses still use only the original palette",
+  !foreign.length && FOURTEEN.every(sp => !Object.hasOwn(STREET_RAMPS, COATS[sp][0])),
+  foreign.slice(0, 6).map(s => s.name).join(", "));
 // FORM does not depend on the coat — which is not proved by two readings
 // agreeing: both read the SAME sprites, drawn in the live coats, whatever
 // table is passed, so they agree even when FORM is read off the coloured rows

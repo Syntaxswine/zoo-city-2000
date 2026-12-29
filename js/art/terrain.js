@@ -11,10 +11,8 @@
 // its neighbours at (±32, ±16) without a doubled or a missing column. A
 // ground sprite's anchor is [32, 16]: the diamond's centre, on the ground.
 //
-// TREES ARE HAND-AUTHORED — the organic exception (SPEC §0.5). Canopy keys
-// only (a b c d e), lit from the upper-left: highlight 'e' top-left, 'a'
-// the underside. Grass mid 'o' is lighter than canopy mid 'c' (palette.js),
-// so a tree reads dark against the ground. A trunk is earth, never canopy.
+// Trees use the same hand-placed clusters for all three detail levels.
+// The trunk anchor always stands on the tile's ground centre.
 //
 // WATER cycles by rotating keys: the tile is authored with the four mid
 // water keys laid out as travelling ripple bands, and `waterTint(frame)` is
@@ -23,6 +21,7 @@
 
 import { defineSprite, part, blank, stamp, toRows, T } from "./format.js";
 import { keysOf } from "./palette.js";
+import { treeFamily } from "./trees.js";
 import { RECIPES } from "./solid.js";
 
 export const TILE_ANCHOR = Object.freeze([32, 16]);
@@ -402,125 +401,11 @@ export const KERB = [0, 1, 2, 3].map((side) =>
 
 // --------------------------------------------------------------------- trees
 //
-// Authored in canopy keys a..e and earth q..u. Anchor = base of the trunk,
-// which stands on the tile's ground centre.
-
-export const TREE_ROUND = defineSprite({
-  name: "tree-round",
-  anchor: [9, 27],
-  tags: ["tree"],
-  rows: part([
-    "......eddc......",
-    "....eeddccb.....",
-    "...eedddccbb....",
-    "..eedddcccbba...",
-    "..eddddcccbba...",
-    ".eddddcccbbbaa..",
-    ".edddccccbbbaa..",
-    ".ddddcccbbbaaa..",
-    ".dddccccbbbaaa..",
-    "..ddcccbbbbaaa..",
-    "..dcccbbbbaaa...",
-    "...ccbbbbaaaa...",
-    "....cbbbaaaa....",
-    ".....bbaaa......",
-    ".......bs.......",
-    ".......ts.......",
-    ".......ts.......",
-    ".......ts.......",
-    ".......tsr......",
-    ".......tsr......",
-    ".......tsr......",
-    ".......tsr......",
-    ".......tsr......",
-    "......ttsr......",
-    "......tssr......",
-    ".....ttssrr.....",
-    "....qttssrrq....",
-    "....qqqqqqqq....",
-  ]),
-});
-
-export const TREE_TALL = defineSprite({
-  name: "tree-tall",
-  anchor: [7, 33],
-  tags: ["tree"],
-  rows: part([
-    ".......e......",
-    "......ed......",
-    "......edc.....",
-    ".....eddc.....",
-    ".....eddcb....",
-    "....eeddcb....",
-    "....edddcbb...",
-    "...eedddcbb...",
-    "...edddccbba..",
-    "..eedddccbba..",
-    "..edddcccbbaa.",
-    ".eedddcccbbaa.",
-    ".edddccccbbaaa",
-    "...dddcccbba..",
-    "...eddcccbbaa.",
-    "..edddccbbbaa.",
-    "..eddccccbbaaa",
-    ".edddcccbbbaaa",
-    "..ddccccbbbaa.",
-    ".dddcccbbbbaaa",
-    "ddddcccbbbbaaa",
-    "..ddccccbbbaa.",
-    ".dddcccbbbbaaa",
-    "dddccccbbbbaaa",
-    "......ts......",
-    "......ts......",
-    "......ts......",
-    "......ts......",
-    "......tsr.....",
-    "......tsr.....",
-    ".....ttsr.....",
-    ".....ttssr....",
-    "....qttssrq...",
-    "....qqqqqqq...",
-  ]),
-});
-
-export const TREE_WILLOW = defineSprite({
-  name: "tree-willow",
-  anchor: [10, 29],
-  tags: ["tree"],
-  rows: part([
-    ".......eeddc........",
-    ".....eeedddccb......",
-    "....eeddddcccbb.....",
-    "...eedddddccccbb....",
-    "..eedddddcccccbba...",
-    "..edddddccccbbbba...",
-    ".eddddcccccbbbbaaa..",
-    ".edddccc.ccbbbbaaa..",
-    ".dddccc..cbb.bbaaa..",
-    ".ddccc...cbb.bbbaa..",
-    ".ddcc....cb..baaaa..",
-    ".dcc.d...cb..ba.aa..",
-    ".dc..d...cb..ba.aa..",
-    ".dc..c...b...ba..a..",
-    ".dc..c..tsb..b...a..",
-    "..c..c..ts...b...a..",
-    "..c..b..ts...a...a..",
-    "..c..b..ts...a......",
-    "..b.....ts...a......",
-    "..b.....tsr..a......",
-    "..b.....tsr.........",
-    "........tsr.........",
-    "........tsr.........",
-    "........tsr.........",
-    ".......ttsr.........",
-    ".......ttssr........",
-    "......tttssrr.......",
-    ".....qttsssrrq......",
-    ".....qqqqqqqqq......",
-    "....................",
-  ]),
-});
-
+// A compact first variant fits on park and courtyard plinths.
+export const GROVES = {
+  round: treeFamily("round",hash), tall: treeFamily("tall",hash), willow: treeFamily("willow",hash),
+};
+export const TREE_ROUND = GROVES.round[0], TREE_TALL = GROVES.tall[0], TREE_WILLOW = GROVES.willow[0];
 export const TREES = { round: TREE_ROUND, tall: TREE_TALL, willow: TREE_WILLOW };
 export const TREE_LIST = [TREE_ROUND, TREE_TALL, TREE_WILLOW];
 
@@ -638,7 +523,7 @@ export function allTerrain() {
   out.push({ name: RUBBLE.name, sprite: RUBBLE });
   out.push({ name: WATER_TILE.name, sprite: WATER_TILE });
   KERB.forEach((s) => out.push({ name: s.name, sprite: s }));
-  TREE_LIST.forEach((s) => out.push({ name: s.name, sprite: s }));
+  for (const family of Object.values(GROVES)) for (const s of family) out.push({ name: s.name, sprite: s });
   for (const k of ZOT_KINDS) out.push({ name: ZOTS[k].name, sprite: ZOTS[k] });
   out.push({ name: PLAZA.name, sprite: PLAZA }, { name: CURSOR.name, sprite: CURSOR }, { name: GHOST.name, sprite: GHOST });
   return out;

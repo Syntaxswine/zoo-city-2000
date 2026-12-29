@@ -10,11 +10,9 @@
 // seam down the tile's spine. (Rotating the ARM by 90° in world space is
 // exact; rotating its pixels is not.)
 //
-// The road is 10 of the tile's 16 units wide, in asphalt '3' with a 1-px
-// darker kerb '2' where it meets grass, and the tile's margins are the same
-// dithered grass as `terrain.GRASS[0]` so a road tile never shows a
-// different green from its neighbours. Busy = lane dashes in '4' along each
-// arm's centre line.
+// The carriageway is 10 of the tile's 16 units wide. A granite kerb and
+// flagstones occupy the verge, leaving both lanes clear. The scale belongs
+// to diamond(), so a block joint or stripe keeps its position at every zoom.
 //
 // THE BRIDGE is a deck box on two piers (four for a junction), rendered by
 // solid.js, whose top face is skinned with the SAME road predicate — so a
@@ -41,9 +39,14 @@ import { diamond, groundSprite, grassKey, hash, TILE_ANCHOR } from "./terrain.js
 
 const ASPH = keysOf("asphalt"); // 1 2 3 4
 const CONC = keysOf("concrete");
+const STONE = keysOf("fabric"); // P Q R S — shadow, mortar, flags, kerb
+const BRASS = keysOf("rust");
+const STEEL = keysOf("blueSteel");
+const LIME = keysOf("limestone");
 
 export const N = 1, E = 2, S = 4, W = 8;
 const HALF = 5; // half the road width, in units
+const ARMS = Array.from({ length: 16 }, (_, mask) => [N, E, S, W].filter(bit => mask & bit).length);
 
 /** Is world point (a, b) on the road of `mask`? Points outside the tile continue the arm. */
 export function onRoad(mask, a, b) {
@@ -57,28 +60,103 @@ export function onRoad(mask, a, b) {
   return false;
 }
 
+// The longer of the two offsets points at the nearest tile edge. If a
+// road goes through that edge, follow it. Otherwise use its end face.
+// This wraps the same pavement around a dead end, a turn and a junction.
+function alongA(mask, a, b) {
+  return Math.abs(a - 8) > Math.abs(b - 8)
+    ? !!(mask & (a < 8 ? W : E))
+    : !(mask & (b < 8 ? N : S));
+}
+
+/** The sidewalk outside the road. The last half-unit is the grass verge. */
+export function pavementKey(mask, a, b, px, py, scale = 1) {
+  const eastWest = alongA(mask, a, b);
+  const along = eastWest ? a : b;
+  const across = eastWest ? b : a;
+  const d = Math.abs(across - 8) - HALF;
+  if (d < 0 || d >= 2.5) return null;
+  const sun = across < 8;
+  // A small cast-iron storm drain on one side of a through street.
+  if (scale >= 2 && !sun && (mask === (E | W) || mask === (N | S))
+      && along > 8 && along < 9.75 && d < 1.1) {
+    if (along > 9.6 || d > 0.96) return STEEL[2];
+    if (along < 8.14 || d < 0.12) return ASPH[0];
+    return (along - 8) % 0.375 < 0.18 ? STEEL[0] : STEEL[2];
+  }
+  if (d < 0.5) {
+    if (along % 2 < 0.14) return STONE[1];
+    if (scale >= 2 && d < 0.12) return sun ? LIME[2] : LIME[3];
+    return STONE[3];
+  }
+  if (d >= 2.25) return sun ? STONE[1] : STONE[0];
+  // Offset the joints on facing sidewalks. A large slab changes colour
+  // as a whole, with just a little grit on the stone.
+  const slab = along + (sun ? 0 : 2);
+  if (slab % 4 < 0.16 || d < 0.63) return STONE[1];
+  if (scale >= 2 && (slab % 4 < 0.25 || d < 0.74)) return STONE[3];
+  const grit = hash(px, py, 32);
+  if (grit < 0.022) return STONE[1];
+  if (grit > 0.98) return STONE[3];
+  return (Math.floor(slab / 4) + Number(eastWest)) % 3 ? STONE[2] : "O";
+}
+
+// Raised iron rim, recessed diagonal grid and two lifting holes.
+function manhole(a, b) {
+  const r2 = a * a + b * b;
+  if (r2 > 1.45) return null;
+  if (r2 > 1.16) return ASPH[0];
+  if (r2 > 0.91) return a + b < 0 ? STEEL[2] : STEEL[1];
+  if (Math.abs(a) < 0.15 && Math.abs(b) > 0.55) return ASPH[0];
+  return (a + 2) % 0.5 < 0.13 || (b + 2) % 0.5 < 0.13 ? STEEL[2] : STEEL[0];
+}
+
 /** Road surface key at (a, b, px, py) for mask; null for off-road. */
-export function roadKey(mask, busy, a, b, px, py) {
+export function roadKey(mask, busy, a, b, px, py, scale = 1) {
   if (!onRoad(mask, a, b)) return null;
-  const d = 0.75;
-  const edge = !onRoad(mask, a - d, b) || !onRoad(mask, a + d, b) || !onRoad(mask, a, b - d) || !onRoad(mask, a, b + d);
-  if (edge) return ASPH[1];
-  if (busy) {
-    const ca = a - 8, cb = b - 8;
-    const nsArm = mask & (N | S) && Math.abs(ca) < 0.5 && (cb < -HALF + 1 ? mask & N : cb > HALF - 1 ? mask & S : mask === (N | S) || mask === N || mask === S);
-    const ewArm = mask & (E | W) && Math.abs(cb) < 0.5 && (ca > HALF - 1 ? mask & E : ca < -HALF + 1 ? mask & W : mask === (E | W) || mask === E || mask === W);
-    const dash = nsArm ? Math.floor(b) % 4 < 2 : ewArm ? Math.floor(a) % 4 < 2 : false;
-    if (dash) return ASPH[3];
+  const eastWest = alongA(mask, a, b);
+  const along = eastWest ? a : b;
+  const across = Math.abs((eastWest ? b : a) - 8);
+  const arm = Math.abs(along - 8);
+  if (across >= 4.5) {
+    // A slotted drain at each street corner, cut into the dark gutter.
+    if (ARMS[mask] >= 3 && arm > 5.4 && arm < 7 && along % 0.5 < 0.25) return ASPH[3];
+    return ASPH[0];
+  }
+  if (ARMS[mask] >= 3) {
+    // Paired stop lines across the approaches and a cast-iron access
+    // cover at the junction. The middle stays clear for vehicles.
+    if (across < 4 && (arm > 5.25 && arm < 5.75 || arm > 6.75 && arm < 7.25)) {
+      return scale >= 2 && hash(px, py, 23) < 0.08 ? STONE[2] : STONE[3];
+    }
+    const cover = manhole(a - 8, b - 8);
+    if (cover) return cover;
+  } else if (ARMS[mask]) {
+    // Amber paint rounds a bend in world space, so adjacent arms always
+    // meet on the centreline. Busy streets have brighter, closer dashes.
+    const turn = ARMS[mask] === 2 && mask !== (N | S) && mask !== (E | W);
+    const lane = turn
+      ? Math.abs(Math.hypot(Math.max(0, 4 - (a - 8) * (mask & E ? 1 : -1)),
+                             Math.max(0, 4 - (b - 8) * (mask & S ? 1 : -1))) - 4)
+      : across;
+    const spacing = busy ? 4 : 8;
+    // Include the quarter-unit edges so a half-unit sample grid still sees
+    // the lane marking on either side of a level crossing.
+    if (lane <= 0.25 && (turn || (along + spacing / 2 + 1) % spacing < 2)) return busy ? BRASS[3] : BRASS[2];
+    // Wear follows wheel pairs, not the screen's pixel grid.
+    if (scale >= 2 && !turn && Math.abs(Math.abs(across - 2.25) - 1) < 0.28 && hash(px, py, 76) < 0.65) return ">";
   }
   return tarmacKey(px, py);
 }
 
 /** The plain tarmac at a screen pixel — the road away from its kerb and its dashes. The level crossing (rail.js) lays its rails in this, so the two can never disagree about what a road looks like. */
 export function tarmacKey(px, py) {
-  return hash(px, py, 61) < 0.08 ? ASPH[1] : ASPH[2];
+  const h = hash(px, py, 61);
+  return h < 0.015 ? ASPH[0] : h > 0.986 ? ASPH[2] : h < 0.22 ? ">" : ASPH[1];
 }
 
-const roadFn = (mask, busy) => (a, b, px, py) => roadKey(mask, busy, a, b, px, py) || grassKey(px, py, 0);
+const roadFn = (mask, busy) => (a, b, px, py, scale) =>
+  roadKey(mask, busy, a, b, px, py, scale) || pavementKey(mask, a, b, px, py, scale) || grassKey(px, py, 0);
 function roadRows(mask, busy) {
   return diamond(roadFn(mask, busy));
 }

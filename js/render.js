@@ -40,7 +40,7 @@ import { rasterize } from "./art/format.js";
 import { floodplain } from "./sim/progression.js";
 import { ZONE, CIVIC, TERRAIN, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
 import { DECK_TOP } from "./art/roads.js";
-import { WORN_WALKS } from "./art/terrain.js";
+import { hash, WORN_WALKS } from "./art/terrain.js";
 import { lotScore, REASON } from "./sim/lots.js";
 import { siteRoadDist, asksAccess, served } from "./sim/fields.js";
 import { useTint } from "./sim/use.js";
@@ -48,6 +48,8 @@ import { KNOBS } from "./sim/rules.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { isWorker } from "./sim/census.js";
 import { BAG_FALL } from "./walkers.js";
+import { createStreetLife } from "./street-life.js";
+import { streetFitting, lightSidewalks, lanternGlass } from "./art/streetlights.js";
 import { meadowField, wornPaths } from "./meadow.js";
 import { line as needLine } from "./sim/voice.js";
 
@@ -130,9 +132,11 @@ export function createRenderer(canvas, initialWorld, art) {
   let zots = new Map(); // tile → zot kind, computed on rebuild
   let plazaTile = -1;
   let clock = 0;
+  let street = null;
+  const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   let view = { left: 0, top: 0, w: 1, h: 1, zoom: 1 };
   const waterTints = [0, 1, 2, 3, 4, 5].map((f) => art.waterTint(f)); // reused objects: one cache entry each
-  const textWidths = new Map(); // need line → screen-pixel width; at most the voice table
+  const textWidths = new Map(); // need line (and possible group size) → screen-pixel width
 
   // ---- the evening ------------------------------------------------------------
   // One table for the whole world (art/dusk.js). `null` is DAYLIGHT and it is
@@ -181,7 +185,7 @@ export function createRenderer(canvas, initialWorld, art) {
     // THE EVENING RIDES ON THE ITEM'S OWN TINT, and it is applied HERE rather
     // than in `raster` on purpose: this is the world. The speech bubbles go
     // through `raster` directly and stay in daylight, because a bubble is
-    // chrome with 10 px of near-black type on it; and the shadow masks go
+    // chrome with 12 px of near-black type on it; and the shadow masks go
     // through `blitMask`, which is what makes the shadow pass provably the
     // same pass at every amount (check-dusk.mjs asserts it).
     // `flat` is the ground plane — the lawn, the roads, the water — which
@@ -555,50 +559,115 @@ export function createRenderer(canvas, initialWorld, art) {
     }
   }
 
+  const paper = { "(": "v" }, pinnedPaper = { "(": "V" };
+  const bodyH = 21, bubbleH = bodyH + 3;
+
+  // Try the speaker's head, the space above a neighbour, and the free
+  // edges of already-placed boxes. In a tight crowd leave a clear channel
+  // in the middle for the faces and leaders. Never overprint another voice.
+  function placeBubble(s, width, boxes, heads) {
+    const centre = Math.floor(width / 2), step = bubbleH + 3;
+    const atTop = s.y < bubbleH - 1;
+    const nearby = heads.filter(h => Math.abs(h.x - s.x) < 120 && Math.abs(h.y - s.y) < 80);
+    const mid = Math.round(nearby.reduce((x, h) => x + h.x, 0) / nearby.length);
+    const spread = !atTop && !s.pinned && nearby.length >= 3 && mid >= width + 20 && canvas.width - mid >= width + 20;
+    const columns = spread ? [mid - width - 20, mid + 20] : [s.x - centre, s.x - width + 7, s.x - 6, s.x - width - 10, s.x + 10];
+    if (spread && s.x > mid) columns.reverse();
+    let best = null;
+    for (const below of [false, true]) {
+      const rows = below ? [s.y] : heads.map(h => h.y - bubbleH + 1);
+      for (const b of boxes) rows.push(b.top + (below ? step : -step));
+      for (const top of rows) {
+        if (top < 0 || top + bubbleH > canvas.height) continue;
+        const tipY = below ? top : top + bubbleH - 1;
+        if (below ? tipY < s.y : tipY > s.y) continue;
+        const rise = Math.abs(tipY - s.y) + (below && !atTop ? 100 : 0);
+        if (best && rise >= best.score) continue;
+        for (let index = 0; index < columns.length; index++) {
+          const left = Math.max(0, Math.min(canvas.width - width, columns[index]));
+          const right = left + width;
+          if (boxes.some(b => left < b.right + 4 && right + 4 > b.left && top < b.top + step && top + step > b.top)) continue;
+          const tip = Math.min(width - 1, Math.max(0, s.x - left));
+          let score = rise + index * (spread ? 25 : 8);
+          // Keep ears and faces free. At an edge the pin takes priority.
+          if (!atTop && !s.pinned && heads.some(h =>
+            h.x + h.radius > left && h.x - h.radius < right && h.y < top + bubbleH - 1 && h.feet > top)) score += 160;
+          if (!best || score < best.score) best = { left, right, top, tip, tipY, below, score, s };
+          if (!score) return best;
+        }
+      }
+    }
+    return best;
+  }
+
   /** Needs use fixed screen-space type, attached above the scaled head. */
-  function drawBubbles(list) {
+  function drawBubbles(list, pinnedCitizen = null) {
     const speaking = [];
     for (const w of list || []) {
       if (!w.need || w.citizen == null) continue;
       const c = world.byId?.get(w.citizen);
       if (!c) continue;
-      speaking.push({ w, text: needLine(world, c, { code: w.need }) });
+      const [px, py] = toScreen(w.tx, w.ty);
+      const person = art.citizen(w.species, w.facing, w.frame, w.age, citizenAppearance(world, w));
+      const feet = (py + HALF_H - view.top) * view.zoom;
+      const x = Math.round((px - view.left) * view.zoom);
+      const y = Math.round(feet - person.anchor[1] * view.zoom) - 5;
+      speaking.push({
+        id: w.id, pinned: w.citizen === pinnedCitizen,
+        text: needLine(world, c, { code: w.need }), count: 1,
+        x: Math.max(0, Math.min(canvas.width - 1, x)), y: Math.max(0, Math.min(canvas.height - 1, y)),
+        radius: Math.ceil(person.w * view.zoom / 2), feet,
+      });
     }
-    speaking.sort((a, b) => (a.w.tx + a.w.ty) - (b.w.tx + b.w.ty) || a.w.id - b.w.id);
+    if (!speaking.length || canvas.width < 16 || canvas.height < bubbleH) return 0;
+    // Read repeated lines in the same crowd once. Pin first, then stable
+    // ids so that walkers passing each other don't trade places each frame.
+    speaking.sort((a, b) => b.pinned - a.pinned || a.id - b.id);
+    const voices = [], boxes = [];
+    for (const s of speaking) {
+      const shared = voices.find(v => v.text === s.text && Math.abs(v.x - s.x) < 120 && Math.abs(v.y - s.y) < 56);
+      if (shared) shared.count++;
+      else voices.push(s);
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.font = "10px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.font = '600 12px "Segoe UI", sans-serif';
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
     ctx.fillStyle = "#2A2620";
-    for (const { w, text } of speaking) {
-      let tw = textWidths.get(text);
-      if (tw == null) { tw = Math.ceil(ctx.measureText(text).width); textWidths.set(text, tw); }
-      const base = art.bubble(tw + 8, 15);
-      const [px, py] = toScreen(w.tx, w.ty);
-      const headX = (px - view.left) * view.zoom;
-      const person = art.citizen(w.species, w.facing, w.frame, w.age, citizenAppearance(world, w));
-      const headY = (py + HALF_H - view.top - person.anchor[1]) * view.zoom - 5;
-      // Normally the bubble is above the walker. Near the top edge its tail
-      // moves to the top and the body goes below. Horizontal clamping chooses
-      // a cached tail offset so an on-screen head remains the exact anchor;
-      // an off-screen pinned walker gets an edge-pointing callout.
-      const side = headY - base.anchor[1] < 0 ? "top" : "bottom";
-      const maxLeft = Math.max(0, canvas.width - base.w);
-      const maxTop = Math.max(0, canvas.height - base.h);
-      const left = Math.max(0, Math.min(maxLeft, Math.round(headX - base.anchor[0])));
-      const rawTop = side === "top" ? Math.round(headY) : Math.round(headY - base.anchor[1]);
-      const top = Math.max(0, Math.min(maxTop, rawTop));
-      const tailX = Math.max(0, Math.min(base.w - 1, Math.round(headX - left)));
-      const sprite = art.bubble(tw + 8, 15, tailX, side);
-      ctx.drawImage(raster(sprite), left, top);
-      ctx.fillText(text, left + 4, top + (side === "top" ? 6 : 3));
+    for (const s of voices) {
+      if (s.count > 1) s.text += `  ×${s.count}`;
+      let tw = textWidths.get(s.text);
+      if (tw == null) { tw = Math.ceil(ctx.measureText(s.text).width); textWidths.set(s.text, tw); }
+      const box = placeBubble(s, Math.min(canvas.width, tw + 14), boxes, speaking);
+      if (box) boxes.push(box);
     }
-    return speaking.length;
+    // Paint leaders under all the paper. Unshifted tails need no stroke.
+    for (const { left, tip, tipY, s } of boxes) {
+      if (tipY === s.y && left + tip === s.x) continue;
+      ctx.beginPath();
+      ctx.moveTo(left + tip + 0.5, tipY + 0.5);
+      ctx.lineTo(s.x + 0.5, s.y + 0.5);
+      ctx.strokeStyle = "#2A2620"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.strokeStyle = "#FFE6B1"; ctx.lineWidth = 1; ctx.stroke();
+    }
+    for (const { left, right, top, tip, below, s } of boxes) {
+      const sprite = art.bubble(right - left, bodyH, tip, below ? "top" : "bottom");
+      ctx.drawImage(raster(sprite, s.pinned ? pinnedPaper : paper), left, top);
+      ctx.fillText(s.text, left + 7, top + (below ? 6 : 3), right - left - 14);
+    }
+    return boxes.length;
   }
 
   // ---- the frame ---------------------------------------------------------------------------
-  function draw(camera, hover, walkers, overlays, dt = 1 / 60, tool = null) {
+  function draw(camera, hover, walkers, overlays, dt = 1 / 60, tool = null, ambientDt = null) {
     clock += dt;
+    // The game supplies a separate pause-aware clock. A zero step keeps
+    // the scene frozen. Static map renders can omit this layer altogether.
+    if (ambientDt != null) {
+      if (!street) street = createStreetLife(world);
+      else if (dirty) street.refresh();
+      street.update(reducedMotion?.matches ? 0 : ambientDt);
+    }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
     if (needsRebuild()) rebuildGround();
@@ -624,12 +693,16 @@ export function createRenderer(canvas, initialWorld, art) {
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
 
     const range = tileRange(view);
+    const coverage = ["farm", "sanitation", "garbage", "doctor", "hospital"].includes(tool);
     if (overlays === "health") drawOverlay("health", range);
-    else if (["farm", "sanitation", "garbage", "doctor", "hospital"].includes(tool)) drawOverlay(tool, range);
+    else if (coverage) drawOverlay(tool, range);
     else if (overlays && overlays !== "off") drawOverlay(overlays, range);
 
     // Everything that stands or moves, in the one order.
     const items = [];
+    const fittings = [];
+    const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
+    if (streetVisible) street.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn);
     const fireFrame = Math.floor(clock * 4) & 1;
     const fire = art.overlay("fire", fireFrame);
     const blink = Math.floor(clock * 1.5) & 1;
@@ -638,16 +711,20 @@ export function createRenderer(canvas, initialWorld, art) {
         const [sx, sy] = toScreen(tx, ty);
         if (!range.inside(sx, sy)) continue;
         const i = ty * world.w + tx;
+        if (streetVisible && world.road[i] === ROAD.ROAD && !world.wall[i] && !world.rail[i] && !world.flooded[i] && !world.cam[i]) {
+          const post = streetFitting(tx,ty,roadMask(tx,ty),art.hires ? S : 1,duskAmount > .35);
+          if (post) { items.push(post); fittings.push(post); }
+        }
         let standing = null;
         if (world.terrain[i] === TERRAIN.TREE) {
           const v = world.variant[i];
           const nearWater = waterAt(tx + 1, ty) || waterAt(tx - 1, ty) || waterAt(tx, ty + 1) || waterAt(tx, ty - 1);
-          standing = art.tree(nearWater && v & 1 ? "willow" : v % 3 === 2 ? "tall" : "round");
+          standing = art.tree(nearWater && v & 1 ? "willow" : v % 3 === 2 ? "tall" : "round", Math.floor(hash(tx,ty,29)*4));
         } else if (world.tier[i] > 0 && world.zone[i] !== ZONE.NONE) {
           // A block stands on its anchor and its parts stand for nothing (the sprite's footprint keys it; painter.js).
           if (!isPart(world, i)) {
             const fill = (world.zone[i] === ZONE.R ? world.occupants[i] : world.staff[i]) / (capacityOf(world, i) || 1);
-            const character = { lit: lightLevel(fill), majority: world.majority[i], seed: i, wear: Math.max(0,wearLevel(buildingAge(world,i))-(policy(world,'cleaners')?1:0)) };
+            const character = { frontage: Math.floor(3 * hash(tx, ty, world.variant[i])), lit: lightLevel(fill), majority: world.majority[i], seed: i, wear: Math.max(0,wearLevel(buildingAge(world,i))-(policy(world,'cleaners')?1:0)) };
             // A MANSION (SPEC §9f) is an R block by every rule but the picture: its own family, the same lights and mark.
             standing = world.mansion[i] ? art.mansion(world.variant[i], character) : art.building(world.zone[i], world.tier[i], world.variant[i], sideOf(world, i), world.theme[i], character);
           }
@@ -672,6 +749,9 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.wall[i]) standing = world.road[i] !== ROAD.NONE || world.rail[i] ? art.tunnel(tunnelAxis(world, i)) : art.wall(wallMask(tx, ty)); // a wall stands; a tunnel stands over its road or rail
         else if (world.rail[i] === 2) standing = art.station(railAxis(tx, ty), world.variant[i]); // the platform and shelter stand over the track
         if (standing) items.push({ sprite: standing, tx, ty, kind: "building" });
+        if (streetVisible && standing && world.zone[i] === ZONE.I && world.tier[i] > 0) {
+          street.steam(items, standing, i, tx, ty, art.hires ? S : 1);
+        }
         // A camera is a SECOND push, never a link in the chain above: it stands
         // over a plain road (where no branch fires) and can also share a tile
         // with nothing else the chain draws. Plain `kind: "building"` with no
@@ -786,13 +866,22 @@ export function createRenderer(canvas, initialWorld, art) {
       paintShadowPass(contact, base, S, nearAlpha);
     }
 
+    lightSidewalks(ctx,base,S,fittings,duskAmount);
     paintScene(items, (sprite, sx, sy, item) => {
       if (item.alpha != null) ctx.globalAlpha = item.alpha;
-      blitScaled(ctx, base, S, sprite, sx, sy + (item.dy || 0), item.tint || null);
+      if (item.ambientScale) {
+        // The car is already rasterised at the detail scale. Snap its
+        // moving anchor to a device pixel, not a 4px block at close zoom.
+        const [x, y] = toScreen(item.tx, item.ty);
+        const k = z / item.ambientScale;
+        ctx.setTransform(k, 0, 0, k, base.tx + Math.round(x * z), base.ty + Math.round((y + HALF_H - item.liftY) * z));
+        ctx.drawImage(raster(sprite, withDusk(item.tint, dusk)), -sprite.anchor[0], -sprite.anchor[1]);
+        if (item.lights && duskAmount) lanternGlass(ctx,item.ambientScale,item.lights,duskAmount);
+      } else blitScaled(ctx, base, S, sprite, sx, sy + (item.dy || 0), item.tint || null);
       if (item.alpha != null) ctx.globalAlpha = 1;
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    drawBubbles(list);
+    drawBubbles(list, hover?.pinnedCitizen);
   }
 
   // ---- picking ---------------------------------------------------------------------------------
@@ -832,7 +921,7 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   function invalidate() { dirty = true; }
-  function setWorld(nw) { world = nw; dirty = true; G = null; }
+  function setWorld(nw) { world = nw; dirty = true; G = null; street = null; }
 
   resize();
   /**

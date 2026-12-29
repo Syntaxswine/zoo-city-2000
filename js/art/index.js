@@ -58,7 +58,7 @@ import { shadow, billboardShadow } from "./shadow.js"; // what a solid puts on t
 import { roadSprite, bridgeSprite, allRoads } from "./roads.js";
 import { wallSprite, tunnelSprite, allWalls } from "./walls.js";
 import { railSprite, railBridgeSprite, stationSprite, crossingSprite, allRail } from "./rail.js";
-import { GRASS, meadowSprite, footpathSprite, CHALK, RUBBLE, WATER_TILE, KERB, TREES, TREE_LIST, ZOTS, PLAZA, CURSOR, GHOST, waterTint, WATER_FRAMES, allTerrain } from "./terrain.js";
+import { GRASS, meadowSprite, footpathSprite, CHALK, RUBBLE, WATER_TILE, KERB, GROVES, TREE_LIST, ZOTS, PLAZA, CURSOR, GHOST, waterTint, WATER_FRAMES, allTerrain } from "./terrain.js";
 import { citizenSprite, portraitSprite, TENT, HAT, MEETING, SACKS, allCitizens } from "./citizens.js";
 import { bubbleSprite, BUBBLE_SAMPLES } from "./bubbles.js";
 
@@ -90,9 +90,9 @@ export function chalk(zone, high = false) {
   return list[high ? 1 : 0];
 }
 
-export function tree(kind = "round") {
+export function tree(kind = "round", variant = 0) {
   if (typeof kind === "number") return TREE_LIST[((kind % 3) + 3) % 3];
-  const s = TREES[kind];
+  const s = GROVES[kind]?.[variant & 3];
   if (!s) throw new Error(`art.tree: unknown kind '${kind}'`);
   return s;
 }

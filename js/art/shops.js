@@ -22,6 +22,7 @@ import { box, litSkin, flatSkin } from "./solid.js";
 import { solidSprite, registerShops, BUILDINGS, KIT } from "./buildings.js";
 import { BLOCK_KIT } from "./blocks.js";
 import { SHOPS } from "../sim/shops.js";
+import { districtPlan } from "./district.js";
 
 const { walled, doorAt, flipPlan, BRICK, CONC, RUST, SLATE, EARTH, GRASS, SLATE_SKIN, C_ROOF, TIMBER, CONC_WALL, END_GLASS, AWNING, BRACKET, LAMP, STEP, POST, brickGrain, ribGrain, ringGrain } = KIT;
 const { hipRoof, chimney, bench } = BLOCK_KIT;
@@ -302,8 +303,8 @@ export const SHOP_ART = SHOPS.map((s) => {
   if (s.kind === 0) return BUILDINGS[2][1];
   const make = MAKERS[s.key];
   if (!make) throw new Error(`shops: no maker for '${s.key}'`);
-  const boxes = make();
-  const alternate = alternateShop(s.key,make);
+  const boxes = districtPlan(make(),2,1,s.kind,0,1,true);
+  const alternate = districtPlan(alternateShop(s.key,make),2,1,s.kind,1,1,true);
   return [
     solidSprite(`C1-${s.key}-0`, boxes, { tags: ["building", "C", "shop"] }),
     solidSprite(`C1-${s.key}-1`, flipPlan(boxes), { tags: ["building", "C", "shop"] }),

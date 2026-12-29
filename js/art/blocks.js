@@ -29,6 +29,7 @@
 
 import { box, litSkin, flatSkin, A_STEP } from "./solid.js";
 import { solidSprite, registerBlocks, KIT } from "./buildings.js";
+import { districtPlan } from "./district.js";
 import { dress as dressRoof } from "./roof-furniture.js";
 import { TREE_ROUND, TREE_TALL, TREE_WILLOW } from "./terrain.js";
 
@@ -119,7 +120,7 @@ const van = (a, b) => [
 
 const mirrorStamps = (stamps) => stamps.map(([s, a, b, c]) => [s, b, a, c]);
 
-function family(name, zoneLetter, side, make, { stamps = [], tags = [] } = {}) {
+function family(name, zoneLetter, side, make, { stamps = [], tags = [], firstVariant = 0 } = {}) {
   const boxes = make();
   const hub = (A_STEP * side) / 2;
   const n = 16 * side;
@@ -129,7 +130,9 @@ function family(name, zoneLetter, side, make, { stamps = [], tags = [] } = {}) {
   // stopping would have left the biggest surfaces bare. Same `furnish`, same
   // exposed-deck rule (T2.3).
   const zone = { R: 1, C: 2, I: 3, M: 4 }[zoneLetter];
-  const dress = (plan, v) => dressRoof(plan, zone, v);
+  const dress = (plan, v) => tags.length || !zone || zone > 3
+    ? dressRoof(plan, zone, v)
+    : districtPlan(plan, zone, 3, v + firstVariant, 0, side);
   return [
     solidSprite(`${zoneLetter}${side}x${side}-${name}-0`, dress(boxes, 0), opts(stamps)),
     solidSprite(`${zoneLetter}${side}x${side}-${name}-1`, dress(flipPlan(boxes), 1), opts(mirrorStamps(stamps))),
@@ -417,7 +420,7 @@ export const BLOCKS = {
   3: { 2: family("mill", "I", 2, mill), 3: family("foundry", "I", 3, foundry) },
 };
 for (const zone of [1,2,3]) for(const side of [2,3]) {
-  BLOCKS[zone][side].push(...family([null,"garden-villas","market-pavilions","machine-yards"][zone], [null,"R","C","I"][zone], side, () => newBlock(zone,side)));
+  BLOCKS[zone][side].push(...family([null,"garden-villas","market-pavilions","machine-yards"][zone], [null,"R","C","I"][zone], side, () => newBlock(zone,side), { firstVariant: 2 }));
 }
 registerBlocks(BLOCKS);
 

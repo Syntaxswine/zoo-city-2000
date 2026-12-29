@@ -1887,7 +1887,7 @@ that pop up on the screen in a sequential order."*
 
 ## 12. Art (`js/art/*`)
 
-### 12.1 Palette (11 ramps dark→light, shadows cool, highlights warm; accents are a handful of pixels)
+### 12.1 Palette — cool shadows and warm highlights
 | ramp | keys | hex |
 |---|---|---|
 | grass | m n o p | #3B4A22 #55672D #74863C #96A551 |
@@ -1902,12 +1902,33 @@ that pop up on the screen in a sequential order."*
 | fur-warm | w x y z | #4A2E1A #8A5A34 #C48D5C #EBC9A0 |
 | fur-cool | W X Y Z | #3A3D45 #6E7380 #A6ABB5 #E4E6EA |
 | olive (tortoise) | f g h i | #2A2E1B #45492A #62663A #8A8B52 |
-| accents | 5 zone-R #5E8A3C · 6 zone-C #3C6E8A · 7 zone-I #A88A2E · 8 fire #E8742A · 9 flame #F2C14E · 0 zot red #C8414A · + eye/shadow #2A2620 · = glass #7FA8C4 · - lit window #E9C158 |
+| tile | B C D E | #46261C #6E3A24 #9C552F #C47A45 |
+| timber | L M N O | #3D352C #5E5344 #85775F #AE9E82 |
+| fabric | P Q R S | #4C443C #71665A #9C8F7E #C8BCA8 |
+| limestone | T U V v | #504036 #967758 #D9B786 #FFE6B1 |
+| verdigris | j k l &#124; | #193637 #28534F #448278 #81B2A0 |
+| blue steel | _ : &#59; / | #1C2B36 #324656 #536C7C #849DAD |
+| wine | , ) ~ &#96; | #442631 #723444 #A3454A #DE8570 |
+| accents | 5 zone-R #B8C860 · 6 zone-C #3C6E8A · 7 zone-I #A88A2E · 8 fire #E8742A · 9 flame #F2C14E · 0 zot red #C8414A · + eye/shadow #2A2620 · = glass #7FA8C4 · - lit window #E9C158 |
 
 grass mid is LIGHTER than canopy mid (trees read dark against ground) — the
 Glades law, kept.
 
-### 12.2 Buildings — box solids per zone × tier (world units: 1 tile = 16)
+### 12.2 Buildings — box solids per zone and tier
+
+Each tile is 16 world units wide. The following table describes the base masses
+before `js/art/district.js` applies the exterior and `js/art/yards.js` fits the
+building on the lot. The 54 standard single-tile plans each have three
+elevations, selected by a stable hash of the address and variant byte. This
+preserves the shop type and orientation. Owners can see occupancy and wear
+change without the building changing style.
+
+Cottages and walk-ups have the deepest gardens. Factory yards leave paved
+access between workshops. Taller buildings use progressively more of the lot.
+Shops keep their street frontage. These adjustments precede projection, shadow
+generation and the search for clear positions for the species marks.
+The simulation footprint is unchanged.
+
 | zone | tier 1 | tier 2 | tier 3 |
 |---|---|---|---|
 | R (brick + terracotta roof, T2.2) | cottage 11×10×8 + hipped roof (two stepped boxes) + chimney 2×2×4 | 2-storey: ground floor 13×13×8, upper storey 10.5×10.5×8 set 2.5 back from both street faces under its hip, a terracotta porch roof in two courses round them (T3.2) | apartment: two storeys 14×14×16, then an L of two storeys round the back with the front corner an 8×8 terrace — balustrade, planter — balcony strips (T3.2) |
@@ -2073,17 +2094,13 @@ sawdust pitches on MARKET_STALL_ORDER's tiles — the tiles the sim smells from.
 | 0 | 0 | the site: the yard, the wall, the gate and the nine empty pitches — also the placement ghost |
 | 1 · 2 · 3 | 3 · 9 · 18 | one stall facing the gate; the front row; six and a barrow |
 | 4 | 27 | the full square: nine stalls, a second barrow, crates by the gate |
-| 5 | 72 | the hall over the back two rows — brick, tall windows, hipped slate, a glazed lantern — the front row kept |
+| 5 | 72 | a glazed hall and clock over the back two rows, with the front row still outdoors |
 | 6 | 180 | a windowless cold store out of the hall's back corner, its chimney, and the loading yard on the front-right pitch: the dock, the van, two pens |
 
-- **A stall is read from above.** At zoom 1 a market is mostly roof, so a stall is its canopy — five red and white
-  panels running front to back, keyed on world units so a panel is the same panel in the twin — over a brick booth
-  and a timber block, with four EMPTY hooks on the rail under the front edge. The meat is implied, never drawn:
-  "what breaks the field guide: carcasses, drips, text, saturated red" (`docs/PROPOSAL-CRIME-AND-PUNISHMENT.md`).
-- **The gate is low** (4.5): every front gate stands before a front-row stall, and an arch hid stage 1's.
-- **The cold store stands a quarter-unit proud of the hall's eave.** Two faces in one plane go to whichever box was
-  drawn first; sharing the hall's, it read as a box on the roof.
-- **The roofs are meat's slate**, not a civic's grey: a private business placed like a civic.
+The nine pitches have different canopy profiles, fabric panels and goods.
+The low entrance carries brass scales and lamps. At close range the panel
+seams, skylight ribs and shutters use their own detail functions. The stall
+order and all seven stage footprints remain unchanged.
 
 ### 12.3 Citizens — hand-authored kit, the organic exception
 12×20 px adults, 8×12 cubs; facings SE and NE authored, SW/NW mirrored and
@@ -2187,7 +2204,8 @@ Roads: 16 tiles from the 4-bit mask, composed from 3 authored strips
 (straight, corner, stub) + busy variant. Bridge: deck box + 2 piers, road
 strip on top. Ground: grass, zone chalk 3 × {Low, High}, rubble.
 Water: 1 cycled tile; land/water edge gets a 1-px darker kerb (no shore
-autotile in v1). Trees: 3 hand-authored (round, tall, willow near water).
+autotile in v1). Each tree family (round, tall, waterside willow)
+has four crown variants with detailed branches at higher zoom levels.
 Zots 4, tent 1, plaza glyph 1, cursor/ghost 2.
 
 **The grass is keyed off its CORNERS, not its tile (T3.3, 2026-09-23).** Three
@@ -2210,6 +2228,17 @@ its neighbour at their shared edge's midpoint. `tools/check-ground.mjs` is the g
 measures, off the renderer's own frame, how much a tile's edge steps against
 a line through it (the old quilt 3.8 at zoom 2, the meadow 1.0) and how often
 a pixel repeats one tile over.
+
+**Street life.** `js/street-life.js` uses the road network to route up to 48
+decorative vehicles. They turn and yield, use the deck height on bridges and
+respond to street edits. A vehicle stalled for 12 seconds can be replaced.
+Industrial steam rises from the actual chimney of an operating building.
+The renderer supplies a pause-aware time step and hides the street layer during
+coverage and analytical overlays. `js/art/motorcars.js` caches three vehicle
+models for 32 headings at each of three resolutions. `js/art/streetlights.js`
+places cast-iron lamps, postboxes and hydrants on the kerb. Pools of light
+fall on the ground before the sprite pass, with each halo at its lantern's
+depth. None of these objects enter the simulation or the save.
 
 ### 12.4b Walls and tunnels (`js/art/walls.js`)
 
@@ -2297,30 +2326,18 @@ GRAZE 4 units it is a graze, the billboard's lean, reported not gated).
 `--probe 3 --pullback 0.7` shows the flat pull-back failing a 3×3 by
 4,185 pixels; the suite gates every oblong at 0.
 
-### 12.6 The hi-res set (`js/art/hires.js`; session 9)
-*"a more high res sprite set for when the camera is zoomed in."* Not a
-second set: every box solid and every ground diamond keeps the RECIPE it
-was made from (`solid.RECIPES` — { boxes, hub, extent, stamps } or
-{ diamond: fn }), and `hires(sprite)` samples it again at HI_SCALE 2 — a
-128 × 64 tile, a face edge where the 1× edge was, a door and a window the
-same at twice the resolution, the pixel-keyed grains (brick, the meat
-stripe, the grass dither, the road's speckle) finer. `render(boxes,
-{ scale })`, `diamond(fn, scale)` (fn is handed `scale`; the water's bands
-read it and stay world-sized) — byte-identical at scale 1, which the suite
-holds against a hash of every 1× sprite. The trees, zots, fire, sacks and
-tents have no recipe and are scaled by the renderer as before. **The animals
-have twins too** (since 2026-09-06, `js/art/citizen-detail.js`, 2× and 4×):
-no recipe, so the 1× citizen is refined in place — corners chamfered, fur
-edges lit and shaded, shirt seams — never outside its own silhouette
-(`tools/check-closeups.mjs`), and every species' twin reworks as much of its
-FUR as the others' do (it asks the composer what fur is; by colour alone the
-hawk's was never reworked at all).
-Rendered lazily, cached per sprite. The suite: every twin twice the size
-(within the 6 px the grid's pad costs), anchored on the same world point,
-ink within 12% of 4×; every solid, ground diamond and citizen has one and the
-trees do not; the 2× prism gate; and the upgrade is VISIBLE — at zoom 2
-a frame has thousands of non-uniform 2×2 device blocks with the twins and
-none with them removed, while zoom 1 is byte-identical either way.
+### 12.6 Detail levels
+
+Zoom 1 uses the base artwork. Zoom 2 uses a 2× raster, and zooms 3 and 4 use
+the 4× raster. The renderer samples the same footprint and projection at each
+resolution. Solids and ground diamonds retain their recipes in `solid.RECIPES`.
+A material may add a `faces.detail` function for fine surface work after window
+framing. This keeps the light and occupancy behavior of each window intact.
+Tree crowns and courtyard trees use the same forks and leaf clusters at every
+scale. Citizen details are refined inside their original silhouettes.
+Tests check cached twins, anchor positions, footprint limits, the amount of ink
+and visible differences from simple enlargement.
+
 `tools/shots.mjs --sheet` writes `sheet-hires.png`, eighteen 1× sprites
 scaled ×2 beside their twins.
 
@@ -2354,11 +2371,8 @@ scaled ×2 beside their twins.
   layer here, its own pass in `shots.mjs --scene`. The cursor on a footprint
   tile borrows the block's key (`keyAt`, `footprint` item overrides), a hair
   under it.
-- **Zoom 2 draws the hi-res set** (§12.6): S = 2, a twin under a transform
-  of zoom/2 with its anchor on the projection point placeAt put the 1×
-  anchor on; the static ground layer is built at S× and blitted at zoom/S,
-  remade when the zoom crosses 2; a sprite without a twin is drawn scaled
-  as before.
+- **Zoom and projection** follow §12.6. Ground buffers are rebuilt at the
+  selected resolution. All zooms keep the ground anchor at the same world point.
 
 ## 14. Walkers (`js/walkers.js`, DOM-free, its own RNG stream)
 
@@ -2416,13 +2430,11 @@ scaled ×2 beside their twins.
   Clearing the cursor or choosing another tool clears every code. The walker
   module remains a read-only visual layer and its cursor is never saved or
   hashed.
-- `drawBubbles` is the last render pass. It resets the canvas transform, uses
-  cached 10 px monospace measurements and palette-key `art.bubble` boxes,
-  and therefore stays the same screen size at zoom 1 and 2. The three-pixel
-  tail points to the walker's head and boxes clamp to the canvas. At the left
-  or right edge the cached tail moves along the box; at the top it flips above
-  the box. An off-screen pinned walker gets the corresponding edge-pointing
-  callout rather than a centred tail pointing at empty space.
+- `drawBubbles` runs last with the canvas transform reset. It measures
+  12 px Segoe UI text independently of map zoom. Nearby identical thoughts
+  share a counter. Pinned residents have priority when the remaining bubbles
+  are laid out to avoid overlaps and stay within the visible canvas.
+
 - `world.last.needs` is the once-per-tick living-citizen histogram from the
   same `needOf` function. It is derived panel data, not saved state. Inspect
   cards and the Census UI consume that contract when Part C owns those views.

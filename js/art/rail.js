@@ -19,7 +19,7 @@ import { defineSprite } from "./format.js";
 import { keysOf } from "./palette.js";
 import { box, render, A_STEP, RECIPES } from "./solid.js";
 import { groundSprite, grassKey, hash, TILE_ANCHOR } from "./terrain.js";
-import { onRoad, roadKey, tarmacKey, bridgeBoxes } from "./roads.js";
+import { onRoad, roadKey, tarmacKey, pavementKey, bridgeBoxes } from "./roads.js";
 
 const EARTH = keysOf("earth"); // q r s t u
 const ASPH = keysOf("asphalt"); // 1 2 3 4
@@ -146,7 +146,7 @@ export function stationSprite(axis = "ns", variant = 0) {
 const APRON = 1.5; // the concrete corner, in units
 
 /** Crossing surface key at (a, b, px, py) for the two masks; null off both. */
-export function crossingKey(roadMask, railMask, busy, a, b, px, py) {
+export function crossingKey(roadMask, railMask, busy, a, b, px, py, scale = 1) {
   const onBed = onRail(railMask, a, b);
   const onTar = onRoad(roadMask, a, b);
   if (onBed && onTar) {
@@ -162,14 +162,14 @@ export function crossingKey(roadMask, railMask, busy, a, b, px, py) {
     return tarmacKey(px, py); // no ballast, no sleeper, no dash where the line crosses
   }
   if (onBed) return railKey(railMask, a, b, px, py);
-  if (onTar) return roadKey(roadMask, busy, a, b, px, py);
+  if (onTar) return roadKey(roadMask, busy, a, b, px, py, scale);
   const nearRoad = onRoad(roadMask, a + APRON, b) || onRoad(roadMask, a - APRON, b) || onRoad(roadMask, a, b + APRON) || onRoad(roadMask, a, b - APRON);
   const nearBed = onRail(railMask, a + APRON, b) || onRail(railMask, a - APRON, b) || onRail(railMask, a, b + APRON) || onRail(railMask, a, b - APRON);
   if (nearRoad && nearBed) return CONC[1]; // the apron in the corner
-  return null;
+  return pavementKey(roadMask, a, b, px, py, scale);
 }
 
-const crossFn = (roadMask, railMask, busy) => (a, b, px, py) => crossingKey(roadMask, railMask, busy, a, b, px, py) || grassKey(px, py, 0);
+const crossFn = (roadMask, railMask, busy) => (a, b, px, py, scale) => crossingKey(roadMask, railMask, busy, a, b, px, py, scale) || grassKey(px, py, 0);
 
 const CROSSINGS = new Map();
 

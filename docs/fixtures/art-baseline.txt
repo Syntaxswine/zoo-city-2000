@@ -1,13 +1,16 @@
-PALETTE	74 keys
+PALETTE	90 keys
 PALETTE:!	#4a2620	74,38,32
 PALETTE:#	#a8563f	168,86,63
 PALETTE:$	#d08a6a	208,138,106
 PALETTE:%	#3f4650	63,70,80
 PALETTE:&	#7c8794	124,135,148
 PALETTE:(	#cbd3da	203,211,218
+PALETTE:)	#723444	114,52,68
 PALETTE:*	#a3adb8	163,173,184
 PALETTE:+	#2a2620	42,38,32
+PALETTE:,	#442631	68,38,49
 PALETTE:-	#e9c158	233,193,88
+PALETTE:/	#849dad	132,157,173
 PALETTE:0	#c8414a	200,65,74
 PALETTE:1	#2a2c33	42,44,51
 PALETTE:2	#43464f	67,70,79
@@ -18,6 +21,8 @@ PALETTE:6	#3c6e8a	60,110,138
 PALETTE:7	#a88a2e	168,138,46
 PALETTE:8	#e8742a	232,116,42
 PALETTE:9	#f2c14e	242,193,78
+PALETTE::	#324656	50,70,86
+PALETTE:;	#536c7c	83,108,124
 PALETTE:<	#23262b	35,38,43
 PALETTE:=	#7fa8c4	127,168,196
 PALETTE:>	#3d4148	61,65,72
@@ -42,6 +47,9 @@ PALETTE:P	#4c443c	76,68,60
 PALETTE:Q	#71665a	113,102,90
 PALETTE:R	#9c8f7e	156,143,126
 PALETTE:S	#c8bca8	200,188,168
+PALETTE:T	#504036	80,64,54
+PALETTE:U	#967758	150,119,88
+PALETTE:V	#d9b786	217,183,134
 PALETTE:W	#3a3d45	58,61,69
 PALETTE:X	#6e7380	110,115,128
 PALETTE:Y	#a6abb5	166,171,181
@@ -49,6 +57,8 @@ PALETTE:Z	#e4e6ea	228,230,234
 PALETTE:[	#a87a2e	168,122,46
 PALETTE:]	#d0a756	208,167,86
 PALETTE:^	#5b6470	91,100,112
+PALETTE:_	#1c2b36	28,43,54
+PALETTE:`	#de8570	222,133,112
 PALETTE:a	#1e2a1c	30,42,28
 PALETTE:b	#2f4526	47,69,38
 PALETTE:c	#47632f	71,99,47
@@ -58,6 +68,9 @@ PALETTE:f	#2a2e1b	42,46,27
 PALETTE:g	#45492a	69,73,42
 PALETTE:h	#62663a	98,102,58
 PALETTE:i	#8a8b52	138,139,82
+PALETTE:j	#193637	25,54,55
+PALETTE:k	#28534f	40,83,79
+PALETTE:l	#448278	68,130,120
 PALETTE:m	#3b4a22	59,74,34
 PALETTE:n	#55672d	85,103,45
 PALETTE:o	#74863c	116,134,60
@@ -67,78 +80,117 @@ PALETTE:r	#57402a	87,64,42
 PALETTE:s	#7a5c3c	122,92,60
 PALETTE:t	#9e7d52	158,125,82
 PALETTE:u	#c0a176	192,161,118
+PALETTE:v	#ffe6b1	255,230,177
 PALETTE:w	#4a2e1a	74,46,26
 PALETTE:x	#8a5a34	138,90,52
 PALETTE:y	#c48d5c	196,141,92
 PALETTE:z	#ebc9a0	235,201,160
 PALETTE:{	#4a3214	74,50,20
+PALETTE:|	#81b2a0	129,178,160
 PALETTE:}	#7a5420	122,84,32
-C1-bakery-0	60x38	32,24	1277	1a336bbf
-C1-bakery-1	60x38	27,24	1277	0942848e
-C1-bakery-pavilion-0	58x44	32,30	1495	64e71676
-C1-bakery-pavilion-1	58x44	25,30	1495	6232253c
-C1-barber-0	58x37	32,23	1125	71ed6fd7
-C1-barber-1	58x37	25,23	1125	dac40081
-C1-barber-pavilion-0	60x42	32,28	1373	723e4d91
-C1-barber-pavilion-1	60x42	27,28	1373	487a0f80
-C1-bookshop-0	50x43	25,30	1195	2bb239c0
-C1-bookshop-1	50x43	24,30	1195	09875c5e
-C1-bookshop-pavilion-0	48x51	25,38	1373	9e72f4f3
-C1-bookshop-pavilion-1	48x51	22,38	1373	f709880f
-C1-clockmaker-0	58x37	32,23	1093	8863f41b
-C1-clockmaker-1	58x37	25,23	1093	54a6f4da
-C1-clockmaker-pavilion-0	60x42	32,28	1285	1d5bc5dd
-C1-clockmaker-pavilion-1	60x42	27,28	1285	ec881ed7
-C1-fishmonger-0	58x39	32,22	1143	1dfebc8d
-C1-fishmonger-1	58x39	25,22	1143	393aaa89
-C1-fishmonger-pavilion-0	60x43	32,26	1372	16434376
-C1-fishmonger-pavilion-1	60x43	27,26	1372	5d083795
-C1-florist-0	57x39	29,24	1182	cf615672
-C1-florist-1	57x39	27,24	1182	e3822ef7
-C1-florist-pavilion-0	55x44	29,29	1354	052a13a6
-C1-florist-pavilion-1	55x44	25,29	1354	7e4fa097
-C1-greengrocer-0	58x37	32,23	1179	2b83667a
-C1-greengrocer-1	58x37	25,23	1179	eeefad1f
-C1-greengrocer-pavilion-0	60x40	32,26	1327	7efa0028
-C1-greengrocer-pavilion-1	60x40	27,26	1327	36aaffc7
-C1-ironmonger-0	60x41	32,24	1225	c6efe9a8
-C1-ironmonger-1	60x41	27,24	1225	4c1e81b2
-C1-ironmonger-pavilion-0	58x44	32,27	1333	643aef6a
-C1-ironmonger-pavilion-1	58x44	25,27	1333	b8948f81
-C1-pub-0	60x47	30,33	1575	964c60b9
-C1-pub-1	60x47	29,33	1575	3eb1bc16
-C1-pub-pavilion-0	58x50	30,36	1746	a600dfc4
-C1-pub-pavilion-1	58x50	27,36	1746	01dfb4a6
-C1-shop-0	58x40	32,26	1219	3a8c8d15
-C1-shop-1	58x40	25,26	1219	280d8bc2
-C1-shop-2	55x41	27,29	1252	eda320c6
-C1-shop-3	56x37	31,23	1083	358b65fe
-C1-shop-4	63x43	31,28	1418	8c9f8aa4
-C1-shop-5	57x40	29,24	1297	746bf7da
-C1-tea-room-0	60x42	32,25	1201	6f6c78ca
-C1-tea-room-1	60x42	27,25	1201	98db6a53
-C1-tea-room-pavilion-0	56x51	32,34	1421	0d5bc35e
-C1-tea-room-pavilion-1	56x51	23,34	1421	03f021a9
-C2-store-0	63x57	31,42	2092	1929eb66
-C2-store-1	63x57	31,42	2092	b0993624
-C2-store-2	59x55	27,41	2036	f61f834a
-C2-store-3	63x55	31,39	2081	561f873d
-C2-store-4	63x49	31,33	1851	ac8f13a5
-C2-store-5	63x62	31,46	2077	f93f3a46
-C2x2-arcade-0	125x83	61,51	5954	5321297f
-C2x2-arcade-1	125x83	63,51	5954	bc8fb5b6
-C2x2-market-pavilions-0	123x85	61,53	5183	023d9bac
-C2x2-market-pavilions-1	123x85	61,53	5183	7555dbc1
-C3-tower-0	63x83	31,67	3266	f82d98ba
-C3-tower-1	63x83	31,67	3266	5359f254
-C3-tower-2	63x85	31,69	3188	945b7f7e
-C3-tower-3	63x83	31,67	3376	084d6e4f
-C3-tower-4	63x76	31,60	3146	0db2931a
-C3-tower-5	63x73	31,59	2714	5b7a50e8
-C3x3-emporium-0	195x134	97,84	12960	09f78a83
-C3x3-emporium-1	195x134	97,84	12910	151eafd0
-C3x3-market-pavilions-0	187x113	93,65	12359	f4ef4104
-C3x3-market-pavilions-1	187x113	93,65	12359	026c06bd
+PALETTE:~	#a3454a	163,69,74
+C1-bakery-0	60x38	32,24	1277	3093127d
+C1-bakery-1	60x38	27,24	1277	62db2394
+C1-bakery-pavilion-0	58x44	32,30	1495	adac3468
+C1-bakery-pavilion-1	58x44	25,30	1495	b24ac61c
+C1-barber-0	58x37	32,23	1125	63e5335a
+C1-barber-1	58x37	25,23	1125	cba0f1d7
+C1-barber-pavilion-0	60x42	32,28	1373	b8a9995c
+C1-barber-pavilion-1	60x42	27,28	1373	2800a85c
+C1-bookshop-0	50x43	25,30	1195	14233bd1
+C1-bookshop-1	50x43	24,30	1195	0cd103be
+C1-bookshop-pavilion-0	48x51	25,38	1373	073dc865
+C1-bookshop-pavilion-1	48x51	22,38	1373	436bfa9f
+C1-clockmaker-0	58x37	32,23	1093	6430f03b
+C1-clockmaker-1	58x37	25,23	1093	d3d2cce0
+C1-clockmaker-pavilion-0	60x42	32,28	1285	e3ed7726
+C1-clockmaker-pavilion-1	60x42	27,28	1285	9e5cffcc
+C1-fishmonger-0	58x39	32,22	1143	01d7c274
+C1-fishmonger-1	58x39	25,22	1143	28081c61
+C1-fishmonger-pavilion-0	60x43	32,26	1372	a4b3d2cf
+C1-fishmonger-pavilion-1	60x43	27,26	1372	c544e9b1
+C1-florist-0	57x39	29,24	1182	74cc9261
+C1-florist-1	57x39	27,24	1182	1e0a0160
+C1-florist-pavilion-0	55x44	29,29	1354	8f7d54eb
+C1-florist-pavilion-1	55x44	25,29	1354	08de53b3
+C1-greengrocer-0	58x37	32,23	1179	4291035f
+C1-greengrocer-1	58x37	25,23	1179	217cd1a2
+C1-greengrocer-pavilion-0	60x40	32,26	1327	c0425d9e
+C1-greengrocer-pavilion-1	60x40	27,26	1327	330b1afb
+C1-ironmonger-0	60x41	32,24	1225	18259977
+C1-ironmonger-1	60x41	27,24	1225	d64a9887
+C1-ironmonger-pavilion-0	58x44	32,27	1333	cdb2a5bf
+C1-ironmonger-pavilion-1	58x44	25,27	1333	71f1ac75
+C1-pub-0	60x47	30,33	1575	3a7d05fe
+C1-pub-1	60x47	29,33	1575	aab2fee7
+C1-pub-pavilion-0	58x50	30,36	1746	34b5e3e0
+C1-pub-pavilion-1	58x50	27,36	1746	97f08c68
+C1-shop-0	58x41	32,26	1154	59eb379d
+C1-shop-0-facade-1	58x39	32,24	1182	52b5975e
+C1-shop-0-facade-2	58x41	32,26	1221	78bf9e25
+C1-shop-1	61x40	28,25	1163	46028cde
+C1-shop-1-facade-1	61x39	28,24	1151	20ade427
+C1-shop-1-facade-2	61x41	28,26	1224	2719804a
+C1-shop-2	57x42	29,29	1261	e1ed0253
+C1-shop-2-facade-1	57x42	29,29	1261	7b896993
+C1-shop-2-facade-2	57x42	29,29	1261	83124d47
+C1-shop-3	56x37	31,23	1085	cdb1bf80
+C1-shop-3-facade-1	56x37	31,23	1085	32243d6e
+C1-shop-3-facade-2	56x37	31,23	1085	1443c677
+C1-shop-4	63x43	31,28	1420	710c71e6
+C1-shop-4-facade-1	63x45	31,30	1495	394dd214
+C1-shop-4-facade-2	63x43	31,28	1420	c009531e
+C1-shop-5	57x40	29,24	1297	f1aa1b10
+C1-shop-5-facade-1	57x40	29,24	1297	d649c7ec
+C1-shop-5-facade-2	57x40	29,24	1297	c22e6d5b
+C1-tea-room-0	60x42	32,25	1201	2cdb9c87
+C1-tea-room-1	60x42	27,25	1201	f0ec1005
+C1-tea-room-pavilion-0	56x51	32,34	1421	8f5423e1
+C1-tea-room-pavilion-1	56x51	23,34	1421	ed7d1b68
+C2-store-0	63x58	31,42	2101	9b737fa6
+C2-store-0-facade-1	63x58	31,42	2101	7a03ae76
+C2-store-0-facade-2	63x59	31,43	2058	bc4a218e
+C2-store-1	63x58	31,42	2101	9b049d96
+C2-store-1-facade-1	63x59	31,43	2058	bc7f6d92
+C2-store-1-facade-2	63x59	31,43	2058	fd67e28e
+C2-store-2	61x54	29,39	2109	55be0485
+C2-store-2-facade-1	61x56	29,41	2054	1708ef16
+C2-store-2-facade-2	61x58	29,43	2110	6bc7e270
+C2-store-3	63x53	31,37	2021	b70e3fe6
+C2-store-3-facade-1	63x55	31,39	2082	52dcc925
+C2-store-3-facade-2	63x53	31,37	2021	e78547ef
+C2-store-4	63x50	31,33	1852	2d32f3f8
+C2-store-4-facade-1	63x50	31,33	1852	53614788
+C2-store-4-facade-2	63x50	31,33	1852	67fd3308
+C2-store-5	63x63	31,46	2087	c0a8a351
+C2-store-5-facade-1	63x72	31,55	2150	59512a8d
+C2-store-5-facade-2	63x72	31,55	2150	50c0b164
+C2x2-arcade-0	125x83	61,51	5959	73c201a8
+C2x2-arcade-1	125x83	63,51	5956	bbb07dc1
+C2x2-market-pavilions-0	123x85	61,53	5162	1a5a80a0
+C2x2-market-pavilions-1	123x85	61,53	5175	3ab20a9a
+C3-tower-0	63x84	31,67	3237	f8ba0203
+C3-tower-0-facade-1	63x84	31,67	3237	8fccfa8c
+C3-tower-0-facade-2	63x84	31,67	3275	78164b13
+C3-tower-1	63x93	31,76	3351	724964e0
+C3-tower-1-facade-1	63x88	31,71	3333	474f0164
+C3-tower-1-facade-2	63x84	31,67	3275	1460c171
+C3-tower-2	63x86	31,69	3198	7622fdf0
+C3-tower-2-facade-1	63x84	31,67	3158	f3f70dbf
+C3-tower-2-facade-2	63x86	31,69	3198	5bfc5554
+C3-tower-3	63x92	31,75	3449	b3475175
+C3-tower-3-facade-1	63x84	31,67	3386	6b2b69cf
+C3-tower-3-facade-2	63x92	31,75	3449	e2fece30
+C3-tower-4	63x83	31,66	3212	b800ce3e
+C3-tower-4-facade-1	63x76	31,59	3116	3c5db02b
+C3-tower-4-facade-2	63x83	31,66	3212	2519472e
+C3-tower-5	63x73	31,59	2719	3627ac3e
+C3-tower-5-facade-1	63x73	31,59	2719	f9a6b915
+C3-tower-5-facade-2	63x73	31,59	2719	3f877d5b
+C3x3-emporium-0	195x140	97,90	12993	5c207eb5
+C3x3-emporium-1	195x140	97,90	12971	6171de2e
+C3x3-market-pavilions-0	187x113	93,65	12367	296dc356
+C3x3-market-pavilions-1	187x113	93,65	12383	6533eb2e
 C3x3-night-market-0	189x115	93,67	10921	e7f106c0
 C3x3-night-market-1	189x115	95,67	10921	b444ba6a
 C3x3-night-market-annex-0	189x123	93,75	11902	7f3d07de
@@ -147,114 +199,186 @@ C3x3-the-fox-and-cat-0	189x116	93,68	12461	73a10d39
 C3x3-the-fox-and-cat-1	189x116	95,68	12461	d5444cf0
 C3x3-the-fox-and-cat-annex-0	189x124	93,76	13698	f0882af6
 C3x3-the-fox-and-cat-annex-1	189x124	95,76	13698	6fc39e77
-I1-shed-0	57x40	28,25	1214	f8c25041
-I1-shed-1	57x40	28,25	1214	c99aaa64
-I1-shed-2	63x42	31,28	1293	163e64f6
-I1-shed-3	51x34	25,22	1031	001400db
-I1-shed-4	58x40	28,27	1343	b77358cc
-I1-shed-5	53x43	31,29	1146	84df9b03
-I2-factory-0	59x49	29,33	1832	6c77986e
-I2-factory-1	59x49	29,33	1832	c65a05b7
-I2-factory-2	55x58	31,42	1704	9c506c9d
-I2-factory-3	63x49	31,33	1735	8187f17b
-I2-factory-4	57x54	31,42	1642	d5696ee9
-I2-factory-5	61x49	29,33	1707	a67d6145
-I2x2-machine-yards-0	123x91	61,59	5233	87174a03
-I2x2-machine-yards-1	123x91	61,59	5233	8042e1ef
-I2x2-mill-0	121x81	61,49	5490	a08ef556
-I2x2-mill-1	121x81	59,49	5490	d21016f7
-I3-works-0	67x58	33,41	2494	7a088019
-I3-works-1	67x58	33,41	2494	44b5a60d
-I3-works-2	63x65	31,49	2402	f18adc8d
-I3-works-3	63x60	31,44	2078	34b510f9
-I3-works-4	61x52	29,37	1957	b09d2ae8
-I3-works-5	63x67	31,51	2522	55bfa3de
-I3x3-foundry-0	189x134	93,86	12238	ff7a37b4
-I3x3-foundry-1	189x134	95,86	12238	7e4a26c8
-I3x3-honey-works-0	195x134	97,84	10296	c4f7b301
-I3x3-honey-works-1	195x134	97,84	10285	5f37991c
-I3x3-honey-works-annex-0	195x134	97,84	11087	e4366eeb
-I3x3-honey-works-annex-1	195x134	97,84	11076	b663eaea
-I3x3-machine-yards-0	187x134	93,86	11815	1a5c3964
-I3x3-machine-yards-1	187x134	93,86	11815	f9c94bf1
-I3x3-the-dairy-0	195x134	97,84	11479	f7ee4896
-I3x3-the-dairy-1	195x134	97,84	11479	eac8bb9b
-I3x3-the-dairy-annex-0	195x134	97,84	11881	51f8edee
-I3x3-the-dairy-annex-1	195x134	97,84	11881	6f2b67a2
+I1-shed-0	67x41	33,23	1191	1e1af0bf
+I1-shed-0-facade-1	67x41	33,23	1243	170f8caa
+I1-shed-0-facade-2	67x41	33,23	1243	6b6ff0b8
+I1-shed-1	67x41	33,23	1189	52fb3110
+I1-shed-1-facade-1	67x41	33,23	1241	5a0ec5ee
+I1-shed-1-facade-2	67x41	33,23	1241	51d6bb1e
+I1-shed-2	67x45	33,27	1337	53376d68
+I1-shed-2-facade-1	67x45	33,27	1281	94e9b522
+I1-shed-2-facade-2	67x45	33,27	1337	f80cd98f
+I1-shed-3	67x40	33,22	1169	854ceed5
+I1-shed-3-facade-1	67x40	33,22	1169	0fbbc95b
+I1-shed-3-facade-2	67x40	33,22	1169	29edf160
+I1-shed-4	67x43	33,25	1329	a72918b0
+I1-shed-4-facade-1	67x43	33,25	1329	2779ab93
+I1-shed-4-facade-2	67x43	33,25	1329	1b96949e
+I1-shed-5	67x45	33,27	1315	b4e9b219
+I1-shed-5-facade-1	67x42	33,24	1247	1de0f7cb
+I1-shed-5-facade-2	67x45	33,27	1315	433532f4
+I2-factory-0	67x49	33,31	1662	16c9ff2f
+I2-factory-0-facade-1	67x49	33,31	1662	a3c3f79c
+I2-factory-0-facade-2	67x49	33,31	1662	94c1ba23
+I2-factory-1	67x49	33,31	1662	39e5a953
+I2-factory-1-facade-1	67x49	33,31	1662	1a234df8
+I2-factory-1-facade-2	67x49	33,31	1662	db4a31ab
+I2-factory-2	67x59	33,41	1591	20dcb631
+I2-factory-2-facade-1	67x59	33,41	1591	39fa84e0
+I2-factory-2-facade-2	67x59	33,41	1591	d66f9883
+I2-factory-3	67x47	33,29	1571	2efbaedf
+I2-factory-3-facade-1	67x49	33,31	1624	aa5de604
+I2-factory-3-facade-2	67x47	33,29	1571	321eb29c
+I2-factory-4	67x58	33,40	1658	bb6fef23
+I2-factory-4-facade-1	67x58	33,40	1658	61052274
+I2-factory-4-facade-2	67x58	33,40	1658	959e8d42
+I2-factory-5	67x47	33,29	1527	71d55afa
+I2-factory-5-facade-1	67x47	33,29	1527	1c38b4d9
+I2-factory-5-facade-2	67x54	33,36	1607	aa8c99ee
+I2x2-machine-yards-0	123x91	61,59	5233	f38da388
+I2x2-machine-yards-1	123x91	61,59	5233	a46567c2
+I2x2-mill-0	121x81	61,49	5490	067d1b5c
+I2x2-mill-1	121x81	59,49	5494	c6b6e27c
+I3-works-0	67x56	33,38	2258	ae8ddb13
+I3-works-0-facade-1	67x58	33,40	2284	3d884904
+I3-works-0-facade-2	67x56	33,38	2258	af1c0649
+I3-works-1	67x56	33,38	2208	223e4f8d
+I3-works-1-facade-1	67x58	33,40	2284	7bd2fada
+I3-works-1-facade-2	67x58	33,40	2284	bff7a1af
+I3-works-2	67x66	33,48	2270	300bf6d1
+I3-works-2-facade-1	67x65	33,47	2245	04a81dd0
+I3-works-2-facade-2	67x66	33,48	2270	bb5d6c21
+I3-works-3	67x61	33,43	1920	e30269b4
+I3-works-3-facade-1	67x61	33,43	1920	f3f79082
+I3-works-3-facade-2	67x61	33,43	1923	1b3e56ab
+I3-works-4	67x55	33,37	1895	d09dabea
+I3-works-4-facade-1	67x55	33,37	1914	057582bb
+I3-works-4-facade-2	67x55	33,37	1899	6da86956
+I3-works-5	67x68	33,50	2343	df694185
+I3-works-5-facade-1	67x68	33,50	2288	bd772585
+I3-works-5-facade-2	67x68	33,50	2288	1a05c1ff
+I3x3-foundry-0	189x134	93,86	12238	024a5d72
+I3x3-foundry-1	189x134	95,86	12244	bd3ceac5
+I3x3-honey-works-0	195x140	97,90	10363	bb2b2824
+I3x3-honey-works-1	195x140	97,90	10354	0216b70e
+I3x3-honey-works-annex-0	195x140	97,90	11154	64a994f3
+I3x3-honey-works-annex-1	195x140	97,90	11145	9a426bcf
+I3x3-machine-yards-0	187x134	93,86	11815	1ae419f8
+I3x3-machine-yards-1	187x134	93,86	11815	7501f307
+I3x3-the-dairy-0	195x140	97,90	11479	6ca50ff3
+I3x3-the-dairy-1	195x140	97,90	11479	91f5b47e
+I3x3-the-dairy-annex-0	195x140	97,90	11881	4cd46120
+I3x3-the-dairy-annex-1	195x140	97,90	11881	ab65aedc
 I3x3-the-sawmill-0	187x111	93,63	10230	9c4c0d2f
 I3x3-the-sawmill-1	187x111	93,63	10230	516b6a78
 I3x3-the-sawmill-annex-0	187x117	93,69	10960	2d8cdafa
 I3x3-the-sawmill-annex-1	187x117	93,69	10960	4b5412c7
-I3x3-truffle-works-0	195x134	97,84	10119	f3de64af
-I3x3-truffle-works-1	195x134	97,84	10118	12b42196
-I3x3-truffle-works-annex-0	195x134	97,84	10752	fde18777
-I3x3-truffle-works-annex-1	195x134	97,84	10751	3f25c67f
-R1-cottage-0	53x36	26,23	963	2612dc9b
-R1-cottage-1	53x36	26,23	963	ffcb830b
-R1-cottage-2	56x38	26,24	1182	f628796f
-R1-cottage-3	51x41	31,25	1197	836b86ed
-R1-cottage-4	57x42	29,29	1185	fb9885aa
-R1-cottage-5	61x43	29,27	1444	809a196a
-R2-two-storey-0	59x48	29,33	1623	eed09fab
-R2-two-storey-1	59x48	29,33	1623	af40ac44
-R2-two-storey-2	57x47	26,34	1656	4d7fb408
-R2-two-storey-3	63x49	31,33	1847	9c7fd424
-R2-two-storey-4	61x50	29,35	1686	920bba40
-R2-two-storey-5	56x51	25,37	1683	bd849278
-R2x2-garden-villas-0	123x92	61,60	5463	a3b1de53
-R2x2-garden-villas-1	123x92	61,60	5463	f6c22773
-R2x2-terrace-court-0	131x102	65,68	6867	3d9fc637
-R2x2-terrace-court-1	131x102	65,68	6867	6bf92d96
-R3-apartment-0	63x68	31,52	2915	fb8f227b
-R3-apartment-1	63x68	31,52	2915	453c31c3
-R3-apartment-2	59x64	29,50	2397	dee49c6e
-R3-apartment-3	63x70	31,54	2711	5cb404c1
-R3-apartment-4	63x67	31,51	2681	e6003c64
-R3-apartment-5	63x67	31,51	2625	de5d7471
-R3x3-garden-villa-0	195x134	97,84	11792	023ce17f
-R3x3-garden-villa-1	195x134	97,84	11780	09e909d4
-R3x3-garden-villas-0	187x137	93,89	13741	3aa85429
-R3x3-garden-villas-1	187x137	93,89	13741	68d7114b
-R3x3-mansion-0	195x134	97,84	10963	9cb1f547
-R3x3-mansion-1	195x134	97,84	10945	e4876580
-R3x3-the-lodge-0	195x134	97,84	10359	a0c12d3d
-R3x3-the-lodge-1	195x134	97,84	10360	2f55fa34
-R3x3-the-lodge-annex-0	195x134	97,84	10891	6528d212
-R3x3-the-lodge-annex-1	195x134	97,84	10892	55b759c8
-R3x3-the-mews-0	195x134	97,84	14180	a422b638
-R3x3-the-mews-1	195x134	97,84	14180	2f55b3f8
-R3x3-the-mews-annex-0	195x134	97,84	13104	c713229c
-R3x3-the-mews-annex-1	195x134	97,84	13104	82fbc079
-R3x3-the-roost-0	195x135	97,85	11430	85a940ab
-R3x3-the-roost-1	195x135	97,85	11429	698aabab
-R3x3-the-roost-annex-0	195x134	97,84	11805	d5a9218c
-R3x3-the-roost-annex-1	195x134	97,84	11805	91906fa1
-R3x3-the-wallows-0	195x134	97,84	11633	0da682c8
-R3x3-the-wallows-1	195x134	97,84	11633	21ed0339
-R3x3-the-wallows-annex-0	195x134	97,84	12585	2eb762ac
-R3x3-the-wallows-annex-1	195x134	97,84	12585	04e09dec
-R3x3-towers-0	195x141	97,91	15885	f903d802
-R3x3-towers-1	195x141	97,91	15885	97edf32f
-R3x3-warren-towers-0	195x138	97,88	13716	8ff327b2
-R3x3-warren-towers-1	195x138	97,88	13716	fcda42ad
-R3x3-warren-towers-annex-0	195x134	97,84	13325	9f7b9396
-R3x3-warren-towers-annex-1	195x134	97,84	13325	a644ddff
-bridge-0	67x37	33,20	1187	70d14af6
-bridge-1	67x37	33,20	1187	8010552a
-bridge-10	57x33	28,18	841	a669e04a
-bridge-11	67x37	33,20	1187	3b81cdf3
-bridge-12	67x37	33,20	1187	29b85504
-bridge-13	67x37	33,20	1187	d08cb552
-bridge-14	67x37	33,20	1187	4b3128b4
-bridge-15	67x37	33,20	1187	f88d774d
-bridge-2	67x37	33,20	1187	bdcf6210
-bridge-3	67x37	33,20	1187	1861bd3b
-bridge-4	67x37	33,20	1187	e1120b8d
-bridge-5	57x33	28,18	841	2708a432
-bridge-6	67x37	33,20	1187	3c300382
-bridge-7	67x37	33,20	1187	40bb8a08
-bridge-8	67x37	33,20	1187	aeae99dd
-bridge-9	67x37	33,20	1187	c5466f6e
+I3x3-truffle-works-0	195x140	97,90	10047	15f221ab
+I3x3-truffle-works-1	195x140	97,90	10042	7bd2c5ed
+I3x3-truffle-works-annex-0	195x140	97,90	10680	87491aa3
+I3x3-truffle-works-annex-1	195x140	97,90	10675	3aaee21a
+R1-cottage-0	51x41	31,24	837	40c48b16
+R1-cottage-0-facade-1	52x43	32,25	845	1ad2d85b
+R1-cottage-0-facade-2	58x40	31,23	906	5d33d9e1
+R1-cottage-1	58x39	31,22	833	e7eec6b7
+R1-cottage-1-facade-1	51x41	31,24	824	f0ff348a
+R1-cottage-1-facade-2	52x43	32,25	839	0a4e2fa5
+R1-cottage-2	54x42	32,24	923	5184e516
+R1-cottage-2-facade-1	58x40	31,23	948	35c6894f
+R1-cottage-2-facade-2	53x42	31,25	945	ef5b4cbf
+R1-cottage-3	47x45	31,28	1006	f56737ed
+R1-cottage-3-facade-1	48x44	32,26	975	1abc0e85
+R1-cottage-3-facade-2	48x44	32,26	975	a6ec04ac
+R1-cottage-4	58x44	31,27	1003	0383a0f2
+R1-cottage-4-facade-1	58x44	31,27	1016	346939c8
+R1-cottage-4-facade-2	54x44	31,27	892	516c70e5
+R1-cottage-5	58x42	32,24	1070	f57cd466
+R1-cottage-5-facade-1	58x46	32,28	1112	2dd19d7b
+R1-cottage-5-facade-2	58x41	31,24	1170	50f3add8
+R2-two-storey-0	57x53	31,36	1422	29d7fd6f
+R2-two-storey-0-facade-1	58x52	32,34	1394	b108973f
+R2-two-storey-0-facade-2	58x49	31,32	1429	fad288c5
+R2-two-storey-1	58x52	31,35	1509	cfe49528
+R2-two-storey-1-facade-1	57x53	31,36	1420	4e4fca8a
+R2-two-storey-1-facade-2	58x52	32,34	1394	b1b1ba6e
+R2-two-storey-2	58x50	32,32	1304	0ed265f5
+R2-two-storey-2-facade-1	58x51	31,34	1489	4c2ea01c
+R2-two-storey-2-facade-2	58x51	31,34	1489	02ad508a
+R2-two-storey-3	58x50	31,33	1528	3ed462c9
+R2-two-storey-3-facade-1	59x50	32,32	1523	505cc1db
+R2-two-storey-3-facade-2	59x50	32,32	1525	d6926871
+R2-two-storey-4	58x48	31,31	1412	8394eff1
+R2-two-storey-4-facade-1	58x49	31,32	1472	8a3df0f1
+R2-two-storey-4-facade-2	58x48	31,31	1345	29ec5910
+R2-two-storey-5	58x52	31,35	1364	8dab2d0f
+R2-two-storey-5-facade-1	59x53	32,35	1366	bdb37c26
+R2-two-storey-5-facade-2	58x52	31,35	1440	4dd94c4e
+R2x2-garden-villas-0	123x92	61,60	5463	436e7002
+R2x2-garden-villas-1	123x92	61,60	5463	37e85f54
+R2x2-terrace-court-0	131x108	65,74	6867	fc371cb4
+R2x2-terrace-court-1	131x108	65,74	6867	a0e37a55
+R3-apartment-0	59x65	29,50	2507	5b806bc5
+R3-apartment-0-facade-1	59x65	29,50	2589	bbe2757f
+R3-apartment-0-facade-2	59x66	29,51	2550	5a6666ec
+R3-apartment-1	59x65	29,50	2514	32455324
+R3-apartment-1-facade-1	59x65	29,50	2590	ba69c9e7
+R3-apartment-1-facade-2	59x66	29,51	2546	51812215
+R3-apartment-2	55x62	27,49	2092	ac4d77ea
+R3-apartment-2-facade-1	55x61	27,48	2031	67429751
+R3-apartment-2-facade-2	55x62	27,49	2098	2b2663f2
+R3-apartment-3	59x66	29,51	2325	2920f1a2
+R3-apartment-3-facade-1	59x68	29,53	2375	1731324b
+R3-apartment-3-facade-2	59x66	29,51	2325	b8e18774
+R3-apartment-4	59x63	29,48	2296	8c9d1c0c
+R3-apartment-4-facade-1	59x64	29,49	2334	b7a80932
+R3-apartment-4-facade-2	59x63	29,48	2295	10561d54
+R3-apartment-5	59x65	29,50	2285	0c450adf
+R3-apartment-5-facade-1	59x66	29,51	2393	5b7e5795
+R3-apartment-5-facade-2	59x65	29,50	2290	7e264583
+R3x3-garden-villa-0	195x140	97,90	11858	0f071e7e
+R3x3-garden-villa-1	195x140	97,90	11849	9ceb0924
+R3x3-garden-villas-0	187x137	93,89	13741	9418f379
+R3x3-garden-villas-1	187x137	93,89	13741	56ee1b22
+R3x3-mansion-0	195x140	97,90	10937	b22dbcd7
+R3x3-mansion-1	195x140	97,90	10923	308317e1
+R3x3-the-lodge-0	195x140	97,90	10205	081473a1
+R3x3-the-lodge-1	195x140	97,90	10217	9ac76c8c
+R3x3-the-lodge-annex-0	195x140	97,90	10737	cf5b5b88
+R3x3-the-lodge-annex-1	195x140	97,90	10749	c96c2b4d
+R3x3-the-mews-0	195x140	97,90	14180	c290c7ef
+R3x3-the-mews-1	195x140	97,90	14180	f8c660d2
+R3x3-the-mews-annex-0	195x140	97,90	13104	4e8b6c28
+R3x3-the-mews-annex-1	195x140	97,90	13104	13fed043
+R3x3-the-roost-0	195x140	97,90	11379	caa28c87
+R3x3-the-roost-1	195x140	97,90	11365	fe4d2b2f
+R3x3-the-roost-annex-0	195x140	97,90	11738	0c2ac9cb
+R3x3-the-roost-annex-1	195x140	97,90	11730	a686dfe1
+R3x3-the-wallows-0	195x140	97,90	11633	451ee0f3
+R3x3-the-wallows-1	195x140	97,90	11633	7e496d7e
+R3x3-the-wallows-annex-0	195x140	97,90	12585	37ffe69d
+R3x3-the-wallows-annex-1	195x140	97,90	12585	b07e4a52
+R3x3-towers-0	195x141	97,91	15885	9108cad9
+R3x3-towers-1	195x141	97,91	15885	17e065ea
+R3x3-warren-towers-0	195x140	97,90	13716	188ac394
+R3x3-warren-towers-1	195x140	97,90	13716	4f8c726b
+R3x3-warren-towers-annex-0	195x140	97,90	13325	4890f8bb
+R3x3-warren-towers-annex-1	195x140	97,90	13325	dd6f9069
+bridge-0	67x37	33,20	1187	8937f8ff
+bridge-1	67x37	33,20	1187	f84991be
+bridge-10	57x33	28,18	841	8e4b65d3
+bridge-11	67x37	33,20	1187	717fea69
+bridge-12	67x37	33,20	1187	b37f52f3
+bridge-13	67x37	33,20	1187	984f15f9
+bridge-14	67x37	33,20	1187	58a1d5cb
+bridge-15	67x37	33,20	1187	dd4b19b0
+bridge-2	67x37	33,20	1187	0d7eb061
+bridge-3	67x37	33,20	1187	4442beeb
+bridge-4	67x37	33,20	1187	f10f7374
+bridge-5	57x33	28,18	841	84b5ea7d
+bridge-6	67x37	33,20	1187	35ddea8b
+bridge-7	67x37	33,20	1187	77ef7a50
+bridge-8	67x37	33,20	1187	cb7242fd
+bridge-9	67x37	33,20	1187	df609756
 bubble-120x15@bottom-60	120x18	60,17	1800	6161c93e
 bubble-180x15@bottom-90	180x18	90,17	2700	65c2b8f9
 bubble-54x15@bottom-27	54x18	27,17	810	bfbbb7f2
@@ -3015,7 +3139,7 @@ civic-cemetery-6x6-layout-1	387x269	193,171	37492	d9a3c762
 civic-cemetery-6x6-layout-2	387x269	193,171	37914	9d8e5d16
 civic-centre-1x1-layout-1	67x66	33,48	1341	784deeac
 civic-centre-1x1-layout-2	67x66	33,48	1450	689de9d5
-civic-centre-3x3	195x151	97,101	10908	d83fca2d
+civic-centre-3x3	195x151	97,101	10908	6106930c
 civic-centre-3x3-layout-1	195x151	97,101	10702	67bbb483
 civic-centre-3x3-layout-2	195x151	97,101	11172	e6ed8b38
 civic-doctor-2x2	131x87	65,53	4627	d2f950dc
@@ -3026,10 +3150,10 @@ civic-farm-2x2-layout-1	131x110	65,76	4580	a0b491f3
 civic-farm-2x2-layout-2	131x110	65,76	4417	f811aacb
 civic-fire-1x1-layout-1	67x66	33,48	1551	6647be6b
 civic-fire-1x1-layout-2	67x66	33,48	1475	c06aa83c
-civic-fire-3x3	195x151	97,101	11764	fe83fafb
+civic-fire-3x3	195x151	97,101	11764	49889df3
 civic-fire-3x3-layout-1	195x151	97,101	11644	19fc5249
 civic-fire-3x3-layout-2	195x151	97,101	11112	fd219096
-civic-gallery-2x2	131x119	65,85	5397	7e517a41
+civic-gallery-2x2	131x119	65,85	5338	7d0b2ad7
 civic-gallery-2x2-layout-1	131x110	65,76	5105	887cbe92
 civic-gallery-2x2-layout-2	131x110	65,76	4974	975e97ec
 civic-garbage-2x2	131x87	65,53	4997	89e4aede
@@ -3038,40 +3162,40 @@ civic-garbage-2x2-layout-2	131x110	65,76	4782	f018822e
 civic-hospital-3x3	195x119	97,69	11294	66209385
 civic-hospital-3x3-layout-1	195x151	97,101	11822	a47d63b3
 civic-hospital-3x3-layout-2	195x151	97,101	11248	b0192e19
-civic-largePark-2x2-layout-1	131x110	65,76	4476	4136ae8a
-civic-largePark-2x2-layout-2	131x110	65,76	4640	b8f1746b
-civic-largePark-3x3	195x151	97,101	10252	5e2966b9
-civic-largePark-3x3-layout-1	195x151	97,101	9774	7e0ba1f1
-civic-largePark-3x3-layout-2	195x151	97,101	9845	54fc1ec0
-civic-library-2x2	131x119	65,85	5488	0269aa4f
+civic-largePark-2x2-layout-1	131x110	65,76	4550	55d948ea
+civic-largePark-2x2-layout-2	131x110	65,76	4660	c130426b
+civic-largePark-3x3	195x151	97,101	10277	7b0c9b60
+civic-largePark-3x3-layout-1	195x151	97,101	9823	5111f580
+civic-largePark-3x3-layout-2	195x151	97,101	9809	b72467d2
+civic-library-2x2	131x119	65,85	5488	e53fa95e
 civic-library-2x2-layout-1	131x110	65,76	5397	18085066
 civic-library-2x2-layout-2	131x110	65,76	4910	edd8c162
-civic-park-1x1-layout-1	67x66	33,48	1220	6c6b4717
-civic-park-1x1-layout-2	67x66	33,48	1218	cbf3a649
+civic-park-1x1-layout-1	67x66	33,48	1275	db52f504
+civic-park-1x1-layout-2	67x66	33,48	1294	1bb0771f
 civic-police-1x1-layout-1	67x66	33,48	1510	3aee2007
 civic-police-1x1-layout-2	67x66	33,48	1327	443abe61
-civic-police-3x3	195x151	97,101	11313	e076b37e
+civic-police-3x3	195x151	97,101	11234	eda0f379
 civic-police-3x3-layout-1	195x151	97,101	11617	ca000ea9
 civic-police-3x3-layout-2	195x151	97,101	10460	90a4197a
 civic-sanitation-3x3	195x119	97,69	10259	8934b2df
 civic-sanitation-3x3-layout-1	195x151	97,101	10239	6266ece0
 civic-sanitation-3x3-layout-2	195x151	97,101	9670	0ddddc81
-civic-university-3x3	195x151	97,101	12692	f1c6551e
+civic-university-3x3	195x151	97,101	12692	4f7a4f2f
 civic-university-3x3-layout-1	195x151	97,101	12186	4bc2865d
 civic-university-3x3-layout-2	195x151	97,101	12057	a4120136
 civic-zoo-3x3	195x151	97,101	11248	8d3d92dd
 civic-zoo-3x3-layout-1	195x151	97,101	11397	87a60c38
 civic-zoo-3x3-layout-2	195x151	97,101	11097	61cad4fb
-crossing-10-5	64x32	32,16	1024	7a417269
-crossing-10-5-busy	64x32	32,16	1024	641bf51f
-crossing-5-10	64x32	32,16	1024	4d2ec9ea
-crossing-5-10-busy	64x32	32,16	1024	57672d33
+crossing-10-5	64x32	32,16	1024	4f270f5d
+crossing-10-5-busy	64x32	32,16	1024	046d7b2b
+crossing-5-10	64x32	32,16	1024	fd61fd24
+crossing-5-10-busy	64x32	32,16	1024	27ea4ee0
 cursor	64x32	32,16	124	d8641bd0
 fire-station	55x48	27,34	1382	57a226c2
 ghost	64x32	32,16	574	682abfb4
-governor-estate-0	195x112	97,62	11003	de023c1b
-governor-estate-1	195x111	97,61	11058	ea1eb3de
-governor-estate-2	195x111	97,61	10966	64fcd228
+governor-estate-0	195x112	97,62	11045	4f8fbd65
+governor-estate-1	195x111	97,61	11075	93ac4299
+governor-estate-2	195x111	97,61	11030	90cf9e25
 grass-0	64x32	32,16	1024	e083f28a
 grass-1	64x32	32,16	1024	cc833b83
 grass-2	64x32	32,16	1024	6502708c
@@ -3080,13 +3204,13 @@ kerb-E	64x32	32,16	32	b6dbdd08
 kerb-N	64x32	32,16	32	c2f80c15
 kerb-S	64x32	32,16	32	12bdfbda
 kerb-W	64x32	32,16	32	02f206af
-market-0	191x100	95,51	9403	ea872703
-market-1	191x100	95,51	9403	23958049
-market-2	191x100	95,51	9494	64e57d46
-market-3	191x100	95,51	9585	839c010e
-market-4	191x104	95,55	9969	d2160d3b
-market-5	191x108	95,59	10735	cafae0a2
-market-6	191x108	95,59	11476	a8b90b20
+market-0	195x107	97,57	9575	6ad03285
+market-1	195x107	97,57	9575	33287fbe
+market-2	195x107	97,57	9751	890b188b
+market-3	195x107	97,57	9943	2fd63b2b
+market-4	195x108	97,58	10584	d9074b3c
+market-5	195x113	97,63	11761	87556206
+market-6	195x113	97,63	12588	f76692ba
 meadow-0000-1	64x32	32,16	1024	6a347bd3
 meadow-0000-2	64x32	32,16	1024	0a74f290
 meadow-0000-3	64x32	32,16	1024	9e09f952
@@ -3279,7 +3403,7 @@ overlay-flood-0	64x32	32,16	512	4f58a96e
 overlay-rubble-0	64x32	32,16	1024	ae4163d3
 overlay-scaffold-0	63x55	31,38	975	04270f92
 pacification-centre	58x39	30,25	1286	a4528450
-park	67x70	33,52	1430	b756cc09
+park	67x76	33,58	1632	06a7cb5b
 path-E-trodden	64x32	32,16	45	c50ebf08
 path-E-worn	64x32	32,16	116	440212b5
 path-ES-trodden	64x32	32,16	73	06c50457
@@ -3848,38 +3972,38 @@ rail-bridge-6	67x37	33,20	1187	497cd240
 rail-bridge-7	67x37	33,20	1187	2f784d6d
 rail-bridge-8	67x37	33,20	1187	f5118d59
 rail-bridge-9	67x37	33,20	1187	1ffb0361
-road-0	64x32	32,16	1024	31b59b5e
-road-0-busy	64x32	32,16	1024	31b59b5e
-road-1	64x32	32,16	1024	22c5b316
-road-1-busy	64x32	32,16	1024	750d2fc4
-road-10	64x32	32,16	1024	23036fef
-road-10-busy	64x32	32,16	1024	a0f532a6
-road-11	64x32	32,16	1024	038595c9
-road-11-busy	64x32	32,16	1024	8f7871fc
-road-12	64x32	32,16	1024	1d2edd04
-road-12-busy	64x32	32,16	1024	27a8d97d
-road-13	64x32	32,16	1024	01d44c81
-road-13-busy	64x32	32,16	1024	0da36e6f
-road-14	64x32	32,16	1024	bef0c8aa
-road-14-busy	64x32	32,16	1024	cadf8f7c
-road-15	64x32	32,16	1024	781cfba1
-road-15-busy	64x32	32,16	1024	9b94f65b
-road-2	64x32	32,16	1024	163f7b32
-road-2-busy	64x32	32,16	1024	d06c3849
-road-3	64x32	32,16	1024	8fd2810a
-road-3-busy	64x32	32,16	1024	b7a1fa56
-road-4	64x32	32,16	1024	7fd4d3fb
-road-4-busy	64x32	32,16	1024	40229819
-road-5	64x32	32,16	1024	153e44ad
-road-5-busy	64x32	32,16	1024	056a8045
-road-6	64x32	32,16	1024	c3dd728a
-road-6-busy	64x32	32,16	1024	31271712
-road-7	64x32	32,16	1024	640c07fd
-road-7-busy	64x32	32,16	1024	0b2f2eff
-road-8	64x32	32,16	1024	8aba9b05
-road-8-busy	64x32	32,16	1024	09a10ee0
-road-9	64x32	32,16	1024	ba406941
-road-9-busy	64x32	32,16	1024	ebd52f98
+road-0	64x32	32,16	1024	69dc7407
+road-0-busy	64x32	32,16	1024	69dc7407
+road-1	64x32	32,16	1024	0da5ffe6
+road-1-busy	64x32	32,16	1024	e42cf1d9
+road-10	64x32	32,16	1024	06437f07
+road-10-busy	64x32	32,16	1024	33430918
+road-11	64x32	32,16	1024	6352c855
+road-11-busy	64x32	32,16	1024	6352c855
+road-12	64x32	32,16	1024	6c10760a
+road-12-busy	64x32	32,16	1024	07788762
+road-13	64x32	32,16	1024	d8062ade
+road-13-busy	64x32	32,16	1024	d8062ade
+road-14	64x32	32,16	1024	d6ba2cb6
+road-14-busy	64x32	32,16	1024	d6ba2cb6
+road-15	64x32	32,16	1024	7354e3cc
+road-15-busy	64x32	32,16	1024	7354e3cc
+road-2	64x32	32,16	1024	cf6b3817
+road-2-busy	64x32	32,16	1024	9a1f7183
+road-3	64x32	32,16	1024	2ce51aa3
+road-3-busy	64x32	32,16	1024	4ec51baf
+road-4	64x32	32,16	1024	bd44e356
+road-4-busy	64x32	32,16	1024	d5df6d43
+road-5	64x32	32,16	1024	c65f90e3
+road-5-busy	64x32	32,16	1024	fc5e31b8
+road-6	64x32	32,16	1024	54c501fc
+road-6-busy	64x32	32,16	1024	8e1e6859
+road-7	64x32	32,16	1024	73ac2883
+road-7-busy	64x32	32,16	1024	73ac2883
+road-8	64x32	32,16	1024	ea887b08
+road-8-busy	64x32	32,16	1024	2e2ccfbc
+road-9	64x32	32,16	1024	50e73ef6
+road-9-busy	64x32	32,16	1024	6aef086d
 rubble	64x32	32,16	1024	ae4163d3
 sack-open	12x20	6,19	223	5f64d3d6
 sack-tied	12x20	6,19	183	7ad52cb8
@@ -3889,9 +4013,18 @@ station-ew-pavilion	45x36	33,18	715	c678e7a9
 station-ns	45x30	11,12	585	7436104a
 station-ns-pavilion	45x36	11,18	715	9ce3bfe3
 tent	22x12	11,11	143	a4dc28a4
-tree-round	16x28	9,27	193	cc93a652
-tree-tall	14x34	7,33	259	e5ba5979
-tree-willow	20x30	10,29	246	2f76d3a0
+tree-round	34x42	17,39	289	614fe52d
+tree-round-1	34x42	17,39	394	b25935a9
+tree-round-2	34x42	17,39	519	54384ff6
+tree-round-3	34x42	17,39	371	2e5e9195
+tree-tall	34x42	17,39	173	4128fbf3
+tree-tall-1	34x42	17,39	246	8843d8e0
+tree-tall-2	34x42	17,39	311	ec5eab40
+tree-tall-3	34x42	17,39	232	311ed512
+tree-willow	34x42	17,39	354	1b4cce23
+tree-willow-1	34x42	17,39	487	c9ab16da
+tree-willow-2	34x42	17,39	595	0a0d0fc1
+tree-willow-3	34x42	17,39	437	d3d4b4d6
 tunnel-ew	43x32	21,20	547	11af2632
 tunnel-ns	43x32	21,20	547	aa48aa68
 wall-0	43x32	21,20	646	c53930d8
@@ -3911,9 +4044,9 @@ wall-7	43x32	21,20	816	1d46cb2e
 wall-8	31x26	21,20	436	40908529
 wall-9	43x26	21,20	646	01d88243
 water	64x32	32,16	1024	c1ff6e6f
-zoo	131x102	65,68	4985	e624e9bc
+zoo	131x108	65,74	5049	8c3bc3fa
 zot-nodemand	13x14	6,12	143	f5788835
 zot-nojob	13x14	6,12	143	439ab5fc
 zot-noroad	13x14	6,12	143	75554088
 zot-smog	13x14	6,12	143	42795e03
-TOTAL	3843	c8e545af
+TOTAL	3960	2c5292c3

@@ -33,7 +33,8 @@ import { defineSprite, part, toRows, T } from "./format.js";
 import { keysOf } from "./palette.js";
 import { TREE_ROUND, TREE_TALL, TREE_WILLOW, RUBBLE, groundSprite, hash } from "./terrain.js";
 import { extraPlans } from "./building-plans.js";
-import { dress as dressRoof } from "./roof-furniture.js"; // T2.3 — something on the 66%
+import { districtPlan } from "./district.js";
+import { treeDetail } from "./trees.js";
 import { characterSprite, socketsFor } from "./building-character.js";
 import { shopKind } from "../sim/shops.js";
 
@@ -209,22 +210,23 @@ export const STAMP_LOG = [];
  * silently wrong sprite, and a plan that stamps declares its `extent`.
  */
 function stampAtWorld(r, sprite, a, b, c = 0, scale = 1) {
-  // At scale s a hand-drawn part (a tree) is nearest-neighbour: every one of
-  // its pixels becomes an s×s block at the same depth, so the 2× set keeps
-  // the 1× tree exactly, twice as big — the organic exception stays drawn.
-  const gx = Math.round(TO_X(a, b) * scale) + r.ox - sprite.anchor[0] * scale;
-  const gy = Math.round(TO_Y(a, b, c) * scale) + r.oy - sprite.anchor[1] * scale;
+  // Detail trees inside parks and courtyards at the same scale as street trees.
+  const fine = scale > 1 && treeDetail(sprite, scale);
+  if (fine) sprite = fine;
+  const step = fine ? 1 : scale;
+  const gx = Math.round(TO_X(a, b) * scale) + r.ox - sprite.anchor[0] * step;
+  const gy = Math.round(TO_Y(a, b, c) * scale) + r.oy - sprite.anchor[1] * step;
   const H = r.grid.length, W = r.grid[0].length;
   const base = a + b + 2 * c;
   let dropped = 0;
   for (let y = 0; y < sprite.rows.length; y++) {
     const row = sprite.rows[y];
-    const depth = base + 2 * (sprite.anchor[1] - y);
+    const depth = base + 2 * (sprite.anchor[1] - y) * step / scale;
     for (let x = 0; x < row.length; x++) {
       const ch = row[x];
       if (ch === T) continue;
-      for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) {
-        const px = gx + x * scale + sx, py = gy + y * scale + sy;
+      for (let sy = 0; sy < step; sy++) for (let sx = 0; sx < step; sx++) {
+        const px = gx + x * step + sx, py = gy + y * step + sy;
         if (px < 0 || py < 0 || px >= W || py >= H) { dropped++; continue; }
         const i = py * W + px;
         if (depth <= r.zbuf[i]) continue;
@@ -509,28 +511,28 @@ const ZONE_LETTER = { 1: "R", 2: "C", 3: "I" };
 
 /** BUILDINGS[zone][tier][variant] — 54 sprites, six plans per family. Zone 4 (meat) has none: a market is placed, not zoned. */
 export const BUILDINGS = {};
+const elevations = new Map();
 for (const zone of [1, 2, 3]) {
   BUILDINGS[zone] = {};
   for (const tier of [1, 2, 3]) {
     const [name, make] = FAMILY[zone][tier];
     const boxes = make();
     const additions = extraPlans(zone, tier, { walled, doorAt, BRICK, CONC_WALL, RUST, SLATE_SKIN, C_ROOF, ROOF: ROOF_OF[zone], TIMBER, AWNING, HOOK, STEP: flatSkin(CONC[4], CONC[3], CONC[2]), GRASS });
-    // ROOF FURNITURE (T2.3) is added per VARIANT, after the plan is whole and
-    // before the sprite is made, so `furnish` reads the finished boxes — a
-    // chimney, a sawtooth, a tower over a podium — and lays its rails and
-    // tanks on what is actually exposed to the sky.
-    const dress = (plan, n) => dressRoof(plan, zone, n);
-    BUILDINGS[zone][tier] = [
-      solidSprite(`${ZONE_LETTER[zone]}${tier}-${name}-0`, dress(boxes, 0), { tags: ["building", ZONE_LETTER[zone]] }),
-      solidSprite(`${ZONE_LETTER[zone]}${tier}-${name}-1`, dress(flipPlan(boxes), 1), { tags: ["building", ZONE_LETTER[zone]] }),
-      ...additions.map((plan, n) => solidSprite(`${ZONE_LETTER[zone]}${tier}-${name}-${n + 2}`, dress(plan, n + 2), { tags: ["building", ZONE_LETTER[zone]] })),
-    ];
+    BUILDINGS[zone][tier] = [boxes, flipPlan(boxes), ...additions].map((plan, n) => {
+      const id = `${ZONE_LETTER[zone]}${tier}-${name}-${n}`;
+      const family = [0, 1, 2].map(e => solidSprite(e ? id + "-facade-" + e : id,
+        districtPlan(plan, zone, tier, n, e), { tags: ["building", ZONE_LETTER[zone]] }));
+      elevations.set(family[0], family);
+      return family[0];
+    });
   }
 }
 
 export function buildingSprite(zone, tier, variant = 0, side = 1, theme = 0, character = null) {
   const base = baseBuildingSprite(zone, tier, variant, side, theme);
-  return character ? characterSprite(base, character) : base;
+  // A stable elevation stays with its address as occupants and wear change.
+  const facade = elevations.get(base)?.[character?.frontage] || base;
+  return character ? characterSprite(facade, character) : facade;
 }
 function baseBuildingSprite(zone, tier, variant = 0, side = 1, theme = 0) {
   const z = typeof zone === "string" ? { R: 1, C: 2, I: 3, M: 4 }[zone] : zone;
@@ -984,7 +986,7 @@ export const KIT = Object.freeze({
 /** Every building sprite, named, for the audit. */
 export function allBuildings() {
   const out = [];
-  for (const zone of [1, 2, 3]) for (const tier of [1, 2, 3]) for (const s of BUILDINGS[zone][tier]) out.push({ name: s.name, sprite: s });
+  for (const family of elevations.values()) for (const s of family) out.push({ name: s.name, sprite: s });
   out.push({ name: PARK.name, sprite: PARK }, { name: ZOO.name, sprite: ZOO }, { name: FIRE_STATION.name, sprite: FIRE_STATION }, { name: POLICE_STATION.name, sprite: POLICE_STATION }, { name: PACIFICATION_CENTRE.name, sprite: PACIFICATION_CENTRE });
   for (const [k, list] of Object.entries(OVERLAYS)) list.forEach((s, i) => out.push({ name: `overlay-${k}-${i}`, sprite: s }));
   return out;

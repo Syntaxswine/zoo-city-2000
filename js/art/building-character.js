@@ -51,9 +51,18 @@ export function socketsFor(boxes) {
   // so a porch or projecting bay cannot silently hide every species mark.
   const facades = walls.filter(b => b.faces.glazing && b.a1 - b.a0 >= 4 && b.b1 - b.b0 >= 3);
   const wallPoints = (facades.length ? facades : walls).sort((a, b) => a.c0 - b.c0 || b.b1 - a.b1).flatMap(b =>
-    [b.a0 + Math.min(2, (b.a1 - b.a0) / 2), b.a1 - Math.min(2, (b.a1 - b.a0) / 2)].map(a => [a, b.b1 + 0.1, b.c0 + 4]));
+    // A projecting canopy or fire escape can shade both lower jambs. On a
+    // tall facade, also try the clear wall just above the shopfront.
+    (b.c1-b.c0 >= 15 ? [4, 10] : [4]).flatMap(h =>
+      [b.a0 + Math.min(2, (b.a1 - b.a0) / 2), b.a1 - Math.min(2, (b.a1 - b.a0) / 2)]
+        .map(a => [a, b.b1 + 0.1, b.c0 + h])));
   const roofPoints = boxes.filter(b => b.faces.top && b.a1 - b.a0 >= 2 && b.b1 - b.b0 >= 2)
-    .sort((a, b) => b.c1 - a.c1).map(b => [(b.a0 + b.a1) / 2, (b.b0 + b.b1) / 2, b.c1 + 0.1]);
+    .sort((a, b) => b.c1 - a.c1).flatMap(b => {
+      const centre = [(b.a0 + b.a1) / 2, (b.b0 + b.b1) / 2, b.c1 + 0.1];
+      // Leave the spire free and move the little staff sign to a clear lip.
+      if (b.a1-b.a0 < 8 || b.b1-b.b0 < 5) return [centre];
+      return [centre, [b.a0+2, b.b1-1.5, centre[2]], [b.a1-2, b.b1-1.5, centre[2]]];
+    });
   const best = points => points.reduce((a, b) => visible(b) > visible(a) ? b : a);
   return Object.freeze({ wall: best(wallPoints), roof: best(roofPoints), box: [6, 6] });
 }
@@ -160,7 +169,10 @@ function paneInk(face, u, k, x, y, ink, on, glassAt, phase, lit, wear) {
     // glass PLANT_HEAD above leaves the head of every window clear and gives
     // the smallest ones no plant at all, which is the right answer for a
     // window too small to stand a pot in.
-    if (uf >= PLANT_U0 && uf < PLANT_U1 && !glassAt(u, k + PLANT_BAND, x, y) && glassAt(u, k - PLANT_HEAD, x, y))
+    // A tall pane can span two lighting cells. The clear glass must be in
+    // this cell as well, or the lower window can be entirely foliage.
+    if (uf >= PLANT_U0 && uf < PLANT_U1 && k - PLANT_HEAD >= ck * 3 &&
+        !glassAt(u, k + PLANT_BAND, x, y) && glassAt(u, k - PLANT_HEAD, x, y))
       return face === "side" ? "d" : "b";
     return plain;
   }

@@ -6295,8 +6295,8 @@ if (existsSync(artIndex)) {
   // ground diamond has a 2× twin made from its recipe — the same picture
   // twice the size: the anchor on the same world point, the ink within 12%
   // of 4× (grain gets finer, edges do not move), every pixel a palette key
-  // (defineSprite), the prism gate at 2×. The animals, trees and glyphs
-  // stay hand-drawn and have none.
+  // (defineSprite), the prism gate at 2×. Trees and animals use their own
+  // hand-placed detail at both close-up resolutions.
   {
     const { hires, allHires } = await import("../js/art/hires.js");
     const { ink } = await import("../js/art/format.js");
@@ -6314,7 +6314,15 @@ if (existsSync(artIndex)) {
     const names = new Set(twins.map((t) => t.name));
     const solidsAndGround = list.filter(({ sprite }) => (sprite.tags || []).some((t) => ["building", "civic", "ground", "block", "wall", "station", "bridge", "road", "rail", "chalk", "grass", "water", "kerb", "rubble"].includes(t)) && !/^tree-|^overlay-fire|^overlay-rubble/.test(sprite.name));
     const missing = solidsAndGround.filter(({ name }) => !names.has(name)).map((n) => n.name);
-    check("hires: solids, ground and citizens have twins; trees retain their original art", missing.length === 0 && !!hires(art.citizen("rabbit", "se", 0, "adult")) && !hires(art.tree("round")), missing.slice(0, 8).join(", "));
+    const trees = list.filter(({ sprite: s }) => s.tags.includes("tree"));
+    check("hires: solids, ground and citizens have twins", missing.length === 0 &&
+      !!hires(art.citizen("rabbit", "se", 0, "adult")), missing.slice(0, 8).join(", "));
+    check("trees: every crown gains leaf detail at 2× and 4× with roots fixed to the tile",
+      trees.length >= 12 && trees.every(({sprite:s}) => [2,4].every(k => {
+        const large = hires(s,k);
+        return large && large.anchor.every((v,i) => v === k*s.anchor[i]) &&
+          large.rows.some((row,y) => row !== [...s.rows[Math.floor(y/k)]].map(ch => ch.repeat(k)).join(""));
+      })));
     let overhang2 = [];
     for (const { name, sprite, hi } of twins) {
       const tags = sprite.tags || [];

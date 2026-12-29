@@ -98,12 +98,26 @@ arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
 
-Scroll, use `+` / `−`, or press the two zoom buttons to step through **1×,
-2×, 3× and 4×**. The original 1× sprites are preserved. At 2×, buildings
-gain masonry, window frames, roof seams and door detail, and all fourteen
-citizen species gain finer faces, coats and clothing. At 3×/4× the game uses
-a 4× detail raster, keeping the same building footprints and animal foot
-positions. Existing ages, poses, individual looks and carried items remain.
+## A closer look at the city
+
+Scroll or use `+` and `−` to move between 1×, 2×, 3× and 4×. At 1×, look
+for the gardens between homes, the paved service lanes at the mills and the
+continuous shopfronts downtown. A full market has nine individual stalls.
+As it grows, the back rows move into a glazed hall with a clock.
+
+At 2× you can pick out roof shapes and trim. At 3× and 4× the game uses
+a 4× raster for masonry, awning seams, shop windows, tree branches, iron
+street fittings and vehicle detail. Each of the 54 standard one-tile
+building plans has three exterior treatments. A building keeps its
+appearance as people move in and out.
+
+Try **Dusk** at a busy intersection. Streetlights and headlights come on.
+Sedans, checker taxis and delivery vans follow the roads, and working
+factories give off wisps of steam. These visual effects leave city finances,
+traffic calculations and saved cities unchanged. Pause stops their motion,
+and the game honors reduced motion settings. Map overlays hide street
+decorations. When inspecting a crowd, repeated thoughts share a count and
+a pinned resident gets priority.
 
 Affluent citizens wear charcoal suits with white shirts, burgundy ties and
 dress shoes. Their outfit follows their home's current class, including

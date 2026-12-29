@@ -6,7 +6,7 @@ import { rampOf, shift } from "./palette.js";
 const mod = (n, d) => ((n % d) + d) % d;
 const glass = key => key === "=" || key === "H" || key === "-";
 
-export function detailedRecipe(recipe) {
+export function detailedRecipe(recipe, scale = 2) {
   return { ...recipe, boxes: recipe.boxes.map(b => {
     const height = b.c1 - b.c0;
     const faces = { ...b.faces };
@@ -41,6 +41,9 @@ export function detailedRecipe(recipe) {
           if (mod(u + v * 0.35, 4) < 0.24) return face === "side" ? "(" : "I";
           return key;
         }
+        // Purpose-built surfaces (stitching, relief or slate) resolve their own
+        // microtexture after windows have received their frames.
+        if (b.faces.detail) return b.faces.detail(face, u, v, x, y, key, scale);
         if (face !== "top" && height >= 4) {
           const elevation = b.c1 - v;
           if (material === "brick") {

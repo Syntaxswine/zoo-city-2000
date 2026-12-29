@@ -377,7 +377,8 @@ function frameBody(now) {
     app.updateFollowing(!app.paused && !app.ui.modalOpen() ? dt : 0);
     clampCamera();
     app.input.syncCamera();
-    app.renderer.draw(app.camera, app.input.hover(), app.walkers, app.overlays, dt, app.ui.coverageTool);
+    const ambientDt = !app.paused && !app.ui.modalOpen() ? dt * Math.min(app.speed, 1.6) : 0;
+    app.renderer.draw(app.camera, app.input.hover(), app.walkers, app.overlays, dt, app.ui.coverageTool, ambientDt);
     app.ui.positionAtlas();
     if (now - hoverAt > 90) { hoverAt = now; app.ui.updateHover(app.input.hoverInfo()); }
   }

@@ -1,7 +1,8 @@
 // Lazy close-up levels: 2x at zoom 2, 4x at zoom 3/4. Generated buildings
 // gain architectural skins and citizens use the semantic detail kit.
 // The original sprite, footprint, anchor point and registry stay intact.
-// Trees, standalone props and glyphs retain their hand-authored base art.
+// Tree crowns and branches use their own resolution-aware drawing.
+import { treeDetail } from "./trees.js";
 
 import { RECIPES } from "./solid.js";
 import { renderRecipe } from "./buildings.js";
@@ -24,7 +25,7 @@ export function hires(sprite, scale = HI_SCALE) {
   const recipe = RECIPES.get(sprite);
   let hi = null;
   if (recipe && recipe.boxes) {
-    const r = renderRecipe(detailedRecipe(recipe), scale);
+    const r = renderRecipe(detailedRecipe(recipe, scale), scale);
     hi = Object.freeze({
       ...defineSprite({ name: `${sprite.name}@${scale}x`, rows: toRows(r.grid), anchor: r.anchor, footprint: sprite.footprint, tags: [...sprite.tags, "hires"] }),
       scale,
@@ -34,6 +35,8 @@ export function hires(sprite, scale = HI_SCALE) {
       ...defineSprite({ name: `${sprite.name}@${scale}x`, rows: diamond(recipe.diamond, scale), anchor: TILE_ANCHOR.map(n => n * scale), footprint: sprite.footprint, tags: [...sprite.tags, "hires"] }),
       scale,
     });
+  } else if (sprite.tags.includes("tree")) {
+    hi = treeDetail(sprite,scale);
   } else if (sprite.tags.includes("citizen")) {
     const rows = detailedCitizen(sprite, scale);
     if (rows) hi = Object.freeze({ ...defineSprite({ name: `${sprite.name}@${scale}x`, rows,

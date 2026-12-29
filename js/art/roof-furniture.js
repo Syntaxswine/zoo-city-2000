@@ -155,7 +155,7 @@ export function furnish(boxes, { zone, variant = 0, skins }) {
     // C: a stair head and a vent or two — the flat commercial roof.
     if (freeSpot(d, boxes, d.a1 - 6, d.b0 + 2, 4, 4)) out.push(...hut(d, d.a1 - 6, d.b0 + 2, pale, 4, 4, 4.5));
     if (freeSpot(d, boxes, d.a0 + 2, d.b1 - 4, 1.6, 1.6)) out.push(...stack(d, d.a0 + 2, d.b1 - 4, pale, 1.6, 2));
-    if (pick === 1 && freeSpot(d, boxes, d.a0 + 5, d.b1 - 4, 1.6, 1.6)) out.push(...stack(d, d.a0 + 5, d.b1 - 4, pale, 1.6, 2.6));
+    if (pick === 1 && d.a1 - d.a0 >= 7.6 && freeSpot(d, boxes, d.a0 + 5, d.b1 - 4, 1.6, 1.6)) out.push(...stack(d, d.a0 + 5, d.b1 - 4, pale, 1.6, 2.6));
   } else if (zone === 3) {
     // I: a tank on legs, and ducting along the deck.
     const s = Math.min(4.5, d.a1 - d.a0 - 4, d.b1 - d.b0 - 4);
