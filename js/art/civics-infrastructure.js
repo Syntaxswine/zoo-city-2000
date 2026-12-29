@@ -5,26 +5,21 @@ import { box, flatSkin } from "./solid.js";
 import { solidSprite, registerCivicKind, KIT } from "./buildings.js";
 import { dress } from "./roof-furniture.js";
 import { refuseBoxes } from "./refuse.js";
+import { farmBoxes } from "./farm.js";
 
 
 // Roof furniture for a civic campus: the rail, a plant room, a vent — and
 // GREY, because grey is how a player tells a civic from a zoned building
 // now that the zones carry colour (roof-furniture.js, T2.3).
 const dressCivic = (boxes) => dress(boxes, 0);
-const { GRASS, CONC, TIMBER, SLATE_SKIN } = KIT;
+const { GRASS, CONC, SLATE_SKIN } = KIT;
 const lawn = flatSkin(GRASS[3], GRASS[1], GRASS[0]);
 const stone = flatSkin(CONC[3], CONC[2], CONC[1]);
-const crops = flatSkin("7", "t", "s");
 const water = flatSkin("H", "G", "F");
 const soil = flatSkin("s", "r", "q");
 function plan(kind, side) {
   const n = side * 16, shapes = [box(0, n, 0, n, 0, 0.5, lawn)];
-  if (kind === "farm") {
-    shapes.push(box(2, 22, 2, 30, 0.5, 0.8, soil));
-    for (let x = 3; x < 22; x += 4) shapes.push(box(x, x + 1.5, 3, 29, 0.8, 2, crops));
-    shapes.push(box(24, 30, 3, 13, 0.5, 7, TIMBER), box(23, 31, 2, 14, 7, 8, SLATE_SKIN));
-    shapes.push(box(25, 29, 19, 23, 0.5, 3, stone), box(25.5, 28.5, 19.5, 22.5, 3, 3.3, water));
-  } else if (kind === "cemetery") {
+  if (kind === "cemetery") {
     const mid = n / 2;
     shapes.push(box(mid - 2, mid + 2, 0, n, 0.5, 0.7, stone), box(0, n, mid - 2, mid + 2, 0.5, 0.7, stone));
     for (let x = 5; x < n - 3; x += 10) for (let y = 6; y < n - 5; y += 12) {
@@ -49,7 +44,7 @@ function plan(kind, side) {
 }
 export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side]) => {
   const n = side * 16;
-  const boxes = refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
+  const boxes = kind === "farm" ? farmBoxes(0) : refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
   const sprite = solidSprite(`civic-${kind}-${side}x${side}`, boxes, {
     hub: n / 2, footprint: [side, side], tags: ["civic", kind],
     extent: [box(0, n, 0, n, 0, 20, {})],

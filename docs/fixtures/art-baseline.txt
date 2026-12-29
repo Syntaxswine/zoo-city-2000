@@ -3145,9 +3145,9 @@ civic-centre-3x3-layout-2	195x151	97,101	11172	e6ed8b38
 civic-doctor-2x2	131x87	65,53	4627	d2f950dc
 civic-doctor-2x2-layout-1	131x110	65,76	4722	ffdccae5
 civic-doctor-2x2-layout-2	131x110	65,76	4820	c9e35fda
-civic-farm-2x2	131x87	65,53	4307	97bc0052
-civic-farm-2x2-layout-1	131x110	65,76	4580	a0b491f3
-civic-farm-2x2-layout-2	131x110	65,76	4417	f811aacb
+civic-farm-2x2	131x87	65,53	4759	af3e32e8
+civic-farm-2x2-layout-1	131x110	65,76	4727	58d33cd4
+civic-farm-2x2-layout-2	131x110	65,76	4657	113fd2cc
 civic-fire-1x1-layout-1	67x66	33,48	1551	6647be6b
 civic-fire-1x1-layout-2	67x66	33,48	1475	c06aa83c
 civic-fire-3x3	195x151	97,101	11764	49889df3
@@ -4052,4 +4052,4 @@ zot-nodemand	13x14	6,12	143	f5788835
 zot-nojob	13x14	6,12	143	439ab5fc
 zot-noroad	13x14	6,12	143	75554088
 zot-smog	13x14	6,12	143	42795e03
-TOTAL	3963	24e37a00
+TOTAL	3963	04245908

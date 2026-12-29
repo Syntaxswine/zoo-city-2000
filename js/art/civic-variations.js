@@ -5,17 +5,18 @@ import { box, flatSkin, litSkin } from './solid.js';
 import { KIT, solidSprite, civicSprite, registerCivicVariations } from './buildings.js';
 import { dress } from "./roof-furniture.js";
 import { refuseBoxes } from "./refuse.js";
+import { farmBoxes } from "./farm.js";
 
 
 // Roof furniture for a civic campus: the rail, a plant room, a vent — and
 // GREY, because grey is how a player tells a civic from a zoned building
 // now that the zones carry colour (roof-furniture.js, T2.3).
 const dressCivic = (boxes) => dress(boxes, 0);
-const { BRICK, CONC, CONC_WALL, GRASS, RUST, TIMBER, SLATE_SKIN, C_ROOF, walled, doorAt } = KIT;
+const { BRICK, CONC, CONC_WALL, GRASS, TIMBER, SLATE_SKIN, C_ROOF, walled, doorAt } = KIT;
 const lawn = flatSkin(GRASS[3], GRASS[1], GRASS[0]);
 const paving = flatSkin(CONC[3], CONC[2], CONC[1]);
 const water = flatSkin('I','H','G'), red = flatSkin('9','8','7'), gold = flatSkin('-','t','s');
-const soil = flatSkin('s','r','q'), crops = flatSkin('7','t','s');
+const soil = flatSkin('s','r','q');
 
 function layout(kind, side, v) {
   const q = side / 3, z = Math.sqrt(q), boxes = [], stamps = [];
@@ -82,10 +83,6 @@ function layout(kind, side, v) {
       put(a,b,w,3,.6,k*1.4+2,k%2?paving:SLATE_SKIN);
       if(v===2)put(29,b,14,3,.6,k*1.4+2,k%2?paving:SLATE_SKIN);
     }
-  } else if(kind==='farm') {
-    if(v===1){hall(3,3,16,16,11,BRICK,'hip');put(23,5,7,7,.6,18,TIMBER);put(22,4,9,9,18.6,1,SLATE_SKIN);for(let b=24;b<44;b+=5)slab(3,b,39,2,.6,1.3,crops);}
-    else {hall(3,3,18,12,8,RUST,'hip');for(const a of [26,36]){put(a,3,7,16,.6,7,water);put(a-.5,2.5,8,17,7.6,1,paving);}for(let a=4;a<44;a+=6)slab(a,25,2,19,.6,1.5,crops);}
-    slab(2,20,44,3,.6,.3,soil);
   } else if(kind==='cemetery') {
     const graves=(x,y)=>{put(x,y,2,1,.6,3.5,paving);slab(x,y+1,2,3,.6,.15,soil);};
     if(v===1){hall(17,3,14,10,9,CONC_WALL,'hip');for(const a of [4,11,33,40])for(let b=6;b<44;b+=7)graves(a,b);slab(20,15,8,32);fountain(19,25);}
@@ -112,11 +109,11 @@ export const CIVIC_VARIANT_ROSTER = [['park',1],['largePark',2],['largePark',3],
 export const CIVIC_VARIANT_FAMILIES = CIVIC_VARIANT_ROSTER.map(([kind,side])=>{
   const base=civicSprite(kind,side), n=side*16;
   const alternatives=[1,2].map(v=>{
-    const works = refuseBoxes(kind, side, v);
+    const works = kind==='farm' ? farmBoxes(v) : refuseBoxes(kind, side, v);
     const campus = works ? null : layout(kind,side,v);
     return solidSprite(`civic-${kind}-${side}x${side}-layout-${v}`, works ?? dressCivic(campus.boxes), {
-      hub:n/2, footprint:[side,side], tags:['civic',kind], stamps:campus?.stamps,
-      extent:works ? [] : [box(0,n,0,n,0,52*Math.sqrt(side/3),{})],
+      hub:n/2, footprint:[side,side], tags:kind==='farm' && v===1 ? ['civic',kind,'windpump'] : ['civic',kind], stamps:campus?.stamps,
+      extent:works && kind!=='farm' ? [] : [box(0,n,0,n,0,52*Math.sqrt(side/3),{})],
     });
   });
   registerCivicVariations(base,alternatives);

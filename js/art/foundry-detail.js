@@ -21,7 +21,7 @@ function rust(u,v) {
 // At elevation c the ray is a=(Y+h+c)/2, b=(Y-h+c)/2. Substitution
 // into an elliptical frustum gives one quadratic in q=c-base. A dome
 // adds q²/height². The greater root faces us. Clip it to the top disk.
-function turned(b, material, start=1, finish=1, dome=false) {
+export function turned(b, material, start=1, finish=1, dome=false) {
   const x=centerA(b), y=centerB(b), da=1/width(b), db=1/depth(b);
   const H=height(b), slope=(finish-start)/H, curve=dome ? 1/(H*H) : 0;
   const A=da*da+db*db-slope*slope+curve;

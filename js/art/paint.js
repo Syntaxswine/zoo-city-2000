@@ -82,6 +82,8 @@ export function paintArchitecture(sprite, scale, tint, dusk = 0) {
   const seed = source.name.split("-people-")[0].split("").reduce((s,k)=>Math.imul(s,31)+k.charCodeAt(0)|0,0);
   const phase = (seed>>>9) & 255;
   const sun = 1 - dusk*.72;
+  // Farms have no shopfront uplights. Only the barn glass emits light.
+  const uplight = !sprite.tags.includes("farm");
   const windows = dusk ? new Uint8Array(w*h) : null;
   const toned = {};
   for (const k of KEYS) {
@@ -187,7 +189,7 @@ export function paintArchitecture(sprite, scale, tint, dusk = 0) {
     const blue=rgb[2]*factor+relief*.92+cool-warmth*.08;
     // Shops spill amber light onto their own piers. Setback towers have
     // separate uplights around their bases, fading up the shaft.
-    const lamp = dusk && !emit && !roof ?
+    const lamp = uplight && dusk && !emit && !roof ?
       dusk * (left?1:.57) * (clamp(1-c/14)*.76 + (box.faces.uplit ?
         clamp(1-bottom/24) * (.62 + .38*Math.cos(2.8*local)) : 0)) : 0;
     data[j]=r*(emit?1:1-.55*dusk)+lamp*121;

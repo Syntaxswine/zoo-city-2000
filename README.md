@@ -116,6 +116,11 @@ sign or the copper lantern of an office tower. Above the factories,
 steam rises through sawtooth roofs. Close to the street, look for
 weathered stone, patched asphalt and tyre tracks along the kerb.
 
+On the riverbank, look for a red grain barn and silo, a market garden
+with a turning windpump, or an apple orchard with a packing shed.
+All three farms use the same 2×2 plot and feed the same number of
+villagers. At night the fields go dark and one window stays lit.
+
 **Auto** lighting takes ten minutes of active play from sunrise to sunrise,
 at every simulation speed. Dawn and sunset each last 75 seconds. Pausing,
 opening a menu or switching tabs stops the light clock. Press **/** or

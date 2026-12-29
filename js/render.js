@@ -60,6 +60,7 @@ import { honk } from "./horns.js";
 import { createRailLife } from "./rail-life.js";
 import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
 import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
+import { windpump } from "./art/farm.js";
 import { meadowField, wornPaths } from "./meadow.js";
 import { line as needLine } from "./sim/voice.js";
 
@@ -969,7 +970,10 @@ export function createRenderer(canvas, initialWorld, art) {
           // Let the service colour show through occupied blocks. Keep the
           // yard and depots opaque as landmarks while choosing a site.
           const veil = (tool === "garbage" || tool === "sanitation") && world.zone[i] && !world.civic[i];
-          items.push({ sprite:standing, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
+          if (streetVisible && standing.tags?.includes("windpump")) {
+            const {garden, fan} = windpump(standing,drift+world.variant[i]*.31);
+            items.push({sprite:garden, tx, ty, kind:"building"}, {sprite:fan, tx, ty, kind:"building", alpha:1});
+          } else items.push({ sprite:standing, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
         }
         if (streetVisible && standing && world.zone[i] === ZONE.I && world.tier[i] > 0) {
           street.steam(items, standing, i, tx, ty, art.hires ? S : 1);
