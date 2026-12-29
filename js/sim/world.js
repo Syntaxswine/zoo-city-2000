@@ -94,8 +94,18 @@ export const absent = (world, c) => !!c.pen || (c.held || 0) > world.tick;
 export const idx = (w, tx, ty) => ty * w.w + tx;
 export const inBounds = (w, tx, ty) => tx >= 0 && ty >= 0 && tx < w.w && ty < w.h;
 
+export const CLASSIC_SIDE = 64;
+export const LARGE_SIDE = 128;
+
+/** Player-facing games default to a large map. Keep the original dimensions
+ * for seed-only simulation replays and saves that predate a size choice. */
+export function createCity({ seed, campaign, size = LARGE_SIDE } = {}) {
+  if (size !== LARGE_SIDE && size !== CLASSIC_SIDE) throw new Error("Unknown map size");
+  return createWorld({ seed, campaign, w: size, h: size });
+}
+
 /** A fresh, generated world. */
-export function createWorld({ seed = "zoo", w = 64, h = 64, campaign = false } = {}) {
+export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, campaign = false, extendFrom = null } = {}) {
   const seedNum = seedFromString(String(seed));
   const n = w * h;
   const world = {
@@ -177,23 +187,20 @@ export function createWorld({ seed = "zoo", w = 64, h = 64, campaign = false } =
   };
   for (let i = 0; i < n; i++) world.variant[i] = Math.floor(hash01(i % w, (i / w) | 0, seedNum) * 256);
   if (campaign) world.flags.campaign = { chapter: 0, stable: 0, entered: 0, waste: 0, sewage: 0 };
-  generateTerrain(world);
-  placeStartingRoad(world);
+  generateTerrain(world, extendFrom);
+  if (!extendFrom) placeStartingRoad(world);
+  else world.start = { ...extendFrom.start };
   return world;
 }
 
 // ---------------------------------------------------------------------------
-// Terrain: one river as a biased random walk edge to edge, 1–2 ponds, tree
+// Terrain: one river as a biased random walk edge to edge, ponds, tree
 // clumps. Uses its own stream so the sim stream starts identical for every
 // map size.
 // ---------------------------------------------------------------------------
 
-function generateTerrain(world) {
+function drawRiver(world, rng) {
   const { w, h, terrain } = world;
-  const rng = makeRng(world.seedNum ^ 0x7e11);
-  terrain.fill(TERRAIN.GRASS);
-
-  // River: pick an axis; walk from one edge to the other with lateral drift.
   const vertical = rng.chance(0.5);
   const len = vertical ? h : w;
   const span = vertical ? w : h;
@@ -216,9 +223,45 @@ function generateTerrain(world) {
       terrain[idx(world, tx, ty)] = TERRAIN.WATER;
     }
   }
+}
 
-  // Ponds: 1–2 ellipses on dry land.
-  const ponds = 1 + (rng.chance(0.5) ? 1 : 0);
+// Keep the old map at the same coordinates. Continue each stretch of water
+// leaving its two former edges, including rivers interrupted by a dam.
+// A one-tile bend still shares an edge with the previous row of water.
+function extendRivers(world, old, rng) {
+  const { w, h, terrain } = world;
+  for (let y = 0; y < old.h; y++) terrain.set(old.terrain.subarray(y * old.w, (y + 1) * old.w), y * w);
+  for (const vertical of [true, false]) {
+    const seam = vertical ? old.h : old.w;
+    const span = vertical ? old.w : old.h;
+    const edge = vertical ? h : w;
+    const index = (p, t) => vertical ? t * w + p : p * w + t;
+    for (let p = 0; p < span;) {
+      if (terrain[index(p, seam - 1)] !== TERRAIN.WATER) { p++; continue; }
+      let bank = p;
+      while (p < span && terrain[index(p, seam - 1)] === TERRAIN.WATER) p++;
+      const width = p - bank;
+      let drift = 0;
+      for (let t = seam; t < edge; t++) {
+        drift = Math.max(-1, Math.min(1, drift + rng.next() - .5));
+        const next = Math.max(0, Math.min((vertical ? w : h) - width, bank + Math.round(drift)));
+        for (let k = Math.min(bank, next); k < Math.max(bank, next) + width; k++)
+          terrain[index(k, t)] = TERRAIN.WATER;
+        bank = next;
+      }
+    }
+  }
+}
+
+function generateTerrain(world, old) {
+  const { w, h, terrain } = world;
+  const rng = makeRng(world.seedNum ^ 0x7e11);
+  if (old) extendRivers(world, old, rng);
+  else drawRiver(world, rng);
+
+  // One or two ponds per classic map's worth of new land.
+  const area = w * h - (old ? old.w * old.h : 0);
+  const ponds = Math.max(1, Math.floor(area / (CLASSIC_SIDE ** 2))) * (1 + (rng.chance(0.5) ? 1 : 0));
   for (let p = 0; p < ponds; p++) {
     for (let attempt = 0; attempt < 20; attempt++) {
       const cx = 6 + rng.int(w - 12);
@@ -226,6 +269,7 @@ function generateTerrain(world) {
       if (terrain[idx(world, cx, cy)] === TERRAIN.WATER) continue;
       const rx = 2 + rng.int(3);
       const ry = 1 + rng.int(3);
+      if (old && cx - rx <= old.w && cy - ry <= old.h) continue;
       for (let ty = cy - ry; ty <= cy + ry; ty++) {
         for (let tx = cx - rx; tx <= cx + rx; tx++) {
           if (!inBounds(world, tx, ty)) continue;
@@ -239,7 +283,7 @@ function generateTerrain(world) {
   }
 
   // Trees: clumps until ~18% of land.
-  const land = countLand(world);
+  const land = countLand(world) - (old ? countLand(old) : 0);
   const target = Math.floor(land * 0.18);
   let planted = 0;
   let guard = 0;
@@ -251,6 +295,7 @@ function generateTerrain(world) {
       for (let tx = cx - r; tx <= cx + r; tx++) {
         if (!inBounds(world, tx, ty)) continue;
         const d2 = (tx - cx) ** 2 + (ty - cy) ** 2;
+        if (old && tx < old.w && ty < old.h) continue;
         if (d2 > r * r) continue;
         const i = idx(world, tx, ty);
         if (terrain[i] !== TERRAIN.GRASS) continue;

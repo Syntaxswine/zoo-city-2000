@@ -19,7 +19,8 @@ import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCo
 import { campaignText, CHAPTERS, chapterOf, farmYield, activeInfrastructure, medicalLifespanModifier } from "./sim/progression.js";
 // The chapter goals, written ONCE (progression.js CHAPTERS) and read here for the Rules tab and the new-city form.
 const GOALS = CHAPTERS.filter((c) => c.target).map((c) => c.target.toLocaleString("en-US")).join(" → ");
-import { ZONE, CIVIC, CIVIC_SIDE, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicTiles } from "./sim/world.js";
+import { ZONE, CIVIC, CIVIC_SIDE, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
+import { canExpand } from "./sim/expand.js";
 import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
@@ -90,6 +91,10 @@ export function createUI(app) {
   };
   const overview = $("#overview");
   const atlas = $("#mini") && createAtlas(app);
+  const expansion = $("#expansion");
+  $("#expandMap")?.addEventListener("click", () => {
+    if (app.expandMap()) $("#map").focus({ preventScroll: true });
+  });
   const shortcuts = $("#shortcuts");
   let drawers;
   let tab = "overview";
@@ -566,7 +571,9 @@ export function createUI(app) {
     const name = $("#cityName");
     name.textContent = app.cityName;
     name.title = app.cityName;
-    $("#mode").textContent = campaign ? `Chapter ${campaign.chapter + 1} of ${CHAPTERS.length}` : "Free play";
+    const mode = campaign ? `Chapter ${campaign.chapter + 1} of ${CHAPTERS.length}` : "Free play";
+    $("#mode").textContent = `${mode} · ${w.w} × ${w.h}`;
+    if (expansion) expansion.hidden = !canExpand(w);
     const goal = $("#goal"), brief = $("#brief");
     goal.hidden = !campaign;
     goal.innerHTML = "";
@@ -1703,6 +1710,17 @@ export function createUI(app) {
     dice.addEventListener("click", () => { seed.value = diceSeed(); });
     row.append(seed, dice);
     box.append(row);
+    const sizes = el("div", "row map-size");
+    const sizeLabel = el("label", "", "Map size");
+    const size = el("select");
+    sizeLabel.htmlFor = size.id = `mapSize${++uid}`;
+    for (const [side, name] of [[LARGE_SIDE, "Large"], [CLASSIC_SIDE, "Classic"]]) {
+      const option = el("option", "", `${name} · ${side} × ${side}`);
+      option.value = String(side);
+      size.append(option);
+    }
+    sizes.append(sizeLabel, size);
+    box.append(sizes);
     const row2 = el("div", "row");
     const nd = el("input");
     nd.type = "checkbox";
@@ -1728,7 +1746,7 @@ export function createUI(app) {
     modes.addEventListener("change", () => { campaignNote.hidden = !campaign.checked; });
     box.append(campaignNote);
     const go = el("button", "primary", "FOUND THE CITY");
-    go.addEventListener("click", () => { app.newCity({ seed: seed.value.trim() || "zoo", noDisasters: nd.checked, campaign: campaign.checked }); done(); });
+    go.addEventListener("click", () => { app.newCity({ seed: seed.value.trim() || "zoo", noDisasters: nd.checked, campaign: campaign.checked, size: Number(size.value) }); done(); });
     seed.addEventListener("keydown", (e) => { if (e.key === "Enter") go.click(); });
     const goRow = el("div", "btnrow found-actions");
     goRow.append(go);
@@ -1840,7 +1858,7 @@ export function createUI(app) {
     savesList(box, done, again, exportJson);
     const usage = app.storageUsage();
     const free = Math.max(0, usage.limit - usage.used);
-    const sampleBytes = app.entered ? new TextEncoder().encode(app.exportText()).length : 0;
+    const sampleBytes = app.entered ? new TextEncoder().encode(app.exportText({ compact: true })).length : 0;
     const room = sampleBytes ? ` · roughly ${Math.floor(free / sampleBytes)} more saves this size` : "";
     box.append(el("p", "note", `Used ${formatBytes(usage.used)} of about ${formatBytes(usage.limit)} · about ${formatBytes(free)} free${room}. Autosave keeps exactly one slot per city.`));
     if (app.unsavedExport) box.append(el("p", "note", "The last save was refused by browser storage. Its complete city JSON is preserved below — copy it before leaving this page."));
@@ -1882,6 +1900,7 @@ export function createUI(app) {
     governanceDraft.clear();
     tab = "overview";
     if (overview) overview.scrollTop = 0;
+    if (expansion) expansion.open = false;
     dom.card.dataset.pin = "";
     automaticCoverage = true;
     drawers?.dismiss();

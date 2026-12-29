@@ -22,6 +22,7 @@ import { computeOcclusion } from "./reach.js";
 import { computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields } from "./fields.js";
 import { closeHall, hallStock, resetMeatRoutes } from "./meat.js";
 import { clampUse } from "./use.js";
+import { expandedCity } from "./expand.js";
 
 const C = KNOBS.COST;
 
@@ -667,6 +668,15 @@ export function roadL(world, ax, ay, bx, by, straight = false) {
 
 /** Replay an op from the input log (no re-logging). */
 export function replay(world, entry) {
+  if (entry.op.kind === "expand") {
+    // The replay driver holds the world by reference. Replace the old
+    // stride's scratch buffers and undo state along with the saved layers.
+    const next = expandedCity(world);
+    next.log = world.log;
+    for (const key of Object.keys(world)) if (!Object.hasOwn(next, key)) delete world[key];
+    Object.assign(world, next);
+    return { ok: true };
+  }
   if (entry.op.kind === "undo") return undo(world);
   return apply(world, entry.op, { log: false });
 }

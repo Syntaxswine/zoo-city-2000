@@ -524,15 +524,17 @@ export function createInput(canvas, app) {
     hoverInfo,
     refreshCost,
     previewTool,
-    resetForCity() {
+    resetForCity({ keepTool = false } = {}) {
       // Keep the previous city's bulldozer, species mask and partial drag
       // from carrying over to a freshly founded or loaded city.
       state.drag = state.pan = state.hover = state.lastHover = null;
       state.mouse.inside = false;
-      state.use = 0;
-      state.density = chapterOf(app.world) < 2 ? 1 : 3;
+      if (!keepTool) {
+        state.use = 0;
+        state.density = chapterOf(app.world) < 2 ? 1 : 3;
+      }
       clearPins();
-      setTool("R");
+      setTool(keepTool ? state.tool : "R");
     },
     toggleDensity() { command("H", { preventDefault() {} }); },
     pinCitizen(id) {

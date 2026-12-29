@@ -59,6 +59,11 @@ export function activeInfrastructure(w, i) {
   return served(w, i) && civicTiles(w, i).every(j => !w.burning[j] && !w.rubble[j] && !w.flooded[j]);
 }
 
+const INFRASTRUCTURE = {
+  [CIVIC.DOCTOR]: "doctor", [CIVIC.HOSPITAL]: "hospital", [CIVIC.FARM]: "farm",
+  [CIVIC.SANITATION]: "sanitation", [CIVIC.GARBAGE]: "garbage",
+};
+
 export function computeInfrastructure(w) {
   const n = w.w * w.h;
   const covers = { doctor: new Uint8Array(n), hospital: new Uint8Array(n), sanitation: new Uint8Array(n), garbage: new Uint8Array(n) };
@@ -67,7 +72,7 @@ export function computeInfrastructure(w) {
   const dumps = [], depots = [];
   let seen;
   for (let i = 0; i < n; i++) {
-    const kind = ({ [CIVIC.DOCTOR]: "doctor", [CIVIC.HOSPITAL]: "hospital", [CIVIC.FARM]: "farm", [CIVIC.SANITATION]: "sanitation", [CIVIC.GARBAGE]: "garbage" })[w.civic[i]];
+    const kind = INFRASTRUCTURE[w.civic[i]];
     if (!kind) continue;
     total[kind]++;
     if (kind === "sanitation" || kind === "garbage") {

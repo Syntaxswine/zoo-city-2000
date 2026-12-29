@@ -4,15 +4,15 @@ import { TERRAIN, CIVIC, ZONE } from "./sim/world.js";
 import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
 
 function shade(w, i) {
-  if (w.burning[i]) return "#db382a";
-  if (w.road[i]) return "#fbf0cc";
-  if (w.rail[i] || w.wall[i]) return "#3d433c";
-  if (w.terrain[i] === TERRAIN.WATER || w.flooded[i]) return "#4b929e";
-  if (w.civic[i]) return w.civic[i] <= CIVIC.LARGE_PARK_PART ? "#377658" : "#864e43";
-  if (w.zone[i] === ZONE.R) return "#38624a";
-  if (w.zone[i] === ZONE.C) return "#335a86";
-  if (w.zone[i] === ZONE.I) return "#ce8433";
-  return w.terrain[i] === TERRAIN.TREE ? "#698855" : "#acb870";
+  if (w.burning[i]) return 0xdb382a;
+  if (w.road[i]) return 0xfbf0cc;
+  if (w.rail[i] || w.wall[i]) return 0x3d433c;
+  if (w.terrain[i] === TERRAIN.WATER || w.flooded[i]) return 0x4b929e;
+  if (w.civic[i]) return w.civic[i] <= CIVIC.LARGE_PARK_PART ? 0x377658 : 0x864e43;
+  if (w.zone[i] === ZONE.R) return 0x38624a;
+  if (w.zone[i] === ZONE.C) return 0x335a86;
+  if (w.zone[i] === ZONE.I) return 0xce8433;
+  return w.terrain[i] === TERRAIN.TREE ? 0x698855 : 0xacb870;
 }
 
 export function createAtlas(app) {
@@ -21,19 +21,29 @@ export function createAtlas(app) {
   const map = document.getElementById("map");
   const atlas = document.getElementById("atlas");
   const raster = document.createElement("canvas");
+  const ctx = raster.getContext("2d");
+  let pixels;
   const margins = document.getElementById("margins");
   const rose = margins.firstElementChild;
   // The small world raster is rebuilt on a month or edit. Panning only
   // moves the view frame, and never redraws the isometric sprites.
   function paint() {
     const w = app.world;
-    raster.width = w.w;
-    raster.height = w.h;
-    const ctx = raster.getContext("2d");
-    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
-      ctx.fillStyle = shade(w, x + y * w.w);
-      ctx.fillRect(x, y, 1, 1);
+    // One canvas upload per edit or month, even at 16,384 tiles.
+    if (!pixels || raster.width !== w.w || raster.height !== w.h) {
+      raster.width = w.w;
+      raster.height = w.h;
+      pixels = ctx.createImageData(w.w, w.h);
     }
+    const { data } = pixels;
+    for (let i = 0; i < w.w * w.h; i++) {
+      const rgb = shade(w, i);
+      data[i * 4] = rgb >> 16;
+      data[i * 4 + 1] = (rgb >> 8) & 255;
+      data[i * 4 + 2] = rgb & 255;
+      data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
     const paper = mini.getContext("2d");
     const k = mini.width / (w.w + w.h);
     paper.resetTransform();

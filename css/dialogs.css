@@ -269,7 +269,8 @@
 .setting .note { grid-column: 2; }
 .setting label { cursor: pointer; }
 .setting.lighting { grid-template-columns: 1fr auto; align-items: center; }
-.setting.lighting select { min-width: 104px; min-height: 34px; padding: 3px 8px; font: 600 14px var(--sans); }
+.setting.lighting select, .map-size select { min-width: 104px; min-height: 34px; padding: 3px 8px; font: 600 14px var(--sans); }
+.map-size select { flex: 1; }
 .setting.lighting .note { grid-column: 1/-1; }
 .setting input:disabled + label { color: var(--dim); cursor: default; }
 .modalbox .cash-grant { flex-wrap: wrap; margin-left: 28px; }

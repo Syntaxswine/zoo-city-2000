@@ -13,7 +13,7 @@ once. **Campaign** is a five-chapter river settlement: sustain 100 → 400 →
 800 → 1,200 villagers to open successive tools, then build freely in the
 metropolis. Riverbank farms improve from 25 to 400 villagers supported per
 farm; Chapter 4 introduces sanitation, garbage collection and a cleanup goal.
-Existing saves load as Free Play cities. See [the campaign guide](docs/CAMPAIGN.md)
+Saves from before Campaign load in Free Play. See [the campaign guide](docs/CAMPAIGN.md)
 and [Governance](docs/GOVERNANCE.md) — the Governor's Mansion, meat regulation,
 sentencing, oversight, cleaners, scrubbers, food aid and community programmes.
 
@@ -42,6 +42,19 @@ node tools/shots.mjs --sheet  # every sprite family to docs/shots/*.png
 
 The game runs from source without a build step or runtime dependencies.
 Use Node 22 or newer for the tools.
+
+## Map size
+
+**New game** starts both modes on **Large** by default. Its 128 × 128 map
+has 16,384 tiles. Choose **Classic** for the original 64 × 64 map and seed
+layout. Click or drag the minimap to jump across town at your current zoom.
+
+To grow an existing Classic city, open **Reports → Overview → Expand map**
+under the minimap and choose **Create larger copy**. Streets and addresses
+stay in the northern quarter of the diamond. The river continues across the
+new land. The copy opens paused at the same spot and gets its own autosave
+under “Greater” followed by the city name. The original saves remain intact.
+If browser storage is full, the game stays in the original city.
 
 ## Finding your way around
 

@@ -227,6 +227,10 @@ button.tool .label:empty { display: none; }
   line-height: 1; top: 7px; left: 8px;
 }
 #atlas::after { inset: auto 8px 7px auto; }
+#expansion { margin: -5px 0 10px; font-size: 13px; }
+#expansion summary { color: var(--accent); cursor: pointer; font-weight: 700; padding-block: 5px; }
+#expansion p { margin: 2px 0 8px; line-height: 1.45; }
+#expansion button { min-height: 32px; }
 #goal { padding: 10px; background: #e9ebd7; border-left: 3px solid var(--accent); }
 #goal h3 { margin-top: 0; letter-spacing: .04em; }
 #goal progress { display: block; width: 100%; height: 8px; margin: 0 0 4px; }

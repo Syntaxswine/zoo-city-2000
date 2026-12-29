@@ -49,11 +49,11 @@ so tuning changes one file.
 2. **Determinism.** No `Math.random` anywhere under `js/`. Three seeded
    streams: `sim` (economy, growth, citizens, events), `names`, `walkers`.
    A name change never perturbs the city; walkers never write sim state.
-   Same seed + same input log ⇒ identical state hash.
+   Same initial size, mode, seed and input log ⇒ identical state hash.
 3. **Money is integer §.** Every cash change goes through `budget.post(world,
    kind, amount)`; every line is rounded to whole § before posting; the ledger
    re-sums to `cash` exactly. `check.mjs` greps for any other `cash +=`.
-4. **Projection.** 64×32-pixel tiles on a 64×64-tile map, `toScreen` returns the NORTH vertex, +tx
+4. **Projection.** 64×32-pixel tiles on a 128×128 or 64×64 map. `toScreen` returns the NORTH vertex, +tx
    down-right, +ty down-left, light upper-left, painter back-to-front by
    (tx+ty), bottom-up within a cell, movers fractional. (`js/iso/iso.js`)
 5. **Art is text.** Every sprite is rows of palette keys; built things are box
@@ -91,7 +91,8 @@ so tuning changes one file.
 
 ## 2. The map
 
-- **64×64 tiles**, flat. Per tile (typed arrays, index `i = ty*w + tx`):
+- **128×128 tiles** for new games by default, or **64×64** for Classic.
+  The ground is flat. Per tile (typed arrays, index `i = ty*w + tx`):
   `terrain` (0 grass, 1 water, 2 tree), `road` (0 none, 1 road, 2 bridge),
   `zone` (0 none, 1 R, 2 C, 3 I), `maxTier` (1 or 3; default 3), `tier`
   (0..3), `civic` (0 none, 1 park, 2 zoo anchor, 3 zoo part), `burning`
@@ -102,9 +103,9 @@ so tuning changes one file.
   otherwise a checkbox mask for predator, prey and all 14 species — the
   player's line on lots and roads; §7.8),
   `rail` (0 none, 1 rail, 2 station; §7.9).
-- Seeded generation: one river 2–3 tiles wide as a biased random walk from one
-  edge to the opposite edge (never straight); 1–2 ponds; tree clumps by seeded
-  blue-noise clusters covering ~18% of land; the rest grass.
+- A seed generates a river 2–3 tiles wide from one edge to the opposite
+  edge, one or two ponds per 4,096 tiles, and tree clumps on about 18% of
+  dry land. A Classic city can grow into a separate Large copy (§15).
 - **Bridges are in v1.** A road painted over water is a bridge (§40, upkeep
   ×3), drawn as a deck box on two piers. This is the answer to "the river
   cuts the map in half".
@@ -1426,7 +1427,7 @@ culture[i]     0 none · 1 a Gallery · 2 an Amphitheater                   — 
                (reach.floodBudget): whole distance layers nearest first through the walls the way a smell goes, the
                final layer taken in ASCENDING TILE INDEX — exact, deterministic, no RNG. Water and open ground count;
                walls are never entered and never counted; near an edge the flood reaches farther in to fill the budget;
-               a sealed quarter leaves it short. 64×64 → 2,048 and 512 tiles.
+               a sealed quarter leaves it short. Classic → 2,048 and 512 tiles. Large → 8,192 and 2,048 tiles.
 K              mean over living, housed, PRESENT animals of KNOWLEDGE[knowledge[home]]/100 (Library 50, University 100)
 Cap            = (1200 + 150·parks + 500·large parks + festival + 600·K − 400·watched) · (1 + 0.5·H)      ← the absolute channel
 CULTURE mood   +4 under a Gallery, +8 under an Amphitheater (moodTerms, sayable; children's floor of 50 hides it)
@@ -2491,13 +2492,22 @@ scaled ×2 beside their twins.
 
 ## 15. Save (`js/sim/save.js`)
 
-- JSON: `{ version: 1, seed, tick, cash, rates, tiles (typed arrays as plain
+- JSON: `{ version: 1, seed, w, h, tick, cash, rates, tiles (typed arrays as plain
   arrays), citizens, households, valves, events, history, rngs, log,
   festivalBonus, flags }`. Derived and NOT saved: roadDist, Pol, LV, traffic,
   paths, occupant/staff counts (all rebuilt on load by `rebuildDerived`).
 - **The input log** `log: [{t, op}]` is every player op with its tick.
   `check.mjs` replays the log from the seed and requires the same hash; save
   at year 10 → load → 10 more years must hash-equal the straight run.
+- **Expansion** copies a Classic city into the northern quarter of a Large
+  map. Its coordinates stay fixed. `expandedCity` remaps tile IDs in live
+  and historical records and rebuilds derived fields. To replay, start at
+  the `expand` entry's `from` size if present, otherwise the saved size.
+  Apply earlier operations at their original width. The expansion clears
+  construction undo history like a load. It costs no cash or simulation time.
+- **Large browser saves** store sparse tile layers in `tileEdits` as flat
+  index and value pairs. The omitted tiles default to zero, or 3 for
+  `maxTier`. Exports and simulation hashes always use the plain arrays.
 - **Browser slots** (`js/slots.js`, DOM-free): any number of named manual
   slots per city plus exactly one overwritten autosave. The index is
   `zoo.slots:<city>` and values are `zoo.slot:<city>:<id>`; ids are counters
@@ -2540,6 +2550,7 @@ scaled ×2 beside their twins.
 
 ```js
 // js/sim/world.js
+createCity({ seed, campaign, size = 128 }) → world     // player-facing map sizes are 128 and 64
 createWorld({ seed, w = 64, h = 64 }) → world           // terrain generated, starting edge road, cash 20000, rates {R:8,C:8,I:8}
 idx(world, tx, ty) → i ;  inBounds(world, tx, ty)
 // js/sim/tick.js

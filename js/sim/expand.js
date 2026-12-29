@@ -1,0 +1,52 @@
+// Expansion is an explicit fork of a saved city. The old square occupies
+// (0,0)..(63,63) so existing addresses, news lines and camera points still
+// describe the same places. Only the row stride of stored tile IDs changes.
+import { CLASSIC_SIDE, LARGE_SIDE, createWorld } from "./world.js";
+import { TILE_ARRAYS, toPlain, fromPlain } from "./save.js";
+import { KIND } from "./life.js";
+import { remapLegacy } from "./legacy.js";
+
+const ADDRESSES = new Set([KIND.BORN, KIND.ARRIVED, KIND.MOVED, KIND.HIRED,
+  KIND.LOST_JOB, KIND.LEFT_HOME, KIND.ZONED_OUT, KIND.BURGLED]);
+
+export function canExpand(world) {
+  return world.w === CLASSIC_SIDE && world.h === CLASSIC_SIDE;
+}
+
+export function expandedCity(source) {
+  if (!canExpand(source)) throw new Error("Only a classic map can be expanded");
+  const { w, h, seed } = source;
+  const tile = i => Number.isInteger(i) && i >= 0 && i < w * h ? Math.floor(i / w) * LARGE_SIDE + i % w : i;
+  const region = createWorld({ seed, w: LARGE_SIDE, h: LARGE_SIDE, extendFrom: source });
+  const data = toPlain(source);
+  data.w = data.h = LARGE_SIDE;
+  for (const key of TILE_ARRAYS) {
+    if (!data[key]) continue;
+    const layer = region[key];
+    for (let y = 0; y < h; y++) layer.set(source[key].subarray(y * w, (y + 1) * w), y * LARGE_SIDE);
+    data[key] = Array.from(layer);
+  }
+
+  // Most residents inherit their household's address in storage. Avoid
+  // creating an explicit home for those citizens or for children in care.
+  for (const family of data.households) family.home = tile(family.home);
+  for (const person of data.citizens) {
+    for (const key of ["home", "job", "heldAt"]) if (key in person) person[key] = tile(person[key]);
+    for (const event of person.life || []) if (ADDRESSES.has(event[1])) event[2] = tile(event[2]);
+  }
+  if (data.legacy) data.legacy = data.legacy.map(row => remapLegacy(row, tile));
+  for (const group of [data.campers, data.events.files, data.events.arrests, data.events.centenaries])
+    for (const entry of group || []) if ("tile" in entry) entry.tile = tile(entry.tile);
+
+  for (const key of ["halls", "demand", "dry"]) {
+    const entries = data.meatStats?.[key];
+    if (entries) data.meatStats[key] = Object.fromEntries(
+      Object.entries(entries).map(([i, value]) => [tile(Number(i)), value]));
+  }
+  // Historical inputs belong to the size at which they were performed.
+  // Replay the old seed and original operations up to this exact boundary.
+  data.log.push({ t: source.tick, op: { kind: "expand", from: source.w, size: LARGE_SIDE } });
+  // Normal load reconstructs station doors, commutes, coverage, etc. at
+  // the new stride without advancing a month or drawing from either RNG.
+  return fromPlain(data);
+}

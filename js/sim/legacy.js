@@ -69,6 +69,17 @@ export function decodeLegacy(code) {
   });
 }
 
+// Only fields 8 and 9 are addresses. Keep names, identities, flags and
+// unknown record versions byte-for-byte when a city gets a wider map.
+export function remapLegacy(code, tile) {
+  const record = decodeLegacy(code);
+  if (!record) return code;
+  const fields = code.split("|");
+  if (record.origin >= 0) fields[8] = encN(tile(record.origin));
+  if (record.home >= 0) fields[9] = encN(tile(record.home));
+  return fields.join("|");
+}
+
 const EMPTY = Object.freeze([]);
 const INDEX = new WeakMap();
 

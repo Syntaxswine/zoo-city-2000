@@ -16,11 +16,12 @@
 // button posts an op because it changes the city; being caught up on the news
 // changes nothing, so it is a preference and the sim never hears of it.
 
-import { createWorld } from "./sim/world.js";
+import { createCity } from "./sim/world.js";
+import { canExpand, expandedCity } from "./sim/expand.js";
 import { zoomCamera } from "./iso/zoom.js";
 import { tick, dateOf } from "./sim/tick.js";
 import { apply, undo } from "./sim/ops.js";
-import { save, load } from "./sim/save.js";
+import { save, load, exportSlot } from "./sim/save.js";
 import { computeFields, recountRosters } from "./sim/fields.js";
 import { art } from "./art/index.js";
 import { toScreen, HALF_H } from "./iso/iso.js";
@@ -106,7 +107,7 @@ app.pinCitizen = (id) => {
   return pinAndCentre(app, id);
 };
 
-function adopt(world, name, { paused = false } = {}) {
+function adopt(world, name, { paused = false, expanded = false } = {}) {
   app.stopFollowing();
   app.world = world;
   app.cityName = name;
@@ -121,27 +122,54 @@ function adopt(world, name, { paused = false } = {}) {
   if (!world.last) { computeFields(world); recountRosters(world); }
   if (app.renderer) app.renderer.setWorld(world);
   if (app.walkers) app.walkers.setWorld(world);
-  app.overlays = "off";
-  app.input?.resetForCity();
+  if (!expanded) app.overlays = "off";
+  app.input?.resetForCity({ keepTool: expanded });
   if (app.ui) app.ui.setWorld();
   // Look into the city from the edge road. On a narrow map (or when a
   // previous city left the camera zoomed in), keep the junction on screen.
   const inX = Math.sign(world.w / 2 - world.start.tx);
   const inY = Math.sign(world.h / 2 - world.start.ty);
   const step = Math.min(6, canvas.width / (230 * app.camera.zoom), canvas.height / (120 * app.camera.zoom));
-  centreOn(world.start.tx + step * inX, world.start.ty + step * inY);
+  if (!expanded) centreOn(world.start.tx + step * inX, world.start.ty + step * inY);
   if (app.walkers) app.walkers.notify();
   if (world.events.choice) { app.paused = true; app.ui.showChoice(); }
   store.set(LAST, name);
   document.title = `ZOO CITY 2000 — ${name}`;
 }
 
-app.newCity = ({ seed, noDisasters, campaign = false }) => {
-  const world = createWorld({ seed, campaign });
+function unusedName(base) {
+  const names = new Set(app.slots().map(slot => slot.city));
+  let name = base;
+  for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+  return name;
+}
+
+app.newCity = ({ seed, noDisasters, campaign = false, size }) => {
+  const world = createCity({ seed, campaign, size });
   if (noDisasters) apply(world, { kind: "toggle", key: "noDisasters", value: true });
-  adopt(world, String(seed));
+  // Playing the same seed at another size must not replace an old autosave.
+  adopt(world, unusedName(world.seed));
   // A farm needs a road TOUCHING it, not a road joined to the town's — the machine never checks the connection, so the words must not promise one.
   app.ui.flash(campaign ? "Start with a farm on the riverbank beside a road, then zone homes." : "Drag near the starting road to zone your first homes.");
+};
+
+// Save under a fresh city name before switching worlds. Near the browser
+// quota a failed write must leave both the old saves and live city intact.
+app.expandMap = () => {
+  if (!canExpand(app.world)) return false;
+  const name = unusedName(`Greater ${app.cityName}`);
+  const world = expandedCity(app.world);
+  const json = save(world, { compact: true });
+  const result = writeSlot(store, name, "Autosave", json, "auto");
+  if (!result.ok) {
+    app.ui.flash(`Couldn’t save the larger copy. ${result.reason}. Your city is unchanged.`);
+    return false;
+  }
+  adopt(world, name, { paused: true, expanded: true });
+  app.input.syncCamera();
+  rememberSave(name, json, result, true);
+  app.ui.flash(`${name} · ${world.w} × ${world.h} · Saved and paused. Your original saves are unchanged.`);
+  return true;
 };
 
 app.doOp = (op) => {
@@ -180,14 +208,14 @@ function rememberSave(name, json, result, manual) {
   } else {
     // A quota failure must not strand the city in memory: the saves panel
     // immediately exposes exactly this JSON for copying somewhere safe.
-    app.unsavedExport = json;
+    app.unsavedExport = exportSlot(json);
   }
-  return { ...result, json };
+  return { ...result, json: result.ok ? json : app.unsavedExport };
 }
 
 /** Write a named manual slot for the current city, or replace one by id. */
 app.saveAs = (slotName, replaceId = null) => {
-  const json = save(app.world);
+  const json = app.exportText({ compact: true });
   return rememberSave(app.cityName, json, writeSlot(store, app.cityName, slotName, json, "manual", replaceId), true);
 };
 
@@ -198,7 +226,7 @@ app.save = (name = app.cityName, quiet = false, auto = false) => {
     app.title.showPanel("saves", "name");
     return { ok: true, panel: true };
   }
-  const json = save(app.world);
+  const json = app.exportText({ compact: true });
   const result = rememberSave(name, json, writeSlot(store, name, "Autosave", json, "auto"), false);
   if (!quiet && !result.ok) app.ui.flash(`Autosave failed: ${result.reason}. Open SAVE to copy the city JSON.`);
   return result;
@@ -222,7 +250,7 @@ app.load = () => {
 };
 
 app.slots = (city = null) => city == null ? listAllSlots(store) : listSlots(store, city);
-app.slotText = (city, id) => readSlot(store, city, id)?.json || "";
+app.slotText = (city, id) => exportSlot(readSlot(store, city, id)?.json || "");
 app.storageUsage = () => ({ used: bytesUsed(store), limit: STORAGE_BUDGET });
 app.loadSlot = (city, id) => {
   const slot = readSlot(store, city, id);
@@ -231,7 +259,7 @@ app.loadSlot = (city, id) => {
   catch (e) { app.ui.flash(`Load failed: ${e.message}`); return false; }
 };
 app.deleteSlot = (city, id) => deleteSlot(store, city, id);
-app.exportText = () => save(app.world);
+app.exportText = options => save(app.world, options);
 app.importText = (text) => {
   const world = load(text.trim());
   const name = `${world.seed}-import`;
@@ -405,7 +433,7 @@ function boot() {
   let name = lastName || "zoo";
   let resumed = false;
   if (slot) { try { world = load(slot.json); resumed = true; } catch { world = null; } }
-  if (!world) { name = "zoo"; world = createWorld({ seed: name }); }
+  if (!world) { name = "zoo"; world = createCity({ seed: name }); }
   app.world = world;
   app.cityName = name;
   app.renderer = createRenderer(canvas, world, art);

@@ -9,7 +9,7 @@ import { policy } from './governance.js';
 // measured steps. Property value never imports this module or reads a route.
 
 import { KNOBS } from "./rules.js";
-import { ZONE, anchorOf, footprintOf, capacityOf, absent, isMarket, clearZoneTiles } from "./world.js";
+import { CIVIC, ZONE, anchorOf, footprintOf, capacityOf, absent, isMarket, clearZoneTiles } from "./world.js";
 import { WALK, TILE, dial, doorsOf, nodePath } from "./fields.js";
 import { DIET_OF } from "./species.js";
 import { removeCitizen } from "./citizens.js";
@@ -195,7 +195,10 @@ function routeResult(world, prev, door, hall, cost) {
 
 function hallCandidates(world, opts) {
   const byDoor = new Map();
-  for (let hall = 0; hall < world.w * world.h; hall++) {
+  // Many homes ask this each month. Look up actual market anchors before
+  // testing supply rules, instead of checking trade policy on open land.
+  const sites = world.civic;
+  for (let hall = sites.indexOf(CIVIC.MARKET); hall >= 0; hall = sites.indexOf(CIVIC.MARKET, hall + 1)) {
     if (!isHall(world, hall)) continue;
     if (opts.space && hallStock(world, hall) >= KNOBS.MEAT_CAP) continue;
     if (opts.penSpace && penCount(world, hall) >= penCapacity(world, hall)) continue;
@@ -229,6 +232,10 @@ export function hallReach(world, lot, max = KNOBS.MEAT_ROAD, opts = {}) {
   const key = `${lot}|${Number.isFinite(max) ? max : "inf"}|${opts.space ? 1 : 0}|${opts.penSpace ? 1 : 0}`;
   if (world._meatReach.has(key)) return world._meatReach.get(key);
   const candidates = hallCandidates(world, opts);
+  if (!candidates.size) {
+    world._meatReach.set(key, null);
+    return null;
+  }
   let bestHall = -1;
   let bestDoor = -1;
   let bestCost = Infinity;

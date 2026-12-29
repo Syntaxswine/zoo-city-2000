@@ -7,7 +7,7 @@ import { POLICIES } from './governance.js';
 // id maps. Paths are re-derived BEFORE the first tick so a loaded city and
 // the straight run see the same traffic — the save/load hash invariant.
 
-import { createWorld, jobsOf } from "./world.js";
+import { createWorld, jobsOf, LARGE_SIDE } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
 import { computeFields, recountRosters, commutePath, doorsOf } from "./fields.js";
@@ -19,7 +19,7 @@ import { refreshLast } from "./tick.js";
 import { migrateLegacyNames } from "./legacy.js";
 import { normalizeUse } from "./use.js";
 
-const TILE_ARRAYS = ["terrain", "road", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "meat", "big", "theme", "since", "cam", "mansion"];
+export const TILE_ARRAYS = Object.freeze(["terrain", "road", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "meat", "big", "theme", "since", "cam", "mansion"]);
 
 // This expanded shape is the pre-Part-B save shape. stateHash deliberately
 // keeps using it: storage compaction must not redefine simulation identity.
@@ -89,8 +89,48 @@ export function toPlain(world) {
   return o;
 }
 
-export function save(world) {
-  return JSON.stringify(toPlain(world));
+// A large map has over 300,000 layer entries, most of them empty. For
+// browser slots store sparse layers as flat (index, value) pairs. Dense
+// layers, exported files and the state hash keep their ordinary arrays.
+export function save(world, { compact = false } = {}) {
+  const data = toPlain(world);
+  if (compact && world.w === LARGE_SIDE && world.h === LARGE_SIDE) {
+    data.tileEdits = {};
+    for (const k of TILE_ARRAYS) {
+      const layer = data[k];
+      if (!layer || k === "variant" || k === "terrain") continue;
+      const base = k === "maxTier" ? 3 : 0;
+      const pairs = [];
+      for (let i = 0; i < layer.length; i++) if (layer[i] !== base) pairs.push(i, layer[i]);
+      if (pairs.length * 3 >= layer.length) continue;
+      data.tileEdits[k] = pairs;
+      delete data[k];
+    }
+  }
+  return JSON.stringify(data);
+}
+
+function unpack(data) {
+  if (!data.tileEdits) return data;
+  const n = LARGE_SIDE ** 2;
+  if (data.w !== LARGE_SIDE || data.h !== LARGE_SIDE) throw new Error("Invalid map size for compact save");
+  for (const [k, pairs] of Object.entries(data.tileEdits)) {
+    if (!TILE_ARRAYS.includes(k) || Object.hasOwn(data, k) || !Array.isArray(pairs) || pairs.length % 2)
+      throw new Error("Invalid map layer");
+    const layer = new Array(n).fill(k === "maxTier" ? 3 : 0);
+    for (let i = 0; i < pairs.length; i += 2) {
+      const tile = pairs[i];
+      if (!Number.isInteger(tile) || tile < 0 || tile >= n) throw new Error("Invalid tile index");
+      layer[tile] = pairs[i + 1];
+    }
+    data[k] = layer;
+  }
+  delete data.tileEdits;
+  return data;
+}
+
+export function exportSlot(json) {
+  return json && json.includes('"tileEdits":') ? JSON.stringify(unpack(JSON.parse(json))) : json;
 }
 
 export function fromPlain(o) {
@@ -167,7 +207,7 @@ export function fromPlain(o) {
 }
 
 export function load(json) {
-  return fromPlain(JSON.parse(json));
+  return fromPlain(unpack(JSON.parse(json)));
 }
 
 /** Rebuild everything derived, in the order the tick expects. */
