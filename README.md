@@ -113,9 +113,19 @@ keyboard reference, including pause, speed, layers, news, zoom and city manageme
 
 ## A closer look at the city
 
-Scroll or use `+` and `−` to move between 1×, 2×, 3× and 4×. At 1×, look
-for the gardens between homes, the paved service lanes at the mills and the
-continuous shopfronts downtown. A full market has nine individual stalls.
+Scroll or use `+` and `−` to move through **¼×, ½×, 1×, 2×, 3× and 4×**.
+Keep zooming out to fit the whole city on screen. On large displays,
+the view switches to Fit as soon as the map fits.
+Click the zoom number or press **Home** to jump straight to **Fit**.
+The light rectangle marks your previous view. Zoom in with `+` toward
+that area, or press **Home** again to restore the exact view.
+Click or tap a neighborhood to visit it
+at 1×. The first tap in Fit only moves the camera, even with a construction
+tool selected.
+
+At 1×, look for the gardens between homes, the paved service lanes at
+the mills and the continuous shopfronts downtown. A full market has nine
+individual stalls.
 As it grows, the back rows move into a glazed hall with a clock.
 
 At 2× you can pick out roof shapes and trim. At 3× and 4× the game uses

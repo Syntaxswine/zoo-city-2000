@@ -182,6 +182,7 @@ export function createInput(canvas, app) {
   }
 
   function refreshCost() {
+    if (app.camera.fit) return;
     const op = state.drag ? dragOp() : state.hover && hoverOp(state.hover[0], state.hover[1]);
     if (!op) { state.cost = null; app.ui.setCost(""); return; }
     const plan = costOf(world(), op);
@@ -211,6 +212,12 @@ export function createInput(canvas, app) {
     const [sx, sy] = screenXY(e);
     state.mouse = { x: sx, y: sy, inside: true };
     const tile = app.renderer.pick(sx, sy, app.camera);
+    if (app.camera.fit) {
+      // Even with a bulldozer selected, a tap here only navigates.
+      if (e.button === 0 && tile) app.visitTile(...tile);
+      e.preventDefault();
+      return;
+    }
     state.hover = tile;
     if (tile) state.lastHover = tile;
     syncThoughts(tile); // touch can begin here without a preceding pointermove
@@ -357,6 +364,7 @@ export function createInput(canvas, app) {
       case "/": app.toggleDusk(); break;
       case "r": case "R": app.news.toggle(); break;
       case "+": case "=": app.zoomAt(1); repickAfterCameraMove(); break;
+      case "Home": app.toggleFit(); break;
       case "-": case "_": app.zoomAt(-1); repickAfterCameraMove(); break;
       case "?": app.ui.openHelp(); break;
       case "n": case "N": app.ui.openNewCity(); break;
@@ -417,7 +425,7 @@ export function createInput(canvas, app) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (app.ui.modalOpen()) { if (key === "Backspace") e.preventDefault(); return; }
-    if (key === " " || key === "Backspace" || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
+    if (key === " " || key === "Backspace" || key === "Home" || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
     if (PAN_KEYS[e.code]) {
       held.add(e.code);
       return;
@@ -443,6 +451,7 @@ export function createInput(canvas, app) {
     }
     if (dx || dy) {
       app.stopFollowing?.();
+      if (app.camera.fit) app.zoomAt(1);
       const s = (PAN_SPEED * dt) / app.camera.zoom;
       app.camera.x += dx * s;
       app.camera.y += dy * s;
@@ -452,6 +461,7 @@ export function createInput(canvas, app) {
 
   // ---- what the renderer and the card need --------------------------------------------------
   function hoverForRenderer() {
+    if (app.camera.fit) return null;
     const w = world();
     const h = { tx: -1, ty: -1, pinned: false, pinnedCitizen: state.pinnedCitizen, drag: null, ghost: null };
     if (state.pinned != null) { h.tx = state.pinned % w.w; h.ty = (state.pinned / w.w) | 0; h.pinned = true; }
@@ -524,6 +534,10 @@ export function createInput(canvas, app) {
     hoverInfo,
     refreshCost,
     previewTool,
+    resetGesture() {
+      state.pan = state.drag = state.cost = null;
+      app.ui.setCost("");
+    },
     resetForCity({ keepTool = false } = {}) {
       // Keep the previous city's bulldozer, species mask and partial drag
       // from carrying over to a freshly founded or loaded city.

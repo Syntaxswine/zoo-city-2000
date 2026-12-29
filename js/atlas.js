@@ -2,6 +2,7 @@
 // rectangle, including the half-tile at each edge of the isometric diamond.
 import { TERRAIN, CIVIC, ZONE } from "./sim/world.js";
 import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
+import { restoreCamera } from "./iso/zoom.js";
 
 function shade(w, i) {
   if (w.burning[i]) return 0xdb382a;
@@ -24,6 +25,7 @@ export function createAtlas(app) {
   const ctx = raster.getContext("2d");
   let pixels;
   const margins = document.getElementById("margins");
+  const survey = document.getElementById("survey");
   const rose = margins.firstElementChild;
   // The small world raster is rebuilt on a month or edit. Panning only
   // moves the view frame, and never redraws the isometric sprites.
@@ -57,10 +59,11 @@ export function createAtlas(app) {
   let previous = "";
   function position() {
     const { camera: c, world: w } = app;
-    const stamp = [c.x, c.y, c.zoom, map.width, map.height, w.w, w.h].join("/");
+    const stamp = [c.x, c.y, c.zoom, c.fit?.x, c.fit?.y, c.fit?.zoom, map.width, map.height, w.w, w.h].join("/");
     if (stamp === previous) return;
     previous = stamp;
     const pct = 100 / (w.w + w.h);
+    frame.hidden = !!c.fit;
     frame.style.left = (c.x / HALF_W + w.h) * pct + "%";
     frame.style.top = c.y / HALF_H * pct + "%";
     frame.style.width = (map.width / c.zoom / HALF_W) * pct + "%";
@@ -74,6 +77,16 @@ export function createAtlas(app) {
     const east = w.w * HALF_H * c.zoom, west = w.h * HALF_H * c.zoom;
     const point = (u, v) => `${u}px ${v}px`;
     const boundary = [point(x,y), point(x + 2*east,y + east), point(x + 2*(east-west),y + east + west), point(x - 2*west,y + west)];
+    // Move the minimap's viewport marker onto the full-size survey.
+    // Clip to the diamond when the old view straddles the map edge.
+    if (c.fit) {
+      survey.style.clipPath = `polygon(${boundary.join(",")})`;
+      const box = survey.firstElementChild.style;
+      box.left = x + c.fit.x * c.zoom + "px";
+      box.top = y + c.fit.y * c.zoom + "px";
+      box.width = width * c.zoom / c.fit.zoom + "px";
+      box.height = height * c.zoom / c.fit.zoom + "px";
+    }
     margins.style.clipPath = `polygon(evenodd, 0 0,100% 0,100% 100%,0 100%,0 0,${boundary.join(",")},${boundary[0]})`;
     // Diagonal distance to the map's four sides in vertical screen pixels.
     const gaps = [y + x/2, y + (width-x)/2, height - y - 2*west + x/2, height - y - 2*east + (width-x)/2];
@@ -85,7 +98,9 @@ export function createAtlas(app) {
   function jump(tx, ty) {
     const { world: w, camera: c } = app;
     app.stopFollowing();
+    const wasFitted = restoreCamera(c);
     [c.x, c.y] = toScreen(Math.max(0, Math.min(w.w, tx)), Math.max(0, Math.min(w.h, ty)));
+    if (wasFitted) app.ui.refresh();
     app.input.syncCamera();
     position();
   }

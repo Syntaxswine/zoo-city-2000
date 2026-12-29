@@ -20,7 +20,7 @@ import { policy } from './sim/governance.js';
 //           a frame is nothing, and there is no second sort anywhere.
 //
 // Camera = { x, y, zoom }: the projection-space point under the canvas
-// centre and an integer zoom (1 through 4). Sprites are rasterised once from
+// centre and a scale (¼× through 4×, or Fit). Sprites are rasterised once from
 // their text rows (format.rasterize) and cached per (sprite, tint).
 //
 // S is the detail raster scale: 1 at zoom 1, 2 at zoom 2, 4 at zoom 3/4.
@@ -34,7 +34,7 @@ import { residentPose } from "./art/resident-motion.js";
 
 import { lightLevel } from "./art/building-character.js";
 import { buildingAge, wearLevel } from "./sim/building-age.js";
-import { toScreen, toWorld, pickTile, HALF_H, HALF_W, TILE_W, TILE_H } from "./iso/iso.js";
+import { toScreen, toWorld, pickTile, mapBounds, HALF_H, HALF_W, TILE_W, TILE_H } from "./iso/iso.js";
 import { paintScene, Z_BUILDING } from "./iso/painter.js";
 import { SHADOW_K, SHADOW_ALPHA, CONTACT_ALPHA } from "./art/shadow.js";
 import { duskTable, withDusk, duskBackground } from "./art/dusk.js";
@@ -200,6 +200,29 @@ export function createRenderer(canvas, initialWorld, art) {
     return result;
   }
 
+  // Reduce tiny sprites in powers of two. A single sample from a 64px
+  // building shrunk to a few pixels can miss entire rows of roofs.
+  const halves = new WeakMap();
+  function paintSmall(c, base, image, x, y) {
+    let scale = 1;
+    while (base.z * scale <= .25 && (image.width > 1 || image.height > 1)) {
+      let half = halves.get(image);
+      if (!half) {
+        half = document.createElement("canvas");
+        half.width = Math.ceil(image.width / 2);
+        half.height = Math.ceil(image.height / 2);
+        const target = half.getContext("2d");
+        target.setTransform(.5, 0, 0, .5, 0, 0);
+        target.drawImage(image, 0, 0);
+        halves.set(image, half);
+      }
+      image = half;
+      scale *= 2;
+    }
+    c.setTransform(base.z * scale, 0, 0, base.z * scale, base.tx, base.ty);
+    c.drawImage(image, x / scale, y / scale);
+  }
+
   // ---- the hi-res set --------------------------------------------------------------
   const hiScaleFor = (zoom) => (zoom >= 3 ? 4 : zoom >= 2 ? 2 : 1);
   /**
@@ -231,6 +254,8 @@ export function createRenderer(canvas, initialWorld, art) {
       if (prepare && !nextBuilding && tint===dusk && !prepare.done.has(sprite)) {
         nextBuilding = { sprite, scale:s };
       }
+      if (base.z <= .25) return paintSmall(c,base,p.canvas,
+        sx + sprite.anchor[0] - p.anchor[0], sy + sprite.anchor[1] - p.anchor[1]);
       c.setTransform(base.z / s, 0, 0, base.z / s, base.tx, base.ty);
       c.drawImage(p.canvas, s * (sx + sprite.anchor[0]) - p.anchor[0], s * (sy + sprite.anchor[1]) - p.anchor[1]);
       return;
@@ -238,8 +263,10 @@ export function createRenderer(canvas, initialWorld, art) {
     const h = S > 1 && art.hires ? art.hires(sprite, S) : null;
     const road = flat && variant!=null && /^(road|crossing|bridge)-/.test(sprite.name) ? sprite : null;
     if (!h) {
+      const image = raster(sprite, tint, 0, road, variant);
+      if (!flat && base.z <= .25) return paintSmall(c,base,image,sx,sy);
       c.setTransform(base.z, 0, 0, base.z, base.tx, base.ty);
-      c.drawImage(raster(sprite, tint, 0, road, variant), sx, sy);
+      c.drawImage(image, sx, sy);
       return;
     }
     c.setTransform(base.z / S, 0, 0, base.z / S, base.tx, base.ty);
@@ -372,7 +399,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const z = camera.zoom || 1;
     const w = canvas.width / z;
     const h = canvas.height / z;
-    view = { left: camera.x - w / 2, top: camera.y - h / 2, w, h, zoom: z };
+    view = { left: camera.x - w / 2, top: camera.y - h / 2, w, h, zoom: z, fit: !!camera.fit };
     return view;
   }
 
@@ -417,13 +444,20 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   // ---- the static ground layer ---------------------------------------------------------
+  // At wide stops the plate is already reduced. Align it to whole device
+  // pixels so the same road edge lands on the same pixel after a pan.
+  const groundScale = () => view.zoom <= .25 ? .25 : view.zoom <= .5 ? .5 : hiScaleFor(view.zoom);
   function rebuildGround(weathered) {
-    const left = Math.floor(view.left - MARGIN);
-    const top = Math.floor(view.top - MARGIN);
-    const w = Math.ceil(view.w + 2 * MARGIN);
-    const h = Math.ceil(view.h + 2 * MARGIN);
-    const S = hiScaleFor(view.zoom); // the layer is built at the hi-res scale, S device px per projection px
-    G = { left, top, w, h, S, weathered, plates:new Map() };
+    const S = groundScale();
+    const unit = Math.max(1, 1 / S);
+    const bounds = mapBounds(world.w, world.h);
+    // Portrait Fit can have many screens of empty margin. Its plate needs
+    // only the diamond, at most 2048 × 1024 at the smallest stop.
+    const left = view.fit ? bounds.minX : Math.floor((view.left - MARGIN) / unit) * unit;
+    const top = view.fit ? bounds.minY : Math.floor((view.top - MARGIN) / unit) * unit;
+    const w = view.fit ? bounds.width : Math.ceil((view.w + 2 * MARGIN) / unit) * unit;
+    const h = view.fit ? bounds.height : Math.ceil((view.h + 2 * MARGIN) / unit) * unit;
+    G = { left, top, w, h, S, fit:view.fit, weathered, plates:new Map() };
     water = [];
     const range = tileRange(G);
     const items = [];
@@ -466,7 +500,8 @@ export function createRenderer(canvas, initialWorld, art) {
       }
     }
     G.items=items;
-    computeZots(range);
+    if (view.zoom >= 1 && !view.fit) computeZots(range);
+    else zots.clear();
     computePlaza();
     dirty = false;
   }
@@ -484,9 +519,13 @@ export function createRenderer(canvas, initialWorld, art) {
     const c=plate.getContext("2d");
     c.setTransform(1,0,0,1,0,0);
     c.clearRect(0,0,w*S,h*S);
-    c.imageSmoothingEnabled=false;
+    c.imageSmoothingEnabled = S === .25;
     const base={z:S,tx:-left*S,ty:-top*S};
     palette(light);
+    // Reduce the river and banks together so fractional Fit scales never
+    // leave a hairline of background between independently sampled edges.
+    if (S < 1) for (const [sx,sy] of water)
+      blitScaled(c,base,S,art.ground("water"),sx-HALF_W,sy,waterTints[0],true);
     paintScene(items, (sprite,sx,sy,item) => blitScaled(c,base,S,sprite,sx,sy,
       item.tint || null,true,weathered ? world.variant[item.ty*world.w+item.tx] & 3 : null));
     // The export tooling can also request an intermediate fixed palette.
@@ -569,9 +608,9 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   const needsRebuild = () =>
-    dirty || !G || G.S !== hiScaleFor(view.zoom) ||
-    view.left < G.left + 8 || view.top < G.top + 8 ||
-    view.left + view.w > G.left + G.w - 8 || view.top + view.h > G.top + G.h - 8;
+    dirty || !G || G.S !== groundScale() || G.fit !== view.fit ||
+    (!view.fit && (view.left < G.left + 8 || view.top < G.top + 8 ||
+      view.left + view.w > G.left + G.w - 8 || view.top + view.h > G.top + G.h - 8));
 
   // ---- overlays (key O) -----------------------------------------------------------------
   function diamond(sx, sy) {
@@ -826,16 +865,34 @@ export function createRenderer(canvas, initialWorld, art) {
     const z = view.zoom;
     const S = hiScaleFor(z);
     const base = { z, tx: -Math.round(view.left * z), ty: -Math.round(view.top * z) };
-    if (sky?.prepare == null || !streetVisible) prepare=null;
+    if (sky?.prepare == null || !streetVisible || view.fit) prepare=null;
     else if (prepare?.light!==sky.prepare || prepare.scale!==S)
       prepare={light:sky.prepare,scale:S,done:new WeakSet()};
     nextBuilding=null;
 
     // Read the walkers once. The train, car, steam and pedestrian clocks
     // have already advanced, so both paintings show the very same moment.
-    const people = walkers ? walkers.list() : [];
+    const people = walkers && !view.fit ? walkers.list() : [];
     const pass = light => {
       palette(light);
+      if (view.fit) {
+        // A survey lasts until a month, edit, resize or layer change.
+        // Keep the two lighting endpoints at screen size. The simulation
+        // and daylight clock still run on every frame above.
+        const mode = coverage && overlays !== "health" ? tool : overlays;
+        if (G.mode !== mode) { G.mode = mode; G.frames = null; }
+        const frames = G.frames ||= [];
+        const slot = light === 1 ? 1 : 0;
+        if (frames[slot]?.light !== light) {
+          paintView(groundPlate(light),base,S,people,null,overlays,tool,coverage,false,null);
+          const image = document.createElement("canvas");
+          image.width = canvas.width;
+          image.height = canvas.height;
+          image.getContext("2d").drawImage(canvas,0,0);
+          frames[slot] = {light,image};
+        } else ctx.drawImage(frames[slot].image,0,0);
+        return [];
+      }
       return paintView(groundPlate(light),base,S,people,hover,overlays,tool,coverage,streetVisible,ambientDt);
     };
     const list = pass(mixed ? 0 : amount);
@@ -862,25 +919,41 @@ export function createRenderer(canvas, initialWorld, art) {
       }
     }
     // Horn onsets and text belong to the frame, never to either painting.
-    drawSignals(base, streetVisible);
-    drawBubbles(list, hover?.pinnedCitizen);
+    if (z >= 1 && !view.fit) {
+      drawSignals(base, streetVisible);
+      drawBubbles(list, hover?.pinnedCitizen);
+    }
     if (prepare && ambientDt>0) prepareLighting();
   }
 
   function paintView(plate, base, S, people, hover, overlays, tool, coverage, streetVisible, ambientDt) {
     const {z}=base;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = duskBackground(BG, duskAmount);
+    ctx.fillStyle = view.fit ? "#153d38" : duskBackground(BG, duskAmount);
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = z < 1;
+    ctx.imageSmoothingQuality = z < .5 ? "medium" : "low";
     // Projection space → device: scale by zoom, translate by the view's top-left.
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
+    if (view.fit) {
+      // Keep the boundary legible after dark. Lay the line under the
+      // ground so roofs and trees at the edge can still overlap it.
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(...toScreen(world.w, 0));
+      ctx.lineTo(...toScreen(world.w, world.h));
+      ctx.lineTo(...toScreen(0, world.h));
+      ctx.closePath();
+      ctx.lineWidth = 2.5 / z;
+      ctx.strokeStyle = "#d8b673";
+      ctx.stroke();
+    }
 
     // Water, cycling, under the transparent holes in the ground layer.
     const waterSprite = art.ground("water");
     const waterTint = waterTints[Math.floor(clock * 4) % 6];
     const vl = view.left - TILE_W, vt = view.top - TILE_H, vr = view.left + view.w + TILE_W, vb = view.top + view.h + TILE_H;
-    for (const [sx, sy] of water) if (sx > vl && sx < vr && sy > vt && sy < vb) blitScaled(ctx, base, S, waterSprite, sx - HALF_W, sy, waterTint, true);
+    if (G.S >= 1) for (const [sx, sy] of water) if (sx > vl && sx < vr && sy > vt && sy < vb) blitScaled(ctx, base, S, waterSprite, sx - HALF_W, sy, waterTint, true);
     // The ground layer was built at G.S device px per projection px (needsRebuild remakes it when the detail scale changes).
     ctx.setTransform(z / G.S, 0, 0, z / G.S, base.tx, base.ty);
     ctx.drawImage(plate, G.left * G.S, G.top * G.S);
@@ -894,10 +967,10 @@ export function createRenderer(canvas, initialWorld, art) {
     // Everything that stands or moves, in the one order.
     const items = [];
     const fittings = [];
-    if (streetVisible) {
+    if (streetVisible || (view.fit && G.weathered)) {
       // Cool the ground in the evening before the lamps and windows are lit.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = .19 + .29 * duskAmount;
+      ctx.globalAlpha = .19 + (view.fit ? .11 : .29) * duskAmount;
       ctx.fillStyle = duskAmount ? "#131318" : "#433727";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.globalAlpha = 1;
@@ -1100,7 +1173,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const drawing = item.drawing || sprite;
         if (item.drawing) ctx.imageSmoothingEnabled = true;
         ctx.drawImage(raster(drawing, withDusk(item.tint, dusk)), -drawing.anchor[0], -drawing.anchor[1]);
-        if (item.drawing) ctx.imageSmoothingEnabled = false;
+        if (item.drawing) ctx.imageSmoothingEnabled = z < 1;
         if (item.lights && duskAmount) lanternGlass(ctx,item.ambientScale,item.lights,duskAmount);
       } else {
         // A drawing that spans nine tiles stays translucent while siting.
@@ -1147,6 +1220,7 @@ export function createRenderer(canvas, initialWorld, art) {
   }
   /** The walker under a screen point (its sprite's box), nearest feet first; null if none. */
   function pickWalker(sx, sy, list) {
+    if (view.fit) return null;
     const [px, py] = toProjection(sx, sy);
     let best = null;
     let bd = Infinity;

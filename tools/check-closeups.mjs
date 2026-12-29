@@ -101,10 +101,10 @@ for (const point of [[40, 80], [799, 599], [400, 300]]) {
   const c = { x: 170, y: 830, zoom: 1 };
   const worldAt = () => [c.x + (point[0] - 400) / c.zoom, c.y + (point[1] - 300) / c.zoom];
   const start = worldAt();
-  for (const dir of [1, 1, 1, 1, -1, -1, -1, -1]) {
+  for (const dir of [1, 1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1]) {
     zoomCamera(c, dir, 800, 600, ...point);
     worldAt().forEach((n, i) => assert(Math.abs(n - start[i]) < 1e-9, "cursor drift"));
-    assert(c.zoom >= 1 && c.zoom <= 4);
+    assert(c.zoom >= .25 && c.zoom <= 4);
   }
   assert.equal(c.zoom, 1);
 }

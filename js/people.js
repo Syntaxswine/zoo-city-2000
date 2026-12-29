@@ -1,6 +1,7 @@
 // Browser-only favourites and camera motion. Never part of an exported city.
 import {pinTarget} from './follow.js';
 import {toScreen,toWorld,HALF_H} from './iso/iso.js';
+import {restoreCamera} from './iso/zoom.js';
 import {lifeLines} from './sim/life.js';
 import {legacyOf} from './sim/legacy.js';
 
@@ -51,6 +52,7 @@ export function installPeople(app){
   const target=pinTarget(app.world,app.walkers.list(),id);
   if(!target||target.state==='gone'||target.tx==null)return false;
   app.input.pinCitizen(id);app.following=id;app.walkers.attend(id);
+  restoreCamera(app.camera);
   const [x,y]=toScreen(target.tx,target.ty);app.camera.x=x;app.camera.y=y+HALF_H;
   app.ui.refresh();return true;
  };

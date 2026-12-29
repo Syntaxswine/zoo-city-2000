@@ -134,7 +134,13 @@ button.tool .label:empty { display: none; }
   background: var(--panel); font: 600 13px/1.2 var(--sans); cursor: pointer;
   padding: 0 3px 0 32px; width: 139px; height: 34px; border-radius: 4px;
 }
-#zoom { font-size: 13px; font-weight: 700; width: 24px; text-align: center; }
+#mapTools #zoom { font-size: 13px; font-weight: 700; width: 59px; padding-inline: 4px; gap: 4px; font-variant-numeric: tabular-nums; }
+#mapTools #zoom:not(.on) { background: var(--panel); border-color: var(--border); }
+#mapTools #zoom:hover:not(.on) { color: var(--accent); border-color: var(--accent); }
+#fitHint, .fitted :is(#brush,#cost) { display: none; }
+.fitted #fitHint { display: block; flex: 1; }
+#fitHint strong { color: var(--accent); margin-right: 6px; }
+.fitted #map { cursor: zoom-in; }
 #mapTools :is(#btnZoomOut,#btnZoom) { border-color: var(--border); background: var(--panel); width: 32px; }
 #status {
   display: flex; align-items: center; gap: 12px; padding: 7px 12px;
@@ -422,12 +428,18 @@ button.tool .label:empty { display: none; }
   #mapTools .tool { padding-inline: 6px; gap: 5px; }
   #mapTools :is(#btnBuild,#btnReports) { margin-inline: 0; }
 }
+@media (max-width: 900px) {
+  #mapTools :is(#btnUndo,#btnDusk) .label { display: none; }
+  #mapTools select { width: 131px; }
+}
 @media (max-width: 820px) {
   #strip { gap: 5px; min-height: 58px; padding-inline: 7px; }
   #stat-approval { display: none !important; }
-  #mapTools :is(#btnUndo,#btnDusk) .label { display: none; }
-  #mapTools select { width: 131px; }
   #usePicker { top: 106px; left: 8px; }
+}
+@media (max-width: 790px) {
+  #mapTools :is(#density,#btnUse) .symbol,
+  #mapTools :is(#btnBuild,#btnReports)::after { display: none; }
 }
 @media (max-width: 719px) {
   #strip { flex-wrap: wrap; justify-content: space-between; gap: 5px; padding: 6px 9px; }
@@ -442,8 +454,6 @@ button.tool .label:empty { display: none; }
   #clock { padding: 0; border: 0; }
   #month { font-size: 14px; margin-right: 4px; }
   #mapTools { flex-wrap: wrap; padding: 3px 6px; justify-content: space-between; }
-  #mapTools :is(#density,#btnUse) .symbol,
-  #mapTools :is(#btnBuild,#btnReports)::after { display: none; }
   #mapTools .layer-select { margin-left: 0; }
   #mapTools select { width: 120px; padding-left: 26px; }
   .layer-select .symbol { left: 5px; }
@@ -466,6 +476,8 @@ button.tool .label:empty { display: none; }
   #mapTools .layer-select .symbol { display: none; }
   #mapTools select { width: 100%; padding: 0 3px; font-size: 12px; text-overflow: ellipsis; }
   #mapTools :is(#btnZoom,#btnZoomOut,#zoom) { width: 100%; text-align: center; }
+  #mapTools #zoom { width: 100%; padding: 0; }
+  #zoom .symbol { display: none; }
   #mapTools :is(#density,#btnUse) .symbol { display: block; }
   #usePicker { top: 168px; max-height: calc(100% - 174px); }
 }
@@ -535,6 +547,21 @@ button.tool .label:empty { display: none; }
 #margins .south { bottom: 39px; }
 #margins .east { right: 15px; }
 #margins .west { left: 15px; }
+#survey { display: none; position: absolute; inset: 0; pointer-events: none; }
+.fitted #survey { display: block; }
+#survey span {
+  position: absolute; transform: translate(-50%, -50%); border: 1px solid #fff3bc;
+  box-shadow: 0 0 0 1px #1b2a24aa, inset 0 0 0 1px #1b2a2477;
+}
+.fitted #margins {
+  background-image: linear-gradient(26.565deg, transparent 48.5%, #f6d48410 49.5% 50.5%, transparent 51.5%),
+                    linear-gradient(-26.565deg, transparent 48.5%, #f6d48410 49.5% 50.5%, transparent 51.5%);
+  box-shadow: inset 0 0 72px #051e2280;
+}
+.fitted #margins img { filter: drop-shadow(0 0 1px #ffe6aa); }
+.fitted #viewport::after {
+  content: ""; position: absolute; inset: 6px; border: 1px solid #f0ca7859; pointer-events: none;
+}
 
 @media (max-width: 999px) {
   main:has(#panel:not([hidden])) #stage::after {

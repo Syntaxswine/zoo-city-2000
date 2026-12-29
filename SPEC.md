@@ -1709,9 +1709,13 @@ painted on the GROUND, so a building hides its own tile's band.
   same `toggle` op the found form uses).
 - **Screen layout.** The map fills the space between collapsible sidebars.
   Reports becomes a drawer below 1000 px and the toolbox below 720 px.
-  `renderer.resize()` reads the canvas’s actual post-layout box at each
-  integer zoom from 1× through 4×. The overview map in `js/atlas.js` uses
-  the same projection, accepts clicks and drags, and tracks the camera.
+  `renderer.resize()` reads the canvas’s actual post-layout box. The camera
+  stops at ¼×, ½×, 1×, 2×, 3× and 4×. Fit scales the whole diamond to the
+  available space and follows sidebar and window changes. The scale button
+  and Home switch between Fit and the previous camera. Selecting a tile
+  in Fit centers it at 1× without applying the active tool. The overview
+  map in `js/atlas.js` uses the same projection, accepts clicks and drags,
+  and tracks the camera.
 
 ---
 

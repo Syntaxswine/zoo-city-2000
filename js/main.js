@@ -18,7 +18,7 @@
 
 import { createCity } from "./sim/world.js";
 import { canExpand, expandedCity } from "./sim/expand.js";
-import { zoomCamera } from "./iso/zoom.js";
+import { fitCamera, restoreCamera, zoomCamera } from "./iso/zoom.js";
 import { tick, dateOf } from "./sim/tick.js";
 import { apply, undo } from "./sim/ops.js";
 import { save, load, exportSlot } from "./sim/save.js";
@@ -109,6 +109,7 @@ app.pinCitizen = (id) => {
 
 function adopt(world, name, { paused = false, expanded = false } = {}) {
   app.stopFollowing();
+  if (!expanded) restoreCamera(app.camera);
   app.world = world;
   app.cityName = name;
   app.entered = true;
@@ -320,10 +321,28 @@ app.toggleDusk = () => {
     day:"Daylight · Press / to resume automatic lighting."
   }[app.light.mode]);
 };
-app.zoomAt = (dir, sx, sy) => {
-  if (!zoomCamera(app.camera, dir, canvas.width, canvas.height, sx, sy)) return;
+function cameraChanged() {
+  if (app.camera.fit) {
+    app.stopFollowing();
+    app.ui.dismissDrawers();
+    app.input.resetGesture();
+  }
   app.input.syncCamera();
+  if (!app.camera.fit) app.input.refreshCost();
   app.ui.refresh();
+}
+app.zoomAt = (dir, sx, sy) => {
+  if (zoomCamera(app.camera, dir, canvas.clientWidth, canvas.clientHeight, sx, sy, app.world)) cameraChanged();
+};
+app.toggleFit = () => {
+  if (!restoreCamera(app.camera)) fitCamera(app.camera, app.world, canvas.clientWidth, canvas.clientHeight);
+  cameraChanged();
+};
+app.visitTile = (tx, ty) => {
+  if (!restoreCamera(app.camera)) return;
+  centreOn(tx, ty);
+  app.camera.zoom = 1;
+  cameraChanged();
 };
 
 function stepTick() {
@@ -343,6 +362,10 @@ app.advance = (n = 1) => { for (let k = 0; k < n; k++) stepTick(); return app.wo
 
 function clampCamera() {
   const w = app.world;
+  if (app.camera.fit) {
+    fitCamera(app.camera, w, canvas.clientWidth, canvas.clientHeight);
+    return;
+  }
   const [minX] = toScreen(0, w.h);
   const [maxX] = toScreen(w.w, 0);
   const maxY = toScreen(w.w, w.h)[1];

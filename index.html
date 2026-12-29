@@ -25,10 +25,12 @@
       <div id="viewport">
         <canvas id="map" tabindex="0" aria-label="Isometric city map. Move with the arrow keys, WASD or right drag."></canvas>
         <div id="margins" aria-hidden="true"><img src="img/compass.svg" alt="" width="84" height="84" hidden></div>
+        <div id="survey" aria-hidden="true"><span></span></div>
         <div id="flash" role="status"></div>
         <div id="banner"></div>
       </div>
       <div id="status">
+        <span id="fitHint"><strong>Whole city</strong> Select a neighborhood to zoom in.</span>
         <span id="brush"></span>
         <span id="cost" role="status" aria-live="polite"></span>
         <button id="btnHelp" aria-controls="shortcuts" title="Keyboard shortcuts (?)">Shortcuts</button>

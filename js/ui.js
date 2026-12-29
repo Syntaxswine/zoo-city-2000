@@ -226,9 +226,8 @@ export function createUI(app) {
     maps.append(layers);
     control(maps, "btnDusk", "daylight", "Auto", "Change lighting (/)", () => app.toggleDusk());
     control(maps, "btnZoomOut", "minus", "", "Zoom out (−)", () => app.zoomAt(-1));
-    const zoom = el("span", "zoom");
-    zoom.id = "zoom";
-    maps.append(zoom);
+    const zoom = control(maps, "zoom", "fit", "1×", "Fit whole city (Home)", () => app.toggleFit());
+    zoom.setAttribute("aria-keyshortcuts", "Home");
     control(maps, "btnZoom", "plus", "", "Zoom in (+)", () => app.zoomAt(1));
     const reports = control(maps, "btnReports", "reports", "Reports", "Show or hide city reports");
     reports.setAttribute("aria-controls", "panel");
@@ -246,7 +245,7 @@ export function createUI(app) {
       }
       dom.help.append(group);
     }
-    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
+    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
     keys("Building", "H Density or market size · U Use zoning · Shift Draw straight lines · Ctrl+Z Undo this month · ⌫ Undo this month");
     keys("Tools", toolHelp());
     if (shortcuts) {
@@ -428,9 +427,17 @@ export function createUI(app) {
     $("#btnFaster").disabled = app.speed >= 10;
     refreshLighting();
     updateLayer();
-    $("#zoom").textContent = app.camera.zoom + "×";
+    const fit = !!app.camera.fit, scale = app.camera.zoom;
+    const zoom = $("#zoom");
+    const label = fit ? "Fit" : scale === .5 ? "½×" : scale === .25 ? "¼×" : scale + "×";
+    zoom.lastElementChild.textContent = label;
+    zoom.title = fit ? "Return to previous view (Home)" : "Fit whole city (Home)";
+    zoom.setAttribute("aria-label", label + " · " + zoom.title);
+    zoom.setAttribute("aria-pressed", String(fit));
+    zoom.classList.toggle("on", fit);
+    $("#stage")?.classList.toggle("fitted", fit);
     $("#btnZoom").disabled = app.camera.zoom >= 4;
-    $("#btnZoomOut").disabled = app.camera.zoom <= 1;
+    $("#btnZoomOut").disabled = fit;
   }
 
   // The unread count rides on the button, and the button goes ink-filled while

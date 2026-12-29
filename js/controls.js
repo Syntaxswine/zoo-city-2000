@@ -14,6 +14,7 @@ const paths = {
   dawn: "M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 8V2m-3 3 3-3 3 3M3 9l2 2m14 0 2-2",
   sunset: "M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 2v6m-3-3 3 3 3-3M3 9l2 2m14 0 2-2",
   plus: "M5 12h14M12 5v14", minus: "M5 12h14",
+  fit: "M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M4 12l8-4 8 4-8 4z",
   slower: "M12 6 6 12l6 6m6-12-6 6 6 6", faster: "m6 6 6 6-6 6m6-12 6 6-6 6",
   pause: "M7 5h3v14H7zM14 5h3v14h-3z", play: "M6 4v16l13-8z",
   cash: "M2 5h20v14H2zM8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M5 12h.2M19 12h.2",
