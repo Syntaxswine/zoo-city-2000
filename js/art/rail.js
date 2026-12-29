@@ -8,7 +8,7 @@
 // the road's, so a rail tile never shows a different green.
 //
 // THE STATION is a standing solid over a rail tile: a platform slab along
-// one side of the track and a shelter — two posts and a roof — on it, so the
+// one side of the track and a shelter with a lamp and a clock, so the
 // track sprite shows under the canopy. Its axis is the track's ("ns" runs
 // along b); the platform sits on the +a side of a N–S track and the +b side
 // of an E–W one. A station is served when a road reaches it within
@@ -17,7 +17,7 @@
 
 import { defineSprite } from "./format.js";
 import { keysOf } from "./palette.js";
-import { box, render, A_STEP, RECIPES } from "./solid.js";
+import { box, render, flatSkin, A_STEP, RECIPES } from "./solid.js";
 import { groundSprite, grassKey, hash, TILE_ANCHOR } from "./terrain.js";
 import { onRoad, roadKey, tarmacKey, pavementKey, bridgeBoxes } from "./roads.js";
 
@@ -79,34 +79,95 @@ export function railSprite(mask) {
 
 // ------------------------------------------------------------------ station
 
-const SLAB = { top: (a, b, x, y) => (hash(x, y, 91) < 0.08 ? CONC[2] : CONC[3]), side: () => CONC[2], end: () => CONC[1] };
-const ROOF = { top: (a, b, x, y) => (Math.floor(b) % 2 === 0 ? ASPH[1] : ASPH[2]), side: () => ASPH[1], end: () => ASPH[0] };
-const POST = { top: () => CONC[1], side: () => CONC[1], end: () => CONC[0] };
+const IRON = flatSkin(";", ":", "_"), BRASS = flatSkin("v", "]", "[");
+const GREEN = flatSkin("|", "l", "k"), ENAMEL = flatSkin("l", "k", "j");
+const OAK = flatSkin("V", "t", "r"), WINE = flatSkin("~", ")", ",");
+const PLATFORM = {
+  ...flatSkin("S", "R", "Q"),
+  top: (u, v) => u < .46 ? "v" : u % 2.5 < .13 || (v + (u < 2.5 ? 0 : 1.6)) % 3.2 < .13 ? "R" : "S",
+};
 
-/** A platform beside the track and a shelter on it. */
-function stationBoxes(axis) {
+// Cast bezel, enamel dial, twelve indices and hands at ten past ten.
+const CLOCK = {
+  end(u, k) {
+    const x = (u - 1.85) / 1.85, y = (k - 3.78) / 3.78, r = Math.hypot(x, y);
+    if (r > 1) return null;
+    if (r > .91) return "j";
+    if (r > .75) return y < 0 ? "V" : "[";
+    if (r < .15 || r < .68 && Math.abs(y + .61 * Math.abs(x)) < .1) return "<";
+    if (r > .56 && Math.abs(Math.sin(Math.atan2(y, x) * 6)) < .4) return "r";
+    return "v";
+  },
+};
+
+// Across the platform a always runs from the rails (11) to the street
+// (16); b runs along it. Turning the plan turns the face artwork too.
+function stationBoxes(axis, pavilion) {
   const boxes = [];
-  if (axis === "ns") {
-    boxes.push(box(11, 16, 0, 16, 0, 1.5, SLAB)); // the platform, +a side
-    boxes.push(box(12, 13, 3, 4, 1.5, 7, POST), box(12, 13, 12, 13, 1.5, 7, POST)); // two posts
-    boxes.push(box(11, 16, 2, 14, 7, 8, ROOF)); // the roof
-  } else {
-    boxes.push(box(0, 16, 11, 16, 0, 1.5, SLAB)); // the platform, +b side
-    boxes.push(box(3, 4, 12, 13, 1.5, 7, POST), box(12, 13, 12, 13, 1.5, 7, POST));
-    boxes.push(box(2, 14, 11, 16, 7, 8, ROOF));
+  function add(a0, a1, b0, b1, z, h, skin) {
+    if (axis === "ns") boxes.push(box(a0, a1, b0, b1, z, h, skin));
+    else boxes.push(box(b0, b1, a0, a1, z, h, {
+      ...skin, side: skin.end, end: skin.side,
+      top: skin.top && ((u, v, x, y) => skin.top(v, u, x, y)),
+    }));
   }
+  add(11, 16, 0, 16, 0, 1.58, PLATFORM);
+  add(15.94, 16, 0, 16, .14, .51, IRON);
+  const start = pavilion ? 7 : .48, end = pavilion ? 15.68 : 11.43;
+  // Open, ribbed canopy with iron knees above the bench.
+  for (const b of [start + .93, end - .93]) {
+    add(12.82, 13.85, b - .32, b + .32, 1.58, 9.07, IRON);
+    add(12.6, 14, b - .49, b + .49, 1.58, 2.54, ENAMEL);
+    add(12.7, 13.94, b - .4, b + .4, 2.54, 2.9, BRASS);
+    add(12.54, 14.26, b - .51, b + .51, 7.59, 8.23, GREEN);
+    add(11.65, 15.49, b - .77, b + .77, 8.23, 9.07, ENAMEL);
+  }
+  const seat0 = start + 2.06, seat1 = end - 2.06;
+  for (const b of [seat0 + .32, seat1 - .32]) add(13.25, 14.9, b - .2, b + .2, 1.58, 3.43, IRON);
+  add(13.07, 13.43, seat0, seat1, 3.3, 5.68, OAK);
+  for (const a of [13.2, 13.88, 14.56]) add(a, a + .55, seat0, seat1, 3.27, 3.8, OAK);
+  const accent = pavilion ? WINE : ENAMEL;
+  add(11.04, 15.95, start, end, 9, 9.69, accent);
+  add(11.02, 15.98, start, end, 9.69, 10.04, BRASS);
+  add(11.05, 15.96, start, end, 10.04, 10.63, {
+    ...accent, top: (a, b) => b % 1.55 < .22 ? "j" : a > 3 ? "k" : "l",
+  });
+  add(12.32, 14.52, start + .25, end - .25, 10.63, 11.35, {
+    ...ENAMEL, top: (a, b) => b % 1.55 < .21 ? "k" : a < .29 ? "|" : "l",
+  });
+  // Frosted glass pendant beneath the eaves.
+  const b = (start + end) / 2;
+  add(15.35, 15.76, b - .18, b + .18, 7.96, 9, IRON);
+  add(14.86, 15.99, b - .63, b + .63, 7.49, 8.09, BRASS);
+  add(14.96, 15.93, b - .56, b + .56, 6.14, 7.54, flatSkin("v", "-", "-"));
+  add(15.12, 15.86, b - .44, b + .44, 5.77, 6.14, IRON);
+  if (pavilion) {
+    const booth = (u, k) => {
+      if (u < .35 || u > 4.72 || k < .66 || k > 8.77) return ")";
+      if (k > 6.5) return k < 6.98 || u % 1.48 < .16 ? "," : "~";
+      if (k < 1.91 || k > 5.84) return "V";
+      return Math.abs(u - 2.48) < .15 ? "r" : k < 3.04 ? "-" : "=";
+    };
+    add(11.49, 15.55, .83, 5.91, 1.58, 11.65, {
+      top: () => "V", side: (a, k) => a < .47 || a > 3.59 ? ")" : booth(a + .5, k), end: booth, glazing: true,
+    });
+    add(15.46, 16, 1.23, 5.48, 5.12, 5.71, BRASS);
+    add(11.1, 15.91, .41, 6.32, 11.65, 12.56, WINE);
+    add(11.23, 15.8, .55, 6.18, 12.56, 13, BRASS);
+    add(11.54, 15.49, .87, 5.91, 13, 13.81, WINE);
+    add(12.06, 15.02, 1.3, 5.41, 13.81, 14.61, WINE);
+  }
+  // The ticket office carries its clock above its window. At
+  // the open halt a shorter stand keeps a sightline under the shelter.
+  const p = pavilion ? 3.4 : 13.73, z = pavilion ? 13.7 : 7.86;
+  add(13.75, 14.41, p - .37, p + .37, pavilion ? 14.61 : 1.58, z + 5, IRON);
+  add(13.47, 14.66, p - .53, p + .53, z - .22, z + .89, BRASS);
+  add(14.33, 14.85, p - 1.85, p + 1.85, z, z + 7.56, CLOCK);
   return boxes;
 }
 
 const makeStation = (axis, variant = 0) => {
-  let boxes = stationBoxes(axis);
-  if(variant) {
-    // Ticket pavilion at the far end; a separate open canopy at the near end.
-    // All architecture stays on the five-unit platform, clear of running rails.
-    const glass = {glazing:true,top:()=>CONC[3],side:(a,k)=>k>2&&k<6?"=":CONC[2],end:(b,k)=>k>2&&k<6?"H":CONC[1]};
-    boxes = [box(11,16,0,16,0,1.5,SLAB),box(11.5,15.5,1,6,1.5,11.5,glass),box(11,16,.5,6.5,11.5,12.5,ROOF),box(12,13,13,14,1.5,7,POST),box(11,16,8,15,7,8,ROOF)];
-    if(axis==="ew") boxes=boxes.map(b=>box(b.b0,b.b1,b.a0,b.a1,b.c0,b.c1,b.faces));
-  }
+  const boxes = stationBoxes(axis, variant);
   const r = render(boxes, { hub: A_STEP / 2 });
   const s = defineSprite({ name: `station-${axis}${variant ? "-pavilion" : ""}`, anchor: r.anchor, rows: r.rows, tags: ["building", "station"] });
   RECIPES.set(s, { name: s.name, boxes, hub: A_STEP / 2, footprint: [1, 1], extent: [], stamps: [] }); // the hi-res set re-renders it at 2×

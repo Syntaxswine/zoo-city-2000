@@ -1,6 +1,7 @@
 // Tin roofs, curved wings and whitewalls. Unlike axis-aligned buildings,
 // these turn in world space. Rasterise each heading once, then use the same
 // indexed sprite and tint cache as the rest of the street.
+import { tipperBody } from "./tipper.js";
 import { blank, defineSprite, toRows } from "./format.js";
 import { RAMPS } from "./palette.js";
 import { TO_X, TO_Y } from "./solid.js";
@@ -22,10 +23,11 @@ export const carPaint = (index, night) => paints[+night][index % liveries.length
 // toward the bonnet, v to the driver's right. The units are solid.js's:
 // 16 across a tile, z in vertical projection pixels.
 function drawCar(model, heading, scale) {
-  const van = model === "van", taxi = model === "taxi";
+  const truck = model.startsWith("tipper-");
+  const van = model === "van" || truck, taxi = model === "taxi";
   const angle = heading * TAU / HEADINGS;
   const c = Math.cos(angle), s = Math.sin(angle);
-  const ox = 17 * scale, oy = 20 * scale;
+  const ox = (truck ? 25 : 17) * scale, oy = (truck ? 26 : 20) * scale;
   const grid = blank(2 * ox + 1, oy + 10 * scale + 1);
   const depth = new Float32Array(grid.length * grid[0].length).fill(-Infinity);
   function project([u, v, z]) {
@@ -88,8 +90,8 @@ function drawCar(model, heading, scale) {
   panel("*", [1, -.08, 6.49], [4.33, -.08, 6.49], [4.33, .08, 6.49], [1, .08, 6.49]);
   const back = van ? -.55 : -3.97;
   shell("1", [back, 1.55, 1.66, 6.27, .3], [back + .45, 1.06, 1.49, 9.5, .31, "LMN"]);
-  shell(van ? "N" : ">", [back + .15, 1.24, 1.62, 9.38, .32],
-    [back + .27, 1.12, 1.6, 9.86, .42, "<"], [back + .67, .86, 1.31, 10.38, .47, van ? "O" : "3"]);
+  shell(truck ? "v" : van ? "N" : ">", [back + .15, 1.24, 1.62, 9.38, .32],
+    [back + .27, 1.12, 1.6, 9.86, .42, "<"], [back + .67, .86, 1.31, 10.38, .47, truck ? "v" : van ? "O" : "3"]);
   if (taxi) {
     shell("<", [-1, -.02, 1.04, 10.35, .12], [-1, -.02, 1.04, 10.63, .12, "<"]);
     shell("9", [-.92, -.1, .96, 10.62, .1], [-.79, -.23, .88, 12.45, .1, "9NN"]);
@@ -101,7 +103,10 @@ function drawCar(model, heading, scale) {
       }
     }
   }
-  if (van) {
+  if (truck) {
+    shell("1", [-6.54, -.34, 1.56, 1.96, .12], [-6.54, -.34, 1.82, 3.61, .12, "<"]);
+    tipperBody(panel, model.slice(7), scale);
+  } else if (van) {
     shell("v", [-4.69, -.47, 1.89, 3.3, .19], [-4.69, -.47, 1.89, 6.2, .19, "MMN"],
       [-4.69, -.47, 1.89, 10.8, .19, "uVv"], [-4.48, -.56, 1.58, 11.66, .29, "Vv"]);
     panel("M", [-4.71, -.07, 4], [-4.71, .07, 4], [-4.71, .07, 10.94], [-4.71, -.07, 10.94]);
@@ -115,9 +120,9 @@ function drawCar(model, heading, scale) {
   }
 
   for (const sign of [-1, 1]) {
-    const b = sign * 4.86;
+    const b = truck && sign < 0 ? -6.77 : sign * 4.86;
     panel("*", [b,-1.89,1.9], [b,1.89,1.9], [b,1.89,2.59], [b,-1.89,2.59]);
-    panel("(", [b,-1.89,2.59], [b,1.89,2.59], [sign*4.39,1.89,2.59], [sign*4.39,-1.89,2.59]);
+    panel("(", [b,-1.89,2.59], [b,1.89,2.59], [b-sign*.47,1.89,2.59], [b-sign*.47,-1.89,2.59]);
     panel("1", [b,-.5,1.55], [b,.5,1.55], [b,.5,2.45], [b,-.5,2.45]);
   }
   for (const side of [-1, 1]) {
@@ -153,7 +158,10 @@ function drawCar(model, heading, scale) {
         panel((i + j) % 2 ? "<" : "v", [a, v, z], [b, v, z], [b, v, h], [a, v, h]);
       }
     }
-    if (van) {
+    if (truck) {
+      disc("V", .52, side*1.75, 4.13, .34);
+      disc("j", .52, side*1.77, 4.13, .19);
+    } else if (van) {
       // A painted parcel and two speed stripes on the delivery body.
       const v = side * 1.91;
       panel("N", [-4.26, v, 8.2], [-.94, v, 8.2], [-.94, v, 8.83], [-4.26, v, 8.83]);
@@ -162,7 +170,7 @@ function drawCar(model, heading, scale) {
     }
     panel("1", [-3, side * 1.2, 2.35], [3, side * 1.2, 2.35], [3, side * 2, 2.35], [-3, side * 2, 2.35]);
     panel("&", [-2.3, side * 2, 2.35], [2.3, side * 2, 2.35], [2.3, side * 2, 1.98], [-2.3, side * 2, 1.98]);
-    for (const x of [-3.1, 3.04]) {
+    for (const x of (truck ? [-5.15, -3.06, 3.04] : [-3.1, 3.04])) {
       const wheel = (r, i, v) => {
         const [a, b] = oval(r, i);
         return [x + a, v * side, 2.2 + b];
@@ -180,11 +188,11 @@ function drawCar(model, heading, scale) {
       disc("W", x, side * 1.96, 2.2, .55);
       disc("(", x, side * 1.99, 2.2, .32);
     }
-    if (van) for (const h of [6.8, 9.6]) {
+    if (van && !truck) for (const h of [6.8, 9.6]) {
       const v = side * 1.48;
       panel("W", [-4.72, v, h], [-4.72, v-.39*side, h], [-4.72, v-.39*side, h+.38], [-4.72, v, h+.38]);
     }
-    disc("8", -4.72, side * 1.46, 3.44, .21, true);
+    disc("8", truck ? -6.64 : -4.72, side * 1.46, 3.44, .21, true);
     disc("&", 4.44, side * 1.52, 4.95, .58, true);
     disc("9", 4.47, side * 1.52, 4.95, .41, true);
   }

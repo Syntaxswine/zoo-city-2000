@@ -19,7 +19,7 @@ import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCo
 import { campaignText, CHAPTERS, chapterOf, farmYield, activeInfrastructure, medicalLifespanModifier } from "./sim/progression.js";
 // The chapter goals, written ONCE (progression.js CHAPTERS) and read here for the Rules tab and the new-city form.
 const GOALS = CHAPTERS.filter((c) => c.target).map((c) => c.target.toLocaleString("en-US")).join(" → ");
-import { ZONE, CIVIC, TERRAIN, ROAD, ZONE_NAME, anchorOf } from "./sim/world.js";
+import { ZONE, CIVIC, CIVIC_SIDE, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicTiles } from "./sim/world.js";
 import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
@@ -62,6 +62,8 @@ const f2 = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
 const railShare = () => (KNOBS.RAIL_COST / KNOBS.WALK).toFixed(2);
 const rideFactor = () => KNOBS.RIDE_SPEED.toFixed(1);
 const pct = (v) => `${Math.round(v * 100)}%`;
+// A collection rate just below the chapter target must not round up to it.
+const coveragePct = (v) => `${Math.floor(v * 1000) / 10}%`;
 const PLURAL = { mouse: "mice", fox: "foxes", tortoise: "tortoises" };
 const plural = (n, s) => `${n} ${n === 1 ? s : PLURAL[s] || `${s}s`}`;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -93,7 +95,7 @@ export function createUI(app) {
   let tab = "overview";
   let brush = "R";
   let automaticCoverage = true;
-  const coverage = { farm: "Floodplain", doctor: "Doctors", hospital: "Hospitals", sanitation: "Sanitation", garbage: "Garbage" };
+  const coverage = { farm: "Floodplain", doctor: "Doctors", hospital: "Hospitals", sanitation: "Dump", garbage: "Pickup" };
   const zoneLabels = { R: "Residential", C: "Commercial", I: "Industrial" };
   const layerLabels = {
     off: "Layers", lv: "Land value", pol: "Pollution", crime: "Crime", dread: "Dread",
@@ -132,7 +134,7 @@ export function createUI(app) {
       ...Object.entries(fig.governance).map(([key,cost])=>[({estate:"Governor’s Mansion",oversight:"police accountability",cleaners:"building cleaners",foodAid:"food assistance",community:"community activities"})[key],cost]),
       ["doctors’ offices", KNOBS.UPKEEP_DOCTOR * fig.doctors], ["hospitals", KNOBS.UPKEEP_HOSPITAL * fig.hospitals],
       ["farms", KNOBS.UPKEEP_FARM * fig.farms], ["cemeteries", KNOBS.UPKEEP_CEMETERY * fig.cemeteries],
-      ["sanitation works", KNOBS.UPKEEP_SANITATION * fig.sanitationWorks], ["garbage depots", KNOBS.UPKEEP_GARBAGE * fig.garbageDepots],
+      ["dumps", KNOBS.UPKEEP_SANITATION * fig.sanitationWorks], ["garbage depots", KNOBS.UPKEEP_GARBAGE * fig.garbageDepots],
       ["animals", KNOBS.UPKEEP_CITIZEN * w.citizens.length], ["roads", KNOBS.UPKEEP_ROAD * fig.roads], ["bridges", KNOBS.UPKEEP_BRIDGE * fig.bridges],
       ["buildings", KNOBS.UPKEEP_TIER * tiers], ["parks", KNOBS.UPKEEP_PARK * fig.parks], ["large parks", KNOBS.UPKEEP_LARGE_PARK * fig.largeParks], ["zoos", KNOBS.UPKEEP_ZOO * fig.zoos],
       ["fire stations", KNOBS.UPKEEP_STATION * (fig.fireStations || 0)], ["police stations", KNOBS.UPKEEP_STATION * (fig.policeStations || 0)],
@@ -318,6 +320,7 @@ export function createUI(app) {
     ub.setAttribute("aria-pressed", String(id === "use"));
     if ($("#brush")) $("#brush").textContent = TOOL_BY_ID[id]?.label || "Use zoning";
     updateLayer();
+    refreshBanner(world());
     if (dom.usePicker) {
       dom.usePicker.hidden = id !== "use";
       if (id === "use") syncUsePicker(app.input ? app.input.state.use : 0);
@@ -504,6 +507,13 @@ export function createUI(app) {
     set("index", c && c.friendships ? pct(c.H) : "—", c ? hTitle(c) : "Share of friendships across species");
     $(".cheat", dom.stats).hidden = !app.prefs?.get().cheat;
 
+    // campaignText updates current infrastructure, including road and flood changes.
+    dom.banner.title = w.flags.campaign ? campaignText(w) : "";
+    refreshBanner(w);
+    if (overview) refreshOverview(w, c, P);
+  }
+
+  function refreshBanner(w) {
     const alerts = [];
     if (w.flags.receivership) alerts.push("Receivership · Building is frozen until the treasury reaches zero.");
     if (app.overlays === "health") {
@@ -511,18 +521,28 @@ export function createUI(app) {
       const total = (counts?.doctor || 0) + (counts?.hospital || 0);
       alerts.push(`Health · ${total} operating · Teal +2% · Blue +3% · ${total ? "Untinted homes have a normal lifespan" : "Red homes −3% citywide"}`);
     }
-    const campaign = w.flags.campaign;
-    if (campaign) {
+    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage");
+    if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
-      // campaignText updates current infrastructure, including road and flood changes.
-      dom.banner.title = campaignText(w);
+      const P = w.last?.census?.P ?? w.citizens.length;
       const target = chapter.target;
       alerts.push(`${chapter.name} · ${P.toLocaleString()}${target ? " / " + target.toLocaleString() : ""} residents · Food for ${w.infrastructure.food}`);
-    } else dom.banner.title = "";
+    }
     dom.banner.textContent = alerts.join(" · ");
-    dom.banner.classList.toggle("on", !!alerts.length);
+    if (showKey) {
+      const key = el("div", "service-key");
+      if (brush === "sanitation") {
+        key.append(el("span", "loss", `Red · land value falls up to ${KNOBS.LV_DUMP} points within ${KNOBS.DUMP_RADIUS} tiles`));
+      } else {
+        key.append(el("span", "reach", "Teal · pickup area"), el("span", "miss", "Amber · missed homes"));
+        if (w.infrastructure?.counts.sanitation) {
+          key.append(el("span", "proposed", "Bright teal · preview"), el("span", "delivery", "Gold · route to dump"));
+        } else key.append(el("b", "", "Trucks need an open dump."));
+      }
+      dom.banner.append(key);
+    }
+    dom.banner.classList.toggle("on", !!alerts.length || showKey);
     dom.banner.classList.toggle("warning", !!w.flags.receivership);
-    if (overview) refreshOverview(w, c, P);
   }
 
   function refreshOverview(w, c, population) {
@@ -557,10 +577,15 @@ export function createUI(app) {
       line(goal, "Working farms", `${s.counts.farm} / ${s.total.farm}`);
       if (s.food > s.farmFood) line(goal, "Additional food aid", s.food - s.farmFood);
       if (campaign.chapter >= 3) {
-        line(goal, "Sanitation / Garbage", pct(s.sanitationShare) + " / " + pct(s.garbageShare));
-        line(goal, "Backlog", Math.round(campaign.sewage + campaign.waste) + " (goal ≤ " + Math.floor(population * KNOBS.WASTE_GOAL) + ")");
+        line(goal, "Dump service", s.counts.sanitation ? "Citywide" : s.total.sanitation ? "Closed" : "No dump");
+        line(goal, "Garbage pickup", coveragePct(s.garbageShare));
+        const backlog = Math.round((campaign.sewage || 0) + campaign.waste);
+        line(goal, "Waste backlog", campaign.chapter === 3 ? `${backlog} (goal ≤ ${Math.floor(population * KNOBS.WASTE_GOAL)})` : backlog);
         const grace = KNOBS.SANITATION_GRACE - (w.tick - campaign.entered);
-        if (campaign.chapter === 3) goal.append(el("p", "note", `Both services need ${pct(KNOBS.SANITATION_GOAL)} coverage.${grace > 0 ? " Waste starts in " + grace + " months." : ""}`));
+        if (campaign.chapter === 3) {
+          const advice = wasteAdvice(s) || `Keep the dump open and reach ${pct(KNOBS.SANITATION_GOAL)} pickup coverage.`;
+          goal.append(el("p", "note", advice + (grace > 0 ? ` Waste starts in ${plural(grace, "month")}.` : "")));
+        }
       }
       if (!campaign.chapter) goal.append(el("p", "note", `Place farms on the riverbank beside a road. Each can feed ${farmYield(w)} residents.`));
       if (!ch.target) goal.append(el("p", "note", "All tools are available. Keep building freely."));
@@ -624,6 +649,71 @@ export function createUI(app) {
     return box;
   }
 
+  function wasteAdvice(s) {
+    if (!s.total.sanitation) return "Build a dump beside a road away from homes.";
+    if (!s.counts.sanitation) return "Restore the dump’s road and clear any fire, flooding or rubble.";
+    if (!s.total.garbage) return "Add a garbage depot near homes and connect it to the dump by road.";
+    if (!s.counts.garbage) return "Inspect the depots and restore road access at each site.";
+    for (const depot of s.refuse.depots.values()) if (depot.connected) return "";
+    return "Connect a garbage depot to the dump by road.";
+  }
+
+  function serviceStatus(title, detail, warning = false) {
+    const box = el("div", warning ? "service-state warn" : "service-state");
+    box.append(el("b", "", title), el("div", "", detail));
+    return box;
+  }
+
+  function wasteSite(w, rep, site, lines) {
+    const s = w.infrastructure;
+    const dump = rep.civic === CIVIC.SANITATION;
+    const anchor = rep.ty * w.w + rep.tx;
+    const xy = i => `(${i % w.w}, ${Math.floor(i / w.w)})`;
+    if (!site?.active) {
+      const tiles = civicTiles(w, anchor);
+      const issue = tiles.some(i => w.burning[i]) ? "Fire on the site."
+        : tiles.some(i => w.flooded[i]) ? "Floodwater covers part of the site."
+        : tiles.some(i => w.rubble[i]) ? "Rubble blocks the site."
+        : "The site needs a clear road touching one edge. Check for flooding or breaks.";
+      lines.push(serviceStatus(dump ? "Dump closed" : "Depot closed", issue, true));
+    } else if (dump) {
+      const summary = site.depots
+        ? `${plural(site.depots, "connected depot")} · ${plural(site.residents, "resident")} served`
+        : "Connect a garbage depot by road to start collecting waste.";
+      lines.push(serviceStatus("Citywide disposal available", summary));
+    } else if (!site.connected) {
+      const advice = !s.counts.sanitation ? wasteAdvice(s) : "Join this depot’s road to the dump.";
+      lines.push(serviceStatus("No route to a dump", advice, true));
+    } else {
+      const title = site.stops ? `Truck route · ${plural(site.stops, "stop")}` : "Truck scouting · no pickups";
+      lines.push(serviceStatus(title, `${site.residents} / ${KNOBS.INFRA_CAPACITY} residents · Dump ${xy(site.dump)}`));
+    }
+    const annual = dump ? KNOBS.UPKEEP_SANITATION : KNOBS.UPKEEP_GARBAGE;
+    lines.push(el("div", "", `${rep.side}×${rep.side} · ${money(annual)}/year · ${rep.staff} / ${rep.jobs} jobs filled`));
+    if (dump) {
+      if (rep.side < CIVIC_SIDE.sanitation) lines.push(el("div", "", "This older dump still handles citywide disposal. A replacement needs a 9×9 site."));
+      lines.push(el("div", "dim", `Land value drops by up to ${KNOBS.LV_DUMP} beside the dump. The effect fades over ${KNOBS.DUMP_RADIUS} tiles and persists while closed.`));
+    } else {
+      lines.push(el("div", "dim", `One truck can serve up to ${KNOBS.INFRA_CAPACITY} residents within ${KNOBS.GARBAGE_STEPS} road steps of the depot. The trip to the dump has no distance limit.`));
+    }
+  }
+
+  function railStatus(w, i, lines) {
+    const route = app.renderer?.rail?.info(i);
+    if (!route) return;
+    if (route.status === "closed") {
+      lines.push(serviceStatus("Track closed", w.flooded[i] ? "Flooding has cut the line here." : "Fire has cut the line here.", true));
+    } else if (!route.active) {
+      const action = route.stations ? "Connect a second station to this line." : "Add two stations on this line with the Station tool (8).";
+      lines.push(serviceStatus("No steam train", action, true));
+    } else {
+      const access = route.station && !route.accessible
+        ? `This platform needs a clear path to a road within ${KNOBS.ROAD_REACH} tiles.`
+        : `Road access at ${route.served} of ${plural(route.stations, "station")}.${route.served < 2 ? " Give passengers road access at both ends." : ""}`;
+      lines.push(serviceStatus(`Steam service · Line ${route.line}`, access, route.served < 2 || (route.station && !route.accessible)));
+    }
+  }
+
   function cardForTile(i, pinned) {
     const w = world();
     const rep = lotReport(w, i);
@@ -658,8 +748,8 @@ export function createUI(app) {
     else if (rep.civic === CIVIC.GOVERNOR) what = "Governor’s Mansion · 3×3 public estate · 12 jobs · Governance";
     else if (rep.civic === CIVIC.HOSPITAL) what = "Hospital · preventive care over the nearest half of the map · 16 jobs";
     else if (rep.civic === CIVIC.CEMETERY) what = "Cemetery · citywide memorial archive";
-    else if (rep.civic === CIVIC.SANITATION) what = "Sanitation works · 750 villagers within 7 tiles · household mess −50%";
-    else if (rep.civic === CIVIC.GARBAGE) what = "Garbage depot · 750 villagers within 10 tiles";
+    else if (rep.civic === CIVIC.SANITATION) what = "Dump";
+    else if (rep.civic === CIVIC.GARBAGE) what = "Garbage depot";
     else if (rep.civic === CIVIC.AMPHITHEATER) what = "Amphitheater";
     else if (rep.civic === CIVIC.MARKET) what = `Meat market · ${rep.maxTier === 1 ? "Light" : "Heavy"} · ${MARKET_STAGE_NAME[rep.tier] || "the site"}${policy(w,"meatTrade")==="prohibited"?" · closed by Governance":""}`;
     else if (rep.mansion) what = "Mansion"; // wealth and class (SPEC §9f)
@@ -668,6 +758,27 @@ export function createUI(app) {
     else if (w.terrain[i] === TERRAIN.TREE) what = "Trees";
     else what = "Grass";
     head.append(el("b", "", what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
+    const waste = rep.civic === CIVIC.SANITATION || rep.civic === CIVIC.GARBAGE;
+    const site = ty * w.w + tx;
+    const s = w.infrastructure;
+    const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
+    if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
+    if (w.rail[i]) railStatus(w, i, lines);
+    const loss = s?.refuse?.penalty[site];
+    if (loss && !waste) lines.push(el("div", "warn", `Nearby dump · −${loss} land value here`));
+    if (rep.zone === ZONE.R && rep.tier && s?.refuse && (s.total.garbage || s.total.sanitation || w.flags.campaign?.chapter >= 3)) {
+      const home = s.refuse.homes.get(site);
+      const residents = home?.residents ?? rep.households.reduce((n, h) => n + h.members.length, 0);
+      if (residents) {
+        const pickedUp = home?.served === residents;
+        const advice = pickedUp
+          ? `Depot (${home.depot % w.w}, ${Math.floor(home.depot / w.w)}) · ${pct(KNOBS.SANITATION_MESS_CUT)} less household mess`
+          : wasteAdvice(s) || (s.covers.garbage[site]
+            ? "Nearby trucks are full. Add another depot on this road network."
+            : `Link this home’s street to a depot within ${KNOBS.GARBAGE_STEPS} road steps.`);
+        lines.push(serviceStatus(`Garbage pickup · ${home?.served || 0} / ${plural(residents, "resident")}`, advice, !pickedUp));
+      }
+    }
     if (rep.zone !== ZONE.NONE) {
       const t = rep.tier;
       // LAZY, and it must stay lazy: on a zoned but EMPTY lot `t` is 0 and
@@ -794,7 +905,7 @@ export function createUI(app) {
     // Road access, in the words the rule uses (SPEC 6c). Shown for anything
     // the rule is ASKED about - a lot, a zoo, the centre, a station, a
     // platform - and never for plain ground, where the question is idle.
-    if (asksAccess(w, i)) {
+    if (!waste && asksAccess(w, i)) {
       const xy = (t) => `(${t % w.w},${(t / w.w) | 0})`;
       if (rep.served) {
         const doors = rep.doors.slice(0, 4).map(xy).join(" ");
@@ -829,7 +940,9 @@ export function createUI(app) {
       }
     }
     const env = el("div", "environment");
-    for (const [label, value] of [["Land value", rep.lv], ["Pollution", rep.pol], ["Crime", rep.crime], ["road", rep.roadDist > KNOBS.ROAD_REACH ? "—" : rep.roadDist]]) {
+    // Trucks enter along any edge. The anchor alone can be nine tiles from the gate.
+    const access = waste ? ["Gate", gate?.active ? "Open" : "Closed"] : ["road", rep.roadDist > KNOBS.ROAD_REACH ? "—" : rep.roadDist];
+    for (const [label, value] of [["Land value", rep.lv], ["Pollution", rep.pol], ["Crime", rep.crime], access]) {
       const measure = el("span");
       measure.append(label + " ", el("b", "", value));
       env.append(measure);
@@ -856,8 +969,8 @@ export function createUI(app) {
       // access line above has already given the distance and the direction,
       // and saying "no road within 3" twice in one card is a stutter.
       lines.push(el("div", rep.served ? "dim" : "warn", rep.served
-        ? `a station: riders board from ${rep.doors.length === 1 ? "the road at" : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}; a citizen's ride costs ${railShare()} of a walk (×${rideFactor()} speed), while a hall cart's ride is free distance; neither changes property-value distance`
-        : "a station nobody can board: with no door on it the line runs straight past, and no commute may use it"));
+        ? `For a connected trip, riders board from ${rep.doors.length === 1 ? "the road at" : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}. Riding counts as ${railShare()} of the walking distance at ${rideFactor()}× speed. Hall carts ride for free. Rail leaves property distances unchanged.`
+        : "Without a walking route to the street, this is a station nobody can board."));
     } else if (w.rail[i]) lines.push(el("div", "dim", w.road[i] !== ROAD.NONE ? "a level crossing: the road and the line share this tile square-on — animals walk across it, anything on the line passes straight through without stopping, and the city maintains both" : `rail: citizen commutes price it at ${railShare()} of a walk (×${rideFactor()} speed); hall logistics count it as free travel; it never shortens property-value distance`));
     if (w.cam[i]) lines.push(el("div", "dim", `a camera: it watches this street for ${KNOBS.CAM_REACH} blocks and the lots the street serves. It solves crimes — it does not prevent them, and it needs a police station to do anything at all`));
     if (w.camCov[i]) lines.push(el("div", "dim", `watched: ${w.camCov[i]}/${KNOBS.CAM_EFFECT}${w.policeCov[i] ? ` · police cover ${w.policeCov[i]}/${KNOBS.POLICE_EFFECT}` : " · no police cover, so the pictures go nowhere"}`));
@@ -1205,10 +1318,26 @@ export function createUI(app) {
       chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Each chapter automatically raises support: 25 → 50 → 100 → 200 → 400 villagers per farm. Food shortages pause births and new arrivals and lower mood."));
       chapter.append(el("p", "", "Doctors’ offices unlock in Chapter 3: 2×2, §600, §180/year, four jobs and seven-tile coverage. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage."));
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
-      chapter.append(el("p", "", "Sanitation works: 3×3, §1,200, §240/year. Garbage depots: 2×2, §800, §180/year. Each offers eight jobs and serves up to 750 villagers: sanitation within seven tiles, garbage within ten. Sanitation also halves covered household mess, reduced proportionally when capacity is insufficient; select the tool to see existing coverage. Both need road access and dry ground. After Chapter 4's six-month grace period, each resident generates one unit of each waste per month. Spare service capacity clears accumulated waste; backlog raises residential pollution. Reach 90% coverage for BOTH services and reduce combined backlog to at most 25% of population to finish Chapter 4."));
       guide.append(chapter);
     }
     body.append(guide);
+    const works = el("details", "guide");
+    works.append(el("summary", "", "Public works · waste & rail"),
+      el("h3", "", "Dump (J)"),
+      el("p", "", `One 9×9 dump handles disposal for the whole city. Place it against a road away from homes. The red area shows where land value falls, by up to ${KNOBS.LV_DUMP} points over ${KNOBS.DUMP_RADIUS} tiles. The loss continues while the dump is closed.`),
+      el("p", "dim", `${money(KNOBS.COST.sanitation)} to build · ${money(KNOBS.UPKEEP_SANITATION)}/year · 8 jobs`),
+      el("h3", "", "Garbage depot (Q)"),
+      el("p", "", `Place a 2×2 depot against a road near homes. Connect it to the dump by road, at any distance. Both sites need a dry, clear footprint and a usable road touching an edge.`),
+      el("p", "", `One truck per depot collects from up to ${KNOBS.INFRA_CAPACITY} residents within ${KNOBS.GARBAGE_STEPS} road steps of its gate. Pickup cuts household mess by ${pct(KNOBS.SANITATION_MESS_CUT)}.`),
+      el("p", "", "Teal shows current pickup areas. Preview a depot to see its reach in bright teal and its road to the dump in gold. Inspect amber homes to check for gaps or full trucks."),
+      el("p", "dim", `${money(KNOBS.COST.garbage)} to build · ${money(KNOBS.UPKEEP_GARBAGE)}/year · 8 jobs`));
+    if (w.flags.campaign) {
+      works.append(el("h3", "", "Chapter 4 sanitation goal"),
+        el("p", "", `Waste starts after ${KNOBS.SANITATION_GRACE} months. Each missed resident adds one unit a month. Spare capacity on collection routes clears the backlog, which raises pollution. Keep the dump open, reach ${pct(KNOBS.SANITATION_GOAL)} pickup coverage and reduce the backlog to at most ${pct(KNOBS.WASTE_GOAL)} of population.`));
+    }
+    works.append(el("h3", "", "Steam trains (7 and 8)"),
+      el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. For passengers, give each platform a clear walking route to a road within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check both the line and road access.`));
+    body.append(works);
     body.append(el("p", "note", "Expand a topic for the rules and this month’s figures."));
     const groups = new Map();
     for (const r of RULES) {
@@ -1342,7 +1471,14 @@ export function createUI(app) {
     tr("friendships", `${c.friendships}`);
     heading("Neighbourhoods & services");
     tr("Crime (mean / max)", `${Math.round(c.meanCrime)} / ${c.maxCrime}`);
-    tr("stations", `${c.fireStations} fire · ${c.policeStations} police${c.centres ? ` · ${c.centres} pacification` : ""}`);
+    tr("emergency services", `${c.fireStations} fire · ${c.policeStations} police${c.centres ? ` · ${c.centres} pacification` : ""}`);
+    const s = w.infrastructure;
+    if (s?.refuse && (s.total.sanitation || s.total.garbage || w.flags.campaign?.chapter >= 3)) {
+      const connected = [...s.refuse.depots.values()].filter(depot => depot.connected).length;
+      tr("dumps open", `${s.counts.sanitation} / ${s.total.sanitation}`);
+      tr("depots linked to a dump", `${connected} / ${s.total.garbage}`);
+      tr("residents with pickup", s.population ? `${s.garbage} / ${s.population} · ${coveragePct(s.garbageShare)}` : "—");
+    }
     // Knowledge and culture (SPEC §9e): the buildings, the knowledge index K and what it buys, who is under culture.
     if (c.libraries || c.universities || c.galleries || c.amphitheaters || c.knowledgeNoRoad || c.cultureNoRoad) {
       tr("knowledge · culture buildings", `${c.libraries} librar${c.libraries === 1 ? "y" : "ies"} · ${c.universities} universit${c.universities === 1 ? "y" : "ies"} · ${c.galleries} galler${c.galleries === 1 ? "y" : "ies"} · ${c.amphitheaters} amphitheater${c.amphitheaters === 1 ? "" : "s"}${(c.knowledgeNoRoad || 0) + (c.cultureNoRoad || 0) ? ` · ${(c.knowledgeNoRoad || 0) + (c.cultureNoRoad || 0)} without a road` : ""}`);
@@ -1356,7 +1492,14 @@ export function createUI(app) {
       if (c.affluentLots || c.mansions) tr("affluent addresses · mansions", `${c.affluentLots || 0} · ${c.mansions || 0}`);
     }
     if (c.walls) tr("walls · tunnels", `${c.walls} · ${c.tunnels}`);
-    if (c.railTiles || c.stations) tr("rail · stations · riders", `${c.railTiles} · ${c.stations} · ${c.riders}`);
+    if (c.railTiles || c.stations) {
+      tr("rail · stations · riders", `${c.railTiles} · ${c.stations} · ${c.riders}`);
+      const rail = app.renderer?.rail?.summary();
+      if (rail) {
+        tr("steam trains", rail.trains);
+        tr("stations with road access", `${rail.served} / ${rail.stations}`);
+      }
+    }
     if (c.commuteN) tr(`mean commute (walk-steps; a ride is ${railShare()})`, c.meanCommute.toFixed(1));
     if (c.streetSellers || c.markets) heading("Meat trade");
     if (c.streetSellers) tr("the street trade", `${c.streetSellers} seller${c.streetSellers === 1 ? "" : "s"} off the kerb · ${c.streetUnserved} carnivores no market reaches`);
@@ -1477,6 +1620,8 @@ export function createUI(app) {
     refreshBars();
     refreshStats();
     refreshNews();
+    // A flood or a repair can change the route beneath a stationary preview.
+    if (brush === "garbage" && app.input?.state?.mouse?.inside) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

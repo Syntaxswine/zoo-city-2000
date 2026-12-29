@@ -59,7 +59,7 @@ export const isKnowledgeCivic = (c) => c === CIVIC.LIBRARY || c === CIVIC.UNIVER
 export const isCultureCivic = (c) => c === CIVIC.GALLERY || c === CIVIC.AMPHITHEATER; // the culture field
 export const isCivicEmployer = (c) => c === CIVIC.GOVERNOR || c === CIVIC.DOCTOR || c === CIVIC.HOSPITAL || c === CIVIC.FARM || c === CIVIC.SANITATION || c === CIVIC.GARBAGE || isStation(c) || c === CIVIC.CENTRE || c === CIVIC.ZOO || isKnowledgeCivic(c) || isCultureCivic(c); // jobs
 /** The footprint side a kind is BUILT at (ops.js): the small services 2×2, the campuses 3×3, the park 1×1. Legacy saves carry their own side in civicSize. */
-export const CIVIC_SIDE = Object.freeze({ governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 3, garbage: 2, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
+export const CIVIC_SIDE = Object.freeze({ governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
 export const CIVIC_OF_KIND = Object.freeze({ governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
 export const KIND_OF_CIVIC = Object.freeze(Object.fromEntries(Object.entries(CIVIC_OF_KIND).map(([k, v]) => [v, k])));
 /**
@@ -114,7 +114,7 @@ export function createWorld({ seed = "zoo", w = 64, h = 64, campaign = false } =
     tier: new Uint8Array(n),
     since: new Uint32Array(n), // cosmetic building history: last expansion tick + 1; zero when empty
     civic: new Uint8Array(n),
-    civicSize: new Uint8Array(n), // anchor side, or 128 | dx | dy << 2 on a civic part; zero preserves legacy sizes
+    civicSize: new Uint8Array(n), // anchor side or encoded part offset (see civicAnchorOf)
     burning: new Uint8Array(n),
     rubble: new Uint8Array(n),
     variant: new Uint8Array(n),
@@ -396,6 +396,9 @@ export function civicAnchorOf(world, i) {
   if (!c) return -1;
   if (c === CIVIC.PART) {
     const p = world.civicSize[i];
+    // For a 9×9 yard the 80 non-anchor cells use the previously unused
+    // low byte range, in row-major order. Old saves keep their exact bytes.
+    if (p > 0 && p < 81) return i - p % 9 - Math.floor(p / 9) * world.w;
     // Bit 64 selects wider offsets for 6×6 civics; old part bytes remain valid.
     return p & 128 ? i - (p & (p & 64 ? 7 : 3)) - ((p >> (p & 64 ? 3 : 2)) & (p & 64 ? 7 : 3)) * world.w : -1;
   }

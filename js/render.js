@@ -51,7 +51,9 @@ import { tunnelAxis } from "./sim/reach.js";
 import { isWorker } from "./sim/census.js";
 import { BAG_FALL } from "./walkers.js";
 import { createStreetLife } from "./street-life.js";
-import { streetFitting, lightSidewalks, lanternGlass } from "./art/streetlights.js";
+import { createRailLife } from "./rail-life.js";
+import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
+import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
 import { meadowField, wornPaths } from "./meadow.js";
 import { line as needLine } from "./sim/voice.js";
 
@@ -134,7 +136,16 @@ export function createRenderer(canvas, initialWorld, art) {
   let zots = new Map(); // tile → zot kind, computed on rebuild
   let plazaTile = -1;
   let clock = 0;
-  let street = null;
+  let street = null, rail = null, railDirty = true, showTrains = false;
+  // Inspector and painter share one timetable, including immediately after
+  // a build, before the next frame. A stopped clock still permits edits.
+  function railway() {
+    if (!rail) rail = createRailLife(world);
+    else if (railDirty) rail.refresh();
+    railDirty = false;
+    return rail;
+  }
+  const onTrain = w => showTrains && w.riding && rail?.info(Math.floor(w.tx) + Math.floor(w.ty) * world.w)?.active;
   const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   let view = { left: 0, top: 0, w: 1, h: 1, zoom: 1 };
   const waterTints = [0, 1, 2, 3, 4, 5].map((f) => art.waterTint(f)); // reused objects: one cache entry each
@@ -502,7 +513,16 @@ export function createRenderer(canvas, initialWorld, art) {
     if (!_accessSeen || _accessSeen.length !== n) _accessSeen = new Uint8Array(n);
     return _accessSeen;
   };
-  function drawOverlay(mode, range) {
+  let preview = null;
+  function drawOverlay(mode, range, ghost = null) {
+    const proposed = mode === "garbage" && ghost?.ok;
+    if (proposed && (preview?.source !== world.infrastructure || preview.x !== ghost.tx || preview.y !== ghost.ty)) {
+      const reach = previewDepot(world, ghost.tx, ghost.ty);
+      const gate = reach?.keys().next().value;
+      const tip = world.infrastructure.refuse.nearest?.get(gate);
+      preview = { source:world.infrastructure, x:ghost.tx, y:ghost.ty, reach,
+        delivery:new Set(tip == null ? [] : truckPath(world, gate, tip)) };
+    }
     const fertile = mode === "farm" ? floodplain(world) : null;
     for (let ty = range.y0; ty <= range.y1; ty++) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
@@ -516,7 +536,19 @@ export function createRenderer(canvas, initialWorld, art) {
             : medical?.covers.doctor[i] ? "rgba(30,155,125,0.42)"
             : (!medical || medical.counts.doctor + medical.counts.hospital === 0) && world.zone[i] === ZONE.R ? "rgba(185,65,65,0.42)" : null;
         }
-        else if (["sanitation", "garbage", "doctor", "hospital"].includes(mode)) fill = world.infrastructure?.covers[mode][i] ? "rgba(40,140,155,0.35)" : null;
+        else if (mode === "sanitation") {
+          const preview = ghost?.ok ? dumpLoss(tx - ghost.tx, ty - ghost.ty, ghost.w) : 0;
+          const loss = Math.max(preview, world.infrastructure?.refuse?.penalty[i] || 0);
+          if (loss) fill = `rgba(179,48,27,${.12 + .55 * loss / KNOBS.LV_DUMP})`;
+        } else if (mode === "garbage") {
+          const a = anchorOf(world, i);
+          const h = world.infrastructure?.refuse?.homes.get(a);
+          const missed = h ? h.served < h.residents : world.occupants[a] > 0;
+          if (proposed && preview.delivery.has(i)) fill = "rgba(230,200,111,.62)";
+          else if (proposed && preview.reach?.has(i)) fill = "rgba(64,209,188,.72)";
+          else if (world.zone[i] === ZONE.R && missed) fill = "rgba(239,157,44,.65)";
+          else if (world.infrastructure?.covers.garbage[i]) fill = "rgba(22,159,159,.52)";
+        } else if (mode === "doctor" || mode === "hospital") fill = world.infrastructure?.covers[mode][i] ? "rgba(40,140,155,0.35)" : null;
         else if (mode === "lv") fill = `rgba(96,132,84,${(world.lv[i] / 100) * 0.65})`;
         else if (mode === "pol") fill = world.pol[i] > 2 ? `rgba(128,72,40,${(world.pol[i] / 100) * 0.75})` : null;
         else if (mode === "crime") fill = world.crime[i] > 5 ? `rgba(150,50,70,${(world.crime[i] / 100) * 0.75})` : world.policeCov[i] ? "rgba(60,110,138,0.18)" : null;
@@ -693,9 +725,11 @@ export function createRenderer(canvas, initialWorld, art) {
     // The game supplies a separate pause-aware clock. A zero step keeps
     // the scene frozen. Static map renders can omit this layer altogether.
     if (ambientDt != null) {
-      if (!street) street = createStreetLife(world);
+      const time = reducedMotion?.matches ? 0 : ambientDt;
+      railway().update(time);
+      if (!street) street = createStreetLife(world, rail.crossing);
       else if (dirty) street.refresh();
-      street.update(reducedMotion?.matches ? 0 : ambientDt);
+      street.update(time);
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
@@ -724,14 +758,28 @@ export function createRenderer(canvas, initialWorld, art) {
     const range = tileRange(view);
     const coverage = ["farm", "sanitation", "garbage", "doctor", "hospital"].includes(tool);
     if (overlays === "health") drawOverlay("health", range);
-    else if (coverage) drawOverlay(tool, range);
+    else if (coverage) drawOverlay(tool, range, hover?.ghost);
     else if (overlays && overlays !== "off") drawOverlay(overlays, range);
 
     // Everything that stands or moves, in the one order.
     const items = [];
     const fittings = [];
     const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
-    if (streetVisible) street.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn);
+    showTrains = streetVisible;
+    if (streetVisible || (ambientDt != null && tool === "garbage")) {
+      street.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, !streetVisible);
+    }
+    if (showTrains) rail.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn);
+    // A 9×9 tip spans 576×288 projection pixels. Its back corner can
+    // leave the normal culling window while most of the yard is on screen.
+    const dumps = world.infrastructure?.refuse?.dumps;
+    if (dumps) for (const a of dumps.keys()) {
+      const side = civicSideOf(world, a), tx = a % world.w, ty = Math.floor(a / world.w);
+      if (tx + side <= range.x0 || ty + side <= range.y0 || tx > range.x1 || ty > range.y1) continue;
+      const sprite = art.civic("sanitation", side, world.variant[a]);
+      items.push({ sprite, tx, ty, kind:"building" });
+      if (streetVisible) street.steam(items, sprite, a, tx, ty, art.hires ? S : 1);
+    }
     const fireFrame = Math.floor(clock * 4) & 1;
     const fire = art.overlay("fire", fireFrame);
     const blink = Math.floor(clock * 1.5) & 1;
@@ -743,6 +791,9 @@ export function createRenderer(canvas, initialWorld, art) {
         if (streetVisible && world.road[i] === ROAD.ROAD && !world.wall[i] && !world.rail[i] && !world.flooded[i] && !world.cam[i]) {
           const post = streetFitting(tx,ty,roadMask(tx,ty),art.hires ? S : 1,duskAmount > .35);
           if (post) { items.push(post); fittings.push(post); }
+        }
+        if (streetVisible && world.road[i] && world.rail[i] && !world.flooded[i]) {
+          items.push(streetMarker("signal", tx+.39, ty+.39, art.hires ? S : 1, rail.crossing(i)));
         }
         let standing = null;
         if (world.terrain[i] === TERRAIN.TREE) {
@@ -772,12 +823,17 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.DOCTOR) standing = art.civic("doctor", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.HOSPITAL) standing = art.civic("hospital", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.CEMETERY) standing = art.civic("cemetery", civicSideOf(world, i), world.variant[i]);
-        else if (world.civic[i] === CIVIC.SANITATION) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
+        else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.AMPHITHEATER) standing = art.civic("amphitheater", civicSideOf(world, i), world.variant[i]);
         else if (world.wall[i]) standing = world.road[i] !== ROAD.NONE || world.rail[i] ? art.tunnel(tunnelAxis(world, i)) : art.wall(wallMask(tx, ty)); // a wall stands; a tunnel stands over its road or rail
         else if (world.rail[i] === 2) standing = art.station(railAxis(tx, ty), world.variant[i]); // the platform and shelter stand over the track
-        if (standing) items.push({ sprite: standing, tx, ty, kind: "building" });
+        if (standing) {
+          // Let the service colour show through occupied blocks. Keep the
+          // yard and depots opaque as landmarks while choosing a site.
+          const veil = (tool === "garbage" || tool === "sanitation") && world.zone[i] && !world.civic[i];
+          items.push({ sprite:standing, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
+        }
         if (streetVisible && standing && world.zone[i] === ZONE.I && world.tier[i] > 0) {
           street.steam(items, standing, i, tx, ty, art.hires ? S : 1);
         }
@@ -806,7 +862,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const g = art.overlay("ghost");
         const tint = gh.ok ? null : RED_TINT;
         for (let dy = 0; dy < gh.h; dy++) for (let dx = 0; dx < gh.w; dx++) items.push({ sprite: g, tx: gh.tx + dx, ty: gh.ty + dy, kind: "ground", z: 3, tint });
-        if (gh.sprite) items.push({ sprite: gh.sprite, tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
+        if (gh.sprite) items.push({ preview:true, sprite: gh.sprite, tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
       }
       if (hover.tx != null && hover.tx >= 0 && hover.tx < world.w && hover.ty >= 0 && hover.ty < world.h) {
         // On a tile of an oblong (the zoo, a block) the cursor is keyed as
@@ -819,7 +875,8 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Walkers, tents, meeting glyphs.
     const winter = world.events.active.some((e) => e.id === "bearWinter");
-    const list = walkers ? walkers.list() : [];
+    const people = walkers ? walkers.list() : [];
+    const list = showTrains ? people.filter(w => !onTrain(w)) : people;
     const tent = art.overlay("tent");
     for (const cp of world.campers) if (cp.kind !== "scout" && cp.tile >= 0) items.push({sprite:tent, tx:cp.tile % world.w, ty:Math.floor(cp.tile / world.w), kind:"building"});
     const meet = art.overlay("meeting");
@@ -905,7 +962,12 @@ export function createRenderer(canvas, initialWorld, art) {
         ctx.drawImage(raster(drawing, withDusk(item.tint, dusk)), -drawing.anchor[0], -drawing.anchor[1]);
         if (item.drawing) ctx.imageSmoothingEnabled = false;
         if (item.lights && duskAmount) lanternGlass(ctx,item.ambientScale,item.lights,duskAmount);
-      } else blitScaled(ctx, base, S, sprite, sx, sy + (item.dy || 0), item.tint || null);
+      } else {
+        // A drawing that spans nine tiles stays translucent while siting.
+        // Resolve full façade detail only for the built yard.
+        const detail = item.preview && sprite.footprint[0] === 9 ? Math.min(2, S) : S;
+        blitScaled(ctx, base, detail, sprite, sx, sy + (item.dy || 0), item.tint || null);
+      }
       if (item.alpha != null) ctx.globalAlpha = 1;
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -930,7 +992,7 @@ export function createRenderer(canvas, initialWorld, art) {
     let best = null;
     let bd = Infinity;
     for (const w of list || []) {
-      if (w.tent) continue;
+      if (w.tent || onTrain(w)) continue;
       const { tx,ty,dy } = walkerGround(w);
       const [nx, ny] = toScreen(tx,ty);
       const fx = nx, fy = ny + HALF_H + dy;
@@ -951,8 +1013,8 @@ export function createRenderer(canvas, initialWorld, art) {
     return [(nx - view.left) * view.zoom, (ny + HALF_H - view.top) * view.zoom];
   }
 
-  function invalidate() { dirty = true; }
-  function setWorld(nw) { world = nw; dirty = true; G = null; street = null; }
+  function invalidate() { dirty = railDirty = true; }
+  function setWorld(nw) { world = nw; invalidate(); G = null; street = rail = preview = null; showTrains = false; }
 
   resize();
   /**
@@ -984,5 +1046,5 @@ export function createRenderer(canvas, initialWorld, art) {
     dirty = true;
   }
 
-  return { draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setDusk, get dusk() { return duskAmount; }, get view() { return view; } };
+  return { get rail() { return railway(); }, draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setDusk, get dusk() { return duskAmount; }, get view() { return view; } };
 }

@@ -4,6 +4,7 @@
 import { box, flatSkin } from "./solid.js";
 import { solidSprite, registerCivicKind, KIT } from "./buildings.js";
 import { dress } from "./roof-furniture.js";
+import { refuseBoxes } from "./refuse.js";
 
 
 // Roof furniture for a civic campus: the rail, a plant room, a vent — and
@@ -43,15 +44,13 @@ function plan(kind, side) {
       shapes.push(box(x, x + 19, 21, 44, 0.5, 4, stone), box(x + 2, x + 17, 23, 42, 4, 4.3, water));
       shapes.push(box(x, x + 19, 31, 32, 4.3, 5, SLATE_SKIN));
     }
-  } else {
-    shapes.push(box(2, 30, 2, 17, 0.5, 9, stone), box(1, 31, 1, 18, 9, 10, SLATE_SKIN));
-    for (const x of [3, 13, 23]) shapes.push(box(x, x + 6, 22, 29, 0.5, 5, TIMBER), box(x, x + 6, 22, 29, 5, 5.6, SLATE_SKIN));
   }
   return shapes;
 }
-export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side]) => {
+export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side]) => {
   const n = side * 16;
-  const sprite = solidSprite(`civic-${kind}-${side}x${side}`, dressCivic(plan(kind, side)), {
+  const boxes = refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
+  const sprite = solidSprite(`civic-${kind}-${side}x${side}`, boxes, {
     hub: n / 2, footprint: [side, side], tags: ["civic", kind],
     extent: [box(0, n, 0, n, 0, 20, {})],
   });

@@ -1,5 +1,20 @@
 # ZOO CITY 2000 — the specification
 
+**City services and steam rail** (2026-12-29)
+
+The [waste service rules](docs/CAMPAIGN.md#sanitation-and-garbage) apply in both modes.
+One 9×9 dump serves the city. The land-value loss from the closest dump is 50 at its boundary
+and falls by 5 per tile beyond the first. A depot's available truck must have an open road route
+to the dump. It serves up to 750 people within 16 road steps of the depot gate. The monthly
+service register determines actual pickups. Its trucks animate a few stops at a time and return
+to the depot after unloading. No wall-clock measurement enters the simulation or the save.
+
+Each connected rail network with two or more stations runs one steam local. It calls at each
+platform and reverses at terminals. Floods, fire and track removals interrupt the visible service.
+Road traffic yields to the train at a crossing. The existing commuter and freight graphs determine
+individual journeys independently of this animation. The station inspector reports both the
+state of the line and pedestrian access.
+
 **Campaign update (2026-09-08; corrected 2026-09-13):** [Five-chapter campaign and infrastructure](docs/CAMPAIGN.md)
 defines the OPTIONAL Campaign mode — Free Play is the default new game — with riverbank farms, cemeteries,
 sanitation, garbage, doctors’ offices and hospitals (healthcare also runs in Free Play: +2%/+3% lifespan under

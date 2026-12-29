@@ -3,6 +3,9 @@
 import { ROAD } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
 import { tunnelAxis } from "./sim/reach.js";
+import { collectionRound, truckBody } from "./collection.js";
+import { dumpFlues } from "./art/refuse.js";
+import { streetMarker } from "./art/streetlights.js";
 import { DECK_TOP } from "./art/roads.js";
 import { HEADINGS, motorcar, carPaint, roadPatch } from "./art/motorcars.js";
 import { RECIPES, A_STEP } from "./art/solid.js";
@@ -70,11 +73,11 @@ function overlaps(a, b) {
     && Math.abs(x * b.cos + y * b.sin) < length && Math.abs(y * b.cos - x * b.sin) < width;
 }
 
-export function createStreetLife(world) {
+export function createStreetLife(world, crossing = () => false) {
   const { w, h, seedNum } = world;
   const step = [1, w, -1, -w];
-  const exits = new Map();
-  let cars = [], serial = 0, target = 0, refill = 0, elapsed = 0;
+  const exits = new Map(), bins = new Map(), cleared = new Map();
+  let cars = [], serial = 0, target = 0, fleet = 0, refill = 0, elapsed = 0;
 
   function route(i, incoming, id, trip) {
     const ways = exits.get(i);
@@ -84,14 +87,41 @@ export function createStreetLife(world) {
     return segment(i, incoming, straight ? incoming : choices[Math.floor(choices.length * pick)]);
   }
 
+  // Trucks and ordinary traffic share the turn geometry, right-hand
+  // lane and collision checks. Each depot keeps its own vehicle.
+  const direction = (i, j) => step.indexOf(j - i);
+  function leg(round, index, incoming) {
+    const { route } = round, i = route[index].i;
+    const outgoing = direction(i, route[(index + 1) % route.length].i);
+    return segment(i, incoming, outgoing);
+  }
+  function dispatch() {
+    const depots = world.infrastructure?.refuse?.depots;
+    if (!depots?.size) return;
+    const out = new Set(cars.map(c => c.depot));
+    for (const [a, depot] of depots) {
+      if (!depot.connected || out.has(a) || !exits.has(depot.gate)) continue;
+      const round = collectionRound(world, depot);
+      if (!round) continue;
+      const incoming = direction(round.route.at(-1).i, depot.gate);
+      const road = leg(round, 0, incoming), t = .4, pose = position(road, t, w);
+      if (cars.some(c => overlaps(pose, c.pose))) continue;
+      cars.push({ id: -1 - a, depot:a, road, t, pose, model:"tipper", speed:1.38,
+        trip:0, wait:0, drive:0, paint:1, round, index:0, hold:0, loaded:false });
+    }
+  }
+
   function spawn() {
+    dispatch();
+    // A van waiting at a garage must not fill a reserved truck slot.
+    const limit = target - fleet + cars.filter(c => c.round).length;
     const candidates = [...exits.keys()];
     // Spread new cars through the network, away from occupied junctions.
-    for (let k = 0; k < candidates.length && cars.length < target; k++) {
+    for (let k = 0; k < candidates.length && cars.length < limit; k++) {
       const j = k + Math.floor(roll(serial, k + 192, seedNum) * (candidates.length - k));
       [candidates[k], candidates[j]] = [candidates[j], candidates[k]];
       const i = candidates[k], ways = exits.get(i);
-      if (world.wall[i] || ways.length < 2) continue;
+      if (world.wall[i] || ways.length < 2 || crossing(i)) continue;
       const incoming = reverse(ways[Math.floor(roll(i, serial, seedNum) * ways.length)]);
       const road = route(i, incoming, serial, 0);
       const t = .15 + .7 * roll(i, serial, 402);
@@ -109,7 +139,7 @@ export function createStreetLife(world) {
     const allowed = new Uint8Array(w * h);
     exits.clear();
     for (let i = 0; i < allowed.length; i++) {
-      if (!world.road[i] || world.flooded[i] || world.burning[i]) continue;
+      if (!world.road[i] || world.flooded[i] || world.burning[i] || world.rubble[i]) continue;
       allowed[i] = !world.wall[i] ? 15 : tunnelAxis(world, i) === "ns" ? 10 : 5;
     }
     for (let i = 0; i < allowed.length; i++) {
@@ -123,33 +153,88 @@ export function createStreetLife(world) {
     }
     // Revalidate only the current segment. A new block on the far side of
     // town must not reset the car already passing the player's window.
-    cars = cars.filter(({ road: r }) => exits.get(r.i)?.includes(reverse(r.incoming)) && exits.get(r.i).includes(r.outgoing));
-    target = Math.min(48, Math.floor((exits.size + 2) / 7), 1 + Math.floor(world.citizens.length / 24 + exits.size / 20));
-    if (cars.length > target) cars.length = target;
+    const depots = world.infrastructure?.refuse?.depots;
+    bins.clear();
+    if (depots) for (const depot of depots.values()) for (const i of depot.pickups) {
+      const ways = exits.get(i);
+      if (!ways || ways.length !== 2 || junction(ways) || world.wall[i] || world.rail[i] || world.road[i] === ROAD.BRIDGE) continue;
+      // Keep away from the lamp at the pavement midpoint.
+      const side = i % 2 ? .39 : -.39;
+      const ew = ways.includes(0);
+      bins.set(i, [i % w + (ew ? .23 : side), Math.floor(i / w) + (ew ? side : .23)]);
+    }
+    cars = cars.filter(({ road: r, round, depot }) => {
+      if (!exits.get(r.i)?.includes(reverse(r.incoming)) || !exits.get(r.i).includes(r.outgoing)) return false;
+      if (!round) return true;
+      const site = depots?.get(depot);
+      if (!site?.connected || site.gate !== round.gate || site.tip !== round.tip) return false;
+      return round.route.every(({ i }, k, path) => exits.get(i)?.includes(direction(i, path[(k+1)%path.length].i)));
+    });
+    fleet = depots ? [...depots.values()].filter(d => d.connected && exits.has(d.gate)).length : 0;
+    target = fleet + Math.min(48, Math.floor((exits.size + 2) / 7), 1 + Math.floor(world.citizens.length / 24 + exits.size / 20));
+    let room = target - fleet;
+    cars = cars.filter(c => c.round || room-- > 0);
     if (cars.length < target) spawn();
   }
 
   const nextTile = r => r.i + step[r.outgoing];
   const toEdge = c => (1 - c.t) * c.road.length;
   function move(car, seconds) {
+    if (car.hold > 0) {
+      car.hold = Math.max(0, car.hold - seconds);
+      if (car.unloading && car.hold < 1) car.loaded = false;
+      if (!car.hold) car.unloading = false;
+      return true;
+    }
     let r = car.road;
     const next = nextTile(r);
     car.drive = Math.min(1, car.drive + seconds * 2.7);
     const speed = car.speed * car.drive * [1, .56, .5, .8][r.turn];
     let t = car.t + seconds * speed / r.length;
+    // A train rings the crossing in advance. Traffic already committed
+    // can finish clearing the rails. Nobody waits on the track.
+    if (crossing(next) && toEdge(car) > .34 && (1 - t) * r.length <= .5) return false;
     // Claim a junction before the nose reaches it. An approaching car
     // yields to a vehicle crossing it or one already at the stop line.
     if (toEdge(car) >= STOP && (1 - t) * r.length < STOP && junction(exits.get(next))) {
       if (cars.some(b => b !== car && (b.road.i === next || (nextTile(b.road) === next && toEdge(b) < STOP)))) return false;
     }
+    let round = car.round, index = car.index, stop;
+    if (round && car.t < .5 && t >= .5) {
+      const here = round.route[index];
+      if (here.pickup || here.unload) {
+        stop = here;
+        t = .5;
+      }
+    }
     if (t >= 1) {
       const remaining = (t - 1) * r.length;
-      r = route(next, r.outgoing, car.id, car.trip + 1);
+      if (round) {
+        index = (index + 1) % round.route.length;
+        if (!index) {
+          // Finish a round even if the census changes en route. Begin
+          // the next on the latest register without jumping at the gate.
+          round = car.pending ??= collectionRound(world, world.infrastructure.refuse.depots.get(car.depot), round.next) || round;
+        }
+        r = leg(round, index, r.outgoing);
+      } else r = route(next, r.outgoing, car.id, car.trip + 1);
       t = remaining / r.length;
     }
     const pose = position(r, t, w);
     if (cars.some(b => b !== car && overlaps(pose, b.pose))) return false;
-    if (r !== car.road) car.trip++;
+    if (r !== car.road) {
+      car.trip++;
+      if (round) Object.assign(car, { round, index, pending:null });
+    }
+    if (stop) {
+      if (stop.pickup) {
+        car.loaded = true;
+        cleared.set(stop.i, elapsed + 16);
+      }
+      car.unloading = !!stop.unload && car.loaded;
+      car.hold = car.unloading ? 1.68 : .74;
+      car.drive = 0;
+    }
     car.road = r;
     car.pose = pose;
     car.t = t;
@@ -159,6 +244,7 @@ export function createStreetLife(world) {
   function update(dt) {
     if (!(dt > 0)) return;
     elapsed += dt;
+    for (const [i, until] of cleared) if (until <= elapsed) cleared.delete(i);
     // Small steps keep the collision guard valid at high speed / low fps.
     const steps = Math.ceil(dt * 40), seconds = dt / steps;
     for (let n = 0; n < steps; n++) {
@@ -169,7 +255,7 @@ export function createStreetLife(world) {
     }
     // A pair of adjacent one-tile dead ends can gridlock. Retire one
     // driver rather than letting it drive through another to get free.
-    const jam = cars.findIndex(c => c.wait > 12);
+    const jam = cars.findIndex(c => c.wait > (c.round ? 16 : 12));
     if (jam >= 0) cars.splice(jam, 1);
     refill -= dt;
     if (cars.length < target && refill <= 0) { spawn(); refill = 2; }
@@ -182,12 +268,17 @@ export function createStreetLife(world) {
     if (t > .75) return h + (2 * t - 1.5) * (deck(nextTile(r)) - h);
     return h;
   }
-  function append(items, range, scale, night, shadows) {
+  function append(items, range, scale, night, shadows, trucksOnly = false) {
+    for (const [i, [x, y]] of bins) {
+      if (!cleared.has(i) && x >= range.x0 && x <= range.x1 && y >= range.y0 && y <= range.y1)
+        items.push(streetMarker("bin", x, y, scale));
+    }
     for (const car of cars) {
+      if (trucksOnly && !car.round) continue;
       const { tx, ty, angle } = car.pose;
       if (tx < range.x0 - 1 || tx > range.x1 + 1 || ty < range.y0 - 1 || ty > range.y1 + 1) continue;
       const heading = (Math.round(angle * HEADINGS / (Math.PI * 2)) + HEADINGS) % HEADINGS;
-      const sprite = motorcar(car.model, heading, scale);
+      const sprite = motorcar(car.round ? truckBody(car) : car.model, heading, scale);
       const liftY = lift(car);
       const item = { tx, ty, sprite, kind: "walker", ambientScale: scale, liftY, tint: carPaint(car.paint, night) };
       if (shadows) items.push({ ...item, sprite: roadPatch(heading, scale), alpha: .45, tint: null });
@@ -201,11 +292,22 @@ export function createStreetLife(world) {
     }
   }
   function steam(items, standing, i, tx, ty, scale) {
+    if (standing.tags.includes("sanitation")) {
+      if (standing.footprint[0] === 9 && world.infrastructure?.refuse?.dumps.get(i)?.residents) {
+        for (const [a, b, h] of dumpFlues(world.variant[i])) {
+          plume(items, standing, tx, ty, scale, roll(i, h, seedNum), { x:a/A_STEP-.5, y:b/A_STEP-.5, h });
+        }
+      }
+      return;
+    }
     if (!world.staff[i] || world.burning[i] || world.flooded[i]) return;
     const phase = roll(i, seedNum, 146);
     if (phase > .45) return;
     const stack = chimney(standing);
     if (!stack) return;
+    plume(items, standing, tx, ty, scale, phase, stack);
+  }
+  function plume(items, standing, tx, ty, scale, phase, stack) {
     // A thin thread of cool vapour. A steady breeze carries successive
     // curls to the right, sharing the building's sort key as they rise.
     const keyAt = [tx, ty];

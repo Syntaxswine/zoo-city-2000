@@ -1,7 +1,8 @@
 import { foodSupport } from './governance.js';
 // Campaign state lives in flags, so saves, undo boundaries and replay share it.
 import { CIVIC, TERRAIN, ZONE, civicTiles, anchorOf } from "./world.js";
-import { served } from "./fields.js";
+import { served, doorSearch, doorsOf } from "./fields.js";
+import { driveable, refusePlan } from "./refuse.js";
 import { forEachWithinAll, floodBudget } from "./reach.js";
 import { KNOBS } from "./rules.js";
 
@@ -9,7 +10,7 @@ export const CHAPTERS = Object.freeze([
   { name: "The River Settlement", target: 100, story: "A road reaches the river. Lay out cottages and working farms; one farm feeds 25 villagers." },
   { name: "The Town", target: 400, story: "The settlement earns its name. Shops, workshops, police and cemeteries open; better tools and storage double each farm's harvest." },
   { name: "The City", target: 800, story: "Survival becomes civic life. Doctors’ offices, libraries, galleries, parks, zoos, pacification centres and high density are available. Irrigation doubles farm capacity." },
-  { name: "The Sanitation Crisis", target: 1200, story: "Density leaves a mark on the river. Build hospitals, sanitation works and garbage depots. You have six months before waste accumulates; cleaner storage doubles farm capacity." },
+  { name: "The Sanitation Crisis", target: 1200, story: "Set a city dump away from homes. Connect it by road to neighborhood garbage depots. Trucks have six months before the backlog starts. Hospitals open and farm capacity doubles." },
   { name: "The Metropolis", target: null, story: "The river city has learned to care for itself. Every tool is available, and mechanized farms support 400 villagers each. Its future is yours." },
 ]);
 // Anything absent here waits for the Metropolis (chapter 5). Trees, walls and Use are land tools, not civic
@@ -63,33 +64,39 @@ export function computeInfrastructure(w) {
   const covers = { doctor: new Uint8Array(n), hospital: new Uint8Array(n), sanitation: new Uint8Array(n), garbage: new Uint8Array(n) };
   const counts = { doctor: 0, hospital: 0, farm: 0, sanitation: 0, garbage: 0 };
   const total = { ...counts };
+  const dumps = [], depots = [];
+  let seen;
   for (let i = 0; i < n; i++) {
     const kind = ({ [CIVIC.DOCTOR]: "doctor", [CIVIC.HOSPITAL]: "hospital", [CIVIC.FARM]: "farm", [CIVIC.SANITATION]: "sanitation", [CIVIC.GARBAGE]: "garbage" })[w.civic[i]];
     if (!kind) continue;
     total[kind]++;
+    if (kind === "sanitation" || kind === "garbage") {
+      const open = civicTiles(w, i).every(j => !w.burning[j] && !w.rubble[j] && !w.flooded[j]);
+      const gates = open ? doorSearch(w, i, seen ??= new Uint8Array(n), { reach: 1 }).doors.filter(j => driveable(w, j)) : [];
+      (kind === "sanitation" ? dumps : depots).push([i, gates]);
+      if (gates.length) counts[kind]++;
+      continue;
+    }
     if (!activeInfrastructure(w, i)) continue;
     counts[kind]++;
     const paint = j => { covers[kind][j] = 1; };
     if (kind === "hospital") floodBudget(w, civicTiles(w, i), Math.ceil(n * KNOBS.KNOW_UNI_SHARE), paint);
-    else if (covers[kind]) forEachWithinAll(w, civicTiles(w, i), kind === "doctor" ? KNOBS.DOCTOR_RADIUS : kind === "sanitation" ? KNOBS.SANITATION_RADIUS : KNOBS.INFRA_RADIUS, paint);
+    else if (kind === "doctor") forEachWithinAll(w, civicTiles(w, i), KNOBS.DOCTOR_RADIUS, paint);
   }
-  let population = 0, housed = 0, sanitation = 0, garbage = 0;
+  let population = 0, housed = 0;
   for (const c of w.citizens) {
     if (c.dead) continue;
     population++;
     if (c.home < 0) continue;
     housed++;
-    const i = anchorOf(w, c.home);
-    sanitation += covers.sanitation[i]; garbage += covers.garbage[i];
   }
-  const sanitationCapacityShare = sanitation ? Math.min(1, counts.sanitation * KNOBS.INFRA_CAPACITY / sanitation) : 1;
-  sanitation = Math.min(sanitation, counts.sanitation * KNOBS.INFRA_CAPACITY);
-  garbage = Math.min(garbage, counts.garbage * KNOBS.INFRA_CAPACITY);
+  const refuse = refusePlan(w, dumps, depots, covers, doorsOf);
+  const sanitation = counts.sanitation ? population : 0, garbage = refuse.served;
   // `farmFood` is what the fields grow; `food` adds Food assistance, which feeds mouths (arrivals, births, the
   // FOOD mood) but never passes a chapter — a town of paupers on aid with no farms is not a settlement that
   // "feeds 100 villagers" (hostile review 2026-09-13: the gate was passable with zero farms for §12 a head).
   const farmFood = counts.farm * farmYield(w);
-  w.infrastructure = { counts, total, covers, population, housed, sanitation, garbage, sanitationCapacityShare,
+  w.infrastructure = { counts, total, covers, population, housed, sanitation, garbage, refuse,
     sanitationShare: population ? sanitation / population : 1,
     garbageShare: population ? garbage / population : 1,
     farmFood, food: farmFood + foodSupport(w) };
@@ -111,19 +118,22 @@ export function sanitationTick(w) {
   if (!p || p.chapter < 3) return;
   const s = computeInfrastructure(w);
   if (w.tick - p.entered < KNOBS.SANITATION_GRACE) return;
-  // One unit per resident per month. Spare treatment/collection capacity
-  // clears the backlog only in proportion to the population it can reach.
-  for (const kind of ["sanitation", "garbage"]) {
-    const key = kind === "sanitation" ? "sewage" : "waste";
-    const share = s[`${kind}Share`];
-    const removed = s.counts[kind] * KNOBS.INFRA_CAPACITY * share;
-    p[key] = Math.max(0, Math.min(KNOBS.WASTE_MAX_MONTHS * Math.max(1, s.population), p[key] + s.population - removed));
-  }
+  // One stream of refuse, including any treatment arrears from an old
+  // save. Spare capacity clears older refuse on operating rounds.
+  const old = p.waste + p.sewage;
+  const cleared = Math.min(old, Math.floor(s.refuse.spare * s.garbageShare));
+  p.waste = Math.min(KNOBS.WASTE_MAX_MONTHS * Math.max(1, s.population), old - cleared + s.population - s.garbage);
+  p.sewage = 0;
 }
 
 export function progressionTick(w) {
   const p = w.flags.campaign;
-  if (!p) return [];
+  if (!p) {
+    // Free Play also needs up-to-date pickup routes after households move
+    // or a flood closes a bridge between the field pass and the next draw.
+    if (w.infrastructure?.total.garbage || w.infrastructure?.total.sanitation) computeInfrastructure(w);
+    return [];
+  }
   const s = computeInfrastructure(w), ch = CHAPTERS[p.chapter];
   if (!ch.target) return [];
   const clean = p.chapter !== 3 || (s.sanitationShare >= KNOBS.SANITATION_GOAL && s.garbageShare >= KNOBS.SANITATION_GOAL && p.waste + p.sewage <= s.population * KNOBS.WASTE_GOAL);
@@ -143,7 +153,7 @@ export function campaignText(w) {
   const s = computeInfrastructure(w), ch = CHAPTERS[p.chapter];
   let text = `Chapter ${p.chapter + 1}/5 · ${ch.name} · ${s.population}${ch.target ? ` / ${ch.target}` : ""} villagers · Food ${s.population} / ${s.food} supported · ${s.counts.farm}/${s.total.farm} working farms × ${farmYield(w)}${s.food > s.farmFood ? ` (+${s.food - s.farmFood} on aid)` : ""}`;
   if (ch.target) text += ` · Stable ${p.stable}/${KNOBS.CHAPTER_MONTHS} months`;
-  if (p.chapter >= 3) text += ` · Sanitation ${Math.round(s.sanitationShare * 100)}% · Garbage ${Math.round(s.garbageShare * 100)}% · Backlog ${Math.round(p.waste + p.sewage)} (goal ≤ ${Math.floor(s.population * KNOBS.WASTE_GOAL)})`;
+  if (p.chapter >= 3) text += ` · Dump ${s.counts.sanitation ? "open" : "needed"} · Pickups ${Math.round(s.garbageShare * 100)}% · Backlog ${Math.round(p.waste + p.sewage)} (goal ≤ ${Math.floor(s.population * KNOBS.WASTE_GOAL)})`;
   if (p.chapter === 3 && w.tick - p.entered < KNOBS.SANITATION_GRACE) text += ` · ${KNOBS.SANITATION_GRACE - (w.tick - p.entered)} months before waste accumulates`;
   return text;
 }

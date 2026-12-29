@@ -3,7 +3,8 @@
 // A tool describes intent, not a particular drag. input.js adds coordinates,
 // density and the selected Use value when it turns `op` into a real sim op.
 
-import { ZONE } from "./sim/world.js";
+import { ZONE, CIVIC_SIDE } from "./sim/world.js";
+import { KNOBS } from "./sim/rules.js";
 
 const row = (order, id, key, label, op, sprite, hint) => Object.freeze({
   id, key, label, op: Object.freeze(op), sprite: Object.freeze({ ...sprite, args: Object.freeze([...sprite.args]) }), order, hint,
@@ -18,8 +19,8 @@ export const TOOLS = Object.freeze([
   row(4, "market", "4", "Meat market", { kind: "market" }, { kind: "civic", args: ["market", 3, 4] }, "place a 3×3 meat market beside a road; H: Light or Heavy — grey, off the books"),
   row(5, "road", "5", "Road", { kind: "road" }, { kind: "road", args: [5, false] }, "L-drag; Shift = straight; water makes a bridge; a square rail makes a crossing"),
   row(6, "wall", "6", "Wall", { kind: "wall" }, { kind: "wall", args: [5] }, "L-drag; Shift = straight; a road or rail through it is a tunnel"),
-  row(7, "rail", "7", "Rail", { kind: "rail" }, { kind: "rail", args: [5] }, "L-drag; Shift = straight; water makes a rail bridge; a square road makes a crossing"),
-  row(8, "station", "8", "Station", { kind: "station" }, { kind: "station", args: ["ns"] }, "click a plain rail tile; it is a door wherever a road comes within 3 tiles, and riders walk the forecourt"),
+  row(7, "rail", "7", "Rail", { kind: "rail" }, { kind: "rail", args: [5] }, "Drag track between two stations to start a steam train. Hold Shift for a straight line."),
+  row(8, "station", "8", "Station", { kind: "station" }, { kind: "station", args: ["ns"] }, `Place on plain track. Passengers need a clear path to a road within ${KNOBS.ROAD_REACH} tiles.`),
   row(9, "tree", "9", "Tree", { kind: "tree" }, { kind: "tree", args: ["round"] }, "plant trees (drag)"),
   row(10, "park", "0", "Park", { kind: "park" }, { kind: "civic", args: ["park"] }, "place a 1×1 park"),
   row(11, "zoo", "Z", "Zoo", { kind: "zoo" }, { kind: "civic", args: ["zoo", 3] }, "place a 3×3 prison zoo beside a road"),
@@ -37,8 +38,8 @@ export const TOOLS = Object.freeze([
   row(22, "amphitheater", "T", "Amphitheater", { kind: "amphitheater" }, { kind: "civic", args: ["amphitheater", 3] }, "place a 3×3 amphitheater beside a road; culture +8 over the nearest eighth of the map's tiles"),
   row(23, "farm", "X", "Farm", { kind: "farm" }, { kind: "civic", args: ["farm", 2] }, "2×2 riverbank farm beside a road; feeds 25/50/100/200/400 villagers by chapter; 12 jobs"),
   row(24, "cemetery", "C", "Cemetery", { kind: "cemetery" }, { kind: "civic", args: ["cemetery", 6] }, "6×6 citywide memorial; one per city; no workers or road required; inspect to search permanent citizen records"),
-  row(25, "sanitation", "J", "Sanitation", { kind: "sanitation" }, { kind: "civic", args: ["sanitation", 3] }, "3×3 treatment works beside a road; serves 750 villagers within 7 tiles and halves household mess"),
-  row(26, "garbage", "Q", "Garbage", { kind: "garbage" }, { kind: "civic", args: ["garbage", 2] }, "2×2 collection depot beside a road; serves 750 villagers within 10 tiles"),
+  row(25, "sanitation", "J", "Dump", { kind: "sanitation" }, { kind: "civic", args: ["sanitation", CIVIC_SIDE.sanitation] }, "Place one 9×9 dump against a road, away from homes. Connect garbage depots by road."),
+  row(26, "garbage", "Q", "Garbage depot", { kind: "garbage" }, { kind: "civic", args: ["garbage", CIVIC_SIDE.garbage] }, "Place a 2×2 depot against a road near homes. Connect the road to the dump."),
   row(27, "doctor", "[", "Doctor’s office", { kind: "doctor" }, { kind: "civic", args: ["doctor", 2] }, "2×2 beside a road; preventive care within 7 tiles; unlocks after Chapter 2"),
   row(28, "hospital", "]", "Hospital", { kind: "hospital" }, { kind: "civic", args: ["hospital", 3] }, "3×3 beside a road; stronger preventive care over the nearest half of the map; Chapter 4"),
   row(29, "governor", ";", "Governor’s Mansion", { kind: "governor" }, { kind: "civic", args: ["governor", 3] }, "unique 3×3 estate beside a road; §3,000, §360/year, 12 jobs; unlocks policy changes in Governance"),

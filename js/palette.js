@@ -11,7 +11,7 @@ import { remoteIcon } from "./remote-icons.js";
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
   ["land", "Land & zoning", "Zones, roads, farms & markets", ["R", "C", "I", "road", "farm", "market"]],
-  ["works", "Public works", "Rail, walls, sewage & waste", ["rail", "station", "wall", "sanitation", "garbage"]],
+  ["works", "Public works", "Rail, walls, dump & depots", ["rail", "station", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
   ["safety", "Public safety", "Fire, police & justice", ["fire", "police", "camera", "zoo", "centre"]],
@@ -36,14 +36,17 @@ function toolButton(id, label) {
 
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.", market: "Meat supply and jobs; grows from a bare site as trade allows; spreads dread and attracts crime.",
-  road: "Connects homes, jobs and public services.", wall: "Blocks passage and service coverage except through road or rail tunnels.", rail: "Carries commuters and freight between stations.",
+  road: "Connects homes, jobs and public services.", wall: "Blocks passage and service coverage except through road or rail tunnels.",
+  rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
+  station: "A steam train runs automatically when two stations share a rail line. Riders walk across the forecourt.",
   tree: "Reduces nearby pollution.", park: "Improves nearby land value and raises city capacity; no road required.", largePark: "Raises city capacity and nearby land value; no workers.",
   zoo: "Holds sentenced citizens in prison.", centre: "Treats sentenced citizens, permanently preventing their reproduction and killings.",
   police: "Reduces nearby crime and enables citywide investigations.", fire: "Reduces fire risk, limits spread and can save burning buildings.",
   farm: "Must lie within three tiles of edge-connected river water; ponds do not qualify. Flooding or lost road access stops food production.",
   doctor: "Covered homes receive +2% natural lifespan. Any operating medical facility removes the citywide −3% lifespan penalty. Needs road access and a dry, unburned footprint to operate.",
   hospital: "Covered homes receive +3% natural lifespan; overlapping care does not stack. Any operating medical facility removes the citywide −3% penalty. Needs road access and a dry, unburned footprint to operate.",
-  sanitation: "Treats sewage; needs road access and a dry, unburned footprint to operate.", garbage: "Collects refuse and clears accumulated waste; needs road access and a dry, unburned footprint to operate.",
+  sanitation: `One dump handles disposal citywide. Nearby land loses up to ${KNOBS.LV_DUMP} value within ${KNOBS.DUMP_RADIUS} tiles, even when the dump closes.`,
+  garbage: `Each truck collects from up to ${KNOBS.INFRA_CAPACITY} residents within ${KNOBS.GARBAGE_STEPS} road steps. The road to the dump can be any length.`,
 };
 
 function basePrice(tool) {

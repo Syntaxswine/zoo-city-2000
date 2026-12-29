@@ -73,12 +73,12 @@ for (const [stage, population] of [[1,CHAPTERS[1].target],[2,CHAPTERS[2].target]
 }
 
 const sanitary=fixture(); sanitary.flags.campaign.chapter=3;
-for(const [kind,ty] of [["sanitation",17],["garbage",21],["cemetery",25]]) assert.equal(apply(sanitary,{kind,tx:15,ty}).ok,true,kind);
-sanitary.citizens=Array.from({length:500},(_,id)=>({...citizenDefaults(),id,species:"rabbit",born:0,home:20*sanitary.w+19}));
+for(const [kind,ty] of [["sanitation",32],["garbage",21],["cemetery",25]]) assert.equal(apply(sanitary,{kind,tx:15,ty}).ok,true,kind);
+sanitary.citizens=Array.from({length:500},(_,id)=>({...citizenDefaults(),id,species:"rabbit",born:0,home:20*sanitary.w+15}));
 computeFields(sanitary);
 assert.equal(computeInfrastructure(sanitary).sanitationShare,1);
 assert.equal(computeInfrastructure(sanitary).garbageShare,1);
-sanitary.flags.campaign.waste=1000; sanitary.flags.campaign.sewage=1000;
+sanitary.flags.campaign.waste=1000; sanitary.flags.campaign.sewage=0;
 sanitationTick(sanitary); assert.equal(sanitary.flags.campaign.waste,1000,"grace period");
 sanitary.tick=6;
 sanitationTick(sanitary); assert.equal(sanitary.flags.campaign.waste,750,"spare capacity clears backlog");
@@ -89,11 +89,11 @@ assert.equal(sanitary.civic[25*sanitary.w+15],CIVIC.CEMETERY);
 // Final gate: population and food alone cannot bypass sanitation.
 const final=fixture(); final.flags.campaign.chapter=3;
 for(let y=0;y<45;y+=3) assert.equal(apply(final,{kind:"farm",tx:12,ty:y}).ok,true);
-final.citizens=Array.from({length:CHAPTERS[3].target},(_,id)=>({...citizenDefaults(),id,species:"rabbit",born:0,home:20*final.w+19}));
+final.citizens=Array.from({length:CHAPTERS[3].target},(_,id)=>({...citizenDefaults(),id,species:"rabbit",born:0,home:20*final.w+15}));
 for(let i=0;i<4;i++) progressionTick(final);
 assert.equal(final.flags.campaign.chapter,3);
-for(let k=0;k<4;k++) {
-  assert.equal(apply(final,{kind:"sanitation",tx:15,ty:12+k*3}).ok,true);
+assert.equal(apply(final,{kind:"sanitation",tx:15,ty:43}).ok,true);
+for(let k=0;k<2;k++) {
   assert.equal(apply(final,{kind:"garbage",tx:15,ty:25+k*2}).ok,true);
 }
 assert.equal(computeInfrastructure(final).garbageShare,1);
@@ -139,13 +139,14 @@ for(const seed of ["river-story","7"]) {
 }
 const legacy=createWorld({seed:"old-save"});
 const mess=fixture(); mess.flags.campaign.chapter=3;
-assert.equal(apply(mess,{kind:"sanitation",tx:15,ty:17}).ok,true);
-mess.citizens=Array.from({length:8},(_,id)=>({...citizenDefaults(),id,species:"pig",born:0,home:20*mess.w+19}));
+assert.equal(apply(mess,{kind:"sanitation",tx:15,ty:39}).ok,true);
+assert.equal(apply(mess,{kind:"garbage",tx:15,ty:17}).ok,true);
+mess.citizens=Array.from({length:8},(_,id)=>({...citizenDefaults(),id,species:"pig",born:0,home:20*mess.w+15}));
 computeFields(mess);
 const treatedPollution=mess.pol.reduce((sum,n)=>sum+n,0);
 assert.equal(apply(mess,{kind:"bulldoze",x0:15,y0:17,x1:15,y1:17}).ok,true);
 computeFields(mess);
-assert.ok(mess.pol.reduce((sum,n)=>sum+n,0)>treatedPollution,"sanitation measurably cuts household mess emissions");
+assert.ok(mess.pol.reduce((sum,n)=>sum+n,0)>treatedPollution,"actual garbage pickup measurably cuts household mess emissions");
 assert.equal(load(save(legacy)).flags.campaign,undefined);
 assert.equal(lockedReason(legacy,{kind:"university"}),"");
 const late=createWorld({seed:"late-save",campaign:true});

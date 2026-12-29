@@ -3,10 +3,8 @@
 New games default to Free Play. The new-city form offers two radio options:
 Free Play (all tools, no chapter or food requirements) and Campaign;
 existing saves without campaign state remain unrestricted sandbox cities.
-The [generations proposal](PROPOSAL-GENERATIONS-AND-SKILLS-2026-09-07.md)
-specifies sanitation's seven-tile reach and household mess reduction, and
-cemeteries as citywide archive readers. This campaign implements those ideas
-and adds garbage collection, capacity, backlog and chapter goals.
+The campaign introduces a citywide dump and street collection rounds in
+Chapter 4. Both services are available from the start in Free Play.
 
 ## Chapters
 
@@ -28,7 +26,7 @@ reset the streak — 22 and 38 months on two seeds against 10 with a fifth farm.
 | The River Settlement | 100 | Roads, trees, walls, Use zoning, Low residential, Light meat markets, farms, fire stations | 25 |
 | The Town | 400 | Police (with Interview and Collect), cemeteries, the Governor’s Mansion and Governance, Low commercial and industrial | 50 |
 | The City | 800 | Doctors’ offices, libraries, galleries, small and large parks, zoos, pacification centres, High R/C/I | 100 |
-| The Sanitation Crisis | 1,200 plus sanitation goals | Hospitals, sanitation works and garbage depots | 200 |
+| The Sanitation Crisis | 1,200 plus sanitation goals | Hospitals, the city dump and garbage depots | 200 |
 | The Metropolis | Open-ended | Rail and stations, cameras, the University, the Amphitheater, Heavy meat markets | 400 |
 
 Inspection, demolition, saving, undo, taxes and game controls remain available.
@@ -144,36 +142,47 @@ Illness and hospital admissions are not simulated.
 
 | Facility | Footprint | Build | Annual upkeep | Jobs | Villagers served |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Sanitation works | 3×3 | §1,200 | §240 | 8 | 750 |
-| Garbage depot | 2×2 | §800 | §180 | 8 | 750 |
+| City dump | 9×9 | §1,200 | §240 | 8 | Entire city |
+| Garbage depot | 2×2 | §800 | §180 | 8 | 750 per depot |
 
-Both must touch a road at placement and operate while road-served and dry.
-Sanitation reaches seven tiles and garbage collection ten tiles from their
-footprints, respecting wall-aware service geometry. Sanitation reduces covered
-household mess by up to 50%, scaled down when capacity is insufficient.
-Covered residents count once, limited by total active facility
-capacity. Selecting either tool displays its reach. Service is geographic;
-this version does not simulate garbage-truck routes.
+**Site the dump first.** Place it on clear ground touching a road, preferably
+away from homes. Land value drops 50 points next door, 45 two tiles away and
+so on through 5 at ten tiles. The nearest edge counts, including diagonals.
+The loss persists during closures. The red preview shows the affected area.
 
-Chapter 4 grants six full months before accumulation starts. Thereafter each
-villager generates one unit each of sewage and garbage per month. Each service
-removes its total active capacity multiplied by its covered population share.
-Spare capacity clears old waste. Each backlog is bounded at six months of
-current population. Combined backlog adds up to 40 residential pollution,
-at eight points per backlog unit per resident, affecting existing land value,
-mood and growth rules.
+**Connect the neighborhoods.** Each dry, undamaged depot uses the road gate
+closest to an operating dump. The gold line previews the connection. A haul
+to the dump can be any length. A truck collects from homes with a road door
+within 16 road steps of its depot. Bridges and road tunnels count. Closing
+a link can interrupt a route. Inspect any depot for its status and stops.
 
-Chapter 5 requires 1,200 villagers, sufficient farm food, **90% coverage for each
-service**, and combined backlog at most **25% of population**, sustained for
-three months. The status bar displays coverage, backlog, grace countdown and
-the stability streak; the Rules tab explains all campaign mechanics.
+Teal highlights pickup coverage. Amber marks missed homes. Addresses with
+fewer possible trucks get priority, then nearer stops. Nearby depots can take
+overflow. Each collected resident counts once. A fully served home emits half
+its usual mess. Partial service earns a proportional reduction. The monthly
+service calculation runs independently of the animation, game speed and view.
+
+**Clear the backlog.** Chapter 4 gives six full months of grace. Each resident
+then generates one unit of refuse a month. A pickup removes that unit. Spare
+capacity on working rounds also removes old refuse in proportion to the share
+of people served. The backlog caps at six months of current population and
+adds eight residential pollution points per unit per resident, up to 40.
+
+Reach 1,200 people, sufficient farm food, an open dump, **90% pickup coverage**
+and a backlog of at most **25% of population** for three consecutive months
+to enter Chapter 5.
+
+Older saves retain their 3×3 works as working disposal sites without expanding
+over neighbors. If several exist, their penalties do not stack. New construction
+allows one dump per city. Outstanding sewage transfers to the refuse backlog
+on the next collection month.
 
 ## Persistence and verification
 
 `flags.campaign` stores chapter, stable months, chapter entry tick, garbage and
 sewage. Normal civic arrays store the four buildings using appended IDs 13–16.
-Medical buildings append IDs 17–18; larger civic parts use a new offset flag
-while retaining support for older part bytes. Coverage and food are derived.
+Medical buildings append IDs 17–18. The new 9×9 site uses part offsets 1–80 in
+row-major order and keeps the previous high-bit encodings for smaller sites. Coverage and food are derived.
 Save/load validates campaign values and legacy care credits and hashes
 them; older saves receive no campaign state. Replay uses the original founding
 mode and seed. New civics use code-native solids and the existing art pipeline.

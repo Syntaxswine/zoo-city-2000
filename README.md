@@ -273,14 +273,23 @@ travel; only where you step off counts. The `O` overlay keeps rust for
 predators and teal for prey, gives each species a stable colour, and blends
 the checked colours for a combined zone; the tile card names the exact union.
 
-**Rail.** `7` lays track and `8` makes a station of any rail tile a road
-reaches (three tiles is near enough; the animals cross the forecourt on
-foot). A commute is the cheapest walk-and-ride: a ride costs 2/9 (0.22) of a walk,
-and its walker moves at ×4.5, a 50% increase over the former ×3. It
-makes no road traffic and is neutral ground for the player's line — a
-wolf may ride through prey-only streets, and is only stopped where it
-steps off. Riders are counted on the census; the walkers sit up on the
-train. A road and a line may cross on ONE tile when they cross square-on —
+**Waste collection.** Place one 9×9 city dump (`J`) along a road away
+from homes. Red shading shows the drop in land value, up to 50 points at
+the edge and fading over ten tiles. Add 2×2 garbage depots (`Q`) along
+roads that lead to the dump. Each sends one truck to collect from up to
+750 residents within 16 road steps of its gate. A truck can haul its
+load any distance to the dump. Preview a depot to see pickup streets in
+teal and the haul to the dump in gold. Amber marks missed homes. Inspect
+any depot for its route, stops and workload. [Campaign details](docs/CAMPAIGN.md#sanitation-and-garbage).
+
+**Rail.** Lay tracks with `7` and add two stations with `8`. Each connected
+network runs a steam locomotive and coach automatically. Look for the
+clock and ticket window at the platform. Inspect the station to check
+whether passengers can reach it on foot from a road within three tiles.
+The commuter calculation still charges 2/9 of a walking step per rail
+step. Rail travel adds no road traffic, and a wolf may ride through
+prey-only streets until it steps off. The Census counts riders separately
+from trains. A road and a line may cross on ONE tile when they cross square-on —
 a straight road across a straight line. Animals walk over the crossing,
 riders pass straight through it without stopping, and the city maintains a
 road and a line there and breathes the smoke of both. The bulldozer takes

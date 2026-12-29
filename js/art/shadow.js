@@ -84,7 +84,12 @@ export function shadowBoxes(recipe, k = SHADOW_K) {
   for (const b of recipe.boxes) {
     // `extent` boxes paint nothing and only grow the grid; they cast nothing either.
     if (!b.faces || (!b.faces.top && !b.faces.side && !b.faces.end)) continue;
-    out.push(box(b.a0 + k * b.c0, b.a1 + k * b.c1, b.b0, b.b1, 0, 0, FLAT));
+    const lo = b.a0 + k * b.c0, hi = b.a1 + k * b.c1;
+    // A large yard's ground slab already covers most of its fittings.
+    // Skip only shadows completely enclosed by that first rectangle.
+    const base = out[0];
+    if (base && lo >= base.a0 && hi <= base.a1 && b.b0 >= base.b0 && b.b1 <= base.b1) continue;
+    out.push(box(lo, hi, b.b0, b.b1, 0, 0, FLAT));
   }
   if (out.length) out.push(box(recipe.hub, recipe.hub, recipe.hub, recipe.hub, 0, 0, {}));
   return out;

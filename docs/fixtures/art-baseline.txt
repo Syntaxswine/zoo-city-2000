@@ -3156,9 +3156,9 @@ civic-fire-3x3-layout-2	195x151	97,101	11112	fd219096
 civic-gallery-2x2	131x119	65,85	5338	7d0b2ad7
 civic-gallery-2x2-layout-1	131x110	65,76	5105	887cbe92
 civic-gallery-2x2-layout-2	131x110	65,76	4974	975e97ec
-civic-garbage-2x2	131x87	65,53	4997	89e4aede
-civic-garbage-2x2-layout-1	131x110	65,76	5166	a0a166c4
-civic-garbage-2x2-layout-2	131x110	65,76	4782	f018822e
+civic-garbage-2x2	131x87	65,53	5623	dfd9ecad
+civic-garbage-2x2-layout-1	131x92	65,58	6170	e7bc2597
+civic-garbage-2x2-layout-2	131x83	65,49	5697	245c8d92
 civic-hospital-3x3	195x119	97,69	11294	66209385
 civic-hospital-3x3-layout-1	195x151	97,101	11822	a47d63b3
 civic-hospital-3x3-layout-2	195x151	97,101	11248	b0192e19
@@ -3180,6 +3180,9 @@ civic-police-3x3-layout-2	195x151	97,101	10460	90a4197a
 civic-sanitation-3x3	195x119	97,69	10259	8934b2df
 civic-sanitation-3x3-layout-1	195x151	97,101	10239	6266ece0
 civic-sanitation-3x3-layout-2	195x151	97,101	9670	0ddddc81
+civic-sanitation-9x9	579x358	289,212	90099	d697a3a0
+civic-sanitation-9x9-layout-1	579x351	289,205	90628	0bffa4a7
+civic-sanitation-9x9-layout-2	579x359	289,213	90432	58477ff1
 civic-university-3x3	195x151	97,101	12692	4f7a4f2f
 civic-university-3x3-layout-1	195x151	97,101	12186	4bc2865d
 civic-university-3x3-layout-2	195x151	97,101	12057	a4120136
@@ -4008,10 +4011,10 @@ rubble	64x32	32,16	1024	ae4163d3
 sack-open	12x20	6,19	223	5f64d3d6
 sack-tied	12x20	6,19	183	7ad52cb8
 sack-wriggle	12x20	6,19	183	75cc44dc
-station-ew	45x30	33,12	585	70ce8256
-station-ew-pavilion	45x36	33,18	715	c678e7a9
-station-ns	45x30	11,12	585	7436104a
-station-ns-pavilion	45x36	11,18	715	9ce3bfe3
+station-ew	45x35	33,17	661	0170df53
+station-ew-pavilion	45x41	33,23	782	f2f8e255
+station-ns	45x35	11,17	661	fa73b776
+station-ns-pavilion	45x41	11,23	782	16a26311
 tent	22x12	11,11	143	a4dc28a4
 tree-round	34x42	17,39	289	614fe52d
 tree-round-1	34x42	17,39	394	b25935a9
@@ -4049,4 +4052,4 @@ zot-nodemand	13x14	6,12	143	f5788835
 zot-nojob	13x14	6,12	143	439ab5fc
 zot-noroad	13x14	6,12	143	75554088
 zot-smog	13x14	6,12	143	42795e03
-TOTAL	3960	2c5292c3
+TOTAL	3963	24e37a00

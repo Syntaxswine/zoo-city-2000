@@ -15,6 +15,7 @@
 import { idx, CIVIC_SIDE } from "./sim/world.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
+import { previewDepot } from "./sim/refuse.js";
 import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
@@ -157,6 +158,18 @@ export function createInput(canvas, app) {
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (!n) return `${name}: nothing to do`;
+    if (op.kind === "sanitation" || op.kind === "garbage") {
+      // The plan contains every tile of a single building.
+      const side = CIVIC_SIDE[op.kind];
+      const cost = `${name}: ${side}×${side} · §${plan.cost.toLocaleString()}`;
+      if (op.kind === "sanitation") return cost;
+      // A disconnected depot can be built ahead of the connecting road.
+      const w = world();
+      const route = !w.infrastructure?.total.sanitation ? "Needs a dump"
+        : !w.infrastructure.counts.sanitation ? "Dump closed"
+        : previewDepot(w, op.tx, op.ty) ? "Road to dump available" : "No road route to dump";
+      return `${cost} · ${route}`;
+    }
     const bridges = plan.tiles.filter((t) => t.what === "bridge").length;
     const tunnels = plan.tiles.filter((t) => t.what === "tunnel").length;
     const crossings = plan.tiles.filter((t) => t.what === "crossing").length;

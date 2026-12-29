@@ -40,7 +40,7 @@ function flat(seed = "review", { campaign = false } = {}) {
 /** A 3×3 Governor's Mansion at (15, y) touching the road at column 14. */
 const governor = (w, y = 2) => apply(w, { kind: "governor", tx: 15, ty: y });
 /** Lightweight villagers for the chapter gates (they never enter citizen AI), all at one home. */
-const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ length: n }, (_, id) => ({ id, home })); };
+const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ length: n }, (_, id) => ({ id, home, species:"rabbit", born:0, job:-1 })); };
 
 // ---------------------------------------------------------------------------
 // DEFECT 3 (sim review): the Governor's `unlocked` bit was written in the tile loop and never
@@ -129,11 +129,11 @@ const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ le
 {
   const w = flat("crisis", { campaign: true });
   w.flags.campaign.chapter = 3; w.flags.campaign.entered = 0;
-  const home = at(w, 18, 26), T = CHAPTERS[3].target; // the Sanitation Crisis target, read from the one table; the home sits within 7 of the works (y 17–22) and 10 of the depots (y 29+)
+  const home = at(w, 16, 26), T = CHAPTERS[3].target;
   villagers(w, T, home);
-  const works = Math.ceil(T / KNOBS.INFRA_CAPACITY); // each works serves 750; the town needs full coverage AND capacity
-  for (let k = 0; k < works; k++) assert.equal(apply(w, { kind: "sanitation", tx: 15, ty: 17 + 3 * k }).ok, true);
-  for (let k = 0; k < works; k++) assert.equal(apply(w, { kind: "garbage", tx: 15, ty: 29 + 2 * k }).ok, true);
+  const depots = Math.ceil(T / KNOBS.INFRA_CAPACITY);
+  assert.equal(apply(w, { kind: "sanitation", tx: 15, ty: 4 }).ok, true);
+  for (let k = 0; k < depots; k++) assert.equal(apply(w, { kind: "garbage", tx: 15, ty: 29 + 2 * k }).ok, true);
   for (let y = 2, farms = 0; farms < Math.ceil(T / farmYield(w)); y += 3, farms++) assert.equal(apply(w, { kind: "farm", tx: 12, ty: y }).ok, true);
   const s = computeInfrastructure(w);
   assert.ok(s.farmFood >= T, `the farms carry the target (${s.farmFood} ≥ ${T})`); assert.equal(s.sanitationShare, 1); assert.equal(s.garbageShare, 1);
@@ -145,18 +145,21 @@ const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ le
   assert.match(progressionTick(w)[0], /CHAPTER 5/, "at the goal the chapter turns");
 }
 
-// MUTANT M22: sanitation's removal scales with the COVERED share; a fixture with everyone covered saw ×1.
+// Spare pickups can clear old refuse in proportion to actual coverage.
 {
   const w = flat("share", { campaign: true });
   w.flags.campaign.chapter = 3; w.flags.campaign.entered = -1000; // past the grace
-  assert.equal(apply(w, { kind: "sanitation", tx: 15, ty: 17 }).ok, true);
-  const near = at(w, 16, 21), far = at(w, 16, 50); // 7-tile reach from the works: 21 is in, 50 is out
+  assert.equal(apply(w, { kind: "sanitation", tx: 15, ty: 1 }).ok, true);
+  assert.equal(apply(w, { kind: "garbage", tx: 15, ty: 17 }).ok, true);
+  const near = at(w, 16, 21), far = at(w, 16, 50);
   w.citizens = Array.from({ length: 500 }, (_, id) => ({ id, home: id < 250 ? near : far }));
   const s = computeInfrastructure(w);
-  assert.equal(s.sanitationShare, 0.5, `half the town is covered (${s.sanitationShare})`);
+  assert.equal(s.sanitationShare, 1, "one open dump covers the whole city");
+  assert.equal(s.garbageShare, 0.5, "only half the town is on a truck route");
+  w.flags.campaign.sewage = 300;
   sanitationTick(w);
-  assert.equal(w.flags.campaign.sewage, 500 - KNOBS.INFRA_CAPACITY * 0.5, "removal = capacity × covered share");
-  assert.equal(w.flags.campaign.waste, 500, "no depot: nothing collected");
+  assert.equal(w.flags.campaign.sewage, 0, "old sewage rolls into the single waste account");
+  assert.equal(w.flags.campaign.waste, 300 + 250 - (KNOBS.INFRA_CAPACITY - 250) * 0.5);
 }
 
 // MUTANT M18: rubble on a facility's footprint did not close it in any fixture (only fire and flood did).

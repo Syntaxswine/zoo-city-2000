@@ -11,8 +11,9 @@ export const KNOBS = {
   FARM_CAPACITY: [25, 50, 100, 200, 400],
   FARM_JOBS: 12,
   CHAPTER_MONTHS: 3,
-  INFRA_RADIUS: 10,
-  SANITATION_RADIUS: 7,
+  GARBAGE_STEPS: 16, // from the depot gate to a doorstep, along roads
+  DUMP_RADIUS: 10,
+  LV_DUMP: 50,
   SANITATION_MESS_CUT: 0.5,
   INFRA_CAPACITY: 750,
   SANITATION_GRACE: 6,
@@ -510,7 +511,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "F2", title: "Land value",
-    formula: "LV = 35 + 40·(1 − dCentre/24) + 3·nature8 + 12·[park within 4] + 6·[large park within 5] − 0.6·Pol",
+    formula: `LV = 35 + 40·(1 − dCentre/24) + 3·nature8 + 12·[park within 4] + 6·[large park within 5] − 0.6·Pol − dump impact (${KNOBS.LV_DUMP} next door, fading by ${KNOBS.LV_DUMP/KNOBS.DUMP_RADIUS} per tile)`,
     live: (w) => `mean LV ${f1(w.last.census.meanLV)}`,
   },
   {

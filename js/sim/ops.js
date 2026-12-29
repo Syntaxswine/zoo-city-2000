@@ -19,7 +19,7 @@ import { policeAction } from "./police-actions.js";
 import { resolveChoice } from "./events.js";
 import { refreshLast } from "./tick.js";
 import { computeOcclusion } from "./reach.js";
-import { computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture } from "./fields.js";
+import { computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields } from "./fields.js";
 import { closeHall, hallStock, resetMeatRoutes } from "./meat.js";
 import { clampUse } from "./use.js";
 
@@ -253,6 +253,7 @@ export function costOf(world, op) {
     }
     case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
       if (op.kind === "governor" && world.civic.includes(CIVIC.GOVERNOR)) return { cost: 0, tiles: [], reason: "Only one Governor’s Mansion is allowed per city" };
+      if (op.kind === "sanitation" && world.civic.includes(CIVIC.SANITATION)) return { cost: 0, tiles: [], reason: "One dump serves the whole city. Add garbage depots for more pickups." };
       if (op.kind === "cemetery" && world.civic.includes(CIVIC.CEMETERY)) return { cost: 0, tiles: [], reason: "Only one cemetery is allowed per city" };
       const side = CIVIC_SIDE[op.kind]; // 1 the park · 2 the Library and the Gallery · 3 the campuses (world.js)
       for (let dy = 0; dy < side; dy++) for (let dx = 0; dx < side; dx++) {
@@ -375,6 +376,13 @@ function snapshot(world, tiles) {
   }));
 }
 
+// Siting, road changes, demolition and undo must agree with the pollution
+// and land-value cards even before a paused game advances another month.
+function refreshServices(world) {
+  if (world.infrastructure?.total.sanitation || world.civic.includes(CIVIC.SANITATION)) computeFields(world);
+  else computeInfrastructure(world);
+}
+
 /** Apply an op. Returns { ok, cost, reason }. */
 export function apply(world,op,options) {
   const before=buildingSnapshot(world),result=applyOperation(world,op,options);
@@ -383,7 +391,7 @@ export function apply(world,op,options) {
   // refresh and nothing more; with a hospital standing each recompute floods half the map (1.7 → 8.1 ms an op,
   // hostile review 2026-09-13 — the standing cost lives in computeFields, like the University's halo, and is a
   // knob-free fact of the design, not a defect this line can fix).
-  if(result.ok) { syncBuildingAge(world,before); if(!NON_TILE_OPS.has(op.kind)) computeInfrastructure(world); }
+  if(result.ok) { syncBuildingAge(world,before); if(!NON_TILE_OPS.has(op.kind)) refreshServices(world); }
   return result;
 }
 const NON_TILE_OPS = new Set(["rate", "toggle", "cheat", "choice", "governance", "interview", "collect"]);
@@ -517,7 +525,9 @@ function applyOperation(world, op, { log = true } = {}) {
         world.terrain[i] = TERRAIN.GRASS;
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : CIVIC.PART;
-        world.civicSize[i] = i === a ? CIVIC_SIDE[op.kind] : CIVIC_SIDE[op.kind] > 4 ? 192 | dx | dy << 3 : 128 | dx | dy << 2;
+        const side = CIVIC_SIDE[op.kind];
+        world.civicSize[i] = i === a ? side : side === 9 ? dy * side + dx
+          : side > 4 ? 192 | dx | dy << 3 : 128 | dx | dy << 2;
         // A MARKET opens as the bare site, in the form the H brush chose (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md A.1):
         // the stage on the anchor's tier, the form on its maxTier — 1 Light, 3 Heavy, as a zone's density is written.
         if (op.kind === "market" && i === a) { world.tier[i] = 0; world.maxTier[i] = op.density === 1 ? 1 : 3; }
@@ -634,7 +644,7 @@ export function undo(world) {
   replanStale(world, { release: false }); // an undo is an op: it rebuilds, and it fires nobody
   computeCamCover(world);
   computeKnowledgeCulture(world); // an undo can put a building or a road back
-  computeInfrastructure(world);
+  refreshServices(world);
   resetMeatRoutes(world);
   post(world, "build", u.cost);
   world.log.push({ t: world.tick, op: { kind: "undo" } });

@@ -23,7 +23,32 @@ function furniture(type, scale, evening) {
   };
   const metal="_;/:__", aged="j|lkjj", brass="}V]}", red="!$#@!", rim="_;:__";
   band(-0.5,0.8,2,"_:::__");
-  if(type==="lamp" || type==="twin"){
+  if (type === "bin") {
+    // A ribbed galvanized dustbin with a rolled rim and loop handle.
+    band(-.2,.6,2.56,metal);
+    band(.4,3.45,2.15,"_;(*&&;:/;:");
+    band(1,.3,2.22,";*&&:");
+    band(3.65,.65,2.39,"_;*&&:");
+    band(4.24,.6,2.32,";((*&");
+    band(4.82,.45,1.68,"**(&");
+    band(5.08,.64,.7,"_&:");
+  } else if (type === "signal") {
+    // Painted crossbuck above a pair of cast-iron warning lamps.
+    band(0,1.26,1.6,metal);
+    band(1,11,.56,metal);
+    band(8,.72,3.1,rim);
+    for (const x of [-1.7,1.7]) {
+      band(7,2.7,1.52,rim,x);
+      band(7.52,1.7,.98,evening ? "88$8" : ",)!",x);
+    }
+    for (let j=0; j<=4*scale; j++) {
+      for (const side of [-1,1]) {
+        const x = side * (j/scale-2)*1.5;
+        draw(x,10.45+j/scale,1.06,rim);
+        draw(x,10.79+j/scale,.76,j<scale || j>3*scale ? "###" : "ZZv");
+      }
+    }
+  } else if(type==="lamp" || type==="twin"){
     band(0,1.2,1.86,metal);band(1,3,1.14,aged);band(3.8,0.55,1.28,brass);
     band(4.25,13,0.53,metal);band(6,0.52,0.8,aged);band(15.25,0.65,0.8,brass);
     band(16,1,1.22,aged);band(17,0.55,1.6,metal);
@@ -52,6 +77,10 @@ function furniture(type, scale, evening) {
   const sprite=defineSprite({name,rows:toRows(g),anchor:[ox,oy],tags:["street"]});
   SPRITES.set(name,sprite);
   return sprite;
+}
+
+export function streetMarker(type, tx, ty, scale, lit = false) {
+  return { tx, ty, sprite:furniture(type,scale,lit), kind:"walker", ambientScale:scale, liftY:0 };
 }
 
 // Level crossings, bridges and open stretches have no furniture. On

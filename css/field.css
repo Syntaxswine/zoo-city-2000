@@ -157,6 +157,16 @@ button.tool .label:empty { display: none; }
 }
 #banner { bottom: 0; left: 0; right: 0; padding: 6px 10px; }
 #banner.warning { background: #833429f5; }
+.service-key { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 14px; }
+.service-key span::before {
+  content: ""; display: inline-block; width: .75em; height: .75em; margin-right: 6px;
+  border: 1px solid #fff8e1a6; border-radius: 2px; vertical-align: -.06em;
+}
+.service-key .loss::before { background: #e37053; }
+.service-key .reach::before { background: #169b9b; }
+.service-key .miss::before { background: #ef9d2c; }
+.service-key .proposed::before { background: #40d1bc; }
+.service-key .delivery::before { background: #e6c86f; }
 
 /* Non-modal access brush stays open while painting. */
 #usePicker {
@@ -259,6 +269,10 @@ button.tool .label:empty { display: none; }
 #card .pin { display: none; }
 #card .want, #card .why { padding: 6px 8px; background: #fffcf1; border-left: 3px solid var(--accent); }
 #card .why.warn { border-color: var(--warn); }
+#card .service-state { padding: 6px 8px; background: #e3ebda; border-left: 3px solid var(--accent); }
+#card .service-state.warn { background: #fff4dd; border-color: var(--warn); color: var(--ink); }
+#card .service-state b { color: var(--accent); }
+#card .service-state.warn b { color: var(--warn); }
 #card .want b, #card .why b { font-size: 11px; }
 #card .environment { display: grid; grid-template-columns: 1.25fr 1fr 1fr .7fr; }
 #card .environment span { font-size: 12px; color: var(--dim); }

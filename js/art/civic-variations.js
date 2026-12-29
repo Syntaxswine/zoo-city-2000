@@ -4,6 +4,7 @@ import { TREE_ROUND, TREE_TALL, TREE_WILLOW } from './terrain.js';
 import { box, flatSkin, litSkin } from './solid.js';
 import { KIT, solidSprite, civicSprite, registerCivicVariations } from './buildings.js';
 import { dress } from "./roof-furniture.js";
+import { refuseBoxes } from "./refuse.js";
 
 
 // Roof furniture for a civic campus: the rail, a plant room, a vent — and
@@ -96,9 +97,6 @@ function layout(kind, side, v) {
       slab(a,b,w,d,.6,4,paving);slab(a+1,b+1,w-2,d-2,4.6,.4,water);put(a,b+d/2,w,1,5,1,SLATE_SKIN);
     }
     if(v===2){put(34,34,8,8,.6,13,TIMBER);put(33.5,33.5,9,9,13.6,1,paving);}
-  } else if(kind==='garbage') {
-    if(v===1){hall(3,3,17,32,16,RUST);hall(23,3,21,12,10);for(const b of [21,32]){put(26,b,16,7,.6,5,TIMBER);put(25.5,b-.5,17,8,5.6,.6,SLATE_SKIN);}}
-    else {hall(3,3,40,16,10,RUST);pergola(3,25,18,17,10);for(const a of [25,35]){put(a,28,7,13,.6,5,TIMBER);put(a-.5,27.5,8,14,5.6,1,SLATE_SKIN);}}
   } else if(kind==='park'||kind==='largePark') {
     if(v===1){pergola(3,3,15,15);if(side>1)fountain(25,6);bench(25,22);bench(6,26);for(const [a,b]of [[3,37],[17,37],[33,35]])planter(a,b,10,8);}
     else {if(side>1)fountain(19,18);pergola(28,3,15,10);bench(4,18);bench(30,32);for(const [a,b]of [[3,3],[4,35],[34,17]])planter(a,b,9,9);}
@@ -110,10 +108,17 @@ function layout(kind, side, v) {
   return {boxes,stamps};
 }
 
-export const CIVIC_VARIANT_ROSTER = [['park',1],['largePark',2],['largePark',3],['fire',1],['fire',3],['police',1],['police',3],['centre',1],['centre',3],['zoo',3],['library',2],['gallery',2],['university',3],['amphitheater',3],['farm',2],['cemetery',2],['cemetery',6],['doctor',2],['hospital',3],['sanitation',3],['garbage',2]];
+export const CIVIC_VARIANT_ROSTER = [['park',1],['largePark',2],['largePark',3],['fire',1],['fire',3],['police',1],['police',3],['centre',1],['centre',3],['zoo',3],['library',2],['gallery',2],['university',3],['amphitheater',3],['farm',2],['cemetery',2],['cemetery',6],['doctor',2],['hospital',3],['sanitation',3],['sanitation',9],['garbage',2]];
 export const CIVIC_VARIANT_FAMILIES = CIVIC_VARIANT_ROSTER.map(([kind,side])=>{
   const base=civicSprite(kind,side), n=side*16;
-  const alternatives=[1,2].map(v=>{const {boxes,stamps}=layout(kind,side,v);return solidSprite(`civic-${kind}-${side}x${side}-layout-${v}`,dressCivic(boxes),{hub:n/2,footprint:[side,side],tags:['civic',kind],stamps,extent:[box(0,n,0,n,0,52*Math.sqrt(side/3),{})]});});
+  const alternatives=[1,2].map(v=>{
+    const works = refuseBoxes(kind, side, v);
+    const campus = works ? null : layout(kind,side,v);
+    return solidSprite(`civic-${kind}-${side}x${side}-layout-${v}`, works ?? dressCivic(campus.boxes), {
+      hub:n/2, footprint:[side,side], tags:['civic',kind], stamps:campus?.stamps,
+      extent:works ? [] : [box(0,n,0,n,0,52*Math.sqrt(side/3),{})],
+    });
+  });
   registerCivicVariations(base,alternatives);
   return {kind,side,sprites:[base,...alternatives]};
 });

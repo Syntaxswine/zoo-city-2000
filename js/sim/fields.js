@@ -206,7 +206,8 @@ export function computePollution(world) {
     const ty = (i / w) | 0;
     const t = world.tier[i];
     if (mess[i]) {
-      const sanitation = world.infrastructure?.covers.sanitation[i] ? KNOBS.SANITATION_MESS_CUT * world.infrastructure.sanitationCapacityShare : 0;
+      const pickup = world.infrastructure?.refuse?.homes.get(anchorOf(world, i));
+      const sanitation = pickup ? KNOBS.SANITATION_MESS_CUT * pickup.served / pickup.residents : 0;
       spread(world, e, i, mess[i] * (1 - sanitation) * (policy(world,'cleaners') ? .5 : 1), KNOBS.MESS_RADIUS);
     }
     if (world.zone[i] === ZONE.I && t > 0) spread(world, e, i, KNOBS.EMIT_I[t] * scrub, KNOBS.EMIT_I_RADIUS[t]);
@@ -331,6 +332,7 @@ export function computeLandValue(world) {
     v -= KNOBS.LV_POL * world.pol[i];
     v -= KNOBS.LV_DREAD * world.dread[i]; // a meat hall: twice a works' shadow
     if (nearVan[i]) v -= KNOBS.LV_VAN; // the pacification centre's van
+    v -= world.infrastructure?.refuse?.penalty[i] || 0;
     v += plaque[i];
     world.lv[i] = Math.max(0, Math.min(100, Math.round(v)));
   }
