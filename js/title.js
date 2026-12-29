@@ -174,6 +174,8 @@ export function createTitle(app) {
     // and change to the disaster rules is an operation saved with the city.
     const dusk = setting("optDusk", "Dusk", "Press / on the map to switch between daylight and dusk.",
       app.prefs.get().dusk, (on) => app.setDusk(on));
+    setting("optMist", "City mist", "Let fog drift over distant rooftops. Map layers always stay clear.",
+      app.prefs.get().mist !== false, (on) => { app.prefs.set({ mist:on }); app.renderer.setMist(on); });
     const sound = setting("optHorns", "Traffic horns",
       horns.available ? "Hear occasional horns when traffic backs up on screen." : "Traffic sounds are unavailable in this browser.",
       horns.enabled, horns.setEnabled);

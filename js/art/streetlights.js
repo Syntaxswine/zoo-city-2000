@@ -117,8 +117,12 @@ function falloff(rx,ry,strength,shadow=false) {
     const d=(x/rx)**2+(y/ry)**2;
     if(d>=1) continue;
     const p=4*((y+ry)*w+x+rx);
-    rgba[p]=shadow?26:255;rgba[p+1]=shadow?20:171+50*(1-d);rgba[p+2]=shadow?17:81+32*(1-d);
-    rgba[p+3]=Math.round(strength*(1-d)**3);
+    rgba[p]=shadow?26:255;rgba[p+1]=shadow?20:118+64*(1-d);rgba[p+2]=shadow?17:42+48*(1-d);
+    // Broken ribbons of amber on wet paving directly under the lamp.
+    const cast=ry<rx && !shadow && y>0;
+    const strip=cast ? Math.max(0,1-Math.abs(x/rx)*8)*
+      Math.max(0,hash(Math.floor(x*36/rx),Math.floor(y*30/ry),57)-.28) : 0;
+    rgba[p+3]=Math.round((strength+strip*142)*(1-d)**3);
   }
   ctx.putImageData(new ImageData(rgba,w,h),0,0);
   gradients.set(id,canvas);
@@ -127,14 +131,14 @@ function falloff(rx,ry,strength,shadow=false) {
 export function lightSidewalks(ctx,base,scale,fittings,amount) {
   if (!fittings.length) return;
   ctx.setTransform(base.z/scale,0,0,base.z/scale,base.tx,base.ty);
-  const pool=falloff(30*scale,15*scale,102);
+  const pool=falloff(46*scale,23*scale,101);
   const foot=falloff(5*scale,3*scale,140,true);
   for(const item of fittings){
     const [sx,sy]=toScreen(item.tx,item.ty);
     const x=Math.round(sx*scale),y=Math.round((sy+HALF_H)*scale);
     if (amount && item.lights){
       ctx.globalAlpha=amount;
-      ctx.drawImage(pool,x-30*scale,y-15*scale);
+      ctx.drawImage(pool,x-46*scale,y-23*scale);
     }
     ctx.globalAlpha=1;
     ctx.drawImage(foot,x-5*scale,y-3*scale);
@@ -142,7 +146,7 @@ export function lightSidewalks(ctx,base,scale,fittings,amount) {
 }
 export function lanternGlass(ctx,scale,lights,amount) {
   ctx.globalAlpha=amount;
-  const halo=falloff(11*scale,11*scale,105);
-  for(const x of lights===2?[-4.3,4.3]:[0]) ctx.drawImage(halo,Math.round((x-11)*scale),Math.round(-31.5*scale));
+  const halo=falloff(16*scale,16*scale,86);
+  for(const x of lights===2?[-4.3,4.3]:[0]) ctx.drawImage(halo,Math.round((x-16)*scale),Math.round(-36.5*scale));
   ctx.globalAlpha=1;
 }

@@ -51,6 +51,9 @@ import { tunnelAxis } from "./sim/reach.js";
 import { isWorker } from "./sim/census.js";
 import { BAG_FALL } from "./walkers.js";
 import { createStreetLife } from "./street-life.js";
+import { canPaint, paintArchitecture } from "./art/paint.js";
+import { drawMist } from "./art/atmosphere.js";
+import { weatherRoad } from "./art/asphalt.js";
 import { hornSprite } from "./art/horns.js";
 import { honk } from "./horns.js";
 import { createRailLife } from "./rail-life.js";
@@ -159,6 +162,7 @@ export function createRenderer(canvas, initialWorld, art) {
   // but the absence of one, so every blit takes the branch it took before
   // this existed and the frame is the old frame to the byte.
   let duskAmount = 0;
+  let mist = true, drift = 0;
   let dusk = null;
   let duskFlat = null;
   // What a full evening does to the shadow knobs, as multipliers — see the
@@ -169,7 +173,7 @@ export function createRenderer(canvas, initialWorld, art) {
   // ---- sprite cache -----------------------------------------------------------
   const cache = new WeakMap(); // let canvases go when a pose leaves the street cache
   const tintKeys = new Map(); // tint object → its key string (tints are reused objects or tiny)
-  function raster(sprite, tint = null) {
+  function raster(sprite, tint = null, paintScale = 0, road = null, variant = 0) {
     let slot = cache.get(sprite);
     if (!slot) { slot = new Map(); cache.set(sprite, slot); }
     let key = "";
@@ -177,15 +181,19 @@ export function createRenderer(canvas, initialWorld, art) {
       key = tintKeys.get(tint);
       if (key == null) { key = Object.entries(tint).map(([k, v]) => k + v).join(""); tintKeys.set(tint, key); }
     }
+    if (paintScale) key = "paint/" + paintScale + "/" + duskAmount + "/" + key;
+    if (road) key = "road/" + variant + "/" + duskAmount + "/" + key;
     let c = slot.get(key);
     if (c) return c;
-    const img = rasterize(sprite.rows, tint);
+    const img = paintScale ? paintArchitecture(sprite, paintScale, tint, duskAmount) : rasterize(sprite.rows, tint);
+    if (road) weatherRoad(img, road, sprite.scale || 1, duskAmount, variant);
     c = document.createElement("canvas");
     c.width = img.w;
     c.height = img.h;
     c.getContext("2d").putImageData(new ImageData(img.data, img.w, img.h), 0, 0);
-    slot.set(key, c);
-    return c;
+    const result = paintScale ? { canvas:c, anchor:img.anchor } : c;
+    slot.set(key, result);
+    return result;
   }
 
   // ---- the hi-res set --------------------------------------------------------------
@@ -196,7 +204,7 @@ export function createRenderer(canvas, initialWorld, art) {
    * placeAt returns. A twin is drawn at base.z / S, positioned so its anchor
    * sits on the same projection point.
    */
-  function blitScaled(c, base, S, sprite, sx, sy, tint, flat = false) {
+  function blitScaled(c, base, S, sprite, sx, sy, tint, flat = false, variant = null) {
     // THE EVENING RIDES ON THE ITEM'S OWN TINT, and it is applied HERE rather
     // than in `raster` on purpose: this is the world. The speech bubbles go
     // through `raster` directly and stay in daylight, because a bubble is
@@ -206,14 +214,27 @@ export function createRenderer(canvas, initialWorld, art) {
     // `flat` is the ground plane — the lawn, the roads, the water — which
     // takes the sky's light rather than the sun's (art/dusk.js).
     tint = withDusk(tint, flat ? duskFlat : dusk);
+    if (!flat && canPaint(sprite)) {
+      // The tile scan includes generous margins for shadows and overhang.
+      // Don't bake the large colour canvas until its prism reaches the view.
+      const x=sx+sprite.anchor[0], y=sy+sprite.anchor[1];
+      const span=Math.max(...sprite.footprint);
+      if (outside(x-32*span,y-REACH_UP-16*span,64*span,REACH_UP+32*span)) return;
+      const s = art.hires ? S : 1;
+      const p = raster(sprite, tint, s);
+      c.setTransform(base.z / s, 0, 0, base.z / s, base.tx, base.ty);
+      c.drawImage(p.canvas, s * (sx + sprite.anchor[0]) - p.anchor[0], s * (sy + sprite.anchor[1]) - p.anchor[1]);
+      return;
+    }
     const h = S > 1 && art.hires ? art.hires(sprite, S) : null;
+    const road = flat && variant!=null && /^(road|crossing|bridge)-/.test(sprite.name) ? sprite : null;
     if (!h) {
       c.setTransform(base.z, 0, 0, base.z, base.tx, base.ty);
-      c.drawImage(raster(sprite, tint), sx, sy);
+      c.drawImage(raster(sprite, tint, 0, road, variant), sx, sy);
       return;
     }
     c.setTransform(base.z / S, 0, 0, base.z / S, base.tx, base.ty);
-    c.drawImage(raster(h, tint), S * (sx + sprite.anchor[0]) - h.anchor[0], S * (sy + sprite.anchor[1]) - h.anchor[1]);
+    c.drawImage(raster(h, tint, 0, road, variant), S * (sx + sprite.anchor[0]) - h.anchor[0], S * (sy + sprite.anchor[1]) - h.anchor[1]);
   }
 
   // ---- shadows ---------------------------------------------------------------------
@@ -245,9 +266,15 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     return scratch;
   }
+  // Two projection pixels cover subpixel anchor snapping and the pad
+  // around a mask rendered at a different scale.
+  function outside(x,y,w,h) {
+    return x+w<view.left-2 || x>view.left+view.w+2 || y+h<view.top-2 || y>view.top+view.h+2;
+  }
   /** Blit a shadow mask like blitScaled does a solid, but resolving the twin through art.shadow at scale S. */
   function blitMask(c, base, S, item, sx, sy) {
     const one = item.sprite;
+    if (outside(sx,sy,one.w,one.h)) return;
     // THE SHADOW FOLLOWS THE DETAIL SWITCH. `S > 1 && art.hires` is the same
     // condition blitScaled uses, and it is not a formality: check.mjs proves
     // the hi-res set is visible by drawing the same town through
@@ -262,7 +289,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     const big = item.billboard
       ? art.billboardShadow(item.source, { scale: S, width: item.width })
-      : art.shadow(item.source, { k: item.k, scale: S });
+      : art.shadow(item.source, { k: item.k, scale: S, painted:true });
     if (!big) {
       c.setTransform(base.z, 0, 0, base.z, base.tx, base.ty);
       c.drawImage(raster(one), sx, sy);
@@ -381,14 +408,14 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   // ---- the static ground layer ---------------------------------------------------------
-  function rebuildGround() {
+  function rebuildGround(weathered) {
     const left = Math.floor(view.left - MARGIN);
     const top = Math.floor(view.top - MARGIN);
     const w = Math.ceil(view.w + 2 * MARGIN);
     const h = Math.ceil(view.h + 2 * MARGIN);
     const S = hiScaleFor(view.zoom); // the layer is built at the hi-res scale, S device px per projection px
     if (ground.width !== w * S || ground.height !== h * S) { ground.width = w * S; ground.height = h * S; }
-    G = { left, top, w, h, S };
+    G = { left, top, w, h, S, weathered };
     gctx.setTransform(1, 0, 0, 1, 0, 0);
     gctx.clearRect(0, 0, w * S, h * S);
     gctx.imageSmoothingEnabled = false;
@@ -434,7 +461,8 @@ export function createRenderer(canvas, initialWorld, art) {
         if (world.flooded[i]) items.push({ sprite: flood, tx, ty, kind: "ground", z: 2 });
       }
     }
-    paintScene(items, (sprite, sx, sy, item) => blitScaled(gctx, base, S, sprite, sx, sy, item.tint || null, true));
+    paintScene(items, (sprite, sx, sy, item) => blitScaled(gctx, base, S, sprite, sx, sy, item.tint || null, true,
+      weathered ? world.variant[item.ty * world.w + item.tx] & 3 : null));
     gctx.setTransform(1, 0, 0, 1, 0, 0);
     computeZots(range);
     computePlaza();
@@ -728,6 +756,7 @@ export function createRenderer(canvas, initialWorld, art) {
     // the scene frozen. Static map renders can omit this layer altogether.
     if (ambientDt != null) {
       const time = reducedMotion?.matches ? 0 : ambientDt;
+      drift += time;
       railway().update(time);
       if (!street) street = createStreetLife(world, rail.crossing);
       else if (dirty) street.refresh();
@@ -735,7 +764,11 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
-    if (needsRebuild()) rebuildGround();
+    const coverage = ["farm", "sanitation", "garbage", "doctor", "hospital"].includes(tool);
+    const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
+    // Surface wear is part of the street view. Static maps and analytical
+    // layers retain the exact road and crossing colours from the legend.
+    if (needsRebuild() || G.weathered!==streetVisible) rebuildGround(streetVisible);
     const z = view.zoom;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -758,7 +791,6 @@ export function createRenderer(canvas, initialWorld, art) {
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
 
     const range = tileRange(view);
-    const coverage = ["farm", "sanitation", "garbage", "doctor", "hospital"].includes(tool);
     if (overlays === "health") drawOverlay("health", range);
     else if (coverage) drawOverlay(tool, range, hover?.ghost);
     else if (overlays && overlays !== "off") drawOverlay(overlays, range);
@@ -766,7 +798,15 @@ export function createRenderer(canvas, initialWorld, art) {
     // Everything that stands or moves, in the one order.
     const items = [];
     const fittings = [];
-    const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
+    if (streetVisible) {
+      // Cool the ground in the evening before the lamps and windows are lit.
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = .19 + .29 * duskAmount;
+      ctx.fillStyle = duskAmount ? "#131318" : "#433727";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalAlpha = 1;
+      ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
+    }
     showTrains = streetVisible;
     if (streetVisible || (ambientDt != null && tool === "garbage")) {
       street.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, !streetVisible);
@@ -934,9 +974,9 @@ export function createRenderer(canvas, initialWorld, art) {
       const cast = [], contact = [];
       for (const item of items) {
         if (item.alpha != null) continue;
-        const mask = art.shadow(item.sprite, { k: kNow });
+        const mask = art.shadow(item.sprite, { k: kNow, painted:true });
         if (mask) {
-          const flat = art.shadow(item.sprite, { k: 0 }); // at k = 0 this is the same cached sprite: the union pass absorbs it, and the density stays the one a contact patch has at every other k
+          const flat = art.shadow(item.sprite, { k: 0, painted:true }); // at k = 0 this is the same cached sprite: the union pass absorbs it, and the density stays the one a contact patch has at every other k
           cast.push({ ...item, sprite: mask, source: item.sprite, k: kNow, kind: "ground", z: 0, dy: item.dy || 0 });
           if (flat) contact.push({ ...item, sprite: flat, source: item.sprite, k: 0, kind: "ground", z: 0, dy: item.dy || 0 });
           continue;
@@ -973,6 +1013,7 @@ export function createRenderer(canvas, initialWorld, art) {
       if (item.alpha != null) ctx.globalAlpha = 1;
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (streetVisible && mist) drawMist(ctx, view, world.seedNum, drift, duskAmount);
     if (streetVisible && !reducedMotion?.matches) {
       street.signals(({ tx, ty, cos, sin }, lift, progress, onset) => {
         const [sx, sy] = toScreen(tx, ty);
@@ -1030,7 +1071,7 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   function invalidate() { dirty = railDirty = true; }
-  function setWorld(nw) { world = nw; invalidate(); G = null; street = rail = preview = null; showTrains = false; }
+  function setWorld(nw) { drift = 0; world = nw; invalidate(); G = null; street = rail = preview = null; showTrains = false; }
 
   resize();
   /**
@@ -1062,5 +1103,5 @@ export function createRenderer(canvas, initialWorld, art) {
     dirty = true;
   }
 
-  return { get rail() { return railway(); }, draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setDusk, get dusk() { return duskAmount; }, get view() { return view; } };
+  return { get rail() { return railway(); }, draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setMist(on) { mist=!!on; }, setDusk, get dusk() { return duskAmount; }, get view() { return view; } };
 }

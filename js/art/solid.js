@@ -76,7 +76,16 @@ export function box(a0, a1, b0, b1, c0, c1, faces) {
  * pre-scale rasteriser (the suite hashes every 1× sprite against a dump
  * taken before this parameter existed).
  */
-export function render(boxes, { hub = A_STEP / 2, pad = 1, scale = 1 } = {}) {
+export function render(boxes, { hub = A_STEP / 2, pad = 1, scale = 1, surfaces = false } = {}) {
+  const {minX,minY,W,H}=bounds(boxes,scale,pad);
+  const g = Array.from({ length: H }, () => new Array(W).fill(T));
+  const zbuf = new Float64Array(W * H).fill(-Infinity);
+  const surface = surfaces ? new Uint32Array(W * H) : null;
+  rasterInto(g, zbuf, boxes, -minX, -minY, scale, surface);
+  return { rows: g.map((r) => r.join("")), grid: g, zbuf, surface, anchor: [TO_X(hub, hub) * scale - minX, TO_Y(hub, hub, 0) * scale - minY], ox: -minX, oy: -minY, scale };
+}
+
+function bounds(boxes,scale,pad) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const bx of boxes) {
     for (const a of [bx.a0, bx.a1]) for (const b of [bx.b0, bx.b1]) for (const c of [bx.c0, bx.c1]) {
@@ -91,19 +100,42 @@ export function render(boxes, { hub = A_STEP / 2, pad = 1, scale = 1 } = {}) {
   maxX = Math.ceil(maxX) + pad;
   minY = Math.floor(minY) - pad;
   maxY = Math.ceil(maxY) + pad;
-  const W = maxX - minX + 1;
-  const H = maxY - minY + 1;
-  const g = Array.from({ length: H }, () => new Array(W).fill(T));
-  const zbuf = new Float64Array(W * H).fill(-Infinity);
-  rasterInto(g, zbuf, boxes, -minX, -minY, scale);
-  return { rows: g.map((r) => r.join("")), grid: g, zbuf, anchor: [TO_X(hub, hub) * scale - minX, TO_Y(hub, hub, 0) * scale - minY], ox: -minX, oy: -minY, scale };
+  return { minX,minY,W:maxX-minX+1,H:maxY-minY+1 };
+}
+
+// A ground shadow consists solely of rectangles at c = 0 with one ink.
+// For a row Y = a + b, solve the two bounds on x = 2(a - b) together.
+// This fills the same inclusive spans as rasterInto without walking the
+// empty triangles on either side of every projected spire and railing.
+export function flatUnion(boxes, hub, scale, key) {
+  const {minX,minY,W,H}=bounds(boxes,scale,1);
+  const buf=new Uint8Array(W*H).fill(T.charCodeAt(0)), ink=key.charCodeAt(0);
+  for (const {a0,a1,b0,b1,faces} of boxes) {
+    if (!faces.top)continue;
+    const bottom=Math.ceil((a1+b1)*scale);
+    for(let y=Math.floor((a0+b0)*scale);y<=bottom;y++){
+      const Y=y/scale;
+      const left=Math.max(2*a0-Y,Y-2*b1), right=Math.min(2*a1-Y,Y-2*b0);
+      const x0=Math.ceil((left-2*EPS)*2*scale), x1=Math.floor((right+2*EPS)*2*scale);
+      const offset=(y-minY)*W-minX;
+      if (x1>=x0)buf.fill(ink,offset+x0,offset+x1+1);
+    }
+  }
+  // Both mask inks are single ASCII bytes. Decode once for the whole sheet.
+  const sheet=new TextDecoder().decode(buf);
+  const rows=Array.from({length:H},(_,y)=>sheet.slice(y*W,(y+1)*W));
+  return { rows, anchor:[-minX,2*hub*scale-minY] };
 }
 
 /** Rasterise boxes into an existing grid with offset (ox, oy) and shared z-buffer, at `scale` px per 1× px. */
-export function rasterInto(g, zbuf, boxes, ox, oy, scale = 1) {
+export function rasterInto(g, zbuf, boxes, ox, oy, scale = 1, surface = null) {
   const H = g.length;
   const W = g[0].length;
-  const put = (x, y, depth, key) => {
+  // Optional paint information only lasts until the sprite is baked.
+  // The low two bits select the face, then eight bits of continuous
+  // lighting for curves, then the box index. Zero is unpainted.
+  let index = -1;
+  const put = (x, y, depth, key, face, light) => {
     if (!key) return;
     const px = Math.round(x) + ox;
     const py = Math.round(y) + oy;
@@ -111,10 +143,13 @@ export function rasterInto(g, zbuf, boxes, ox, oy, scale = 1) {
     const i = py * W + px;
     if (depth <= zbuf[i]) return;
     zbuf[i] = depth;
+    if (surface) surface[i] = (index << 10) | (light == null ? 0 : (1 + Math.round(light * 254)) << 2) | face;
     g[py][px] = key;
   };
   for (const bx of boxes) {
+    index++;
     const { a0, a1, b0, b1, c0, c1, faces } = bx;
+    if (!faces.top && !faces.side && !faces.end && !faces.trace) continue;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const a of [a0, a1]) for (const b of [b0, b1]) for (const c of [c0, c1]) {
       const x = TO_X(a, b) * scale, y = TO_Y(a, b, c) * scale;
@@ -127,25 +162,32 @@ export function rasterInto(g, zbuf, boxes, ox, oy, scale = 1) {
       const Y = y / scale;
       for (let x = Math.floor(minX); x <= Math.ceil(maxX); x++) {
         const h = x / (2 * scale);
+        // A pitched or curved part intersects the same view ray inside
+        // its bounding box and competes in the same depth buffer.
+        if (faces.trace) {
+          const hit = faces.trace(h, Y, x, y);
+          if (hit) put(x, y, hit.depth, hit.key, hit.face || 1, hit.light);
+          continue;
+        }
         if (faces.top) {
           const a = (h + Y + c1) / 2;
           const b = (Y + c1 - h) / 2;
           if (a >= a0 - EPS && a <= a1 + EPS && b >= b0 - EPS && b <= b1 + EPS) {
-            put(x, y, depthOf(a, b, c1), faces.top(a - a0, b - b0, x, y));
+            put(x, y, depthOf(a, b, c1), faces.top(a - a0, b - b0, x, y), 1);
           }
         }
         if (faces.side) {
           const a = h + b1;
           const c = a + b1 - Y;
           if (a >= a0 - EPS && a <= a1 + EPS && c >= c0 - EPS && c <= c1 + EPS) {
-            put(x, y, depthOf(a, b1, c), faces.side(a - a0, c1 - c, x, y));
+            put(x, y, depthOf(a, b1, c), faces.side(a - a0, c1 - c, x, y), 2);
           }
         }
         if (faces.end) {
           const b = a1 - h;
           const c = a1 + b - Y;
           if (b >= b0 - EPS && b <= b1 + EPS && c >= c0 - EPS && c <= c1 + EPS) {
-            put(x, y, depthOf(a1, b, c), faces.end(b - b0, c1 - c, x, y));
+            put(x, y, depthOf(a1, b, c), faces.end(b - b0, c1 - c, x, y), 3);
           }
         }
       }

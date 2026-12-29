@@ -91,7 +91,7 @@ const END_GLASS = "H";
 // The shop awning: a canvas ramp with three distinct faces (top, side,
 // end). Water keys, because the concrete family already owns grey and the
 // C zone-chalk accent belongs on the ground, not on a building.
-const AWNING = flatSkin("J", "I", "H");
+const AWNING = { ...flatSkin("J", "I", "H"), awning:true };
 
 // END_GLASS is the default for EVERY walled family, not an opt-in: round 2
 // left `endGlass = glass` in `walled()`, so cottage / two-storey / apartment
@@ -170,8 +170,8 @@ export function solidSprite(name, boxes, { hub = A_STEP / 2, footprint = [1, 1],
 export { RECIPES };
 
 /** Rasterise a recipe at `scale`: { grid, zbuf, anchor, ox, oy, scale, name }. Stamps go through the z-buffer as in `solidSprite`. */
-export function renderRecipe(recipe, scale = 1) {
-  const r = render([...recipe.boxes, ...recipe.extent], { hub: recipe.hub, scale });
+export function renderRecipe(recipe, scale = 1, surfaces = false) {
+  const r = render([...recipe.boxes, ...recipe.extent], { hub: recipe.hub, scale, surfaces });
   r.name = recipe.name;
   for (const [sprite, a, b, c] of recipe.stamps) stampAtWorld(r, sprite, a, b, c, scale);
   return r;
@@ -231,11 +231,12 @@ function stampAtWorld(r, sprite, a, b, c = 0, scale = 1) {
         const i = py * W + px;
         if (depth <= r.zbuf[i]) continue;
         r.zbuf[i] = depth;
+        if (r.surface) r.surface[i] = 0;
         r.grid[py][px] = ch;
       }
     }
   }
-  if (scale === 1) STAMP_LOG.push({ sprite: r.name, part: sprite.name, at: [a, b, c], dropped });
+  if (scale === 1 && !r.surface) STAMP_LOG.push({ sprite: r.name, part: sprite.name, at: [a, b, c], dropped });
   if (dropped) throw new Error(`buildings: '${sprite.name}' stamped into '${r.name}' at (${a}, ${b}, ${c}) ×${scale} loses ${dropped} px outside the grid — grow the plan's extent`);
 }
 

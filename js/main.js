@@ -413,6 +413,7 @@ function boot() {
   app.palette = createPalette(app);
   app.renderer.resize(); // the canvas measures its real box after the left remote is populated
   if (app.prefs.get().dusk) app.renderer.setDusk(DUSK_AMOUNT); // the view this browser was left in
+  app.renderer.setMist(app.prefs.get().mist !== false);
   app.title = createTitle(app);
   if (resumed) {
     const meta = (() => { try { return JSON.parse(store.get(META(name)) || "null"); } catch { return null; } })();

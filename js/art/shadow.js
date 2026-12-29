@@ -45,8 +45,9 @@
 // "universal shadow mixer". The renderer draws the mask at alpha; the key is
 // never seen at full strength.
 
-import { RECIPES, box, render } from "./solid.js";
+import { RECIPES, box, render, flatUnion } from "./solid.js";
 import { defineSprite } from "./format.js";
+import { canPaint, paintedPlan } from "./paint.js";
 
 /** The palette's near-black. The mask is painted at alpha, never at full. */
 export const SHADOW_KEY = "+";
@@ -83,7 +84,7 @@ export function shadowBoxes(recipe, k = SHADOW_K) {
   const out = [];
   for (const b of recipe.boxes) {
     // `extent` boxes paint nothing and only grow the grid; they cast nothing either.
-    if (!b.faces || (!b.faces.top && !b.faces.side && !b.faces.end)) continue;
+    if (!b.faces || (!b.faces.top && !b.faces.side && !b.faces.end && !b.faces.trace)) continue;
     const lo = b.a0 + k * b.c0, hi = b.a1 + k * b.c1;
     // A large yard's ground slab already covers most of its fittings.
     // Skip only shadows completely enclosed by that first rectangle.
@@ -102,18 +103,21 @@ export function shadowBoxes(recipe, k = SHADOW_K) {
  * The anchor is the pixel under world (hub, hub, 0) — the same world point
  * the solid is anchored on — so the renderer places both with one rule.
  */
-export function shadow(sprite, { k = SHADOW_K, scale = 1 } = {}) {
+export function shadow(sprite, { k = SHADOW_K, scale = 1, painted = false } = {}) {
   if (!sprite) return null;
   const recipe = RECIPES.get(sprite);
   if (!recipe || !recipe.boxes) return null;
   let cache = CACHE.get(sprite);
   if (!cache) CACHE.set(sprite, (cache = new Map()));
-  const id = `${k}@${scale}`;
+  // All zooms share the same geometry. Project the overview solids for
+  // reworked rooflines, keeping the public palette sprite masks separate.
+  const city = painted && canPaint(sprite);
+  const id = `${k}@${scale}${city ? "/city" : ""}`;
   if (cache.has(id)) return cache.get(id);
-  const boxes = shadowBoxes(recipe, k);
+  const boxes = shadowBoxes(city ? paintedPlan(recipe, 1) : recipe, k);
   let out = null;
   if (boxes.length) {
-    const r = render(boxes, { hub: recipe.hub, scale });
+    const r = city ? flatUnion(boxes,recipe.hub,scale,SHADOW_KEY) : render(boxes, { hub: recipe.hub, scale });
     out = Object.freeze({
       ...defineSprite({
         name: `${sprite.name}@shadow`,

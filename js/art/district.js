@@ -132,13 +132,14 @@ function marquee(out, w, n, color, stripe) {
   };
   for(let i=0; i<4; i++) {
     const near = y + reach*i/4, high = h - i*0.27;
-    out.push(box(x,x1,near,near+reach/4,high-(i===3 ? 1.05 : 0.34),high,cloth));
+    out.push({...box(x,x1,near,near+reach/4,high-(i===3 ? 1.05 : 0.34),high,cloth), marquee:true});
   }
 }
 
 // A spire with a ribbed copper lantern and stepped limestone shoulders.
 function beacon(out, x, y, z, tall) {
-  const section = (r, base, h, skin) => out.push(box(x-r,x+r,y-r,y+r,z+base,z+base+h,skin));
+  let sectionId=0;
+  const section = (r, base, h, skin) => out.push({...box(x-r,x+r,y-r,y+r,z+base,z+base+h,skin), beacon:++sectionId});
   const ribs = {
     top: () => "V",
     side: u => mod(u, 1.4) < 0.55 ? "V" : "j",
@@ -305,7 +306,7 @@ function streetFace(out, b, zone, style, n) {
         const slit = Math.abs(u-0.72) + Math.abs(mod(k,1.85)-0.92)*0.65;
         return slit < 0.43 ? "-" : (style%2 ? ")" : "j");
       };
-      out.push(box(x,x+1.42,y,ys, c1-5.6,c1+1.4,{top:()=>"V",side:fascia,end:()=>"_"}));
+      out.push({...box(x,x+1.42,y,ys, c1-5.6,c1+1.4,{top:()=>"V",side:fascia,end:()=>"_"}), blade:true});
     }
   } else {
     for (let x=a0+0.15;x<=a1-0.68;x+=5) out.push(box(x,x+0.62,b1,y,c0,c1,style%2?face(brick):iron));
