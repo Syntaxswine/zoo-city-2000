@@ -219,7 +219,7 @@ export function createUI(app) {
     });
     layers.append(select);
     maps.append(layers);
-    control(maps, "btnDusk", "dusk", "Dusk", "Toggle evening light (/)", () => app.toggleDusk());
+    control(maps, "btnDusk", "daylight", "Auto", "Change lighting (/)", () => app.toggleDusk());
     control(maps, "btnZoomOut", "minus", "", "Zoom out (−)", () => app.zoomAt(-1));
     const zoom = el("span", "zoom");
     zoom.id = "zoom";
@@ -241,7 +241,7 @@ export function createUI(app) {
       }
       dom.help.append(group);
     }
-    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Dusk · ? Keyboard shortcuts");
+    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
     keys("Building", "H Density or market size · U Use zoning · Shift Draw straight lines · Ctrl+Z Undo this month · ⌫ Undo this month");
     keys("Tools", toolHelp());
     if (shortcuts) {
@@ -390,6 +390,24 @@ export function createUI(app) {
     select.title = automatic ? `${label} highlighted while building. Choose another map layer here.` : "Choose a map layer or cycle with O";
   }
 
+  function refreshLighting() {
+    const button = $("#btnDusk");
+    const { mode, sky, next } = app.light;
+    const symbol = { Day:"daylight", Dawn:"dawn", Sunset:"sunset", Night:"dusk" }[sky.phase];
+    const label = mode === "auto" ? "Auto" : sky.phase;
+    const current = mode === "auto" ? "Automatic lighting · " + sky.phase + " · 10 min cycle" : "Fixed " + mode;
+    const target = { auto:"automatic lighting", night:"night", day:"daylight" }[next];
+    if (button.dataset.phase !== sky.phase || button.dataset.mode !== mode) {
+      button.replaceChildren(icon(symbol), el("span", "label", label));
+      button.dataset.phase = sky.phase;
+      button.dataset.mode = mode;
+    }
+    button.classList.toggle("on", mode === "night");
+    button.title = current + " · Switch to " + target + " (/)";
+    button.setAttribute("aria-label",button.title);
+    button.setAttribute("aria-keyshortcuts","/");
+  }
+
   function refreshClock() {
     $("#month").textContent = dateOf(world()).label;
     $("#speed").textContent = app.speed + "×";
@@ -403,9 +421,7 @@ export function createUI(app) {
     pause.setAttribute("aria-label", pause.title);
     $("#btnSlower").disabled = app.speed <= 1;
     $("#btnFaster").disabled = app.speed >= 10;
-    const dusk = !!app.prefs?.get().dusk;
-    $("#btnDusk").classList.toggle("on", dusk);
-    $("#btnDusk").setAttribute("aria-pressed", String(dusk));
+    refreshLighting();
     updateLayer();
     $("#zoom").textContent = app.camera.zoom + "×";
     $("#btnZoom").disabled = app.camera.zoom >= 4;
@@ -1875,7 +1891,7 @@ export function createUI(app) {
   closeModals();
 
   return {
-    refresh, onTick, setTool, setCost, flash, updateHover, showChoice, hideChoice, openNewCity,
+    refresh, refreshLighting, onTick, setTool, setCost, flash, updateHover, showChoice, hideChoice, openNewCity,
     closeModals, modalOpen, setWorld, foundForm, savesPanel, savesList, portBox, openHelp,
     dismissTransient, dismissDrawers: () => drawers?.dismiss(),
     positionAtlas: () => atlas?.position(),

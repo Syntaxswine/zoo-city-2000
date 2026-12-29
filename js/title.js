@@ -172,8 +172,23 @@ export function createTitle(app) {
 
     // Display, sound and cheat preferences belong to this browser. Each cash grant
     // and change to the disaster rules is an operation saved with the city.
-    const dusk = setting("optDusk", "Dusk", "Press / on the map to switch between daylight and dusk.",
-      app.prefs.get().dusk, (on) => app.setDusk(on));
+    const lighting = el("div", "setting lighting");
+    const name = el("label", "", "City lighting");
+    name.htmlFor = "optDusk";
+    const light = el("select");
+    light.id = name.htmlFor;
+    for (const [value, text] of [["auto","Auto"],["day","Day"],["night","Night"]]) {
+      const option = el("option", "", text);
+      option.value = value;
+      light.append(option);
+    }
+    light.value = app.light.mode;
+    light.addEventListener("change", () => app.setLighting(light.value));
+    const info = el("div", "note", "Auto takes 10 minutes of play to go from one sunrise to the next. Press / on the map to switch modes.");
+    info.id = "optDuskHelp";
+    light.setAttribute("aria-describedby", info.id);
+    lighting.append(name, light, info);
+    box.append(lighting);
     setting("optMist", "City mist", "Let fog drift over distant rooftops. Map layers always stay clear.",
       app.prefs.get().mist !== false, (on) => { app.prefs.set({ mist:on }); app.renderer.setMist(on); });
     const sound = setting("optHorns", "Traffic horns",
@@ -202,7 +217,7 @@ export function createTitle(app) {
     }
     btn.addEventListener("click", () => { app.cheat(); sync(); });
     sync();
-    return dusk;
+    return light;
   }
 
   // ---- open / close ----------------------------------------------------------------------

@@ -116,7 +116,14 @@ sign or the copper lantern of an office tower. Above the factories,
 steam rises through sawtooth roofs. Close to the street, look for
 weathered stone, patched asphalt and tyre tracks along the kerb.
 
-Try **Dusk** at a busy intersection. Streetlights pool on the pavement,
+**Auto** lighting takes ten minutes of active play from sunrise to sunrise,
+at every simulation speed. Dawn and sunset each last 75 seconds. Pausing,
+opening a menu or switching tabs stops the light clock. Press **/** or
+click the sun or moon to switch between **Auto**, **Night** and **Day**.
+You can also choose **City lighting** in **Menu → Options**. The browser
+remembers that choice. City saves and monthly finances are unaffected.
+
+Try **Night** at a busy intersection. Streetlights pool on the pavement,
 windows light up as buildings fill and the terraced towers catch the
 light from below. **Menu → Options → City mist** switches off the drifting
 fog for this browser. Planning layers always give you a clear view.

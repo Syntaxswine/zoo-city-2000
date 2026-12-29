@@ -20,6 +20,7 @@
 // round in the project's recipe (handoff §9).
 
 import { installCanvas, createCanvas } from "./headless-canvas.mjs";
+import { createDaylight } from "../js/daylight.js";
 
 const SELF_ID = /^#([\w-]+)$/;
 
@@ -199,6 +200,7 @@ export function stubApp(world, over = {}) {
     storageWarning: "",
     unsavedExport: "",
     camera: { x: 0, y: 0, zoom: 1 },
+    light: createDaylight(),
     prefs: { get: () => ({ cheat: false, stars: {}, read: {} }), set: noop, all: () => ({}) },
     input: { tool: "R", setTool: noop, state: { tool: "R" }, hover: () => null, hoverInfo: () => null },
     title: { isOpen: () => false, open: noop, close: noop, say: noop },

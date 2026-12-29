@@ -25,7 +25,7 @@ import { computeFields, recountRosters } from "./sim/fields.js";
 import { art } from "./art/index.js";
 import { toScreen, HALF_H } from "./iso/iso.js";
 import { createRenderer } from "./render.js";
-import { DUSK_AMOUNT } from "./art/dusk.js";
+import { createDaylight } from "./daylight.js";
 import { createWalkers } from "./walkers.js";
 import { createInput } from "./input.js";
 import { createUI } from "./ui.js";
@@ -275,29 +275,22 @@ app.setOverlay = (id) => {
     health: "Teal marks doctors, blue marks hospitals. Red homes have no citywide medical service."
   }[id]);
 };
-/**
- * DUSK IS A MODE, NOT A CLOCK, and the sim is what settles it: a tick here is
- * a MONTH (sim/tick.js), so there is no hour in this game for an evening to
- * be tied to — a clock built on the only clock there is would be a SEASON,
- * which is a different feature with a different name. So it is a switch.
- *
- * It is this BROWSER'S preference and not the city's, for the same reason the
- * cheat switch is (zoo.pref): it changes nothing a save records, and a city
- * sent to someone else must not arrive at nightfall because the sender liked
- * it that way. One amount, not a slider — see art/dusk.js on why a projected
- * palette has one good setting and not a hundred.
- */
-app.setDusk = (on) => {
-  app.prefs.set({ dusk: !!on });
-  app.renderer.setDusk(on ? DUSK_AMOUNT : 0);
-  app.ui.refresh();
+// Lighting belongs to the browser. Keep the old boolean for callers that
+// explicitly request a fixed view, and keep all phases out of city saves.
+app.setLighting = mode => {
+  app.light.setMode(mode);
+  app.prefs.set({ lighting:app.light.mode, dusk:app.light.sky.night >= .5 });
+  app.renderer.setSky(app.light.sky);
+  app.ui.refreshLighting();
 };
+app.setDusk = on => app.setLighting(on ? "night" : "day");
 app.toggleDusk = () => {
-  const on = !app.prefs.get().dusk;
-  app.setDusk(on);
-  app.ui.flash(on
-    ? "Dusk — the sun is low, the shadows run long and the lights are on. It is a view, not the clock; the city is unchanged."
-    : "Daylight.");
+  app.setLighting(app.light.next);
+  app.ui.flash({
+    auto:"Automatic lighting · One full day every 10 minutes of play.",
+    night:"Night · Press / for daylight.",
+    day:"Daylight · Press / to resume automatic lighting."
+  }[app.light.mode]);
 };
 app.zoomAt = (dir, sx, sy) => {
   if (!zoomCamera(app.camera, dir, canvas.width, canvas.height, sx, sy)) return;
@@ -359,7 +352,8 @@ function frame(now) {
 }
 
 function frameBody(now) {
-  const dt = Math.min(0.25, (now - last) / 1000);
+  const elapsed = Math.max(0, (now - last) / 1000);
+  const dt = Math.min(0.25, elapsed);
   last = now;
   if (!app.paused && !app.ui.modalOpen()) {
     app.acc += dt;
@@ -377,7 +371,16 @@ function frameBody(now) {
     app.updateFollowing(!app.paused && !app.ui.modalOpen() ? dt : 0);
     clampCamera();
     app.input.syncCamera();
-    const ambientDt = !app.paused && !app.ui.modalOpen() ? dt * Math.min(app.speed, 1.6) : 0;
+    const playing = !app.paused && !app.ui.modalOpen() && !document.hidden;
+    const ambientDt = playing ? dt * Math.min(app.speed, 1.6) : 0;
+    // Count actual visible play time, independent of month speed and
+    // the catch-up cap used for simulation ticks and vehicle motion.
+    if (playing) {
+      const phase = app.light.sky.phase;
+      app.light.advance(elapsed);
+      app.renderer.setSky(app.light.sky);
+      if (phase !== app.light.sky.phase) app.ui.refreshLighting();
+    }
     app.renderer.draw(app.camera, app.input.hover(), app.walkers, app.overlays, dt, app.ui.coverageTool, ambientDt);
     app.ui.positionAtlas();
     if (now - hoverAt > 90) { hoverAt = now; app.ui.updateHover(app.input.hoverInfo()); }
@@ -406,13 +409,14 @@ function boot() {
   app.world = world;
   app.cityName = name;
   app.renderer = createRenderer(canvas, world, art);
+  app.light = createDaylight(app.prefs.get());
+  app.renderer.setSky(app.light.sky);
   app.walkers = createWalkers(world);
   app.ui = createUI(app);
   app.news = createNews(app); // after the UI: its close() refreshes the badge on the strip
   app.input = createInput(canvas, app);
   app.palette = createPalette(app);
   app.renderer.resize(); // the canvas measures its real box after the left remote is populated
-  if (app.prefs.get().dusk) app.renderer.setDusk(DUSK_AMOUNT); // the view this browser was left in
   app.renderer.setMist(app.prefs.get().mist !== false);
   app.title = createTitle(app);
   if (resumed) {
@@ -433,7 +437,10 @@ function boot() {
   const autosave = () => { if (app.entered) app.save(app.cityName, true, true); };
   window.addEventListener("resize", () => app.renderer.resize());
   window.addEventListener("pagehide", autosave);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) autosave(); });
+  document.addEventListener("visibilitychange", () => {
+    last = performance.now();
+    if (document.hidden) autosave();
+  });
   requestAnimationFrame((t) => { last = t; frame(t); });
 }
 

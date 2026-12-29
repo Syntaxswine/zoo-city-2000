@@ -38,6 +38,7 @@ import { toScreen, toWorld, pickTile, HALF_H, HALF_W, TILE_W, TILE_H } from "./i
 import { paintScene, Z_BUILDING } from "./iso/painter.js";
 import { SHADOW_K, SHADOW_ALPHA, CONTACT_ALPHA } from "./art/shadow.js";
 import { duskTable, withDusk, duskBackground } from "./art/dusk.js";
+import { colourSky } from "./daylight.js";
 import { rasterize } from "./art/format.js";
 import { floodplain } from "./sim/progression.js";
 import { ZONE, CIVIC, TERRAIN, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
@@ -134,7 +135,8 @@ export function createRenderer(canvas, initialWorld, art) {
   let world = initialWorld;
   const ctx = canvas.getContext("2d", { alpha: false });
   const ground = document.createElement("canvas");
-  const gctx = ground.getContext("2d");
+  // Only dawn and sunset need a second ground plate and a frame buffer.
+  let nightGround = null, dayFrame = null;
   let G = null; // { left, top, w, h } of the static layer in projection space
   let dirty = true;
   let water = []; // [[sx, sy] ...] north vertices of water tiles inside G
@@ -162,6 +164,7 @@ export function createRenderer(canvas, initialWorld, art) {
   // but the absence of one, so every blit takes the branch it took before
   // this existed and the frame is the old frame to the byte.
   let duskAmount = 0;
+  let sky = null, prepare = null, nextBuilding = null;
   let mist = true, drift = 0;
   let dusk = null;
   let duskFlat = null;
@@ -173,7 +176,7 @@ export function createRenderer(canvas, initialWorld, art) {
   // ---- sprite cache -----------------------------------------------------------
   const cache = new WeakMap(); // let canvases go when a pose leaves the street cache
   const tintKeys = new Map(); // tint object → its key string (tints are reused objects or tiny)
-  function raster(sprite, tint = null, paintScale = 0, road = null, variant = 0) {
+  function raster(sprite, tint = null, paintScale = 0, road = null, variant = 0, light = duskAmount) {
     let slot = cache.get(sprite);
     if (!slot) { slot = new Map(); cache.set(sprite, slot); }
     let key = "";
@@ -181,12 +184,12 @@ export function createRenderer(canvas, initialWorld, art) {
       key = tintKeys.get(tint);
       if (key == null) { key = Object.entries(tint).map(([k, v]) => k + v).join(""); tintKeys.set(tint, key); }
     }
-    if (paintScale) key = "paint/" + paintScale + "/" + duskAmount + "/" + key;
-    if (road) key = "road/" + variant + "/" + duskAmount + "/" + key;
+    if (paintScale) key = "paint/" + paintScale + "/" + light + "/" + key;
+    if (road) key = "road/" + variant + "/" + light + "/" + key;
     let c = slot.get(key);
     if (c) return c;
-    const img = paintScale ? paintArchitecture(sprite, paintScale, tint, duskAmount) : rasterize(sprite.rows, tint);
-    if (road) weatherRoad(img, road, sprite.scale || 1, duskAmount, variant);
+    const img = paintScale ? paintArchitecture(sprite, paintScale, tint, light) : rasterize(sprite.rows, tint);
+    if (road) weatherRoad(img, road, sprite.scale || 1, light, variant);
     c = document.createElement("canvas");
     c.width = img.w;
     c.height = img.h;
@@ -222,6 +225,11 @@ export function createRenderer(canvas, initialWorld, art) {
       if (outside(x-32*span,y-REACH_UP-16*span,64*span,REACH_UP+32*span)) return;
       const s = art.hires ? S : 1;
       const p = raster(sprite, tint, s);
+      // Spread the next horizon's expensive building paintings over the
+      // preceding 50 seconds. Never prime a cursor tint or offscreen lot.
+      if (prepare && !nextBuilding && tint===dusk && !prepare.done.has(sprite)) {
+        nextBuilding = { sprite, scale:s };
+      }
       c.setTransform(base.z / s, 0, 0, base.z / s, base.tx, base.ty);
       c.drawImage(p.canvas, s * (sx + sprite.anchor[0]) - p.anchor[0], s * (sy + sprite.anchor[1]) - p.anchor[1]);
       return;
@@ -414,12 +422,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const w = Math.ceil(view.w + 2 * MARGIN);
     const h = Math.ceil(view.h + 2 * MARGIN);
     const S = hiScaleFor(view.zoom); // the layer is built at the hi-res scale, S device px per projection px
-    if (ground.width !== w * S || ground.height !== h * S) { ground.width = w * S; ground.height = h * S; }
-    G = { left, top, w, h, S, weathered };
-    gctx.setTransform(1, 0, 0, 1, 0, 0);
-    gctx.clearRect(0, 0, w * S, h * S);
-    gctx.imageSmoothingEnabled = false;
-    const base = { z: S, tx: -left * S, ty: -top * S };
+    G = { left, top, w, h, S, weathered, plates:new Map() };
     water = [];
     const range = tileRange(G);
     const items = [];
@@ -461,12 +464,58 @@ export function createRenderer(canvas, initialWorld, art) {
         if (world.flooded[i]) items.push({ sprite: flood, tx, ty, kind: "ground", z: 2 });
       }
     }
-    paintScene(items, (sprite, sx, sy, item) => blitScaled(gctx, base, S, sprite, sx, sy, item.tint || null, true,
-      weathered ? world.variant[item.ty * world.w + item.tx] & 3 : null));
-    gctx.setTransform(1, 0, 0, 1, 0, 0);
+    G.items=items;
     computeZots(range);
     computePlaza();
     dirty = false;
+  }
+
+  // Reuse the existing plate when the sun starts or finishes crossing
+  // the horizon. A rebuild invalidates both views of the same ground.
+  function groundPlate(light) {
+    if (G.plates.has(light)) return G.plates.get(light);
+    const {left,top,w,h,S,weathered,items}=G;
+    const plate = light===1 ? (nightGround ||= document.createElement("canvas")) : ground;
+    if (plate.width!==w*S || plate.height!==h*S) {
+      plate.width=w*S;
+      plate.height=h*S;
+    }
+    const c=plate.getContext("2d");
+    c.setTransform(1,0,0,1,0,0);
+    c.clearRect(0,0,w*S,h*S);
+    c.imageSmoothingEnabled=false;
+    const base={z:S,tx:-left*S,ty:-top*S};
+    palette(light);
+    paintScene(items, (sprite,sx,sy,item) => blitScaled(c,base,S,sprite,sx,sy,
+      item.tint || null,true,weathered ? world.variant[item.ty*world.w+item.tx] & 3 : null));
+    // The export tooling can also request an intermediate fixed palette.
+    for(const [key,value] of G.plates) if(value===plate)G.plates.delete(key);
+    G.plates.set(light,plate);
+    return plate;
+  }
+
+  function prepareLighting() {
+    const {light,scale}=prepare;
+    // A few ground tiles per frame amortise the first cold palette in
+    // large meadows. The index follows this particular ground rebuild.
+    const flat=duskTable(light,true);
+    G.primed ||= 0;
+    const end=Math.min(G.items.length,G.primed+10);
+    for (;G.primed<end;G.primed++) {
+      const {sprite,tint,tx,ty}=G.items[G.primed];
+      const twin=scale>1 && art.hires ? art.hires(sprite,scale) : null;
+      const road=/^(road|crossing|bridge)-/.test(sprite.name) ? sprite : null;
+      raster(twin || sprite,withDusk(tint,flat),0,road,world.variant[ty*world.w+tx]&3,light);
+    }
+    if (!nextBuilding) return;
+    const {sprite}=nextBuilding;
+    raster(sprite,duskTable(light),nextBuilding.scale,null,0,light);
+    if(shadowsOn && art.shadow) {
+      const k=Math.round(100*shadowK*(1+DUSK_K_GAIN*light))/100;
+      const mask=art.shadow(sprite,{k,scale:nextBuilding.scale,painted:true});
+      if(mask) raster(mask);
+    }
+    prepare.done.add(sprite);
   }
 
   /**
@@ -768,16 +817,62 @@ export function createRenderer(canvas, initialWorld, art) {
     const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
     // Surface wear is part of the street view. Static maps and analytical
     // layers retain the exact road and crossing colours from the legend.
+    const amount = sky ? sky.night : duskAmount;
+    const mixed = !!sky && amount>0 && amount<1;
+    // Only the two authored endpoints enter the tint, sprite and shadow
+    // caches. The continuous fraction belongs to the final composite.
     if (needsRebuild() || G.weathered!==streetVisible) rebuildGround(streetVisible);
     const z = view.zoom;
+    const S = hiScaleFor(z);
+    const base = { z, tx: -Math.round(view.left * z), ty: -Math.round(view.top * z) };
+    if (sky?.prepare == null || !streetVisible) prepare=null;
+    else if (prepare?.light!==sky.prepare || prepare.scale!==S)
+      prepare={light:sky.prepare,scale:S,done:new WeakSet()};
+    nextBuilding=null;
 
+    // Read the walkers once. The train, car, steam and pedestrian clocks
+    // have already advanced, so both paintings show the very same moment.
+    const people = walkers ? walkers.list() : [];
+    const pass = light => {
+      palette(light);
+      return paintView(groundPlate(light),base,S,people,hover,overlays,tool,coverage,streetVisible,ambientDt);
+    };
+    const list = pass(mixed ? 0 : amount);
+    if (mixed) {
+      dayFrame ||= document.createElement("canvas");
+      if (dayFrame.width!==canvas.width || dayFrame.height!==canvas.height) {
+        dayFrame.width=canvas.width;
+        dayFrame.height=canvas.height;
+      }
+      dayFrame.getContext("2d").drawImage(canvas,0,0);
+      pass(1);
+      ctx.globalAlpha=1-amount;
+      ctx.drawImage(dayFrame,0,0);
+      ctx.globalAlpha=1;
+      if (streetVisible) colourSky(ctx,canvas.width,canvas.height,sky);
+    } else if (dayFrame) {
+      dayFrame=null;
+      // Let the extra full-resolution plate go during long steady phases.
+      const other=amount===1 ? 0 : 1;
+      const unused=G.plates.get(other);
+      if (unused) {
+        unused.width=unused.height=1;
+        G.plates.delete(other);
+      }
+    }
+    // Horn onsets and text belong to the frame, never to either painting.
+    drawSignals(base, streetVisible);
+    drawBubbles(list, hover?.pinnedCitizen);
+    if (prepare && ambientDt>0) prepareLighting();
+  }
+
+  function paintView(plate, base, S, people, hover, overlays, tool, coverage, streetVisible, ambientDt) {
+    const {z}=base;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = duskBackground(BG, duskAmount);
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = false;
     // Projection space → device: scale by zoom, translate by the view's top-left.
-    const S = hiScaleFor(z);
-    const base = { z, tx: -Math.round(view.left * z), ty: -Math.round(view.top * z) };
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
 
     // Water, cycling, under the transparent holes in the ground layer.
@@ -787,7 +882,7 @@ export function createRenderer(canvas, initialWorld, art) {
     for (const [sx, sy] of water) if (sx > vl && sx < vr && sy > vt && sy < vb) blitScaled(ctx, base, S, waterSprite, sx - HALF_W, sy, waterTint, true);
     // The ground layer was built at G.S device px per projection px (needsRebuild remakes it when the detail scale changes).
     ctx.setTransform(z / G.S, 0, 0, z / G.S, base.tx, base.ty);
-    ctx.drawImage(ground, G.left * G.S, G.top * G.S);
+    ctx.drawImage(plate, G.left * G.S, G.top * G.S);
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
 
     const range = tileRange(view);
@@ -917,7 +1012,6 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Walkers, tents, meeting glyphs.
     const winter = world.events.active.some((e) => e.id === "bearWinter");
-    const people = walkers ? walkers.list() : [];
     const list = showTrains ? people.filter(w => !onTrain(w)) : people;
     const tent = art.overlay("tent");
     for (const cp of world.campers) if (cp.kind !== "scout" && cp.tile >= 0) items.push({sprite:tent, tx:cp.tile % world.w, ty:Math.floor(cp.tile / world.w), kind:"building"});
@@ -1014,6 +1108,11 @@ export function createRenderer(canvas, initialWorld, art) {
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (streetVisible && mist) drawMist(ctx, view, world.seedNum, drift, duskAmount);
+    return list;
+  }
+
+  function drawSignals(base, streetVisible) {
+    const {z}=base;
     if (streetVisible && !reducedMotion?.matches) {
       street.signals(({ tx, ty, cos, sin }, lift, progress, onset) => {
         const [sx, sy] = toScreen(tx, ty);
@@ -1028,7 +1127,6 @@ export function createRenderer(canvas, initialWorld, art) {
         ctx.drawImage(raster(horn), x + front - horn.anchor[0], y - Math.round(12 * z) - horn.anchor[1]);
       });
     }
-    drawBubbles(list, hover?.pinnedCitizen);
   }
 
   // ---- picking ---------------------------------------------------------------------------------
@@ -1088,20 +1186,22 @@ export function createRenderer(canvas, initialWorld, art) {
     dirty = true;
   }
 
-  /**
-   * How much evening, 0 → 1. The GROUND LAYER is the reason this marks dirty:
-   * it is an offscreen canvas that survives across frames and is only rebuilt
-   * when the camera leaves its margin, so without this the roads and the lawn
-   * would still be at noon while everything standing on them went dark.
-   */
-  function setDusk(amount) {
+  // Select a palette for one painting. The ground cache checks the light
+  // and the number of plates once per frame, before either pass.
+  function palette(amount) {
     const a = Math.max(0, Math.min(1, Number(amount) || 0));
     if (a === duskAmount) return;
     duskAmount = a;
     dusk = duskTable(a);
     duskFlat = duskTable(a, true);
-    dirty = true;
   }
 
-  return { get rail() { return railway(); }, draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setMist(on) { mist=!!on; }, setDusk, get dusk() { return duskAmount; }, get view() { return view; } };
+  // setDusk remains a fixed-palette control for static renders and tools.
+  function setDusk(amount) {
+    sky=null;
+    palette(amount);
+  }
+  function setSky(value) { sky=value; }
+
+  return { get rail() { return railway(); }, draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setMist(on) { mist=!!on; }, setDusk, setSky, get dusk() { return sky?.night ?? duskAmount; }, get view() { return view; } };
 }

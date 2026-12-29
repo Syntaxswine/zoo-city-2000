@@ -248,7 +248,7 @@ export function duskBackground(hex, amount) {
 }
 
 /**
- * THE ONE SETTING THE PLAYER GETS, and it is one because the palette says so.
+ * The evening endpoint for manual and automatic lighting.
  *
  * The function takes an amount and the sheet sweeps it, but a projected
  * evening is NOT smooth: a ramp's rungs are ~25 luminance apart, so a small
@@ -259,7 +259,7 @@ export function duskBackground(hex, amount) {
  * half-lit town with one roof lit up like a lamp. There is one coherent
  * setting in this palette and this is it.
  *
- * The amount survives as a parameter anyway, because it is what makes the
- * sheet an A/B and what a clock would feed if the game ever grew an hour.
+ * The sheet can still sweep the amount. The automatic clock mixes the
+ * two finished frames to avoid intermediate palette jumps.
  */
 export const DUSK_AMOUNT = 1;
