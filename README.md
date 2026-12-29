@@ -119,10 +119,24 @@ and the game honors reduced motion settings. Map overlays hide street
 decorations. When inspecting a crowd, repeated thoughts share a count and
 a pinned resident gets priority.
 
+### Meet the residents
+
+Use **Inspect** on a passerby for a full-length portrait and choose **Follow**
+to travel with them. Street clothes include suspenders, work overalls, argyle
+pullovers, belted trench coats, pleated dresses and waistcoats. The eight
+designs each come in three fabric combinations. Cubs wear school clothes.
+An outfit stays with its owner through a save and reload.
+
+At 3× and 4×, look for the brass fasteners, collar stitching, buck teeth,
+tabby stripes and elder spectacles. Residents use both pavements, take eight
+poses per stride and sometimes tip a hat or wave when meeting a friend.
+**Pause** stops the walkers. Reduced motion keeps their routes visible
+with a steady pose. The inspector shows the same outfit even between walks.
+
 Affluent citizens wear charcoal suits with white shirts, burgundy ties and
 dress shoes. Their outfit follows their home's current class, including
 when they move or the address changes class. All fourteen species, cubs and
-elders share the suit option at every zoom level; tails, wings, shells and
+elders share the suit option at every zoom level. Tails, wings, shells and
 carried items retain their usual layering.
 
 `npm run check` includes the close-up audit. Run `node tools/check-closeups.mjs`

@@ -2176,7 +2176,7 @@ double stripe. The piece is applied after west-facing re-lighting, then
 mirrored into its declared box, so a notch cannot change the light on the
 opposite side. Half the elders — shade bit 1 — wear glasses.
 
-Cubs carry no adult motif. The plan also requires all four cub rasters to be
+In the original body kit, cubs carry no adult motif. All four cub rasters must be
 distinct, so their mark bit is resolved as a second **shade-only** treatment:
 two local four-pixel groups take opposite authored fur values. It changes no
 silhouette, accent, or ramp and survives every walk frame and mirrored facing,
@@ -2189,15 +2189,37 @@ fully palette-keyed 16×16 bust composed from the same authored SE head, coat
 map, age marks and look piece that walk the street, fitted to a common eye
 line so small heads remain legible. Expression is `glad`, `flat`, or `low`;
 its high-contrast eyes and four-pixel mouth shape differ. `render.paintPortrait`
-`(canvas, sprite, scale)` is the sole UI canvas bridge and expands only by
+`(canvas, sprite, scale)` expands these small portraits only by
 integer nearest-neighbour pixels.
 
 Frame 3 is the non-walking `idle` pose. A walker continuously standing for
-more than one second selects it; each species has its own pause (among them a
+more than one second selects it; each species in the base kit has its own pause (among them a
 sitting rabbit, head-turning owl, scratching bear, washing cat and withdrawn
 tortoise), while its feet keep the same anchor. Every render path — ordinary,
 tent, hit-test, carried sack, and the removed predation victim's compact
 record — passes the stored look made from that citizen's id.
+
+### 12.3c Street figures and the inspector
+
+The original animal kit supplies the coat, body masks, special hat and
+carried equipment. The runtime composer in `js/art/residents.js` dresses
+the standing body before the motion pass. Its eight styles and three
+fabric combinations come from the citizen ID. The current home class still
+selects the charcoal suit. No wardrobe or pose fields are saved.
+
+At close range the new faces use species-specific ears, muzzles, bills,
+markings and eyes. The 2× and 4× grids resolve new detail including the
+children's faces. The inspector uses the 4× standing figure. Archived records
+use the earlier portrait stamps because they lack current household data.
+
+Each grid reserves two columns on either side and four rows above the head.
+The feet stay at their original anchor after padding. At zooms 2 through 4
+a standing adult occupies about 13 projection pixels vertically, roughly
+half a sedan's length. Zoom 1 preserves a few extra pixels for readability.
+A seated rider or a person on a bridge keeps the corresponding deck height
+for drawing, hit testing and thought balloons. A bounded cache of poses
+shares canvases across matching looks. `tools/check-residents.mjs` exercises
+4,032 walking sprites and the live painting and picking paths.
 
 ### 12.4 Roads, ground, water, trees
 Roads: 16 tiles from the 4-bit mask, composed from 3 authored strips
@@ -2381,8 +2403,13 @@ scaled ×2 beside their twins.
   70% commuters (home→job in the morning half of the tick, back in the
   evening half), 20% strollers to the nearest park/zoo/C lot, 10% cubs to a
   park.
-- Position = lerp between consecutive road-tile centres with a per-citizen
-  lane offset (±6 px); speed 1 tile/s at ×1, ×0.5 tortoise, ×0.7 elder.
+- Real walkers use tile-centre coordinates plus a per-person pavement
+  offset of 0.355–0.445 tile on their right. The two edges meet at turns.
+  Platforms and path endpoints use the centre. The painter accounts for
+  the half-tile translation once. Walking speed is 1 tile/s at ×1, ×0.5
+  tortoise, ×0.7 elder. Distance selects one of eight foot positions.
+  Time at rest drives blinks, glances, waves and hat tips. Pause or an
+  open modal freezes movement. Reduced motion holds a steady stance.
 - Special movers: arrivals from the edge road, departures to it (tax revolt =
   a column), campers with tents, the scout, bears vanish in winter, meeting
   pairs, centenary hat.
@@ -2395,7 +2422,7 @@ scaled ×2 beside their twins.
   door to the neighbour's; the neighbour stands 0.32 tiles past the door
   facing it (a figure from the record — the citizen is already gone); over a
   2.4 s stand the OPEN sack falls over the neighbour (a quadratic drop from
-  22 px, the first 45%), then the TIED sack stands where it stood and
+  15 px, the first 45%), then the TIED sack stands where it stood and
   wriggles; then the killer walks home at ×0.8 with the sack over its
   screen-back shoulder (`art.citizen(…, { carry: "sack" })` — an 18-px grid,
   the figure 3 px in, the same feet). If the killer already has a walker it

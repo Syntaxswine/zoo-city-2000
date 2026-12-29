@@ -29,6 +29,8 @@ import { policy } from './sim/governance.js';
 // rebuild when S changes; sprites without twins retain their original art.
 
 import { citizenAppearance } from "./citizen-appearance.js";
+import { residentSprite } from "./art/residents.js";
+import { residentPose } from "./art/resident-motion.js";
 
 import { lightLevel } from "./art/building-character.js";
 import { buildingAge, wearLevel } from "./sim/building-age.js";
@@ -152,7 +154,7 @@ export function createRenderer(canvas, initialWorld, art) {
   const DUSK_ALPHA_GAIN = 0.55;
 
   // ---- sprite cache -----------------------------------------------------------
-  const cache = new Map(); // sprite → Map(tintKey → canvas)
+  const cache = new WeakMap(); // let canvases go when a pose leaves the street cache
   const tintKeys = new Map(); // tint object → its key string (tints are reused objects or tiny)
   function raster(sprite, tint = null) {
     let slot = cache.get(sprite);
@@ -276,6 +278,31 @@ export function createRenderer(canvas, initialWorld, art) {
   // a tree fills its own; an 'overlay', 'glyph' or 'zot' is not standing on
   // the ground at all and gets none.
   const BILLBOARD_SHADOW = { citizen: 0.3, tree: 0.4, extra: 0.35 };
+  // Walkers track the centre as (tile + 0.5). The painter adds that
+  // half-tile itself. Placed figures already have painter coordinates.
+  function walkerGround(w) {
+    const offset = w.legs ? .5 : 0;
+    const i = Math.floor(w.ty) * world.w + Math.floor(w.tx);
+    const deck = world.road[i] === ROAD.BRIDGE || (world.rail[i] && world.terrain[i] === TERRAIN.WATER);
+    return { tx:w.tx-offset, ty:w.ty-offset, dy:deck ? -DECK_TOP : w.riding ? -3 : 0 };
+  }
+
+  // A saloon spans ~27 projected pixels. A 12–14 pixel adult leaves
+  // space for both pavements. Keep a little extra ink at overview scale.
+  function stature(w) {
+    return (view.zoom === 1 ? .75 : .65) * (w.age === "cub" ? 1.08 : 1);
+  }
+  function bodyOf(w) {
+    return art.citizen(w.species,w.facing,0,w.age,citizenAppearance(world,w));
+  }
+  function figure(w, at, S, pose) {
+    const sprite = bodyOf(w);
+    const scale = art.hires ? S : 1;
+    const ratio = stature(w);
+    return { sprite, ...at, kind:"walker", walker:w, ratio,
+      drawing:residentSprite(world,w,scale,pose,sprite),
+      ambientScale:scale/ratio, liftY:-at.dy };
+  }
   function billboardWidth(sprite) {
     for (const tag of sprite.tags) if (tag in BILLBOARD_SHADOW) return BILLBOARD_SHADOW[tag];
     return 0;
@@ -607,16 +634,18 @@ export function createRenderer(canvas, initialWorld, art) {
       if (!w.need || w.citizen == null) continue;
       const c = world.byId?.get(w.citizen);
       if (!c) continue;
-      const [px, py] = toScreen(w.tx, w.ty);
-      const person = art.citizen(w.species, w.facing, w.frame, w.age, citizenAppearance(world, w));
-      const feet = (py + HALF_H - view.top) * view.zoom;
+      const { tx,ty,dy } = walkerGround(w);
+      const [px, py] = toScreen(tx,ty);
+      const person = bodyOf(w);
+      const height = Math.max(19, Math.round((person.anchor[1]+1) * stature(w) * view.zoom));
+      const feet = (py + HALF_H + dy - view.top) * view.zoom;
       const x = Math.round((px - view.left) * view.zoom);
-      const y = Math.round(feet - person.anchor[1] * view.zoom) - 5;
+      const y = Math.round(feet - height) - 5;
       speaking.push({
         id: w.id, pinned: w.citizen === pinnedCitizen,
         text: needLine(world, c, { code: w.need }), count: 1,
         x: Math.max(0, Math.min(canvas.width - 1, x)), y: Math.max(0, Math.min(canvas.height - 1, y)),
-        radius: Math.ceil(person.w * view.zoom / 2), feet,
+        radius: Math.ceil(person.w * stature(w) * view.zoom / 2), feet,
       });
     }
     if (!speaking.length || canvas.width < 16 || canvas.height < bubbleH) return 0;
@@ -797,34 +826,30 @@ export function createRenderer(canvas, initialWorld, art) {
     for (const w of list) {
       if (winter && w.species === "bear") continue;
       if (w.tx < range.x0 - 1 || w.tx > range.x1 + 1 || w.ty < range.y0 - 1 || w.ty > range.y1 + 1) continue;
+      const pose = residentPose(w,reducedMotion?.matches);
       if (w.tent) {
         if (!world.campers.some(cp => cp.id === w.id)) continue;
-        const ttx = Math.floor(w.tx), tty = Math.floor(w.ty);
-        items.push({ sprite: art.citizen(w.species, w.facing, w.frame, w.age, citizenAppearance(world, w)), tx: ttx + 0.82, ty: tty + 0.55, kind: "walker" });
+        items.push(figure(w,{ tx:Math.floor(w.tx)+.32,ty:Math.floor(w.ty)+.05,dy:0 },S,pose));
         continue;
       }
-      // On a bridge the deck sits DECK_TOP px above the water plane (roads.js);
-      // shots.mjs lifted its walkers, the renderer did not — they stood in the river.
-      const wi = Math.floor(w.ty) * world.w + Math.floor(w.tx);
-      const onBridge = world.road[wi] === ROAD.BRIDGE || (world.rail[wi] && world.terrain[wi] === TERRAIN.WATER);
-      items.push({ sprite: art.citizen(w.species, w.facing, w.frame, w.age, citizenAppearance(world, w)), tx: w.tx, ty: w.ty, kind: "walker", walker: w, dy: onBridge ? -DECK_TOP : w.riding ? -3 : 0 }); // a rider sits up on the train
+      const at = walkerGround(w);
+      items.push(figure(w,at,S,pose));
       if (w.kind === "cart" && w.leg >= 1 && w.companion) {
-        const p = w.companion;
-        items.push({ sprite: art.citizen(p.species, w.facing, w.frame, p.age, citizenAppearance(world, p)), tx: w.tx + 0.24, ty: w.ty + 0.12, kind: "walker", dy: onBridge ? -DECK_TOP : w.riding ? -3 : 0 });
+        const p = { ...w.companion, facing:w.facing };
+        items.push(figure(p,{ tx:at.tx+.24,ty:at.ty+.12,dy:at.dy },S,pose));
       }
-      if (w.glyph === "meeting" && w.standUntil > 0) items.push({ sprite: meet, tx: w.tx, ty: w.ty, kind: "walker", z: 1000, dy: -24 });
+      if (w.glyph === "meeting" && w.standUntil > 0)
+        items.push({ sprite:meet, ...at, kind:"walker", z:1000, dy:at.dy-17 });
       if (w.kind === "predation" && w.bag != null && w.prey) {
-        // The neighbour at the door. First the open sack falls over it (a
-        // quadratic drop from 22 px up); then the tied sack stands where it
-        // stood, wriggling, until the killer turns for home.
         const p = w.prey;
-        if (w.bag < BAG_FALL) {
-          const u = w.bag / BAG_FALL;
-          items.push({ sprite: art.citizen(p.species, p.facing, 0, p.age, citizenAppearance(world, p)), tx: p.tx, ty: p.ty, kind: "walker" });
-          items.push({ sprite: art.overlay("sack", 0), tx: p.tx, ty: p.ty, kind: "walker", z: 999, dy: -Math.round(22 * (1 - u * u)) });
-        } else {
-          items.push({ sprite: art.overlay("sack", 1 + (Math.floor(w.bag * 8) & 1)), tx: p.tx, ty: p.ty, kind: "walker" });
-        }
+        const spot = { tx:p.tx-.5, ty:p.ty-.5, dy:at.dy };
+        // Drop the sack over the same pavement position as its wearer.
+        const falling = w.bag < BAG_FALL;
+        const u = w.bag / BAG_FALL;
+        if (falling) items.push(figure(p,spot,S,"still"));
+        items.push({ sprite:art.overlay("sack",falling ? 0 : 1 + (Math.floor(w.bag*8) & 1)),
+          ...spot, kind:"walker", z:falling ? 999 : undefined,
+          ambientScale:1/stature(w), liftY:-at.dy+(falling ? 15*(1-u*u) : 0) });
       }
     }
     // THE SHADOWS, derived from the very items about to be painted — one
@@ -857,7 +882,7 @@ export function createRenderer(canvas, initialWorld, art) {
           if (flat) contact.push({ ...item, sprite: flat, source: item.sprite, k: 0, kind: "ground", z: 0, dy: item.dy || 0 });
           continue;
         }
-        const width = billboardWidth(item.sprite);
+        const width = billboardWidth(item.sprite) * (item.ratio || 1);
         if (!width) continue;
         const blob = art.billboardShadow(item.sprite, { width });
         if (blob) contact.push({ ...item, sprite: blob, source: item.sprite, billboard: true, width, kind: "ground", z: 0, dy: item.dy || 0 });
@@ -870,12 +895,15 @@ export function createRenderer(canvas, initialWorld, art) {
     paintScene(items, (sprite, sx, sy, item) => {
       if (item.alpha != null) ctx.globalAlpha = item.alpha;
       if (item.ambientScale) {
-        // The car is already rasterised at the detail scale. Snap its
+        // Cars and walkers are rasterised at the detail scale. Snap each
         // moving anchor to a device pixel, not a 4px block at close zoom.
         const [x, y] = toScreen(item.tx, item.ty);
         const k = z / item.ambientScale;
         ctx.setTransform(k, 0, 0, k, base.tx + Math.round(x * z), base.ty + Math.round((y + HALF_H - item.liftY) * z));
-        ctx.drawImage(raster(sprite, withDusk(item.tint, dusk)), -sprite.anchor[0], -sprite.anchor[1]);
+        const drawing = item.drawing || sprite;
+        if (item.drawing) ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(raster(drawing, withDusk(item.tint, dusk)), -drawing.anchor[0], -drawing.anchor[1]);
+        if (item.drawing) ctx.imageSmoothingEnabled = false;
         if (item.lights && duskAmount) lanternGlass(ctx,item.ambientScale,item.lights,duskAmount);
       } else blitScaled(ctx, base, S, sprite, sx, sy + (item.dy || 0), item.tint || null);
       if (item.alpha != null) ctx.globalAlpha = 1;
@@ -903,11 +931,14 @@ export function createRenderer(canvas, initialWorld, art) {
     let bd = Infinity;
     for (const w of list || []) {
       if (w.tent) continue;
-      const sp = art.citizen(w.species, w.facing, w.frame, w.age, citizenAppearance(world, w));
-      const [nx, ny] = toScreen(w.tx, w.ty);
-      const fx = nx, fy = ny + HALF_H; // feet on the ground centre
-      const left = fx - sp.anchor[0], top = fy - sp.anchor[1];
-      if (px < left - 2 || px > left + sp.w + 2 || py < top - 2 || py > top + sp.h + 2) continue;
+      const { tx,ty,dy } = walkerGround(w);
+      const [nx, ny] = toScreen(tx,ty);
+      const fx = nx, fy = ny + HALF_H + dy;
+      const k = stature(w);
+      if (Math.abs(px-fx) > 11 || py < fy-26 || py > fy+4) continue;
+      const sp = bodyOf(w);
+      const left = fx - (sp.anchor[0]+1)*k, top = fy - (sp.anchor[1]+2)*k;
+      if (px < left - 2 || px > left + (sp.w+2)*k + 2 || py < top - 2 || py > fy + 3) continue;
       const d = Math.abs(px - fx) + Math.abs(py - fy);
       if (d < bd) { bd = d; best = w; }
     }

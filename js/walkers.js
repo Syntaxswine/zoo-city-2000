@@ -44,6 +44,9 @@ export const BAG_FALL = 0.45; // the fraction of that stand the sack is in the a
 const PREY_STEP = 0.32; // tiles past the door the neighbour stands, along the killer's last step
 const CARRY_SPEED = 0.8; // a full sack is heavy
 const ADULT = KNOBS.ADULT_AGE;
+// hash01 ends with a signed xor. Normalize only the visual draw so both
+// halves of the pool are reachable and the simulation stream stays intact.
+const walkerRoll = (a,b,salt) => (hash01(a,b,salt) + 1) % 1;
 
 const N4 = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W — the same fixed order as fields.doorSearch
 
@@ -205,7 +208,9 @@ export function createWalkers(initialWorld) {
       standUntil: opts.standFirst || 0,
       idle: 0, // seconds continuously standing; >1 selects Part D's fourth pose
       speed: speedOf(species, age),
-      lane: (hash01(id | 0, 7, 0x1a2b) - 0.5) * 0.36,
+      // Pavement occupies 5/16 to 7.5/16 of a tile from the centre.
+      // Lateral variation separates neighbouring walkers on the same side.
+      lane: .355 + walkerRoll(id | 0, 7, 0x1a2b) * .09,
       tx: 0,
       ty: 0,
       facing: "se",
@@ -484,7 +489,7 @@ export function createWalkers(initialWorld) {
       if (!opts.length) break;
       const fwd = opts.filter((j) => j !== last);
       const pool = fwd.length ? fwd : opts;
-      const j = pool[Math.floor(hash01(w.id | 0, w.steps++, 0x5c07) * pool.length)];
+      const j = pool[Math.floor(walkerRoll(w.id | 0, w.steps++, 0x5c07) * pool.length)];
       path.push(j);
       last = cur;
       cur = j;
@@ -619,7 +624,7 @@ export function createWalkers(initialWorld) {
       if (absent(world, c)) continue; // in the cells, centre, or a hall pen
       if (winter && c.species === "bear") continue;
       if (!inView(c.home, vp)) continue;
-      const r = hash01(world.tick, c.id, 0x77);
+      const r = walkerRoll(world.tick, c.id, 0x77);
       const y = ageYears(world, c);
       if (y < ADULT) {
         if (r < 0.35 && spawnStroll(c, "cub")) spawned++;
@@ -710,15 +715,28 @@ export function createWalkers(initialWorld) {
     w.riding = !!(rd && (rd[w.seg] || rd[w.seg + 1]));
     const a = path[w.seg];
     const b = path[w.seg + 1];
-    const [ax, ay] = centre(a);
-    const [bx, by] = centre(b);
-    const dx = bx - ax;
-    const dy = by - ay;
-    w.tx = ax + dx * w.t;
-    w.ty = ay + dy * w.t;
-    if (dx !== 0) { w.ty += w.lane; w.facing = dx > 0 ? "se" : "nw"; }
-    else if (dy !== 0) { w.tx += w.lane; w.facing = dy > 0 ? "sw" : "ne"; }
+    const [ax, ay] = kerb(leg, w.seg, w.lane);
+    const [bx, by] = kerb(leg, w.seg + 1, w.lane);
+    w.tx = ax + (bx-ax) * w.t;
+    w.ty = ay + (by-ay) * w.t;
+    w.facing = a % world.w !== b % world.w ? (b > a ? "se" : "nw") : (b > a ? "sw" : "ne");
     w.frame = 1 + (Math.floor(w.dist * 3) & 1);
+  }
+
+  // Join sidewalk edges at the vertex shared by both path segments.
+  // The offset points to the right of the direction of travel. Reversals
+  // meet at the centre, as do doors, train platforms and the ends of a walk.
+  function kerb(leg, index, lane) {
+    const path = leg.path, tile = path[index];
+    const pos = centre(tile);
+    if (!world.road[tile] || index === 0 || index === path.length-1 ||
+        leg.ride?.[index] || leg.ride?.[index-1] || leg.ride?.[index+1]) return pos;
+    const prev = path[index-1], next = path[index+1];
+    const dx = Math.sign(next % world.w - prev % world.w);
+    const dy = Math.sign(Math.floor(next / world.w) - Math.floor(prev / world.w));
+    pos[0] -= dy * lane;
+    pos[1] += dx * lane;
+    return pos;
   }
 
   function update(dt, viewport) {

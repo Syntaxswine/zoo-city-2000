@@ -45,7 +45,8 @@ import { temperOf, describeTemper } from "./sim/temper.js";
 import { legacyOf, decodeLegacy } from "./sim/legacy.js";
 import { starredNotices } from "./people.js";
 import { buildingAge } from "./sim/building-age.js";
-import { paintPortrait } from "./render.js";
+import { residentSprite } from "./art/residents.js";
+import { paintPortrait, paintSprite } from "./render.js";
 import { USE, USE_OPTIONS, USE_SPECIES, useName, useShortLabel } from "./sim/use.js";
 import { CLASS_NAME, waitingLine, haveLine } from "./sim/wealth.js";
 
@@ -932,13 +933,29 @@ export function createUI(app) {
         : { commuter: "commuting", stroller: "out for a stroll", cub: "off to the park", arrival: "just arrived — walking home", meeting: "meeting a new friend", cart: wk.leg ? "bringing the hall cart home" : "taking the hall cart to a door", penned: "standing in the market pen", seller: "selling meat off the kerb — no market reaches these streets", departure: "leaving town for the edge road" }[wk.kind] || wk.kind;
   }
 
-  function portraitFor(id, species, years, mood = 50) {
+  // Use the same face and wardrobe as the street even between walks. The
+  // inspection card owns just its canvas. The sprite cache lives in the art.
+  function residentPortrait(w, c, years) {
+    const frame = el("div", "resident-photo");
+    frame.setAttribute("role", "img");
+    frame.setAttribute("aria-label", `Portrait of ${c.name} ${c.surname}, ${c.species}`);
     const canvas = el("canvas", "portrait");
-    const sp = SPECIES_BY_ID[species];
-    const age = years < KNOBS.ADULT_AGE ? "cub" : years >= sp.retire ? "elder" : "adult";
-    const expression = mood >= 65 ? "glad" : mood < 40 ? "low" : "flat";
-    paintPortrait(canvas, app.art.portrait(species, { age, ...app.art.look(id), expression }), 2);
-    canvas.setAttribute("aria-label", `${species} portrait`);
+    const sprite = residentSprite(w, {
+      citizen: c.id, id: c.id, species: c.species, look: app.art.look(c.id),
+      age: years, facing: "se", frame: 0, hat: !!c.centenary,
+    }, 4, "still");
+    paintSprite(canvas, sprite);
+    frame.append(canvas);
+    return frame;
+  }
+
+  // The archive remembers the resident's identity, but no longer has
+  // their household's wardrobe. Keep the original face stamp for records.
+  function archivePortrait(record) {
+    const { id, species, age } = record;
+    const canvas = el("canvas", "portrait");
+    paintPortrait(canvas, app.art.portrait(species, { age, ...app.art.look(id), expression: "low" }), 2);
+    canvas.setAttribute?.("aria-label", `${species} portrait`);
     return canvas;
   }
 
@@ -952,15 +969,31 @@ export function createUI(app) {
     if (c) {
       const y = ageYears(w, c);
       const sp = SPECIES_BY_ID[c.species];
+      const stage = y >= sp.retire ? " · Retired" : y < KNOBS.ADULT_AGE ? " · Cub" : "";
+      head.classList.add("resident");
       const title = el("div", "personname");
-      title.append(el("b", "", `${c.name} ${c.surname}`), el("span", "dim", `  ${c.species}, ${y}${y >= sp.retire ? " (retired)" : y < KNOBS.ADULT_AGE ? " (cub)" : ""}`));
-      title.append(el("span", "dim", `  · ${describeTemper(temperOf(c))}`)); // the temperament (SPEC §7.11): read from the id and the birth tick, never stored
-      head.append(portraitFor(id, c.species, y, c.mood), title);
+      title.append(el("div", "resident-species", cap(c.species) + stage),
+        el("b", "", `${c.name} ${c.surname}`),
+        el("div", "resident-facts", `Age ${y} · Mood ${Math.round(c.mood)}/100`));
+      if (app.starIds) title.append(personActions(id));
+      head.append(residentPortrait(w, c, y), title);
       lines.push(head);
+      const need = needOf(w, c);
+      const want = el("div", "want");
+      const quote = el("div", "resident-quote");
+      quote.append(el("span", "", `“${needLine(w, c, need)}”`), el("b", "", need.code));
+      want.append(quote, el("div", "dim", cap(need.act)));
+      lines.push(want);
       const homeS = c.home >= 0 ? `(${c.home % w.w},${(c.home / w.w) | 0})` : "none";
       const jobS = c.job >= 0 ? `(${c.job % w.w},${(c.job / w.w) | 0})` : isWorker(w, c) ? `none${c.jobless ? ` — ${c.jobless} months looking` : ""}` : "—";
       const hh = w.hhById?.get(c.household);
-      lines.push(el("div", "", `${hh ? `the ${hh.surname} household${hh.companions ? ", companions" : ""}${c.home >= 0 ? `, ${CLASS_NAME[w.klass[anchorOf(w, c.home)]]}` : ""} · ` : ""}home ${homeS} · job ${jobS} · mood ${Math.round(c.mood)}`));
+      if (hh) {
+        const household = [`${hh.surname} household`];
+        if (hh.companions) household.push("companions");
+        if (c.home >= 0) household.push(CLASS_NAME[w.klass[anchorOf(w, c.home)]]);
+        lines.push(el("div", "", household.join(" · ")));
+      }
+      lines.push(el("div", "", `Home ${homeS} · Job ${jobS}`));
       const status = [];
       const camp = w.campers.find(cp => cp.householdId === c.household);
       if (camp) status.push("camping at (" + camp.tile % w.w + "," + Math.floor(camp.tile / w.w) + ") — waiting for housing and economic recovery");
@@ -969,13 +1002,14 @@ export function createUI(app) {
       if (c.fixed) status.push(`fixed${c.wrongful ? " — the wrong animal" : ""}${c.exonerated ? ", exonerated" : ""}`);
       if (c.record) status.push(`record ${c.record}`);
       if (c.burgled) status.push("burgled");
-      if (status.length) lines.push(el("div", "warn", status.join(" · ")));
-      const targetLine = target?.line || (wk ? doingOf(wk) : "between walks");
-      lines.push(el("div", "doing", `${target?.state || "walking"}: ${targetLine}${wk ? ` · ${doingOf(wk)}` : ""}${c.centenary ? " · wears the centenary hat" : ""}`));
-      const need = needOf(w, c);
-      const want = el("div", "want");
-      want.append(el("b", "", `wants ${need.code}: `), document.createTextNode(`“${needLine(w, c, need)}”`), el("span", "dim", ` — ${need.act}`));
-      lines.push(want);
+      if (status.length) lines.push(el("div", "warn", cap(status.join(" · "))));
+      const place = target?.state === "home" ? "at home" : target?.line;
+      const task = wk && doingOf(wk);
+      const activity = [cap(place || task || "between walks")];
+      if (place && task && task !== place) activity.push(task);
+      if (c.centenary) activity.push("wears the centenary hat");
+      lines.push(el("div", "doing", activity.join(" · ")));
+      lines.push(el("div", "", cap(describeTemper(temperOf(c)))));
       const x = exposure(w, c);
       if (x.e) lines.push(el("div", "warn", `trespass: ${x.e} forbidden tile${x.e === 1 ? "" : "s"} on the commute — ${x.p ? `${Math.round(x.p * 100)}% a month under this cover` : "no police cover, no stop"}`));
       const friends = c.friends.map((f) => w.byId.get(f)).filter(Boolean);
@@ -1000,15 +1034,15 @@ export function createUI(app) {
     } else if (kept) {
       const title = el("div", "personname");
       title.append(el("b", "", kept.name), el("span", "dim", `  ${kept.species}, ${kept.age} · permanent civic record`));
-      head.append(portraitFor(id, kept.species, kept.age, 30), title);
+      head.append(archivePortrait(kept), title);
       lines.push(head);
+      if (app.starIds) lines.push(personActions(id, false));
       lines.push(el("div", "epitaph", target?.line || "This citizen has left the living city."));
       const bornYear = 2000 + Math.floor(kept.born / 12), endYear = 2000 + Math.floor(kept.end / 12);
       lines.push(el("div", "dim", `born ${bornYear} · record ended ${endYear} · origin ${kept.origin >= 0 ? `(${kept.origin % w.w},${(kept.origin / w.w) | 0})` : "unknown"} · last home ${kept.home >= 0 ? `(${kept.home % w.w},${(kept.home / w.w) | 0})` : "unknown"} · household ${kept.household}`));
       const distinctions = [[kept.native, "native"], [kept.fixed, "fixed"], [kept.centenary, "centenarian"], [kept.recorded, "recorded offence"], [kept.wrongful, "wrongfully arrested"], [kept.exonerated, "exonerated"]].filter(([yes]) => yes).map(([, text]) => text);
       if (distinctions.length) lines.push(el("div", "dim", `distinctions: ${distinctions.join(" · ")}`));
     }
-    if ((c || kept) && app.starIds) lines.splice(1, 0, personActions(id, !!c));
     return lines;
   }
 
@@ -1042,6 +1076,9 @@ export function createUI(app) {
     if (pinned && !samePin) drawers?.reports();
     const scroll = samePin ? dom.card.scrollTop : 0;
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
+    // Keep keyboard users on Star or Follow through monthly updates and toggles.
+    const activeAction = samePin && info.citizen != null
+      ? Array.from(dom.card.querySelectorAll(".btnrow button")).indexOf(document.activeElement) : -1;
     const expanded = samePin && $("details", dom.card)?.open;
     dom.card.dataset.pin = pinned ? key : "";
     const inspection = $("#inspection");
@@ -1059,6 +1096,7 @@ export function createUI(app) {
       : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
+    if (activeAction >= 0) dom.card.querySelectorAll(".btnrow button")[activeAction]?.focus({ preventScroll: true });
     dom.card.scrollTop = scroll;
   }
 
