@@ -1,0 +1,124 @@
+// node tools/check-traffic.mjs
+import assert from "node:assert/strict";
+import { createWorld, ROAD, TERRAIN } from "../js/sim/world.js";
+import { createStreetLife } from "../js/street-life.js";
+import { hornSprite } from "../js/art/horns.js";
+
+// Adjacent junctions, short stubs and a common tip. Both trucks need to
+// use the same stretch of road in both directions and make tight U-turns.
+const at = (x, y) => 32 * y + x;
+function district(seed, spacing, count = 2) {
+  const w = createWorld({ seed, w: 32, h: 32 });
+  w.road.fill(0);
+  w.terrain.fill(TERRAIN.GRASS);
+  w.citizens.length = 1200;
+  for (let x = 4; x <= 13; x++) for (let y = 4; y <= 13; y++) {
+    if ((x-4) % spacing === 0 || (y-4) % spacing === 0) w.road[at(x, y)] = ROAD.ROAD;
+  }
+  const depots = new Map();
+  for (let k = 0; k < count; k++) {
+    depots.set(20 + k, { gate: at(4 + (5*k)%9, 4), tip: at(13, 4), connected: true,
+      pickups: [at(6, 4), at(4, 13), at(11, 4)] });
+  }
+  w.infrastructure = { refuse: { depots } };
+  return w;
+}
+
+// Check the four separating axes independently of the motion controller.
+function separate(a, b) {
+  const dx = a.tx - b.tx, dy = a.ty - b.ty;
+  if (Math.abs(dx) > .85 || Math.abs(dy) > .85) return true;
+  for (const p of [a, b]) for (const angle of [p.angle, p.angle + Math.PI / 2]) {
+    const extent = q => .315 * Math.abs(Math.cos(q.angle - angle)) + .125 * Math.abs(Math.sin(q.angle - angle));
+    if (Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) + 1e-9 >= extent(a) + extent(b)) return true;
+  }
+  return false;
+}
+
+function trace(seed, grid, fps, trucks) {
+  const city = district(seed, grid, trucks), before = JSON.stringify(city);
+  const street = createStreetLife(city);
+  const initial = [...street.list()];
+  assert.equal(initial.filter(c => c.round).length, trucks);
+  const record = (c, frame) => ({ pose: c.pose, delivered: 0, stops: new Set(), high: 0, frame });
+  const stats = initial.map(c => record(c, 0));
+  let honks = 0, reverses = 0, squeezes = 0;
+  for (let frame = 1; frame <= 100 * fps; frame++) {
+    street.update(1/fps);
+    street.signals((pose, lift, progress, onset) => {
+      assert(progress >= 0 && progress < 1);
+      if (onset) honks++;
+    });
+    const cars = street.list();
+    // Cars initially wait for a free stretch of road before spawning.
+    assert(cars.length >= initial.length);
+    for (const c of cars.slice(initial.length)) {
+      initial.push(c);
+      stats.push(record(c, frame));
+    }
+    for (const [i, c] of cars.entries()) {
+      assert.equal(c, initial[i], "lost a vehicle");
+      const s = stats[i], p = c.pose;
+      assert.equal(c.road.i, at(Math.round(p.tx), Math.round(p.ty)));
+      assert(city.road[c.road.i]);
+      const dx = p.tx - s.pose.tx, dy = p.ty - s.pose.ty;
+      assert(Math.hypot(dx, dy) <= 2.01 / fps, "jump in traffic");
+      if (dx * p.cos + dy * p.sin < -.001) reverses++;
+      if (c.force > 0 && c.drive > 0) squeezes++;
+      for (let j = 0; j < i; j++) assert(separate(p, cars[j].pose), "drove through another car");
+      if (c.trip > s.high) { s.high = c.trip; s.frame = frame; }
+      assert(frame - s.frame < 25 * fps, "no net progress after a jam");
+      if (c.hold && !s.hold) {
+        assert(!s.stops.has(c.trip), "same curb serviced twice while reversing");
+        s.stops.add(c.trip);
+        if (c.unloading) {
+          assert.equal(c.road.i, at(13,4));
+          s.delivered++;
+        }
+      }
+      s.pose = p;
+      s.hold = c.hold;
+    }
+  }
+  for (const [i, c] of initial.entries()) {
+    assert(c.trip > 40);
+    if (c.round) assert(stats[i].delivered > 0, "truck did not reach tip");
+  }
+  assert(honks && reverses && squeezes);
+  assert.equal(JSON.stringify(city), before);
+  return [honks, reverses, squeezes, ...initial.map(c => [c.trip, c.pose.tx, c.pose.ty])];
+}
+const first = trace("gam", 1, 20, 2);
+assert.deepEqual(first, trace("gam", 1, 20, 2), "replay changed");
+trace("lights", 1, 60, 2);
+trace("jay", 2, 25, 4);
+
+// A legitimate wait can last longer than both former removal timeouts.
+const city = district("gate", 1, 1);
+city.road.fill(0);
+for (let x = 4; x <= 8; x++) city.road[at(x, 4)] = ROAD.ROAD;
+city.infrastructure.refuse.depots.set(20, { connected:true, gate:at(4,4), pickups:[at(7,4)], tip:at(8,4) });
+let closed = true;
+const fleet = createStreetLife(city, i => closed && i === at(6, 4));
+const truck = fleet.list()[0];
+assert(truck.round);
+for (let n=0; n<440; n++) {
+  fleet.update(.05);
+  assert.equal(fleet.list()[0], truck);
+  assert(truck.road.i < at(6,4));
+  fleet.signals(() => assert.fail("honked at a train"));
+}
+assert(truck.wait > 20);
+closed = false;
+let tipped = false;
+for (let n=0; n<400; n++) {
+  fleet.update(.05);
+  tipped ||= truck.unloading;
+}
+assert(tipped);
+for (let z = 1; z <= 4; z++) for (const dir of [-1, 1]) {
+  const frames = [0,.11,.23,.4,.6,.85].map(p => hornSprite(p, z, dir));
+  assert.equal(new Set(frames).size, 6);
+  assert.equal(hornSprite(.11, z, dir), frames[1]);
+}
+console.log("Traffic passed. Continuous paths, yielding, reversing, honks, repeatable deliveries and a 22-second crossing closure.");

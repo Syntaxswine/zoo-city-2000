@@ -19,6 +19,7 @@
 
 import { dateOf } from "./sim/tick.js";
 import { KNOBS } from "./sim/rules.js";
+import { setupHorns } from "./horns.js";
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -29,6 +30,7 @@ const el = (tag, cls, text) => {
 const money = (v) => `§${Math.round(v).toLocaleString()}`;
 
 export function createTitle(app) {
+  const horns = setupHorns(app);
   const root = document.getElementById("title");
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
@@ -168,10 +170,14 @@ export function createTitle(app) {
       return input;
     }
 
-    // Display and cheat preferences belong to this browser. Each cash grant
+    // Display, sound and cheat preferences belong to this browser. Each cash grant
     // and change to the disaster rules is an operation saved with the city.
     const dusk = setting("optDusk", "Dusk", "Press / on the map to switch between daylight and dusk.",
       app.prefs.get().dusk, (on) => app.setDusk(on));
+    const sound = setting("optHorns", "Traffic horns",
+      horns.available ? "Hear occasional horns when traffic backs up on screen." : "Traffic sounds are unavailable in this browser.",
+      horns.enabled, horns.setEnabled);
+    sound.disabled = !horns.available;
     const disasters = setting("optNoDisasters", "No disasters",
       app.entered ? "Prevent new disaster events, including fires, floods, heists and recessions." : "Start or load a city to change its disaster settings.",
       app.entered && app.world.events.noDisasters, (on) => app.doOp({ kind: "toggle", key: "noDisasters", value: on }));
@@ -201,6 +207,7 @@ export function createTitle(app) {
   /** `boot` + the newest slot's name: the boot-time title over what boot found. */
   function open({ boot = false, slot = null } = {}) {
     if (shown) return;
+    horns.quiet();
     shown = true;
     said = null;
     bootCity = boot && app.entered ? { name: app.cityName, tick: app.world.tick, slot: slot || "city" } : null;

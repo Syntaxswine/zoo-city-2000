@@ -51,6 +51,8 @@ import { tunnelAxis } from "./sim/reach.js";
 import { isWorker } from "./sim/census.js";
 import { BAG_FALL } from "./walkers.js";
 import { createStreetLife } from "./street-life.js";
+import { hornSprite } from "./art/horns.js";
+import { honk } from "./horns.js";
 import { createRailLife } from "./rail-life.js";
 import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
 import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
@@ -971,6 +973,20 @@ export function createRenderer(canvas, initialWorld, art) {
       if (item.alpha != null) ctx.globalAlpha = 1;
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (streetVisible && !reducedMotion?.matches) {
+      street.signals(({ tx, ty, cos, sin }, lift, progress, onset) => {
+        const [sx, sy] = toScreen(tx, ty);
+        const x = base.tx + Math.round(sx * z);
+        const y = base.ty + Math.round((sy + HALF_H - lift) * z);
+        if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return;
+        if (onset) honk(2 * x / canvas.width - 1);
+        // Keep the type crisp and the tail just over the bonnet, including
+        // on a bridge. Resident thoughts take precedence over the burst.
+        const horn = hornSprite(progress, z, cos - sin);
+        const front = Math.round(8 * z * (cos - sin));
+        ctx.drawImage(raster(horn), x + front - horn.anchor[0], y - Math.round(12 * z) - horn.anchor[1]);
+      });
+    }
     drawBubbles(list, hover?.pinnedCitizen);
   }
 

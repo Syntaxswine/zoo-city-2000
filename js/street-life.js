@@ -13,12 +13,12 @@ import { blank, defineSprite, toRows } from "./art/format.js";
 import { Z_BUILDING } from "./iso/painter.js";
 
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1]; // east, south, west, north
-const RIGHT = .14; // two lanes inside the ten-unit roadway
+const RIGHT = .18; // enough separation for opposing bumpers through a bend
 const QUARTER = Math.PI / 2;
 const RETURN = .34; // straight approach to the hairpin on a road stub
 const reverse = d => (d + 2) % 4;
 const junction = ways => ways.length !== 2 || ways[0] !== reverse(ways[1]);
-const STOP = .62; // room for a bumper to swing out of a tight corner
+const HONK_TIME = .86;
 // hash01's final XOR is signed. Keep the old sim's random sequence intact
 // and wrap its negative half before indexing any street art or road list.
 const roll = (x, y, salt) => (hash01(x, y, salt) + 1) % 1;
@@ -63,12 +63,12 @@ function position(road, t, width) {
 
 // The car occupies an oriented rectangle. Test along the two axes of each
 // body, with room for the fenders and a fraction of a tile between bumpers.
-function overlaps(a, b) {
+function overlaps(a, b, pad = 0) {
   const x = b.tx - a.tx, y = b.ty - a.ty;
   if (Math.abs(x) > .85 || Math.abs(y) > .85) return false;
   const c = Math.abs(a.cos * b.cos + a.sin * b.sin);
   const s = Math.abs(a.cos * b.sin - a.sin * b.cos);
-  const length = .315 * (1 + c) + .125 * s, width = .125 * (1 + c) + .315 * s;
+  const length = .315 * (1 + c) + .125 * s + pad, width = .125 * (1 + c) + .315 * s + pad;
   return Math.abs(x * a.cos + y * a.sin) < length && Math.abs(y * a.cos - x * a.sin) < width
     && Math.abs(x * b.cos + y * b.sin) < length && Math.abs(y * b.cos - x * b.sin) < width;
 }
@@ -81,7 +81,9 @@ export function createStreetLife(world, crossing = () => false) {
 
   function route(i, incoming, id, trip) {
     const ways = exits.get(i);
-    const choices = ways.length === 1 ? ways : ways.filter(d => d !== reverse(incoming));
+    const forward = ways.length === 1 ? ways : ways.filter(d => d !== reverse(incoming));
+    const through = forward.filter(d => exits.get(i + step[d]).length > 1);
+    const choices = through.length ? through : forward;
     const pick = roll(i, id + 937 * trip, seedNum);
     const straight = choices.includes(incoming) && roll(trip, i + id, 23) < .35;
     return segment(i, incoming, straight ? incoming : choices[Math.floor(choices.length * pick)]);
@@ -107,7 +109,7 @@ export function createStreetLife(world, crossing = () => false) {
       const road = leg(round, 0, incoming), t = .4, pose = position(road, t, w);
       if (cars.some(c => overlaps(pose, c.pose))) continue;
       cars.push({ id: -1 - a, depot:a, road, t, pose, model:"tipper", speed:1.38,
-        trip:0, wait:0, drive:0, paint:1, round, index:0, hold:0, loaded:false });
+        arrived:elapsed, trip:0, wait:0, drive:0, paint:1, round, index:0, hold:0, loaded:false });
     }
   }
 
@@ -131,7 +133,7 @@ export function createStreetLife(world, crossing = () => false) {
       const model = id % 4 === 1 ? "van" : id % 5 === 0 ? "taxi" : "saloon";
       const speed = (model === "van" ? 1.24 : 1.5) + .36 * roll(id, 53, seedNum);
       const paint = model === "taxi" ? 2 : id + world.variant[i];
-      cars.push({ id, road, t, pose, model, speed, trip: 0, wait: 0, drive: 1, paint });
+      cars.push({ id, road, t, pose, model, speed, arrived: elapsed, trip: 0, wait: 0, drive: 1, paint });
     }
   }
 
@@ -163,8 +165,13 @@ export function createStreetLife(world, crossing = () => false) {
       const ew = ways.includes(0);
       bins.set(i, [i % w + (ew ? .23 : side), Math.floor(i / w) + (ew ? side : .23)]);
     }
-    cars = cars.filter(({ road: r, round, depot }) => {
-      if (!exits.get(r.i)?.includes(reverse(r.incoming)) || !exits.get(r.i).includes(r.outgoing)) return false;
+    const legal = r => exits.get(r.i)?.includes(reverse(r.incoming)) && exits.get(r.i).includes(r.outgoing);
+    cars = cars.filter(car => {
+      const { road: r, round, depot } = car;
+      car.path = car.pending = car.blocked = null;
+      if (car.last && (!legal(car.last.road) || car.last.round !== round)) car.last = null;
+      if (car.last) car.last.pending = null;
+      if (!legal(r)) return false;
       if (!round) return true;
       const site = depots?.get(depot);
       if (!site?.connected || site.gate !== round.gate || site.tip !== round.tip) return false;
@@ -179,7 +186,140 @@ export function createStreetLife(world, crossing = () => false) {
 
   const nextTile = r => r.i + step[r.outgoing];
   const toEdge = c => (1 - c.t) * c.road.length;
+  // Prediction and actual movement must choose the same exit, including
+  // when a truck is about to finish one round and set off on the next.
+  function onward(car, r, trip, round, index) {
+    if (!round) return { road: route(nextTile(r), r.outgoing, car.id, trip + (car.detour || 0)) };
+    index = (index + 1) % round.route.length;
+    if (!index) {
+      const depot = world.infrastructure.refuse.depots.get(car.depot);
+      round = car.pending ??= collectionRound(world, depot, round.next) || round;
+    }
+    return { road: leg(round, index, r.outgoing), round, index };
+  }
+
+  // Reserve the swept lane just ahead of each driver. A whole-tile lock
+  // would make opposing cars on adjacent junctions wait for one another.
+  // Reuse the samples until the car advances two samples or changes road.
+  const STRIDE = .04;
+  function inPath(car, pose, samples, pad) {
+    const start = car.road.length * car.t;
+    if (!car.path || car.pathStart + 2 * STRIDE <= start) {
+      car.pathStart = start;
+      car.path = [];
+      let leg = car, run = start, trip = car.trip;
+      for (let k = 0; k < 20; k++) {
+        run += STRIDE;
+        if (run >= leg.road.length) {
+          run -= leg.road.length;
+          leg = onward(car, leg.road, ++trip, leg.round, leg.index);
+        }
+        car.path.push(position(leg.road, run / leg.road.length, w));
+      }
+    }
+    const skip = Math.floor((start - car.pathStart) / STRIDE);
+    for (let j = skip; j < skip + samples; j++) if (overlaps(car.path[j], pose, pad)) return true;
+    return false;
+  }
+
+  function obstruction(car, pose) {
+    for (const b of cars) {
+      if (car === b || Math.abs(b.pose.tx - pose.tx) > 2 || Math.abs(b.pose.ty - pose.ty) > 2) continue;
+      // An impatient driver can close the courtesy gap when waved through.
+      // The check on both cars' actual bodywork always comes first.
+      if (overlaps(pose, b.pose)) return b;
+      if (car.force > 0 && (b.backing > 0 || b.yield > 0)) continue;
+      if (inPath(car, b.pose, 6, .001)) return b;
+      // Let cars already in the other lane finish clearing it.
+      if (inPath(b, pose, 14, .006) && !inPath(b, car.pose, 14, .006)) return b;
+    }
+  }
+
+  // Trace the bend backwards for at most one previous edge. Never retreat
+  // across a closed level crossing, or into a car that arrived behind us.
+  function behind(car, distance) {
+    let road = car.road, run = car.t * road.length - distance;
+    if (run < 0) {
+      if (!car.last || crossing(car.last.road.i)) return;
+      road = car.last.road;
+      run += road.length;
+    }
+    if (run < 0) return;
+    const t = run / road.length, pose = position(road, t, w);
+    if (!cars.some(b => b !== car && overlaps(pose, b.pose))) return { road, t, pose };
+  }
+
+  // Only intervene in a cycle of stopped drivers. A normal line behind a
+  // bin pickup or a train ends at an unblocked vehicle and waits its turn.
+  function settle(car) {
+    const chain = [];
+    while (car?.blocked && car.wait > .34) {
+      const from = chain.indexOf(car);
+      if (from >= 0) return clearJunction(chain.slice(from));
+      chain.push(car);
+      car = car.blocked;
+    }
+  }
+
+  function clearJunction(loop) {
+    let best;
+    for (const driver of loop) {
+      const lead = loop.find(c => c.blocked === driver);
+      let spare = 0, clear = false;
+      for (let d = STRIDE; d <= .92; d += STRIDE) {
+        const point = behind(driver, d);
+        if (!point) break;
+        spare = d;
+        if (spare > .24 && !inPath(lead, point.pose, 18, .02)) { clear = true; break; }
+      }
+      // Prefer a clear exit, then the driver with room to reverse. A
+      // collector has a fixed itinerary, so give it the benefit of a tie.
+      // A steady stream of new arrivals shouldn't keep waving the same
+      // motorist back. Keep their place in line across failed attempts.
+      const age = Math.max(0, elapsed - lead.arrived - 4);
+      const score = spare * (driver.round ? .7 : 1) + (clear ? 2 + age / 3 : 0);
+      if (!best || score > best.score) best = { driver, lead, spare, clear, score };
+    }
+    const { driver, lead, spare, clear } = best;
+    const queue = [driver];
+    for (const b of queue) {
+      // On a packed approach signal the following cars to make room too.
+      if (!clear) for (const o of cars) {
+        if (o.blocked === b && o !== lead && !queue.includes(o)) queue.push(o);
+      }
+      b.force = 0;
+      b.backing = clear ? spare : .67;
+      b.wait = 0;
+      b.blocked = null;
+      b.yield = .9;
+    }
+    lead.force = 1.1;
+  }
+
+  function backUp(car, seconds) {
+    const d = Math.min(car.backing, seconds * .91);
+    const point = behind(car, d);
+    if (!point) {
+      car.yield -= seconds;
+      if (car.yield < .48) car.backing = 0;
+      return;
+    }
+    if (point.road !== car.road) {
+      Object.assign(car, car.last);
+      car.last = null;
+      // Ordinary motorists can take a different exit on the second try.
+      car.detour = (car.detour || 0) + 1;
+      car.trip--;
+    }
+    car.backing -= d;
+    Object.assign(car, point);
+    car.path = null;
+  }
+
   function move(car, seconds) {
+    car.blocked = null;
+    if (car.backing > 0) { backUp(car, seconds); return true; }
+    if (car.yield > 0) { car.yield -= seconds; return true; }
     if (car.hold > 0) {
       car.hold = Math.max(0, car.hold - seconds);
       if (car.unloading && car.hold < 1) car.loaded = false;
@@ -194,13 +334,9 @@ export function createStreetLife(world, crossing = () => false) {
     // A train rings the crossing in advance. Traffic already committed
     // can finish clearing the rails. Nobody waits on the track.
     if (crossing(next) && toEdge(car) > .34 && (1 - t) * r.length <= .5) return false;
-    // Claim a junction before the nose reaches it. An approaching car
-    // yields to a vehicle crossing it or one already at the stop line.
-    if (toEdge(car) >= STOP && (1 - t) * r.length < STOP && junction(exits.get(next))) {
-      if (cars.some(b => b !== car && (b.road.i === next || (nextTile(b.road) === next && toEdge(b) < STOP)))) return false;
-    }
     let round = car.round, index = car.index, stop;
-    if (round && car.t < .5 && t >= .5) {
+    // Crossing the same curb a second time after reversing is not a new stop.
+    if (round && (car.served ?? -1) < car.trip && car.t < .5 && t >= .5) {
       const here = round.route[index];
       if (here.pickup || here.unload) {
         stop = here;
@@ -209,24 +345,25 @@ export function createStreetLife(world, crossing = () => false) {
     }
     if (t >= 1) {
       const remaining = (t - 1) * r.length;
-      if (round) {
-        index = (index + 1) % round.route.length;
-        if (!index) {
-          // Finish a round even if the census changes en route. Begin
-          // the next on the latest register without jumping at the gate.
-          round = car.pending ??= collectionRound(world, world.infrastructure.refuse.depots.get(car.depot), round.next) || round;
-        }
-        r = leg(round, index, r.outgoing);
-      } else r = route(next, r.outgoing, car.id, car.trip + 1);
+      ({ road: r, index, round } = onward(car, r, car.trip + 1, round, index));
       t = remaining / r.length;
     }
     const pose = position(r, t, w);
-    if (cars.some(b => b !== car && overlaps(pose, b.pose))) return false;
+    car.blocked = obstruction(car, pose);
+    if (car.blocked) return false;
     if (r !== car.road) {
+      car.last = { road: car.road, round: car.round, index: car.index, pending: car.pending };
+      car.path = null;
       car.trip++;
-      if (round) Object.assign(car, { round, index, pending:null });
+      if (car.trip > (car.furthest || 0)) {
+        car.arrived = elapsed;
+        car.furthest = car.trip;
+      }
+      if (round) Object.assign(car, { round, index, pending: index ? car.pending : null });
     }
+    if (car.force > 0) car.force -= speed * seconds;
     if (stop) {
+      car.served = car.trip;
       if (stop.pickup) {
         car.loaded = true;
         cleared.set(stop.i, elapsed + 16);
@@ -241,22 +378,46 @@ export function createStreetLife(world, crossing = () => false) {
     return true;
   }
 
+  let frameStart = 0;
+  function soundHorn(car) {
+    // Some drivers go straight for the horn. Others give a turning driver
+    // time to clear. Suppress a chorus (and every car waiting for a train).
+    if (world.wall[car.road.i] || elapsed - (car.honked ?? -10) < 6) return;
+    if (car.wait < .33 + .99 * roll(car.id, 58, seedNum)) return;
+    let ahead = car;
+    for (let k = 0; k < cars.length && ahead; k++, ahead = ahead.blocked) {
+      if (crossing(nextTile(ahead.road))) return;
+    }
+    if (cars.some(b => elapsed - b.honked < 1.8 &&
+        Math.hypot(car.pose.tx - b.pose.tx, car.pose.ty - b.pose.ty) < 5)) return;
+    car.honked = elapsed;
+  }
+
+  function signals(draw) {
+    for (const car of cars) {
+      const age = elapsed - car.honked;
+      if (age < HONK_TIME && !world.wall[car.road.i])
+        draw(car.pose, lift(car), age / HONK_TIME, car.honked > frameStart);
+    }
+  }
+
   function update(dt) {
+    frameStart = elapsed;
     if (!(dt > 0)) return;
-    elapsed += dt;
-    for (const [i, until] of cleared) if (until <= elapsed) cleared.delete(i);
     // Small steps keep the collision guard valid at high speed / low fps.
     const steps = Math.ceil(dt * 40), seconds = dt / steps;
     for (let n = 0; n < steps; n++) {
+      elapsed += seconds;
       for (const car of cars) {
         car.wait = move(car, seconds) ? 0 : car.wait + seconds;
         if (car.wait) car.drive = 0;
+        if (car.blocked && car.wait > .33) {
+          soundHorn(car);
+          if (car.wait > .61) settle(car);
+        }
       }
     }
-    // A pair of adjacent one-tile dead ends can gridlock. Retire one
-    // driver rather than letting it drive through another to get free.
-    const jam = cars.findIndex(c => c.wait > (c.round ? 16 : 12));
-    if (jam >= 0) cars.splice(jam, 1);
+    for (const [i, until] of cleared) if (until <= elapsed) cleared.delete(i);
     refill -= dt;
     if (cars.length < target && refill <= 0) { spawn(); refill = 2; }
   }
@@ -321,7 +482,7 @@ export function createStreetLife(world, crossing = () => false) {
     }
   }
   refresh();
-  return { refresh, update, append, steam, list: () => cars };
+  return { refresh, update, append, signals, steam, list: () => cars };
 }
 
 // Look up the tallest exposed narrow stack in the actual industrial plan.

@@ -17,10 +17,9 @@
 // face's b1) but the floored key files it in the building's own cell, under
 // 768, and the building paints over its head. With the fractional sum the
 // walker's key passes the building's the moment it is 0.25 tiles short of
-// the cell — and at that distance the two silhouettes do not yet touch, so
-// every real overlap sorts right. The 64·frac term is then a tie-breaker
-// among walkers and a guard against float noise; it is kept because SPEC
-// §13 names it and because it costs nothing.
+// the cell. This covers the original road-centre figures. At a pavement
+// corner a live resident needs the extra lower bound in keyOf below.
+// The 64·frac term breaks ties among walkers.
 //
 // FOOTPRINTS. A 2×2 (the zoo) is keyed by its FRONT-most tile — `depthOf`
 // in iso.js — and its anchor lands on the ground centre of the whole
@@ -128,8 +127,10 @@ export function placeAt(sprite, tx, ty, dx = 0, dy = 0) {
  * be keyed as ANOTHER footprint while it is drawn at its own tile — the
  * cursor on a tile of a 2×2 or 3×3 is keyed as that building, a hair under
  * it, so it neither pokes through the wall nor hides under the ground.
+ * Live residents carry a `walker` record. Pass pavementTips(items) for
+ * their scene, or omit it to use the maximum lot depth at a corner.
  */
-export function keyOf(item) {
+export function keyOf(item, tips = null) {
   const fp = item.footprint || (item.sprite && item.sprite.footprint) || [1, 1];
   let z = item.z;
   if (z === undefined) {
@@ -146,7 +147,40 @@ export function keyOf(item) {
   const fy = ky - Math.floor(ky);
   const cell = depthOf(Math.floor(kx), Math.floor(ky), fp[0], fp[1]);
   const back = pullbackOf(fp[0], fp[1]);
-  return sortKey(cell + fx + fy - back, 0, z);
+  const key = sortKey(cell + fx + fy - back, 0, z);
+  if (item.kind !== "walker" || !item.walker || item.keyAt || item.z !== undefined) return key;
+
+  // The two side tips of a square lot share a depth D = bx + by + side.
+  // An oblong sorts at D + .75 - .7; a foot just .055 tiles ahead on
+  // the inside pavement can still have a key below D. Guard that band
+  // from the moment the feet pass the tips. A foot behind the building
+  // has depth < D and thus a bound one diagonal lower. Round the sum,
+  // never the individual coordinates: two walkers passing each other
+  // across a tile seam must retain fractional order.
+  const feet = (item.tx + .5) + (item.ty + .5);
+  const diagonal = Math.floor(feet);
+  // With a whole scene available, only guard the nearest actual lot tip.
+  // Project the foot back along the view ray to the diagonal. In this
+  // band the tip is less than half a tile away on each axis.
+  const x = Math.round(item.tx + .5 - (feet - diagonal) / 2);
+  const limit = tips ? tips.get(x + "," + (diagonal - x))
+    : sortKey(diagonal - OBLONG_PULLBACK, 0, Z_BUILDING);
+  return limit == null ? key : Math.max(key, limit + 1 + (feet - diagonal) * 64);
+}
+
+// Index the two side corners of each standing lot. No per-walker scan of
+// the city, and no changes to passing order on an open stretch of street.
+export function pavementTips(items) {
+  const tips = new Map();
+  for (const item of items) {
+    if (item.kind !== "building" || item.keyAt || item.z !== undefined) continue;
+    const [w, h] = item.footprint || item.sprite?.footprint || [1, 1];
+    const key = keyOf(item);
+    for (const id of [(item.tx + w) + "," + item.ty, item.tx + "," + (item.ty + h)]) {
+      if (!tips.has(id) || tips.get(id) < key) tips.set(id, key);
+    }
+  }
+  return tips;
 }
 
 /** The pull-back a footprint is keyed with: 0 for a 1×1, OBLONG_PULLBACK + (side − 2) for an oblong (FOOTPRINTS above) — spelled once. */
@@ -160,7 +194,8 @@ export function pullbackOf(fw, fh = fw) {
  * buildings gets the same answer it would have got from z alone.
  */
 export function paintScene(items, blit) {
-  const order = items.map((item, i) => ({ item, i, k: keyOf(item) }));
+  const tips = items.some(it => it.kind === "walker" && it.walker) ? pavementTips(items) : null;
+  const order = items.map((item, i) => ({ item, i, k: keyOf(item, tips) }));
   order.sort((p, q) => p.k - q.k || p.i - q.i);
   for (const { item } of order) {
     const [sx, sy] = placeAt(item.sprite, item.tx, item.ty, item.dx || 0, item.dy || 0);

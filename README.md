@@ -112,12 +112,17 @@ building plans has three exterior treatments. A building keeps its
 appearance as people move in and out.
 
 Try **Dusk** at a busy intersection. Streetlights and headlights come on.
-Sedans, checker taxis and delivery vans follow the roads, and working
-factories give off wisps of steam. These visual effects leave city finances,
-traffic calculations and saved cities unchanged. Pause stops their motion,
-and the game honors reduced motion settings. Map overlays hide street
-decorations. When inspecting a crowd, repeated thoughts share a count and
-a pinned resident gets priority.
+Look for the wisps of steam above working factories. At a tight corner,
+cars and garbage trucks can back up to let another driver through. Some
+drivers honk and edge into the gap. Others take the next turn. A long
+queue keeps its vehicles, even when a train is blocking the crossing.
+To silence the horns, switch off **Traffic horns** in **Menu → Options**.
+The little lettering above the bonnet stays visible with the sound off.
+
+Street animation leaves city finances, traffic calculations and saved
+cities unchanged. Pause freezes motion. The game honors reduced motion
+settings, and map overlays hide street decorations. When inspecting a
+crowd, repeated thoughts share a count and a pinned resident gets priority.
 
 ### Meet the residents
 

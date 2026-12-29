@@ -25,12 +25,10 @@
 // the +8s every walker was 16 units too deep and the audit passed a
 // pull-back that puts heads under walls.
 //
-// Walkers ring the footprint along the four roads a tile out — on the road
-// tiles' centre lines, which is where the walker layer keeps them — at
-// 1/8-tile steps, in three lanes (dx −6, 0, +6 px — the lane shift moves
-// the picture and never the key, so it is audited with the picture shifted
-// and the key not). A footprint that fails is a pull-back bug (painter.js
-// FOOTPRINTS), not an art bug.
+// For the original static scene, keep the three screen-space offsets and
+// centre lines. check-pavement.mjs also runs this with live sidewalk lanes.
+// Those move the feet in world space AND the key, and use the resident's
+// street scale. Both tests count the pixels covered by the solid itself.
 //
 // THE GRAZE. A billboard's depth is a convention — its pixels are given the
 // depth of a point on its feet at that height — and at the edge of the
@@ -49,12 +47,13 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const mod = (p) => import(pathToFileURL(resolve(ROOT, p)).href);
 
-const { keyOf, placeAt, sortKey, Z_BUILDING } = await mod("js/iso/painter.js");
+const { keyOf, placeAt, sortKey, Z_BUILDING, pavementTips } = await mod("js/iso/painter.js");
 const { depthOf } = await mod("js/iso/iso.js");
 const { renderRecipe, RECIPES } = await mod("js/art/buildings.js");
 const { T } = await mod("js/art/format.js");
 
 const LANES = [-6, 0, 6];
+const SIDEWALKS = [-.445, -.4, -.355, .355, .4, .445];
 const STEP = 1 / 8;
 export const GRAZE = 4; // depth units a billboard's edge may lean past a solid before it is a mis-order
 
@@ -65,7 +64,7 @@ export const GRAZE = 4; // depth units a billboard's edge may lean past a solid 
  * ties, maxDiff, worst }: `bad` counts pixels mis-ordered by more than GRAZE
  * depth units, `grazes` the rest, `maxDiff` the largest depth error seen.
  */
-export function auditDepth(sprite, walkers, { bx = 4, by = 4, verbose = false, back = null } = {}) {
+export function auditDepth(sprite, walkers, { bx = 4, by = 4, verbose = false, back = null, pavement = false } = {}) {
   const recipe = RECIPES.get(sprite);
   if (!recipe) throw new Error(`depthaudit: '${sprite.name}' has no recipe — only box solids can be audited`);
   const r = renderRecipe(recipe, 1);
@@ -73,23 +72,28 @@ export function auditDepth(sprite, walkers, { bx = 4, by = 4, verbose = false, b
   if (W !== sprite.w || H !== sprite.h) throw new Error(`depthaudit: '${sprite.name}' re-rendered ${W}×${H}, sprite is ${sprite.w}×${sprite.h}`);
   const [fw, fh] = sprite.footprint;
   const building = { sprite, tx: bx, ty: by, kind: "building" };
+  const tips = pavement ? pavementTips([building]) : null;
   const kB = back == null ? keyOf(building) : sortKey(depthOf(bx, by, fw, fh) - back, 0, Z_BUILDING);
   const [sxB, syB] = placeAt(sprite, bx, by);
-  // The four roads, one tile out, on their centre lines, walked at 1/8-tile steps.
+  // A walker on the two horizontal roads is offset in y, and vice versa.
   const spots = [];
-  for (let t = -2; t <= fw + 1 + 1e-9; t += STEP) { spots.push([bx + t, by - 1]); spots.push([bx + t, by + fh]); }
-  for (let t = -2; t <= fh + 1 + 1e-9; t += STEP) { spots.push([bx - 1, by + t]); spots.push([bx + fw, by + t]); }
+  for (let t = -2; t <= fw + 1 + 1e-9; t += STEP) { spots.push([bx + t, by - 1, false]); spots.push([bx + t, by + fh, false]); }
+  for (let t = -2; t <= fh + 1 + 1e-9; t += STEP) { spots.push([bx - 1, by + t, true]); spots.push([bx + fw, by + t, true]); }
+  const lanes = pavement ? SIDEWALKS : LANES;
   let pairs = 0, overlaps = 0, bad = 0, grazes = 0, ties = 0, maxDiff = 0;
   let worst = null;
   const badList = [];
-  for (const [wx, wy] of spots) {
+  for (const [x, y, vertical] of spots) {
     for (const ws of walkers) {
-      for (const lane of LANES) {
+      for (const lane of lanes) {
         pairs++;
-        const walker = { sprite: ws, tx: wx, ty: wy, kind: "walker", dx: lane };
-        const kW = keyOf(walker);
+        const dx = pavement ? 0 : lane;
+        const wx = x + (pavement && vertical ? lane : 0);
+        const wy = y + (pavement && !vertical ? lane : 0);
+        const walker = { sprite: ws, tx: wx, ty: wy, kind: "walker", dx, walker:pavement };
+        const kW = keyOf(walker,tips);
         const walkerOver = kW > kB; // painter draws the walker after (over) the building
-        const [sxW, syW] = placeAt(ws, wx, wy, lane, 0);
+        const [sxW, syW] = placeAt(ws, wx, wy, dx, 0);
         // The walker's feet in the building's plan units: the point (wx + ½, wy + ½).
         const aw = 16 * (wx - bx) + 8, bw = 16 * (wy - by) + 8;
         let here = 0, hereMax = 0, grazed = 0;
