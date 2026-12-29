@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none" stroke="#284d47">
+  <defs>
+    <!-- One division of the outer scale and the two lengths of folded points. -->
+    <g id="division">
+      <path d="M0-50v9M4.9-49.8l-.4 4M9.8-49l-.8 4M14.5-47.8l-1.2 4"/>
+      <path fill="#ab663b" stroke="none" d="M0-36l1.8 3L0-30l-1.8-3Z"/>
+    </g>
+    <g id="diagonal" stroke-width="1.6" stroke-linejoin="round">
+      <path fill="#e5b96e" d="M0-21l32-11L21 0H0Z"/>
+      <path fill="#ab663b" stroke="none" d="M0 0l30-30-10 30Z"/>
+    </g>
+    <g id="cardinal" stroke-width="1.6" stroke-linejoin="round">
+      <path fill="#f9ecc8" d="M0-62l10 52L0 0l-10-10Z"/>
+      <path fill="#284d47" d="M0-62v62l-10-10Z"/>
+    </g>
+  </defs>
+  <g transform="translate(64 64)" opacity=".8">
+    <circle r="51" stroke-width="1.7"/>
+    <circle r="41" stroke-width="1.3"/>
+    <circle r="38" stroke="#ae7844"/>
+    <g id="quadrant">
+      <use href="#division"/>
+      <use href="#division" transform="rotate(22.5)"/>
+      <use href="#division" transform="rotate(45)"/>
+      <use href="#division" transform="rotate(67.5)"/>
+    </g>
+    <use href="#quadrant" transform="rotate(90)"/>
+    <use href="#quadrant" transform="rotate(180)"/>
+    <use href="#quadrant" transform="rotate(270)"/>
+    <use href="#diagonal"/>
+    <use href="#diagonal" transform="rotate(90)"/>
+    <use href="#diagonal" transform="rotate(180)"/>
+    <use href="#diagonal" transform="rotate(270)"/>
+    <use href="#cardinal"/>
+    <use href="#cardinal" transform="rotate(90)"/>
+    <use href="#cardinal" transform="rotate(180)"/>
+    <use href="#cardinal" transform="rotate(270)"/>
+    <circle r="10" fill="#e5b96e" stroke-width="2"/>
+    <circle r="6.5" fill="#f9ecc8" stroke-width="1.5"/>
+    <circle r="3" fill="#284d47"/>
+  </g>
+</svg>

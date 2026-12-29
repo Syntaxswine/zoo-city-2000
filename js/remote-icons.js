@@ -1,40 +1,218 @@
-// Original 24-unit pictograms for the remote. Static markup only.
-// Shared stroke, optical size and rounded ends keep the small controls legible.
-const paths = Object.freeze({
-  R: '<path d="m3 10 9-7 9 7M5 9v12h14V9M10 21v-7h4v7"/>',
-  C: '<path d="M4 10v11h16V10M3 4h18v6H3zM8 4v6m8-6v6M9 21v-6h6v6"/>',
-  I: '<path d="M3 21V11l6-4v5l6-4v13M15 21V3h4l2 18ZM6 16h1m4 0h1"/>',
-  market: '<path d="M14 4c4-2 8 2 6 6l-4 6c-2 3-6 2-8 0s-3-6 0-8Z M8 16l-3 3m0 0c-3-1-4 3-1 3 2 0 3-2 1-3"/><circle cx="15" cy="9" r="2"/>',
-  road: '<path d="M6 3 3 21M18 3l3 18M12 3v3m0 5v3m0 5v2"/>',
-  wall: '<path d="M3 5h18v14H3ZM3 12h18M9 5v7m6 0v7"/>',
-  rail: '<path d="M7 3 5 21M17 3l2 18M7 6h10M6 11h12M6 16h12M5 21h14"/>',
-  station: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18l-2 3m10-3 2 3M9 6h6"/><circle cx="8" cy="15" r=".7"/><circle cx="16" cy="15" r=".7"/>',
-  tree: '<path d="M12 21v-6M9 18h6M7 15a4 4 0 0 1-2-7 7 7 0 0 1 14 0 4 4 0 0 1-2 7Z"/>',
-  park: '<path d="M4 11h16v5H4ZM6 7h12M7 7v4m10-4v4M6 16v5m12-5v5"/>',
-  zoo: '<path d="M4 21V9a8 8 0 0 1 16 0v12M3 21h18M8 8v13m4-14v14m4-13v13"/>',
-  centre: '<circle cx="12" cy="7" r="3"/><path d="M8 13h8l4 7H4ZM12 13v4M2 8h2m16 0h2"/>',
-  police: '<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6Z"/><path d="m12 7 1.3 3 3.2.3-2.4 2.2.7 3.2-2.8-1.6-2.8 1.6.7-3.2-2.4-2.2 3.2-.3Z"/>',
-  fire: '<path d="M13 2c1 6-5 7-3 11 2 0 4-3 4-5 7 6 7 13-2 13-9 0-10-8-5-12 0 3 1 4 2 4-2-5 2-7 4-11Z"/>',
-  inspect: '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
-  bulldoze: '<path d="M3 16V8h8l3 8M5 8V4h6v12M14 16h4l3-5v10h-5M3 16h11v4H3Z"/>',
-  largePark: '<path d="M2 19h20M3 15l5-9 5 9ZM8 15v4M14 19v-4m-2-3a4 4 0 1 1 8 0c0 3-8 3-8 0Z"/>',
-  camera: '<path d="m3 7 12-3 3 9-12 3ZM8 16v4h7m0-7 6-2-2-7-5 1"/>',
-  library: '<path d="M12 6C9 4 6 3 3 4v15c3-1 6 0 9 2 3-2 6-3 9-2V4c-3-1-6 0-9 2ZM12 6v15"/>',
-  university: '<path d="m2 8 10-5 10 5-10 5ZM6 10v7c4 3 8 3 12 0v-7M22 8v9"/>',
-  gallery: '<path d="M3 3h18v18H3ZM5 18l5-6 4 4 3-3 3 5"/><circle cx="16" cy="8" r="2"/>',
-  amphitheater: '<path d="M8 4h8v5H8ZM3 11c3 10 15 10 18 0M6 11c2 6 10 6 12 0M9 11c1 2 5 2 6 0"/>',
-  farm: '<path d="M12 22V4M12 7C6 7 5 4 5 2c5 0 7 2 7 5Zm0 5c-6 0-7-3-7-5 5 0 7 2 7 5Zm0 5c-6 0-7-3-7-5 5 0 7 2 7 5ZM12 9c6 0 7-3 7-5-5 0-7 2-7 5Zm0 5c6 0 7-3 7-5-5 0-7 2-7 5Z"/>',
-  cemetery: '<path d="M6 21V8a6 6 0 0 1 12 0v13M3 21h18M9 10h6m-6 4h6"/>',
-  sanitation: '<path d="M12 2c-2 3-6 7-6 10a6 6 0 0 0 12 0c0-3-4-7-6-10ZM3 21c3-3 6 3 9 0s6 3 9 0"/>',
-  garbage: '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
-  doctor: '<path d="M5 3v6a5 5 0 0 0 10 0V3M3 3h4m6 0h4M10 14v2a5 5 0 0 0 10 0v-3"/><circle cx="20" cy="10" r="2"/>',
-  governor: '<path d="M3 9h18L12 3 3 9Zm2 2v8m5-8v8m4-8v8m5-8v8M3 21h18M2 9h20"/>',
-  hospital: '<path d="M4 21V6h16v15M2 21h20M10 21v-5h4v5M12 2v8M8 6h8M7 12h1m8 0h1"/>',
-  interview: '<path d="M4 4h16v12H9l-5 4ZM8 9h8m-8 3h5"/>',
-  collect: '<circle cx="9" cy="6" r="3"/><path d="M3 21v-4a6 6 0 0 1 10-4M15 17h7m-3-3 3 3-3 3"/>',
+// Small, self-contained illustrations for the build palette. The ink outline
+// stays the same on paper and on selected tools. Plain fills add the lit face
+// and shadow without putting an extra line around every detail at 24 px.
+const ink = "#263e39", ivory = "#fff3d1", gold = "#f2c357", ochre = "#d79437";
+const copper = "#c87943", brick = "#bd5041", wood = "#935732", wine = "#843c41";
+const leaf = "#90b757", pine = "#42815c", teal = "#347674";
+const blue = "#437fa9", glass = "#a3d7e2", slate = "#506372", steel = "#96a5a7";
+
+const shape = (fill, d) => `<path fill="${fill}" d="${d}"/>`;
+const flat = (fill, d) => `<path fill="${fill}" stroke="none" d="${d}"/>`;
+const line = (d, stroke = ink) => `<path stroke="${stroke}" d="${d}"/>`;
+const disk = (fill, x, y, r) => `<circle fill="${fill}" cx="${x}" cy="${y}" r="${r}"/>`;
+
+const icons = Object.freeze({
+  R: [
+    shape(copper, "M16 3h3v7h-3Z"),
+    shape("#d3df98", "M4 11l8-7 8 7v10H4Z"),
+    flat(leaf, "M5 13l7-6 7 6v2l-7-5-7 5Z"),
+    shape(pine, "M1.5 11 12 2l10.5 9-2.5 2-8-7-8 7Z"),
+    shape(wood, "M10 21v-7h4v7Z"),
+    flat(teal, "M6 15h2v3H6zm10 0h2v3h-2Z"),
+  ],
+  C: [
+    shape(blue, "M4 8h16v13H4Z"),
+    shape(glass, "M6 12h6v6H6zm8 0h4v9h-4Z"),
+    line("M7.5 15.5 10 13", ivory),
+    shape(blue, "M5 4h14l3 5q-2 3-4 0-2 3-4 0-2 3-4 0-2 3-4 0-2 3-4 0Z"),
+    flat(ivory, "M8 4.7h2.4L9.5 9q-1.5 1.6-3 0zm5.6 0H16L17.5 9q-1.5 1.6-3 0Z"),
+  ],
+  I: [
+    shape(copper, "M16 3h4l1 16h-6Z"),
+    flat(ivory, "M16.5 5h3v2h-3Z"),
+    shape(gold, "M2 21V11l7-5v5l7-5v8h6v7Z"),
+    flat(ochre, "M3 19h12v-4h6v5H3Z"),
+    flat(ink, "M5 14h3v3H5zm5 0h3v3h-3zm6 2h3v5h-3Z"),
+  ],
+  market: [
+    shape(ivory, "M8 13l3 3-4 4q.5 3-2.5 2c-1.1 0-1.5-1-1.5-2-3 0-2.5-4 1-3Z"),
+    shape(wine, "M7 9c6-7 10-8 14-4 4 5-2 13-9 14-5 1-9-5-5-10Z"),
+    shape(brick, "M7 8c4-6 10-8 13-4 3 4-3 11-9 12-5 .5-7-4-4-8Z"),
+    disk(ivory, 15, 7.5, 2.2),
+    line("M9 10q-1 3 2 3", "#f4b38e"),
+  ],
+  road: [
+    shape(slate, "M7 3h10l5 18H2Z"),
+    flat(steel, "M7.5 4h1L5 20H3zm8 0h1L21 20h-2Z"),
+    flat(gold, "M11.5 4h1v3h-1zM11.3 9h1.4v4h-1.4zM11 15h2v5h-2Z"),
+  ],
+  wall: [
+    shape("#d68a5e", "M2 6h20v14H2Z"),
+    flat(brick, "M3 11h5v4H3zm11-4h7v3h-7zm0 9h7v3h-7Z"),
+    line("M2 10.5h20M2 15h20M13 6v4.5M8 11v4m9-4v4m-4 0v5"),
+    shape("#d5b98c", "M2 6l2-2h17l1 2Z"),
+  ],
+  rail: [
+    shape(copper, "M5 4h14v2H5ZM4 10h16v2.5H4ZM2 17h20v3H2Z"),
+    shape(steel, "M8 2h1.5L6 22H3.5zM16 2h-1.5L18 22h2.5Z"),
+  ],
+  station: [
+    line("M9 16 5 22m10-6 4 6M7 20h10"),
+    shape(teal, "M4 7Q4 2 12 2t8 5v8l-3 3H7l-3-3Z"),
+    shape(glass, "M6 6h12v6H6Z"),
+    line("M12 6v6"),
+    flat(gold, "M7 14h3v2H7zm7 0h3v2h-3ZM10 3.3h4V5h-4Z"),
+  ],
+  tree: [
+    shape(leaf, "M5 16C1 15 1 9 5 8 5 0 17 0 18 7c6 1 5 10-1 10H8Z"),
+    flat(pine, "M4 13q5 2 9-2 4-4 2-7l2 4q4 0 4 4-1 5-8 4l-7-1Z"),
+    shape(copper, "M9 22q2-3 2-7l-3-4 4 3 4-4-3 6q0 4 2 6Z"),
+  ],
+  park: [
+    flat(leaf, "M1 20q3-5 11-4 9 0 11 4l-11 2Z"),
+    line("M7 8v6m10-6v6M6 15l-1 5m13-5 1 5"),
+    shape(copper, "M4 5h16v6H4Z"),
+    line("M5 8h14", gold),
+    shape(ochre, "M2 13h20v3H2Z"),
+  ],
+  largePark: [
+    shape(leaf, "m1 17 11-4 11 4-11 5Z"),
+    shape(pine, "M2 15l3-5H3l5-8 5 8h-2l3 5Z"),
+    disk("#a2bd5c", 17, 10, 5),
+    line("M8 15v2m9-7v7m0-4 2-2"),
+    flat(blue, "M9 18q5-2 8 .5l-5 2Z"),
+  ],
+  zoo: [
+    shape(copper, "M3 21V10a9 9 0 0 1 18 0v11Z"),
+    shape(slate, "M6 21V11a6 6 0 0 1 12 0v10Z"),
+    line("M9 7v13m3-14v14m3-13v13M7 13h10", "#c6d4d5"),
+    shape(ochre, "M10 2h4v5h-4Z"),
+    line("M2 21h20"),
+  ],
+  centre: [
+    shape(steel, "M4 21V9l8-4 8 4v12Z"),
+    shape(teal, "M2 10V7l10-5 10 5v3L12 5Z"),
+    flat(ink, "M6 13h2v4H6zm10 0h2v4h-2zm-6 2h4v6h-4Z"),
+    disk(ivory, 12, 10, 3),
+    line("M10.5 10h3", wine),
+  ],
+  police: [
+    shape(blue, "m12 2 9 3v6q0 7-9 11-9-4-9-11V5Z"),
+    flat("#35557c", "M12 3v18q8-4 8-10V6Z"),
+    shape(gold, "m12 5 2 4 4.5.5-3.3 3.2.8 4.6-4-2.2-4 2.2.8-4.6-3.3-3.2L10 9Z"),
+  ],
+  fire: [
+    shape(brick, "M8 12C5 8 13 7 11 1q6 3 5 11 3-2 2-5c7 7 3 15-6 15-7 0-11-7-6-14q0 3 2 4Z"),
+    flat(gold, "M12 21q-6-2-3-7l1 2q3-3 3-6 7 8-1 11Z"),
+  ],
+  inspect: [
+    shape(copper, "m13 16 3-3 6 6-3 3Z"),
+    disk(gold, 10, 10, 8),
+    disk(glass, 10, 10, 5.6),
+    line("M7 10q0-3 3-3", ivory),
+  ],
+  bulldoze: [
+    shape(gold, "M3 16V5h8l2 5h3v6Z"),
+    shape(glass, "M5 10V7h5l1 3Z"),
+    shape(slate, "M5 20a3 3 0 0 1 0-6h8a3 3 0 0 1 0 6Z"),
+    line("M5 17h8", steel),
+    shape(ochre, "M15 14h4v3h-4ZM18 19V9h3q-2 5 1 11h-4Z"),
+    line("M2 5h10m3 5V7"),
+  ],
+  camera: [
+    line("M9 13v6H3m0-3v6"),
+    shape(slate, "M3 11 6 5l15 6-3 7Z"),
+    shape(glass, "M18 11l4 1-3 6-4-1Z"),
+    shape(steel, "M2 10 5 3l17 6-5 2-2 4Z"),
+    line("M6 6l9 3.5", ivory),
+  ],
+  library: [
+    shape(wine, "M2 5h20v15H2Z"),
+    shape(ivory, "M3 4q6-1 9 2 3-3 9-2v13q-6-1-9 2-3-3-9-2Z"),
+    line("M12 6v13"),
+    line("M6 8l3 .5M6 11l3 .5m6-3 3-.5m-3 3.5 3-.5", "#b9945d"),
+  ],
+  university: [
+    shape(blue, "M5 10v6q7 6 14 0v-6Z"),
+    shape(slate, "M1 9l11-6 11 6-11 6Z"),
+    line("M12 9 3 10v7", gold),
+    shape(ochre, "m3 15 1.5 5h-3Z"),
+  ],
+  gallery: [
+    shape(gold, "M2 3h20v18H2Z"),
+    shape(glass, "M5 6h14v12H5Z"),
+    disk(ivory, 15, 9, 1.5),
+    shape(pine, "m5 15 5-5 4 5 3-2 2 2v3H5Z"),
+  ],
+  amphitheater: [
+    shape("#d59e79", "M2 10c0-5 20-5 20 0v7q-10 8-20 0Z"),
+    shape(wood, "M2 10c0-5 20-5 20 0S2 15 2 10Z"),
+    flat(ink, "M4 17v-2a1 1 0 0 1 2 0v3zm4 2v-3a1 1 0 0 1 2 0v3zm6 0v-3a1 1 0 0 1 2 0v3zm4-1v-3a1 1 0 0 1 2 0v2Z"),
+    line("M5 10V3m14 7V3"),
+    shape(brick, "M5 2l5 2-5 2Z"),
+    shape(gold, "M19 2l-5 2 5 2Z"),
+  ],
+  farm: [
+    shape(brick, "M3 21V11l3-6 6-3 6 3 3 6v10Z"),
+    shape(slate, "M1 11l4-6 7-3 7 3 4 6h-3l-3-4-5-2-5 2-3 4Z"),
+    shape(wood, "M7 21V11h10v10Z"),
+    line("m8 12 8 8m0-8-8 8", ivory),
+    flat(gold, "M10 7h4v2h-4Z"),
+  ],
+  cemetery: [
+    shape(steel, "M5 19V9a7 7 0 0 1 14 0v10Z"),
+    flat("#c8d2cf", "M6 17V9q1-6 6-6 4 0 5 4Z"),
+    line("M12 6v8M9 9h6"),
+    shape(pine, "M3 18h18v3H3Z"),
+  ],
+  sanitation: [
+    shape(blue, "M12 2q-7 8-7 12a7 7 0 0 0 14 0q0-4-7-12Z"),
+    flat(glass, "M6 14q0-3 6-10 4 4 4 7Z"),
+    line("M8 14q0 3 3 4", ivory),
+    line("M2 20q2-2 5 0t5 0 5 0 5 0", teal),
+  ],
+  garbage: [
+    shape(teal, "M5 7h14l-1 14H6Z"),
+    line("M10 6V3h4v3"),
+    shape(steel, "M3 5h18v3H3Z"),
+    line("m8 11 .5 7m3.5-7v7m4-7-.5 7", "#b7d1bb"),
+  ],
+  doctor: [
+    line("M8 13v3a5 5 0 0 0 10 0v-3"),
+    shape(teal, "M3 4h2v4a3 3 0 0 0 6 0V4h2v4a5 5 0 0 1-10 0Z"),
+    disk(gold, 5, 4, 1.6),
+    disk(gold, 11, 4, 1.6),
+    disk(brick, 18, 11, 3),
+    flat(ivory, "M17 10h2v2h-2Z"),
+  ],
+  hospital: [
+    shape(glass, "M2 21V9h20v12Z"),
+    shape(ivory, "M6 21V3h12v18Z"),
+    flat(brick, "M10.5 5h3v2.5H16v3h-2.5V13h-3v-2.5H8v-3h2.5Z"),
+    shape(teal, "M10 21v-6h4v6Z"),
+    line("M3 13h2m-2 3h2m14-3h2m-2 3h2"),
+  ],
+  governor: [
+    shape("#e8cd9c", "M4 10h16v10H4Z"),
+    shape(teal, "M2 10l10-6 10 6Z"),
+    shape(ochre, "M2 19h20v2H2Z"),
+    line("M7 11v7m10-7v7M12 4V1"),
+    flat(ink, "M10 19v-4a2 2 0 0 1 4 0v4Z"),
+    flat(brick, "M13 1h5l-1 1.5L18 4h-5Z"),
+  ],
+  interview: [
+    shape(teal, "M7 9h15v10h-2v3l-5-3H7Z"),
+    shape(ivory, "M2 3h17v12h-8l-6 4v-4H2Z"),
+    line("M6 7h9M6 11h6"),
+  ],
+  collect: [
+    shape(blue, "M2 20v-3a7 6 0 0 1 14 0v3Z"),
+    disk("#e0a769", 9, 7, 4),
+    shape(gold, "M11 14h6v-3l6 5-6 5v-3h-6Z"),
+  ],
 });
 
 export function remoteIcon(id) {
-  if (!paths[id]) throw new Error(`Missing remote icon: ${id}`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[id]}</svg>`;
+  if (!Object.hasOwn(icons, id)) throw new Error(`Missing remote icon: ${id}`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="${ink}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${icons[id].join("")}</svg>`;
 }

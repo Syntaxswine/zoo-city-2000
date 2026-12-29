@@ -95,10 +95,9 @@ so tuning changes one file.
   cuts the map in half".
 - **The opening beat.** The map starts with ONE edge road: a 6-tile stub
   entering from the map edge nearest the centroid of the largest dry region,
-  ending in a T. Starting cash §20,000. The advisor's tick-0 lines: *"Zone
-  R, C and I within 3 tiles of a road. 8% is neutral for a town this size.
-  Animals arrive when there are jobs."* The Rules tab is open by default on a
-  new city.
+  ending in a T. Starting cash §20,000. The Overview report opens first,
+  with the first neighbourhood steps, a navigable minimap and current demand.
+  The starting rate is 8%. The neutral rate at zero residents is 9%.
 - **Edge roads are the world's door.** Arrivals walk in from, and departures
   walk out to, the edge road nearest the city centroid. `edgeRoads` (road
   tiles on the border, counted to 3) feeds the external market (§4).
@@ -1618,23 +1617,25 @@ stands whenever such a file exists.
 
 ## 11. Zoning UX (`js/tools.js`, `js/palette.js`, `js/input.js`, `js/ui.js`)
 
-The build remote stands left of the map, two columns by eight rows (four by
-four below 720 px high). Its sixteen buttons, thumbnails, order, operations,
-keys and generated footer help all read the one DOM-free `TOOLS` registry:
-`1 R · 2 C · 3 I · 4 Meat market · 5 Road · 6 Wall · 7 Rail · 8 Station · 9 Tree ·
-0 Park · G Large Park · Z Zoo (prison) · V Pacify · P Police · F Fire station · I Inspect · B Bulldoze`.
-The top strip keeps only modifiers and commands: `H` density, `U` Use,
-`Space` pause, `, .` speed, `Backspace` or `Ctrl+Z` undo, `Ctrl+S` save-as,
-`L` load, `O` overlay, `R` news, `+ −` zoom, `N` new city and `Esc` menu.
+The left toolbox groups the 29 tools from `js/tools.js` by task. Inspect
+and Bulldoze are always at the top. Opening a category reveals its illustrated
+rows, costs, keys and any chapter locks. A shortcut reveals its row. The tool
+registry supplies the keyboard reference (`?`) and the input bindings.
+
+The top bar holds the treasury, yearly balance, residents, approval, Zoo City
+index, simulation date, speed, pause, news, save and menu. On narrower screens
+the full Budget and Census reports retain the extra metrics. The map bar holds
+the panel switches, density, Use, undo, map layers, dusk and zoom controls.
+The active tool and live price stay below the map. Load and New game are in
+Menu. The existing command keys still work, including `N`, `L` and `Ctrl+S`.
 WASD and the arrows only pan the map; the news reader steps on arrows, never
 WASD. A focused form control owns its editing keys, so Space cannot both
 activate a button and pause the city. The `O` overlay cycle is off → LV →
 pollution → crime (an open file is a ring) → dread → use (rust predator-only,
-teal prey-only) → **access** → score. Access paints `siteRoadDist` (§6c) —
-the number the RULE reads, not the tile's own — in five bands: the road
-untinted, then three DIFFERENT greens for one, two and three tiles (not one
-green at three alphas: a band told apart only by strength stops being a band
-on asphalt), then the zot red for out of reach. Like every overlay it is
+teal prey-only) → **access** → score → cameras → knowledge → culture → health. Access paints `siteRoadDist` (§6c) —
+the number the RULE reads, not the tile's own — in five bands. The road
+is untinted. Sand, mauve and aubergine mark distances one to three. Rust
+marks an unserved site. Like every overlay it is
 painted on the GROUND, so a building hides its own tile's band.
 
 - **Zones, trees, bulldoze:** rectangle drag; live cost in the strip
@@ -1660,19 +1661,23 @@ painted on the GROUND, so a building hides its own tile's band.
   the Burrowes family (4 rabbits) · the Shelby household (tortoise, 2 owls)
   WHY NOT: —                      ← or: no road within 3 / smog 71 > 60 / demand −0.24 (R 12% vs neutral 8.2%) / capacity reached — build a park or a Large Park
   ```
-- **Demand bars:** three bars −1..+1 with the neutral-rate line and the cap
-  tick drawn; they ARE V_R/V_C/V_I.
-- **Tabs:** Rules (every equation with live numbers substituted, gridlands
-  style), Budget (three rate steppers 0–20, income by zone, expenses by line,
-  net/yr), Census (population, species histogram, unemployment, friendships,
-  H, approval, milestones), News (the city's own dispatch feed, chronological
-  — the last 120, opening on the newest and following it; §11b).
+- **Demand bars** show V_R, V_C and V_I from −1 to +1 with a centre line,
+  tax tick and residential cap marker.
+- **Reports** opens Overview, Budget, Census, Governance, News and Rules.
+  Overview shows the city and chapter goals where applicable. Budget keeps
+  tax controls and annual totals above expandable accounts. Census includes
+  starred people, the population, services, species and yearly reports.
+  Governance groups each policy with its current value and enactment controls.
+  News follows the most recent 120 dispatches unless scrolled up (§11b).
+  Rules groups live equations by subject. Scrolling and open sections survive
+  monthly refreshes. Pinning a lot or citizen expands the inspector.
 - **Zots** above a lot that wants to grow but cannot: no road, smog, no job,
   no demand.
 - **The title screen** (`js/title.js`): the owner's painting
-  (`img/titlescreen.png`, 1424×848, "center top / cover") under the name in
-  letter-spaced type, five buttons on a parchment bar (NEW GAME · CONTINUE ·
-  LOAD · SAVE · OPTIONS) and one card for the panels, which are the
+  (`img/titlescreen.png`, 1424×848, centre 32% / cover) sits behind a
+  cream and gold masthead and a dark green menu. New game, Load and Options
+  are available immediately. Continue and Save appear for an active city.
+  The forms use the
   new-city dialog's own builders (`foundForm`, `savesPanel` in `ui.js`) so
   `N` and the title never drift apart. LOAD and SAVE are two entries to the
   same panel (`L` focuses the slot list; `Ctrl+S` focuses the save-as name). It
@@ -1686,10 +1691,11 @@ painted on the GROUND, so a building hides its own tile's band.
   stay off and no autosave of an untouched map can shadow a real city.
   OPTIONS: the cheat switch (§8) and the per-city no-disasters toggle (the
   same `toggle` op the found form uses).
-- **Screen layout:** the map viewport fills the remaining window between the
-  build remote on the left and the 300 px field-guide panel on the right;
-  command strip above; bars top-left over the map. `renderer.resize()` reads
-  the canvas's actual post-layout box. Integer zoom ×1 / ×2. Minimap is L1.
+- **Screen layout.** The map fills the space between collapsible sidebars.
+  Reports becomes a drawer below 1000 px and the toolbox below 720 px.
+  `renderer.resize()` reads the canvas’s actual post-layout box at each
+  integer zoom from 1× through 4×. The overview map in `js/atlas.js` uses
+  the same projection, accepts clicks and drags, and tracks the camera.
 
 ---
 
@@ -1721,7 +1727,7 @@ permanent civic-record card rather than disappearing.
 
 ### Favourites and camera follow
 
-Citizen cards and Census → People provide Star and Follow buttons. Favourites
+Citizen cards and Census → Starred residents provide Star and Follow buttons. Favourites
 persist in `zoo.pref.stars`, keyed by city name and seed; they are excluded from
 city exports and simulation identity. Archived or unavailable IDs remain removable,
 including when loading an earlier checkpoint. Recorded `world.lifeEvents` for

@@ -1,0 +1,232 @@
+/* Fixed tools stay in reach while the accordion scrolls on short displays. */
+#palette {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--palette-width, 216px);
+  min-height: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  container: palette / size;
+}
+
+.palette-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 12px 10px;
+  font: bold 20px/1.1 var(--display);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--deep);
+}
+
+.palette-heading::before, .palette-heading::after {
+  content: "";
+  flex: 1;
+  border-block: 1px solid var(--border);
+  height: 3px;
+}
+
+.palette-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 9px 12px;
+}
+
+.palette-groups {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  border-block: 1px solid var(--border);
+}
+
+.palette-section + .palette-section { border-top: 1px solid var(--border); }
+
+.palette-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  width: 100%;
+  gap: 2px 6px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  background: var(--panel);
+  color: var(--deep);
+}
+
+.palette-name {
+  font: 650 14px/1.3 var(--sans);
+  letter-spacing: 0;
+}
+
+.palette-summary {
+  grid-column: 1;
+  font: 400 11.5px/1.3 var(--sans);
+  color: var(--dim);
+}
+
+.palette-toggle::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border: solid var(--accent);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+.palette-toggle[aria-expanded="true"] {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.palette-toggle[aria-expanded="true"]::after { transform: rotate(135deg); }
+.palette-toggle[aria-expanded="true"] .palette-summary { display: none; }
+.palette-toggle.has-tool { box-shadow: inset 4px 0 var(--accent); }
+.palette-toggle.has-tool .palette-summary { color: var(--accent); font-weight: 650; }
+
+.palette-list { padding: 6px; }
+
+.palette-tool {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  grid-template-areas: "icon label key" "icon price key";
+  align-items: center;
+  gap: 1px 8px;
+  min-height: 48px;
+  padding: 5px 8px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font: 600 13px/1.2 var(--sans);
+  color: var(--ink);
+}
+
+.palette-icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+}
+.palette-icon svg { width: 26px; height: 26px; display: block; }
+.palette-label { grid-area: label; align-self: end; }
+.palette-price {
+  grid-area: price;
+  align-self: start;
+  font: 400 11.5px/1.2 var(--mono);
+  color: var(--dim);
+}
+.palette-key {
+  grid-area: key;
+  min-width: 18px;
+  text-align: center;
+  font: 600 11px/16px var(--mono);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--dim);
+  background: #fffaf0;
+}
+
+.palette-quick .palette-tool {
+  position: relative;
+  grid-template-areas: "icon" "label" "price";
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: 2px;
+  padding: 5px 2px 6px;
+  border-color: var(--border);
+  background: #fffcf3;
+}
+.palette-quick .palette-key {
+  position: absolute;
+  grid-area: auto;
+  top: 5px;
+  right: 5px;
+  background: transparent;
+  border: 0;
+}
+
+.palette-tool.locked { cursor: not-allowed; color: var(--dim); }
+.palette-tool.locked .palette-icon { filter: grayscale(1); opacity: .65; }
+.palette-tool.locked .palette-price {
+  position: relative;
+  padding-left: 15px;
+  color: var(--warn);
+}
+.palette-tool.locked .palette-price::before, .palette-tool.locked .palette-price::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  bottom: 2px;
+  width: 9px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 1px;
+}
+.palette-tool.locked .palette-price::after {
+  left: 3px;
+  bottom: 7px;
+  width: 3px;
+  height: 4px;
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 4px 4px 0 0;
+}
+
+#palette .palette-tool.locked:hover { background: transparent; border-color: transparent; }
+#palette .palette-tool:hover, #palette .palette-toggle:hover { background: #e6ebd9; }
+#palette .palette-tool.on {
+  background: var(--deep);
+  color: var(--panel);
+  border-color: var(--deep);
+}
+.palette-tool.on .palette-icon { background: var(--panel); }
+.palette-tool.on .palette-price, .palette-quick .palette-tool.on .palette-key { color: var(--gold); }
+.palette-tool.on .palette-key { color: var(--deep); background: var(--gold); border-color: transparent; }
+.palette-quick .palette-tool.on .palette-key { background: transparent; }
+#palette button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#palette .palette-tool.on:is(:hover, :focus) { outline: 2px solid var(--gold); outline-offset: -3px; }
+
+.police-actions {
+  margin-top: 6px;
+  padding: 10px 3px 2px;
+  border-top: 1px solid var(--border);
+}
+.police-actions .palette-name { margin: 0 0 6px; color: var(--ink); text-transform: none; }
+.police-actions .palette-quick { padding: 0; }
+.police-actions .note { margin: 6px 0 0; font-size: 12px; color: var(--dim); }
+
+/* Adapt to the space left by the game controls above and below the map. */
+@container palette (height < 720px) {
+  .palette-heading { margin-block: 9px 7px; }
+  .palette-quick { padding-bottom: 8px; }
+  .palette-toggle { padding-block: 8px; }
+  .palette-tool { min-height: 42px; padding-block: 4px; }
+  .palette-list { padding-block: 4px; }
+}
+@container palette (height < 640px) {
+  .palette-quick { padding-bottom: 6px; }
+  .palette-quick .palette-tool { gap: 1px; padding-block: 3px; }
+  .palette-quick .palette-icon { width: 28px; height: 28px; }
+  .palette-toggle { padding-block: 6px; }
+}
+@container palette (height < 600px) {
+  .palette-toggle:not(.has-tool) .palette-summary { display: none; }
+  .palette-toggle { padding-block: 7px; }
+}
+@container palette (height < 460px) {
+  .palette-heading { display: none; }
+  .palette-quick { padding-block: 5px; }
+  .palette-quick .palette-tool { grid-template-areas: "icon label" "icon price"; grid-template-columns: 26px 1fr; gap: 1px; font-size: 12px; }
+  .palette-quick .palette-key { display: none; }
+}

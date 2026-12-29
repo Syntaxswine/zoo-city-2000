@@ -30,6 +30,7 @@ import { createWalkers } from "./walkers.js";
 import { createInput } from "./input.js";
 import { createUI } from "./ui.js";
 import { createPalette } from "./palette.js";
+import { manageDialogs } from "./controls.js";
 import { createTitle } from "./title.js";
 import { createNews } from "./news.js";
 import { pinAndCentre } from "./person-link.js";
@@ -55,6 +56,7 @@ const app = {
   speed: 1,
   paused: false,
   overlays: "off",
+  layers: OVERLAYS,
   art,
   renderer: null,
   walkers: null,
@@ -119,15 +121,15 @@ function adopt(world, name, { paused = false } = {}) {
   if (!world.last) { computeFields(world); recountRosters(world); }
   if (app.renderer) app.renderer.setWorld(world);
   if (app.walkers) app.walkers.setWorld(world);
-  if (app.input) app.input.unpin();
+  app.overlays = "off";
+  app.input?.resetForCity();
   if (app.ui) app.ui.setWorld();
-  // The start road is an EDGE road by design, so centring on it puts half a
-  // screen of void on the map side of nothing. Look 6 tiles inward from the
-  // stub toward the middle of the map: the road stays in view, the ground
-  // the mayor will zone fills the rest.
+  // Look into the city from the edge road. On a narrow map (or when a
+  // previous city left the camera zoomed in), keep the junction on screen.
   const inX = Math.sign(world.w / 2 - world.start.tx);
   const inY = Math.sign(world.h / 2 - world.start.ty);
-  centreOn(world.start.tx + 6 * inX, world.start.ty + 6 * inY);
+  const step = Math.min(6, canvas.width / (230 * app.camera.zoom), canvas.height / (120 * app.camera.zoom));
+  centreOn(world.start.tx + step * inX, world.start.ty + step * inY);
   if (app.walkers) app.walkers.notify();
   if (world.events.choice) { app.paused = true; app.ui.showChoice(); }
   store.set(LAST, name);
@@ -139,7 +141,7 @@ app.newCity = ({ seed, noDisasters, campaign = false }) => {
   if (noDisasters) apply(world, { kind: "toggle", key: "noDisasters", value: true });
   adopt(world, String(seed));
   // A farm needs a road TOUCHING it, not a road joined to the town's — the machine never checks the connection, so the words must not promise one.
-  app.ui.flash(campaign ? `${seed}: Chapter 1 — riverbank farms beside a road, Low homes within 3 tiles of one. Four farms feed 100; sustain 100 fed villagers for three months. 8% is neutral for a town this size.` : `${seed}: free play — all tools available. 8% is neutral for a town this size.`);
+  app.ui.flash(campaign ? "Start with a farm on the riverbank beside a road, then zone homes." : "Drag near the starting road to zone your first homes.");
 };
 
 app.doOp = (op) => {
@@ -252,10 +254,26 @@ app.togglePause = () => {
   app.ui.refresh();
 };
 app.resume = () => { app.paused = false; app.ui.refresh(); };
-app.cycleOverlay = () => {
-  app.overlays = OVERLAYS[(OVERLAYS.indexOf(app.overlays) + 1) % OVERLAYS.length];
-  app.ui.flash(app.overlays === "off" ? "Overlay off" : { health: "Overlay: health — teal = doctor (+2% lifespan), blue = hospital (+3%), red homes = no operating medical facilities (−3% citywide). Untinted = normal lifespan.", lv: "Overlay: land value (greener = higher)", pol: "Overlay: pollution (browner = worse)", crime: "Overlay: crime (redder = worse; blue = police cover; a ring = an open file)", dread: "Overlay: dread (wine = a meat hall's smell; herbivores keep away)", use: "Overlay: use — rust is predator, teal is prey, species have their own colours, combinations blend them, and untinted is mixed (U paints it)", access: "Overlay: road access — untinted is on the road, then sand, mauve and aubergine for one, two and three tiles from it; rust is out of reach, and only where something is asking", watch: "Overlay: camera cover (a ring is a camera; it solves crimes, it does not prevent them)", score: "Overlay: lot score (blue grows, red decays)" }[app.overlays]);
+app.cycleOverlay = () => app.setOverlay(OVERLAYS[(OVERLAYS.indexOf(app.overlays) + 1) % OVERLAYS.length]);
+app.setOverlay = (id) => {
+  if (!OVERLAYS.includes(id)) return;
+  app.overlays = id;
+  app.ui.overrideCoverage();
   app.ui.refresh();
+  app.ui.flash({
+    off: "Map layers off",
+    lv: "Land value rises from pale to deep green.",
+    pol: "Darker brown marks heavier pollution.",
+    crime: "Red marks crime, blue marks police cover and a ring marks an open case.",
+    dread: "Wine marks the smell that herbivores avoid.",
+    use: "Rust admits predators, teal admits prey. Species colours blend where groups overlap.",
+    access: "Overlay: road access — sand, mauve and purple mark one, two and three tiles. Rust signals an unserved site.",
+    score: "Blue lots favour growth. Red lots are at risk of decay.",
+    watch: "Overlay: camera cover — blue marks coverage. Each ring is a camera.",
+    knowledge: "Light blue marks library reach and dark blue marks university reach.",
+    culture: "Light copper marks gallery reach and deep copper marks amphitheater reach.",
+    health: "Teal marks doctors, blue marks hospitals. Red homes have no citywide medical service."
+  }[id]);
 };
 /**
  * DUSK IS A MODE, NOT A CLOCK, and the sim is what settles it: a tick here is
@@ -359,7 +377,8 @@ function frameBody(now) {
     app.updateFollowing(!app.paused && !app.ui.modalOpen() ? dt : 0);
     clampCamera();
     app.input.syncCamera();
-    app.renderer.draw(app.camera, app.input.hover(), app.walkers, app.overlays, dt, app.input.tool);
+    app.renderer.draw(app.camera, app.input.hover(), app.walkers, app.overlays, dt, app.ui.coverageTool);
+    app.ui.positionAtlas();
     if (now - hoverAt > 90) { hoverAt = now; app.ui.updateHover(app.input.hoverInfo()); }
   }
 }
@@ -408,6 +427,7 @@ function boot() {
   // The title stands over whatever boot found; its CONTINUE names the slot
   // and flashes the "paused; Space resumes" line when the map is actually seen.
   app.title.open({ boot: true, slot: what });
+  manageDialogs();
   const autosave = () => { if (app.entered) app.save(app.cityName, true, true); };
   window.addEventListener("resize", () => app.renderer.resize());
   window.addEventListener("pagehide", autosave);

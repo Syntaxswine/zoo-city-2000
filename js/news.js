@@ -237,7 +237,8 @@ export function createNews(app) {
     const top = el("div", "newstop");
     top.append(el("h2", "", "NEWS"));
     const x = el("button", "", "×");
-    x.title = "Esc closes";
+    x.title = "Close newspaper (Esc)";
+    x.setAttribute("aria-label", x.title);
     x.addEventListener("click", close);
     top.append(x);
     box.append(top);
@@ -250,7 +251,14 @@ export function createNews(app) {
       const n = rows.filter(fn).length;
       const b = el("button", "chip" + (filter === id ? " on" : ""), `${label} ${n}`);
       b.title = CHIP_TITLE[id] || "";
-      b.addEventListener("click", () => { const at = view[cursor]; filter = id; build(); jumpNear(at); });
+      b.setAttribute("aria-pressed", String(filter === id));
+      b.addEventListener("click", () => {
+        const at = view[cursor];
+        filter = id;
+        build();
+        jumpNear(at);
+        host.focus({ preventScroll: true });
+      });
       chips.append(b);
     }
     box.append(chips);
@@ -403,9 +411,11 @@ export function createNews(app) {
     build();
     cursor = firstUnread();
     markThrough();
-    paint();
     shown = true;
     host.hidden = false;
+    // scrollIntoView needs a visible list to locate the first unread row.
+    paint();
+    host.focus({ preventScroll: true });
   }
 
   function close() {

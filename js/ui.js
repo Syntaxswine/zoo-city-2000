@@ -1,12 +1,8 @@
 import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCosts, governanceOutcomes, governancePlan } from './sim/governance.js';
 // ui.js — the field-guide panel. SPEC §11 (hover card, bars, tabs), §10.
 //
-// Everything here is DOM: the tool strip, the three demand bars over the map,
-// the date/cash/population/approval strip, the hover card, the four tabs
-// (Rules · Budget · Census · News), the CHOICE card and the new-city dialog —
-// whose builders (foundForm, savesPanel) the title screen
-// (title.js) mounts on its own card. The cheat's button beside the treasury
-// lives here too; the Options switch that unlocks it is title.js's.
+// The overview and inspector sit alongside the map. The five detailed
+// reports, tool modifiers, clock and dialog builders all read the same city.
 // The card's WHY NOT line is `lotReport().score.reason` — the same
 // `lotScore()` that decides growth, never a second implementation (§0.6).
 // The News tab obeys the same law: it reads `newsRows(world)` (news.js), the
@@ -29,6 +25,7 @@ import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
+import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
 // Each species' census bar is drawn in its COAT — the art's table, not the sim's.
@@ -36,7 +33,9 @@ import { coatMap } from "./art/citizens.js";
 import { colourOf } from "./art/palette.js";
 import { pluralSpecies } from "./sim/landmarks.js";
 import { ageYears, isWorker } from "./sim/census.js";
-import { toolHelp } from "./tools.js";
+import { toolHelp, TOOL_BY_ID } from "./tools.js";
+import { createAtlas } from "./atlas.js";
+import { icon, createDrawers } from "./controls.js";
 import { newsRows, monthFlashes, inNews } from "./news.js";
 import { hallStock, hallYear } from "./sim/meat.js";
 import { needOf } from "./sim/needs.js";
@@ -86,7 +85,20 @@ export function createUI(app) {
     panel: $("#panel"),
     help: $("#help"),
   };
-  let tab = "rules";
+  const overview = $("#overview");
+  const atlas = $("#mini") && createAtlas(app);
+  const shortcuts = $("#shortcuts");
+  let drawers;
+  let tab = "overview";
+  let brush = "R";
+  let automaticCoverage = true;
+  const coverage = { farm: "Floodplain", doctor: "Doctors", hospital: "Hospitals", sanitation: "Sanitation", garbage: "Garbage" };
+  const zoneLabels = { R: "Residential", C: "Commercial", I: "Industrial" };
+  const layerLabels = {
+    off: "Layers", lv: "Land value", pol: "Pollution", crime: "Crime", dread: "Dread",
+    use: "Land use", access: "Road access", score: "Lot score", watch: "Cameras",
+    knowledge: "Knowledge", culture: "Culture", health: "Health"
+  };
   const governanceDraft=new Map();
   let flashTimer = 0;
   let flashQ = [];      // the rest of this month's headlines, waiting their turn
@@ -146,51 +158,112 @@ export function createUI(app) {
 
   // ---- the tool strip -----------------------------------------------------------------------
   function buildStrip() {
+    const maps = $("#mapTools") || dom.tools;
     dom.tools.innerHTML = "";
-    const dens = el("button", "tool", "");
-    dens.id = "density";
-    dens.title = "H: density brush; Low caps a lot at one storey";
-    dens.setAttribute("aria-label", "Density, key H. Toggle High or Low zoning density");
-    dens.addEventListener("click", () => app.input.toggleDensity());
-    dom.tools.append(dens);
-    const use = el("button", "tool", "");
-    use.id = "btnUse";
-    use.title = "U: choose any combination of predator, prey and individual species, then paint lots and roads";
-    use.setAttribute("aria-label", "Use zoning, key U. Open the predator, prey and species checkboxes");
-    use.setAttribute("aria-controls", "usePicker");
-    use.addEventListener("click", () => app.input.setTool("use"));
-    dom.tools.append(use);
-    const sep = () => dom.tools.append(el("span", "sep", "·"));
-    sep();
-    const mk = (id, key, label, title, fn) => {
-      const b = el("button", "tool", "");
+    dom.clock.innerHTML = "";
+    maps.innerHTML = "";
+    const control = (host, id, symbol, label, title, fn) => {
+      const b = el("button", "tool");
       b.id = id;
       b.title = title;
-      b.setAttribute("aria-label", `${label}. ${title}`);
-      b.append(el("span", "key", key), " ", el("span", "", label));
-      b.addEventListener("click", fn);
-      dom.tools.append(b);
+      b.setAttribute("aria-label", title);
+      b.append(icon(symbol), el("span", "label", label));
+      if (fn) b.addEventListener("click", fn);
+      host.append(b);
       return b;
     };
-    mk("btnPause", "␣", "pause", "Space: pause / resume", () => app.togglePause());
-    mk("btnSlower", ",", "slower", ", slower", () => app.setSpeed(-1));
-    mk("btnFaster", ".", "faster", ". faster", () => app.setSpeed(1));
-    sep();
-    mk("btnUndo", "⌫", "undo", "Backspace or Ctrl+Z: undo the last op (this month only)", () => app.undo());
-    mk("btnSave", "Ctrl+S", "save", "Ctrl+S: open named saves with the save-as name focused", () => app.save());
-    mk("btnLoad", "L", "load", "L: open named saves on the slot list", () => app.load());
-    mk("btnOverlay", "O", "overlay", "O: cycle land value / pollution / crime / dread / use / road access / lot score / camera cover / knowledge / culture / health overlays", () => app.cycleOverlay());
-    mk("btnHealth", "✚", "health", "Toggle the healthcare overlay: doctor and hospital coverage, and homes affected by the citywide penalty", () => {
-      app.overlays = app.overlays === "health" ? "off" : "health";
-      refresh();
+    const date = el("span", "date");
+    date.id = "month";
+    dom.clock.append(date);
+    control(dom.clock, "btnPause", "pause", "Pause", "Pause (Space)", () => app.togglePause());
+    control(dom.clock, "btnSlower", "slower", "", "Slower (,)", () => app.setSpeed(-1));
+    const speed = el("b", "speed");
+    speed.id = "speed";
+    dom.clock.append(speed);
+    control(dom.clock, "btnFaster", "faster", "", "Faster (.)", () => app.setSpeed(1));
+    control(dom.tools, "btnNews", "news", "News", "Read city news (R)", () => app.news.toggle());
+    control(dom.tools, "btnSave", "save", "Save", "Save a named copy (Ctrl+S)", () => app.save());
+    control(dom.tools, "btnMenu", "menu", "Menu", "Menu (Esc) · Continue, new game, load, save and options", () => app.title.open());
+
+    const build = control(maps, "btnBuild", "build", "Build", "Show or hide build tools");
+    build.setAttribute("aria-controls", "palette");
+    control(maps, "density", "density", "", "Toggle zoning density or market size (H)", () => app.input.toggleDensity());
+    const use = control(maps, "btnUse", "use", "", "Use zoning (U) · Choose who can live, work or walk here", () => app.input.setTool("use"));
+    use.setAttribute("aria-controls", "usePicker");
+    control(maps, "btnUndo", "undo", "Undo", "Undo the latest change this month (Ctrl+Z or Backspace)", () => app.undo());
+
+    const layers = el("div", "layer-select");
+    layers.append(icon("layers"));
+    const select = el("select");
+    select.id = "btnOverlay";
+    select.title = "Choose a map layer or cycle with O";
+    select.setAttribute("aria-label", "Map layer");
+    for (const id of app.layers || Object.keys(layerLabels)) {
+      const opt = el("option", "", layerLabels[id]);
+      opt.value = id;
+      select.append(opt);
+    }
+    const auto = el("option");
+    auto.value = "auto";
+    select.append(auto);
+    select.addEventListener("change", () => {
+      if (select.value === "auto") {
+        automaticCoverage = true;
+        app.overlays = "off";
+        refresh();
+      } else app.setOverlay(select.value);
+      $("#map").focus();
     });
-    mk("btnNews", "R", "news", "R: the news — every dispatch this city ever made, oldest first; ← → step one at a time", () => app.news.toggle());
-    mk("btnZoomOut", "−", "zoom out", "Zoom out (− or scroll down)", () => app.zoomAt(-1));
-    mk("btnZoom", "+", "zoom in", "Zoom in: ×1 / ×2 / ×3 / ×4 (+ or scroll up)", () => app.zoomAt(1));
-    sep();
-    mk("btnNew", "N", "new city", "N: found a new city / load a saved one", () => openNewCity());
-    mk("btnMenu", "Esc", "menu", "Esc: the title screen — new game, continue, load, save, options", () => app.title.open());
-    dom.help.textContent = `${toolHelp()} · H density · U use checkboxes · Space pause · , . speed · Backspace/Ctrl+Z undo · Ctrl+S save · L load · O overlays · / dusk · R news · +/− zoom · arrows/WASD/right-drag pan · N new city · Esc menu`;
+    layers.append(select);
+    maps.append(layers);
+    control(maps, "btnDusk", "dusk", "Dusk", "Toggle evening light (/)", () => app.toggleDusk());
+    control(maps, "btnZoomOut", "minus", "", "Zoom out (−)", () => app.zoomAt(-1));
+    const zoom = el("span", "zoom");
+    zoom.id = "zoom";
+    maps.append(zoom);
+    control(maps, "btnZoom", "plus", "", "Zoom in (+)", () => app.zoomAt(1));
+    const reports = control(maps, "btnReports", "reports", "Reports", "Show or hide city reports");
+    reports.setAttribute("aria-controls", "panel");
+    if ($("#mapTools")) drawers = createDrawers(app);
+
+    dom.help.innerHTML = "";
+    function keys(heading, list) {
+      const group = el("section");
+      group.append(el("h3", "", heading));
+      for (const item of list.split(" · ")) {
+        const cut = item.indexOf(" ");
+        const line = el("div", "binding");
+        line.append(el("kbd", "", item.slice(0, cut)), el("span", "", item.slice(cut + 1)));
+        group.append(line);
+      }
+      dom.help.append(group);
+    }
+    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Dusk · ? Keyboard shortcuts");
+    keys("Building", "H Density or market size · U Use zoning · Shift Draw straight lines · Ctrl+Z Undo this month · ⌫ Undo this month");
+    keys("Tools", toolHelp());
+    if (shortcuts) {
+      const help = $("#btnHelp");
+      help.prepend(icon("keys"));
+      help.addEventListener("click", openHelp);
+      $("#closeHelp").addEventListener("click", closeModals);
+      shortcuts.addEventListener("click", e => { if (e.target === shortcuts) closeModals(); });
+    }
+  }
+
+  function openHelp() {
+    if (!shortcuts || modalOpen()) return;
+    shortcuts.hidden = false;
+    $("#closeHelp").focus();
+  }
+
+  function dismissTransient() {
+    if (!dom.usePicker.hidden) {
+      dom.usePicker.hidden = true;
+      $("#btnUse").setAttribute("aria-expanded", "false");
+      $("#map").focus();
+      return true;
+    }
+    return drawers?.escape();
   }
 
   const useChecks = [];
@@ -230,22 +303,20 @@ export function createUI(app) {
   }
 
   function setTool(id, density) {
+    if (brush !== id) automaticCoverage = true;
+    brush = id;
     if (app.palette) app.palette.setTool(id);
     const d = $("#density");
-    if (d) {
-      d.innerHTML = "";
-      d.append(el("span", "key", "H"), " ", el("span", "", density === 3 ? "High" : "Low"));
-      d.classList.toggle("on", density === 1);
-      d.setAttribute("aria-pressed", String(density === 1));
-    }
+    const level = id === "market" ? (density === 3 ? "Heavy market" : "Light market") : (density === 3 ? "High density" : "Low density");
+    d.lastElementChild.textContent = level;
+    d.setAttribute("aria-pressed", String(density === 3));
+    d.setAttribute("aria-label", level + " · Toggle with H");
     const ub = $("#btnUse");
-    if (ub) {
-      ub.innerHTML = "";
-      ub.append(el("span", "key", "U"), " ", el("span", "", `Use: ${app.input ? useShortLabel(app.input.state.use) : "mixed"}`));
-      ub.classList.toggle("on", id === "use");
-      ub.setAttribute("aria-pressed", String(id === "use"));
-      ub.setAttribute("aria-expanded", String(id === "use" && !dom.usePicker.hidden));
-    }
+    ub.lastElementChild.textContent = "Use · " + useShortLabel(app.input ? app.input.state.use : 0);
+    ub.classList.toggle("on", id === "use");
+    ub.setAttribute("aria-pressed", String(id === "use"));
+    if ($("#brush")) $("#brush").textContent = TOOL_BY_ID[id]?.label || "Use zoning";
+    updateLayer();
     if (dom.usePicker) {
       dom.usePicker.hidden = id !== "use";
       if (id === "use") syncUsePicker(app.input ? app.input.state.use : 0);
@@ -254,7 +325,20 @@ export function createUI(app) {
   }
 
   function setCost(text, refused = false) {
-    dom.cost.textContent = text || "";
+    const hint = {
+      R: "Drag beside a road to zone homes.", C: "Drag near a road to zone shops.",
+      I: "Drag near a road to zone industry.", use: "Drag over lots and roads to set access.",
+      inspect: "Click to pin a lot or citizen. Drag to pan."
+    };
+    // The status bar already names the active brush. Keep the name on
+    // previews of other tools, and let the price or instruction stand alone.
+    const label = TOOL_BY_ID[brush]?.label || "Use";
+    const prefix = label + ": ";
+    const detail = text?.startsWith(prefix) ? text.slice(prefix.length) : text;
+    const message = detail && detail !== "point at the map for its cost"
+      ? detail : hint[brush] || TOOL_BY_ID[brush]?.hint || "";
+    dom.cost.textContent = message;
+    dom.cost.title = message;
     dom.cost.classList.toggle("refused", !!refused);
   }
 
@@ -289,19 +373,37 @@ export function createUI(app) {
     show(`${head[0]}  (1/${list.length})`, FLASH_RUN);
   }
 
+  function updateLayer() {
+    const select = $("#btnOverlay");
+    const label = coverage[brush];
+    const automatic = label && automaticCoverage && app.overlays !== "health";
+    const auto = select.lastElementChild;
+    auto.hidden = !label;
+    auto.textContent = label || "Tool coverage";
+    select.firstElementChild.textContent = app.overlays === "off" && !automatic ? "Layers" : "Layers off";
+    select.value = automatic ? "auto" : app.overlays;
+    select.parentElement.classList.toggle("active", !!automatic || app.overlays !== "off");
+    select.title = automatic ? `${label} highlighted while building. Choose another map layer here.` : "Choose a map layer or cycle with O";
+  }
+
   function refreshClock() {
-    const w = world();
-    const d = dateOf(w);
-    const sp = app.paused ? `paused (×${app.speed})` : `×${app.speed}`;
-    dom.clock.textContent = `${d.label} · ${sp}${app.overlays !== "off" ? ` · overlay: ${app.overlays}` : ""}${app.camera.zoom > 1 ? ` · zoom ×${app.camera.zoom}` : ""}`;
-    const pauseBtn = $("#btnPause");
-    pauseBtn.classList.toggle("on", app.paused);
-    pauseBtn.lastElementChild.textContent = app.paused ? "resume" : "pause";
-    pauseBtn.title = app.paused ? "Space: resume (the speed keys only set the speed while paused)" : "Space: pause";
-    $("#btnHealth").classList.toggle("on", app.overlays === "health");
-    $("#btnHealth").setAttribute("aria-pressed", String(app.overlays === "health"));
-    $("#btnOverlay").classList.toggle("on", app.overlays !== "off");
-    $("#btnZoom").classList.toggle("on", app.camera.zoom > 1);
+    $("#month").textContent = dateOf(world()).label;
+    $("#speed").textContent = app.speed + "×";
+    const pause = $("#btnPause");
+    const name = app.paused ? "Resume" : "Pause";
+    pause.classList.toggle("on", app.paused);
+    if (pause.lastElementChild.textContent !== name) {
+      pause.replaceChildren(icon(app.paused ? "play" : "pause"), el("span", "label", name));
+    }
+    pause.title = name + " (Space)";
+    pause.setAttribute("aria-label", pause.title);
+    $("#btnSlower").disabled = app.speed <= 1;
+    $("#btnFaster").disabled = app.speed >= 10;
+    const dusk = !!app.prefs?.get().dusk;
+    $("#btnDusk").classList.toggle("on", dusk);
+    $("#btnDusk").setAttribute("aria-pressed", String(dusk));
+    updateLayer();
+    $("#zoom").textContent = app.camera.zoom + "×";
     $("#btnZoom").disabled = app.camera.zoom >= 4;
     $("#btnZoomOut").disabled = app.camera.zoom <= 1;
   }
@@ -316,6 +418,8 @@ export function createUI(app) {
     const n = app.news.unread(), c = app.news.unread("crime"), wd = app.news.unread("weddings");
     b.lastElementChild.textContent = n ? `news ${n}` : "news";
     b.classList.toggle("on", n > 0);
+    b.setAttribute("aria-label", n ? `News, ${n} unread (R)` : "News (R)");
+    b.dataset.count = n ? n > 99 ? "99+" : String(n) : "";
     const apart = `${c ? ` · crime ${c} unread` : ""}${wd ? ` · weddings ${wd} unread` : ""}${c && wd ? ", each in its own section" : c || wd ? ", in its own section" : ""}`;
     b.title = n ? `R: ${n} unread${apart} — every dispatch this city ever made, oldest first; ← → step one at a time` : `R: the news${apart} — every dispatch this city ever made, oldest first; ← → step one at a time`;
   }
@@ -328,7 +432,7 @@ export function createUI(app) {
       col.dataset.zone = z;
       const track = el("div", "track");
       track.append(el("div", "zero"), el("div", "fill"), el("div", "tax"), el("div", "cap"));
-      col.append(track, el("div", "lab", z));
+      col.append(el("span", "lab", zoneLabels[z]), track, el("b", "amount"));
       dom.bars.append(col);
     }
   }
@@ -341,54 +445,141 @@ export function createUI(app) {
       const v = w.valves[z];
       const fill = $(".fill", col);
       const h = Math.abs(v) * 50;
-      fill.style.height = `${h}%`;
-      if (v >= 0) { fill.style.top = `${50 - h}%`; fill.classList.remove("neg"); } else { fill.style.top = "50%"; fill.classList.add("neg"); }
+      fill.style.width = `${h}%`;
+      fill.style.left = v >= 0 ? "50%" : `${50 - h}%`;
+      fill.classList.toggle("neg", v < 0);
+      $(".amount", col).textContent = v === 0 ? "0.00" : f2(v);
       const tax = $(".tax", col);
-      const T = last ? last.demand.T[z] : 0;
-      tax.style.top = `${50 - Math.max(-1, Math.min(1, T * 4)) * 50}%`;
+      const T = last ? last.demand.T[z] : taxTerm(w.rates[z], n);
+      tax.style.left = `${50 + Math.max(-1, Math.min(1, T * 4)) * 50}%`;
       tax.title = `tax term ${f2(T)} (rate ${w.rates[z]}% vs neutral ${n.toFixed(1)}%)`;
       const capTick = $(".cap", col);
       if (z === "R" && last) {
         const lim = Math.max(-1, Math.min(1, 1 - last.census.P / last.demand.cap));
         capTick.style.display = "";
-        capTick.style.top = `${50 - lim * 50}%`;
+        capTick.style.left = `${50 + lim * 50}%`;
         capTick.title = `cap: V_R ≤ 1 − P/Cap = ${lim.toFixed(2)} (Cap ${Math.round(last.demand.cap)})`;
       } else capTick.style.display = "none";
-      col.title = `V_${z} ${f2(v)}`;
+      col.title = `${zoneLabels[z]} demand ${f2(v)} · ${tax.title}${z === "R" && last ? " · " + capTick.title : ""}`;
     }
   }
 
-  // ---- stats strip ---------------------------------------------------------------------------------
+  // Leave the buttons in place between ticks: a click or keyboard focus
+  // must not be lost just because the date changed.
+  function buildStats() {
+    dom.stats.innerHTML = "";
+    for (const [key, label, report] of [
+      ["cash", "Treasury", "budget"], ["net", "Net / year", "budget"],
+      ["people", "Residents", "census"], ["approval", "Approval", "census"],
+      ["index", "Zoo City index", "census"],
+    ]) {
+      const button = el("button", "stat");
+      button.id = "stat-" + key;
+      button.append(icon(key), el("span", "", label), el("b"));
+      button.addEventListener("click", () => chooseTab(report));
+      dom.stats.append(button);
+    }
+    const cheat = el("button", "cheat", `+${money(KNOBS.CHEAT_CASH)}`);
+    cheat.title = "Add cash to the treasury and record it in the ledger";
+    cheat.addEventListener("click", () => app.cheat());
+    dom.stats.insertBefore(cheat, $("#stat-net"));
+  }
+
   function refreshStats() {
     const w = world();
-    const fig = w.last;
-    const c = fig && fig.census;
+    const c = w.last?.census;
     const P = c ? c.P : w.citizens.length;
-    const appr = c ? Math.round(c.approval) : 50;
     const net = liveBudget(w).net;
-    dom.stats.innerHTML = "";
-    const add = (k, v, cls, title) => { const s = el("span", "stat" + (cls ? " " + cls : "")); s.append(el("b", "", v), " ", el("i", "", k)); if (title) s.title = title; dom.stats.append(s); };
-    add("cash", money(w.cash), w.cash < 0 ? "bad" : "", w.ledger.cheat ? `${money(w.ledger.cheat)} of it is cheat money (Options)` : "");
-    if (app.prefs && app.prefs.get().cheat) {
-      // The cheat's button: unlocked by the Options switch; each press an op (SPEC §8).
-      const b = el("button", "cheat", `+${money(KNOBS.CHEAT_CASH)}`);
-      b.title = `cheat: GIVE ME CASH — books ${money(KNOBS.CHEAT_CASH)} under "cheat" in the ledger and in the input log (Options turns the button off)`;
-      b.addEventListener("click", () => app.cheat());
-      dom.stats.append(b);
+    function set(key, value, title, bad = false) {
+      const stat = $("#stat-" + key);
+      stat.lastElementChild.textContent = value;
+      stat.classList.toggle("bad", bad);
+      stat.title = title;
     }
-    add("net/yr", (net >= 0 ? "+" : "−") + money(Math.abs(net)).slice(1), net < 0 ? "bad" : "", "income − upkeep per year at the current rates");
-    add("animals", P.toLocaleString(), "", "this month's census");
-    add("approval", `${appr}`, "", "mean mood");
-    if (c) add("Zoo City index", hIndex(c), "", hTitle(c));
-    // Receivership takes the line but a campaign keeps its chapter beside it — the chapter/food read used to vanish for the whole of a receivership.
-    dom.banner.textContent = w.flags.receivership ? "RECEIVERSHIP — the county holds the books. Rates forced up; building frozen until cash ≥ 0." + (w.flags.campaign ? " · " + campaignText(w) : "") : campaignText(w);
-    dom.banner.classList.toggle("on", true);
+    set("cash", money(w.cash), w.ledger.cheat ? `${money(w.ledger.cheat)} came from cheats` : "Treasury · Open budget", w.cash < 0);
+    set("net", (net < 0 ? "−" : "+") + money(Math.abs(net)), "Annual income less upkeep at current rates", net < 0);
+    set("people", P.toLocaleString(), "Residents · Open census");
+    set("approval", c && P ? Math.round(c.approval) + "%" : "—", "Average mood · Open census");
+    set("index", c && c.friendships ? pct(c.H) : "—", c ? hTitle(c) : "Share of friendships across species");
+    $(".cheat", dom.stats).hidden = !app.prefs?.get().cheat;
+
+    const alerts = [];
+    if (w.flags.receivership) alerts.push("Receivership · Building is frozen until the treasury reaches zero.");
     if (app.overlays === "health") {
       const counts = w.infrastructure?.counts;
-      const operating = (counts?.doctor || 0) + (counts?.hospital || 0);
-      dom.banner.textContent = (w.flags.receivership ? dom.banner.textContent + " · " : "") + `HEALTH · ${operating} operating facilities · Teal: doctor +2% · Blue: hospital +3% · ${operating ? "Untinted: normal lifespan" : "Red homes: −3% lifespan citywide (everyone)"}`;
+      const total = (counts?.doctor || 0) + (counts?.hospital || 0);
+      alerts.push(`Health · ${total} operating · Teal +2% · Blue +3% · ${total ? "Untinted homes have a normal lifespan" : "Red homes −3% citywide"}`);
     }
-    dom.banner.title = w.flags.campaign ? CHAPTERS[chapterOf(w)].story + " Milestones require three fed months. Chapter 4 also requires 90% sanitation and garbage coverage with backlog at most 25% of population." : "Free Play — all tools available, no chapter or food requirements.";
+    const campaign = w.flags.campaign;
+    if (campaign) {
+      const chapter = CHAPTERS[chapterOf(w)];
+      // campaignText updates current infrastructure, including road and flood changes.
+      dom.banner.title = campaignText(w);
+      const target = chapter.target;
+      alerts.push(`${chapter.name} · ${P.toLocaleString()}${target ? " / " + target.toLocaleString() : ""} residents · Food for ${w.infrastructure.food}`);
+    } else dom.banner.title = "";
+    dom.banner.textContent = alerts.join(" · ");
+    dom.banner.classList.toggle("on", !!alerts.length);
+    dom.banner.classList.toggle("warning", !!w.flags.receivership);
+    if (overview) refreshOverview(w, c, P);
+  }
+
+  function refreshOverview(w, c, population) {
+    const campaign = w.flags.campaign;
+    const name = $("#cityName");
+    name.textContent = app.cityName;
+    name.title = app.cityName;
+    $("#mode").textContent = campaign ? `Chapter ${campaign.chapter + 1} of ${CHAPTERS.length}` : "Free play";
+    const goal = $("#goal"), brief = $("#brief");
+    goal.hidden = !campaign;
+    goal.innerHTML = "";
+    brief.innerHTML = "";
+    const line = (host, label, value) => {
+      const row = el("div", "reading");
+      row.append(el("span", "", label), el("b", "", value));
+      host.append(row);
+    };
+    if (campaign) {
+      const ch = CHAPTERS[campaign.chapter];
+      const s = w.infrastructure;
+      goal.append(el("h3", "", ch.name));
+      if (ch.target) {
+        const bar = el("progress");
+        bar.max = ch.target;
+        bar.value = Math.min(ch.target, population);
+        bar.setAttribute("aria-label", "Population goal");
+        line(goal, "Residents", `${population.toLocaleString()} / ${ch.target.toLocaleString()}`);
+        goal.append(bar);
+        line(goal, "Farm capacity", `${s.farmFood.toLocaleString()} / ${ch.target.toLocaleString()}`);
+        line(goal, "Goal held", `${campaign.stable} / ${KNOBS.CHAPTER_MONTHS} months`);
+      }
+      line(goal, "Working farms", `${s.counts.farm} / ${s.total.farm}`);
+      if (s.food > s.farmFood) line(goal, "Additional food aid", s.food - s.farmFood);
+      if (campaign.chapter >= 3) {
+        line(goal, "Sanitation / Garbage", pct(s.sanitationShare) + " / " + pct(s.garbageShare));
+        line(goal, "Backlog", Math.round(campaign.sewage + campaign.waste) + " (goal ≤ " + Math.floor(population * KNOBS.WASTE_GOAL) + ")");
+        const grace = KNOBS.SANITATION_GRACE - (w.tick - campaign.entered);
+        if (campaign.chapter === 3) goal.append(el("p", "note", `Both services need ${pct(KNOBS.SANITATION_GOAL)} coverage.${grace > 0 ? " Waste starts in " + grace + " months." : ""}`));
+      }
+      if (!campaign.chapter) goal.append(el("p", "note", `Place farms on the riverbank beside a road. Each can feed ${farmYield(w)} residents.`));
+      if (!ch.target) goal.append(el("p", "note", "All tools are available. Keep building freely."));
+    }
+    if (!population) {
+      brief.append(el("h3", "", "Your first neighbourhood"));
+      const steps = el("ol");
+      steps.append(el("li", "", "Extend the starting road across open land."));
+      steps.append(el("li", "", `Zone homes within ${KNOBS.ROAD_REACH} tiles of the road.`));
+      steps.append(el("li", "", campaign && !campaign.chapter ? "Add farms for food and jobs." : "Zone shops and industry for jobs."));
+      brief.append(steps);
+    } else if (c) {
+      brief.append(el("h3", "", "City life"));
+      line(brief, "Workers / jobs", c.W.toLocaleString() + " / " + c.J.toLocaleString());
+      line(brief, "Looking for work", c.U.toLocaleString());
+      line(brief, "Vacant homes", c.vacantR.toLocaleString());
+      line(brief, "Population capacity", Math.round(w.last.demand.cap).toLocaleString());
+      if (hSmall(c)) line(brief, "Zoo City index", hIndex(c));
+    }
+    atlas?.paint();
   }
 
   // The Zoo City index is a share of friendships; census.js fades it in over
@@ -475,7 +666,7 @@ export function createUI(app) {
     else if (w.terrain[i] === TERRAIN.WATER) what = "Water";
     else if (w.terrain[i] === TERRAIN.TREE) what = "Trees";
     else what = "Grass";
-    head.append(el("b", "", `(${rep.part ? `${rep.at.tx},${rep.at.ty}` : `${tx},${ty}`}) ${what}`));
+    head.append(el("b", "", what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
     if (rep.zone !== ZONE.NONE) {
       const t = rep.tier;
       // LAZY, and it must stay lazy: on a zoned but EMPTY lot `t` is 0 and
@@ -581,8 +772,7 @@ export function createUI(app) {
       const pen = w.citizens.filter((c) => !c.dead && c.pen && anchorOf(w, c.heldAt) === hall).sort((a, b) => a.id - b.id);
       for (const c of pen) lines.push(el("div", "", `in the pen: ${c.name} ${c.surname}, ${ageYears(w, c)} — bought ${dateOf(w, c.penSince).label}; for market ${dateOf(w, c.held).label}`));
     }
-    if (pinned) head.append(el("span", "pin", " pinned (Esc)"));
-    lines.push(head);
+    lines.unshift(head);
 
     if (rep.zone !== ZONE.NONE || rep.civic === CIVIC.MARKET) {
       const s = rep.score;
@@ -637,10 +827,15 @@ export function createUI(app) {
         lines.push(el("div", "warn", `road access: none — no road within ${(rep.nearest ? rep.nearest.d : nearReach() + 1) - 1} tiles that anything could walk to`));
       }
     }
-    const env = el("div", "dim");
-    env.textContent = `LV ${rep.lv}  Pol ${rep.pol}  crime ${rep.crime}  road ${rep.roadDist > KNOBS.ROAD_REACH ? "—" : rep.roadDist}` + (w.road[i] ? `  traffic ${rep.traffic}` : "")
-      + (rep.dread ? `  dread ${rep.dread}` : "") + (rep.fireCov ? "  · fire cover" : "") + (rep.policeCov ? `  · police cover −${rep.policeCov}` : "");
+    const env = el("div", "environment");
+    for (const [label, value] of [["Land value", rep.lv], ["Pollution", rep.pol], ["Crime", rep.crime], ["road", rep.roadDist > KNOBS.ROAD_REACH ? "—" : rep.roadDist]]) {
+      const measure = el("span");
+      measure.append(label + " ", el("b", "", value));
+      env.append(measure);
+    }
     lines.push(env);
+    const local = [w.road[i] && `Traffic ${rep.traffic}`, rep.dread && `Dread ${rep.dread}`, rep.fireCov && "Fire cover", rep.policeCov && `Police cover −${rep.policeCov}`].filter(Boolean);
+    if (local.length) lines.push(el("div", "dim", local.join(" · ")));
     if (w.use[i] && (rep.zone !== ZONE.NONE || w.road[i] !== ROAD.NONE || w.rail[i])) {
       const code = w.use[i];
       const open = SPECIES.filter((s) => admits(code, s.id)).map((s) => s.id);
@@ -687,7 +882,7 @@ export function createUI(app) {
       const wn = el("div", "why");
       wn.append(el("b", "", "WHY NOT: "), why);
       if (!s.grow && s.reason !== REASON.STABLE && s.reason !== REASON.GROWING) wn.classList.add("warn");
-      lines.push(wn);
+      lines.splice(1, 0, wn);
     }
     const plaque = w.events.centenaries.find((c) => c.tile === i);
     if (plaque) lines.push(el("div", "dim", `plaque: ${plaque.name}, one hundred years. LV +${plaque.bonus} within ${plaque.radius}.`));
@@ -760,7 +955,6 @@ export function createUI(app) {
       const title = el("div", "personname");
       title.append(el("b", "", `${c.name} ${c.surname}`), el("span", "dim", `  ${c.species}, ${y}${y >= sp.retire ? " (retired)" : y < KNOBS.ADULT_AGE ? " (cub)" : ""}`));
       title.append(el("span", "dim", `  · ${describeTemper(temperOf(c))}`)); // the temperament (SPEC §7.11): read from the id and the birth tick, never stored
-      if (pinned) title.append(el("span", "pin", "  pinned (Esc)"));
       head.append(portraitFor(id, c.species, y, c.mood), title);
       lines.push(head);
       const homeS = c.home >= 0 ? `(${c.home % w.w},${(c.home / w.w) | 0})` : "none";
@@ -806,7 +1000,6 @@ export function createUI(app) {
     } else if (kept) {
       const title = el("div", "personname");
       title.append(el("b", "", kept.name), el("span", "dim", `  ${kept.species}, ${kept.age} · permanent civic record`));
-      if (pinned) title.append(el("span", "pin", "  pinned (Esc)"));
       head.append(portraitFor(id, kept.species, kept.age, 30), title);
       lines.push(head);
       lines.push(el("div", "epitaph", target?.line || "This citizen has left the living city."));
@@ -815,7 +1008,7 @@ export function createUI(app) {
       const distinctions = [[kept.native, "native"], [kept.fixed, "fixed"], [kept.centenary, "centenarian"], [kept.recorded, "recorded offence"], [kept.wrongful, "wrongfully arrested"], [kept.exonerated, "exonerated"]].filter(([yes]) => yes).map(([, text]) => text);
       if (distinctions.length) lines.push(el("div", "dim", `distinctions: ${distinctions.join(" · ")}`));
     }
-    if ((c || kept) && app.starIds) lines.push(personActions(id,!!c));
+    if ((c || kept) && app.starIds) lines.splice(1, 0, personActions(id, !!c));
     return lines;
   }
 
@@ -844,29 +1037,68 @@ export function createUI(app) {
     const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
+    const pinned = !!info?.pinned;
+    const samePin = pinned && dom.card.dataset.pin === key;
+    if (pinned && !samePin) drawers?.reports();
+    const scroll = samePin ? dom.card.scrollTop : 0;
+    if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
+    const expanded = samePin && $("details", dom.card)?.open;
+    dom.card.dataset.pin = pinned ? key : "";
+    const inspection = $("#inspection");
+    if (inspection) {
+      inspection.classList.toggle("pinned", pinned);
+      $("h3", inspection).textContent = pinned ? "Pinned" : "Inspector";
+      $("#clearPin").hidden = !pinned;
+    }
     dom.card.innerHTML = "";
-    if (!info) { dom.card.append(el("div", "dim", "hover the map · Inspect (9) pins a card · click an animal for its life")); return; }
+    if (!info) {
+      dom.card.append(el("div", "dim", "Hover for details. Use Inspect (I) to pin a lot or citizen."));
+      return;
+    }
     const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target)
       : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned);
     for (const l of lines) dom.card.append(l);
+    if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
+    dom.card.scrollTop = scroll;
   }
 
   // ---- tabs ---------------------------------------------------------------------------------------------------
   function buildTabs() {
     dom.tabs.innerHTML = "";
-    for (const [id, label] of [["rules", "Rules"], ["budget", "Budget"], ["census", "Census"], ["news", "News"], ["governance", "Governance"]]) {
+    for (const [id, label] of [["overview", "Overview"], ["budget", "Budget"], ["census", "Census"], ["governance", "Governance"], ["news", "News"], ["rules", "Rules"]]) {
       const b = el("button", "tab", label);
       b.dataset.tab = id;
-      b.addEventListener("click", () => { tab = id; newsJump = true; renderTab(); });
+      b.setAttribute("aria-controls", id === "overview" ? "overview" : "tabBody");
+      b.addEventListener("click", () => chooseTab(id));
       dom.tabs.append(b);
     }
   }
 
+  function chooseTab(id) {
+    drawers?.reports();
+    tab = id;
+    newsJump = true;
+    renderTab();
+  }
+
   function renderTab() {
-    for (const b of dom.tabs.children) b.classList.toggle("on", b.dataset.tab === tab);
+    for (const b of dom.tabs.children) {
+      b.classList.toggle("on", b.dataset.tab === tab);
+      b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
+    }
     const body = dom.tabBody;
-    const governanceScroll=tab==='governance'?body.scrollTop:0;
-    if(tab==='governance'&&document.activeElement?.tagName==='SELECT'&&body.contains(document.activeElement))return;
+    body.hidden = tab === "overview";
+    if (overview) overview.hidden = !body.hidden;
+    if (body.hidden) { body.dataset.tab = tab; return; }
+    const same = body.dataset.tab === tab;
+    const scroll = same ? body.scrollTop : 0;
+    const active = document.activeElement;
+    const focused = same && active && body.contains(active);
+    if (focused && (active.tagName === "SELECT" || active.tagName === "INPUT")) return;
+    const controls = "button,summary,select,input";
+    const focusIndex = focused ? [...body.querySelectorAll(controls)].indexOf(active) : -1;
+    const opened = same ? [...body.querySelectorAll("details")].map(d => d.open) : [];
+    body.dataset.tab = tab;
     // The feed runs oldest-first, so "follow the news" means the BOTTOM. Read
     // the scroll before the wipe: a player who scrolled up to read an old
     // month must not be yanked back down by the next tick.
@@ -878,15 +1110,20 @@ export function createUI(app) {
     else if (tab === "census") renderCensus(body, w);
     else if (tab === "governance") renderGovernance(body, w);
     else renderNews(body, w);
-    if (tab === "news" && (newsJump || newsStick)) body.scrollTop = body.scrollHeight;
-    if(tab==='governance')body.scrollTop=governanceScroll;
+    if (opened.length) [...body.querySelectorAll("details")].forEach((d, i) => { d.open = !!opened[i]; });
+    if (focusIndex !== -1) body.querySelectorAll(controls)[focusIndex]?.focus({ preventScroll: true });
+    body.scrollTop = tab === "news" && (newsJump || newsStick) ? body.scrollHeight : scroll;
     newsJump = false;
   }
 
   function renderGovernance(body,w){
     const running=governorOperational(w),costs=governanceCosts(w),out=governanceOutcomes(w);
     body.append(el('h2','','Governance'));
-    const report=el('section','governance-outcomes');report.append(el('h3','','Life under these laws'));
+    if (!running) body.append(el("p", "warn", governanceUnlocked(w)
+      ? "Restore the Governor’s Mansion and its road access to change policy. Existing laws and programmes remain in force."
+      : "To change policy, build the Governor’s Mansion beside a road. Find it in Civic services from Chapter 2. The 3×3 estate costs §3,000 plus §360 a year."));
+    const report = el("details", "governance-outcomes guide");
+    report.append(el("summary", "", "Life under these laws"));
     const table=el('table','ledger');table.setAttribute('aria-label','Governance outcomes');
     const row=(label,value)=>{const tr=el('tr');tr.append(el('td','',label),el('td','num',String(value)));table.append(tr);};
     row('Residents receiving food aid',out.foodSupport);
@@ -895,16 +1132,18 @@ export function createUI(app) {
     row('Residents pacified',out.pacified);
     row('Residents sold by sentence',out.sold);
     row('Cross-species friendships',out.cross+' / '+out.friendships);
-    report.append(table,el('p','dim','Convictions and sentences: totals since founding. Food aid and friendships: current city.'));
-    report.append(el('p','dim','These are observed outcomes, not a claim that one policy caused every change.'));
+    report.append(table, el("p", "dim", "Convictions and sentences cover the city’s history. Food aid and friendships show the current month."));
     body.append(report);
-    body.append(el('p','dim','Current annual commitments: Governor’s Mansion §'+costs.estate+'; programmes §'+(Object.values(costs).reduce((a,b)=>a+b,0)-costs.estate)+', plus licensed inspectors shown in Budget. Scrubbers and each licensing enactment have upfront charges.'));
-    if(!running)body.append(el('p','warn',governanceUnlocked(w)
-      ? 'Restore the Governor’s Mansion and its road access to change policy. Enacted laws and funded programmes remain in force.'
-      : 'Build the Governor’s Mansion (;) beside a road to change policy: §3,000 for a 3×3 estate, then §360/year. Available from Chapter 2 in campaigns.'));
-    body.append(el('p','','Changes apply to future decisions; existing convictions and permanent pacification are not reversed.'));
-    for(const p of POLICIES){
-      const card=el('section','governance-policy');card.append(el('h3','',p.name),el('p','dim',p.description));
+    const programmes = Object.values(costs).reduce((a,b) => a+b, 0) - costs.estate;
+    body.append(el("p", "dim", `Annual costs include ${money(costs.estate)} for the mansion and ${money(programmes)} for programmes. Budget lists inspector costs.`));
+    body.append(el("p", "", "Changes affect future decisions. Existing convictions and permanent pacification remain in force."));
+    for (const p of POLICIES) {
+      const card = el("details", "governance-policy guide");
+      const current = p.options.find(([v]) => v === policy(w,p.key));
+      const heading = el("summary");
+      heading.append(p.name);
+      heading.append(el("span", "policy-value", current?.[1]));
+      card.append(heading, el("p", "dim", p.description));
       const select=el('select','');select.setAttribute('aria-label',p.name);select.dataset.policy=p.key;
       p.options.forEach(([value,label],i)=>{const option=el('option','',label);option.value=String(i);option.selected=(governanceDraft.has(p.key)?governanceDraft.get(p.key):policy(w,p.key))===value;select.append(option);});
       const button=el('button','','Enact'),hint=el('div','dim');
@@ -916,61 +1155,98 @@ export function createUI(app) {
   }
 
   function renderRules(body, w) {
-    body.append(el("p","dim","Governor’s Mansion (;): one 3×3 public estate, §3,000 and §360/year, twelve jobs. Unlocks policy changes in the Governance tab; available from Chapter 2 in campaigns. Set meat regulation, sentencing, equal treatment, oversight, cleaners, smoke scrubbers, food assistance and community funding there."));
+    body.append(el("h2", "", "City rules"));
+    const guide = el("details", "guide");
+    guide.append(el("summary", "", "City services & government"));
+    guide.append(el("p", "dim", "Build the Governor’s Mansion beside a road to change policies in Governance. The estate needs a 3×3 site and costs §3,000 plus §360 per year. It opens in Chapter 2."));
     if (w.flags.campaign) {
       const chapter = el("section", "campaign-guide");
       chapter.append(el("b", "", `Chapter ${chapterOf(w) + 1} · ${CHAPTERS[chapterOf(w)].name}`));
       chapter.append(el("p", "", CHAPTERS[chapterOf(w)].story));
       chapter.append(el("p", "", `Reach ${GOALS} villagers. Hold each goal with enough farm food for its target for three consecutive months. Earned tools stay unlocked.`));
       chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Each chapter automatically raises support: 25 → 50 → 100 → 200 → 400 villagers per farm. Food shortages pause births and new arrivals and lower mood."));
-      chapter.append(el("p", "", "Doctors’ offices unlock after Chapter 2 (500 villagers): 2×2, §600, §180/year, four jobs and seven-tile coverage. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage."));
+      chapter.append(el("p", "", "Doctors’ offices unlock in Chapter 3: 2×2, §600, §180/year, four jobs and seven-tile coverage. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage."));
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
       chapter.append(el("p", "", "Sanitation works: 3×3, §1,200, §240/year. Garbage depots: 2×2, §800, §180/year. Each offers eight jobs and serves up to 750 villagers: sanitation within seven tiles, garbage within ten. Sanitation also halves covered household mess, reduced proportionally when capacity is insufficient; select the tool to see existing coverage. Both need road access and dry ground. After Chapter 4's six-month grace period, each resident generates one unit of each waste per month. Spare service capacity clears accumulated waste; backlog raises residential pollution. Reach 90% coverage for BOTH services and reduce combined backlog to at most 25% of population to finish Chapter 4."));
-      body.append(chapter);
+      guide.append(chapter);
     }
-    body.append(el("p", "note", "Every equation the sim runs, with this month's numbers. Constants live in js/sim/rules.js. Traffic is a readout, not a gate; there is no wind."));
-    const ol = el("ol", "rules");
+    body.append(guide);
+    body.append(el("p", "note", "Expand a topic for the rules and this month’s figures."));
+    const groups = new Map();
     for (const r of RULES) {
+      // A few old rule IDs occur twice. Group by subject and keep both rows.
+      const subject = r.title.startsWith("Wealth") ? "Homes & growth"
+        : r.title.startsWith("The killing") ? "Justice & public safety"
+        : ({ T: "Taxes & spending", B: "Taxes & spending", D: "Demand & capacity",
+          W: "Movement & access", U: "Movement & access", R: "Movement & access",
+          X: "Movement & access", K: "Environment & services", F: "Environment & services",
+          G: "Homes & growth", C: "Residents & families", P: "Justice & public safety",
+          S: "Justice & public safety", M: "Meat markets" })[r.id[0]] || "Other rules";
+      if (!groups.has(subject)) {
+        const details = el("details", "guide");
+        const list = el("ol", "rules");
+        details.append(el("summary", "", subject), list);
+        groups.set(subject, list);
+        body.append(details);
+      }
       const li = el("li");
-      li.append(el("b", "", r.title));
-      li.append(el("div", "formula", r.formula));
-      let live = "";
-      try { live = w.last ? r.live(w) : ""; } catch { live = ""; }
+      li.append(el("b", "", r.title), el("div", "formula", r.formula));
+      const live = w.last ? r.live(w) : "";
       if (live) li.append(el("div", "live", live));
-      ol.append(li);
+      groups.get(subject).append(li);
     }
-    body.append(ol);
     if (!w.last) body.append(el("p", "note", "Live numbers appear after the first month."));
   }
 
   function renderBudget(body, w) {
     const last = w.last; // refreshLast() re-derives this on every rate op, so the steppers read live
     const n = neutralOf(w);
+    body.append(el("h2", "", "Tax rates"));
     const rates = el("div", "rates");
     for (const z of ["R", "C", "I"]) {
       const row = el("div", "rate");
-      row.append(el("span", "lab", `${z} tax`));
+      const zone = el("span", "lab");
+      zone.append(zoneLabels[z]);
+      row.append(zone);
       const minus = el("button", "", "−");
       const val = el("span", "val", `${w.rates[z]}%`);
       const plus = el("button", "", "+");
+      minus.setAttribute("aria-label", "Lower " + zoneLabels[z].toLowerCase() + " tax");
+      plus.setAttribute("aria-label", "Raise " + zoneLabels[z].toLowerCase() + " tax");
+      minus.disabled = w.rates[z] <= 0;
+      plus.disabled = w.rates[z] >= 20;
       minus.addEventListener("click", () => app.doOp({ kind: "rate", zone: z, value: w.rates[z] - 1 }));
       plus.addEventListener("click", () => app.doOp({ kind: "rate", zone: z, value: w.rates[z] + 1 }));
-      const T = last ? last.demand.T[z] : 0;
-      const hint = el("span", "dim", ` T ${f2(T)}${w.rates[z] > n + 3 ? " — revolt brewing" : w.rates[z] > n ? " — above neutral" : ""}`);
-      hint.title = "the tax term the valve gets from this rate; it moves the valve from the next month";
+      const T = last ? last.demand.T[z] : taxTerm(w.rates[z], n);
+      const hint = el("span", "impact", f2(T));
+      hint.title = "Tax effect on demand next month";
       row.append(minus, val, plus, hint);
+      if (w.rates[z] > n) {
+        row.firstElementChild.append(el("small", "pressure", w.rates[z] > n + 3 ? "Revolt risk" : "Above neutral"));
+      }
       rates.append(row);
     }
     body.append(rates);
-    body.append(el("div", "dim", `neutral rate n = ${n.toFixed(1)}% (falls as the town grows)`));
+    body.append(el("p", "note", `Neutral rate ${n.toFixed(1)}%. The last column shows the tax effect on demand.`), el("h3", "", "Annual budget"));
     const { fig, winter, lines, net } = liveBudget(w);
+    const summary = el("div", "totals");
+    for (const [label, value] of [["Taxes", fig.incomeYr], ["Market share", fig.cutYr || 0], ["Upkeep", fig.upkeepYr], ["Net income", net]]) {
+      if (label === "Market share" && !value) continue;
+      const row = el("div", "reading");
+      const amount = (value < 0 ? "−" : "") + money(Math.abs(value));
+      row.append(el("span", "", label), el("b", value < 0 ? "bad" : "", amount));
+      summary.append(row);
+    }
+    body.append(summary);
+    const costs = el("details", "guide");
+    costs.append(el("summary", "", "Income & upkeep breakdown"));
     const cInc = w.rates.C * fig.fc * KNOBS.TAX_C_PER_JOB;
     const iInc = w.rates.I * fig.fi * KNOBS.TAX_I_PER_JOB;
     const mInc = fig.licence ? w.rates.C * (fig.fm || 0) * KNOBS.TAX_C_PER_JOB : 0;
     const rInc = Math.max(0, fig.incomeYr - cInc - iInc - mInc);
     const table = el("table", "ledger");
     const tr = (k, v, cls) => { const r = el("tr", cls); r.append(el("td", "", k), el("td", "num", v)); table.append(r); };
-    tr("INCOME / yr", money(fig.incomeYr), "h");
+    tr("Tax income / year", money(fig.incomeYr), "h");
     tr(`R: ${w.rates.R}% × Σ(0.5 + LV/100)`, money(rInc));
     if (fig.taxByClass && (fig.taxByClass[1] || fig.taxByClass[2])) { // wealth and class (SPEC §9f): the progressive tax — the share the modest and the affluent carry
       tr(`— of which the modest, ×${KNOBS.TAX_CLASS[1]}`, money(fig.taxByClass[1]));
@@ -979,23 +1255,26 @@ export function createUI(app) {
     tr(`C: ${w.rates.C}% × 1.5 × ${fig.fc} jobs`, money(cInc));
     tr(`I: ${w.rates.I}% × 2.0 × ${fig.fi} jobs`, money(iInc));
     if (fig.fm || fig.markets) tr(fig.licence ? `M (licensed): ${w.rates.C}% × 1.5 × ${fig.fm} jobs` : `M cut (grey, untaxed): §${KNOBS.CUT_PER_JOB} × ${fig.fm} jobs`, money(fig.licence ? mInc : fig.cutYr || 0));
-    tr(`UPKEEP / yr${winter ? " (bear winter −20%)" : ""}`, money(fig.upkeepYr), "h");
+    tr(`Upkeep / year${winter ? " (bear winter −20%)" : ""}`, money(fig.upkeepYr), "h");
     for (const [k, v] of lines) tr(k, money(v));
-    tr("NET / yr", (net < 0 ? "−" : "+") + money(Math.abs(net)).slice(1), net < 0 ? "h bad" : "h");
-    body.append(table);
-    body.append(el("div", "dim", "the figures as the town stands now; a twelfth of each is booked every month, at the rates as they stand then."));
+    costs.append(table, el("p", "note", "Each month the city books one twelfth of the annual figures at that month’s rates."));
+    body.append(costs);
+    const history = el("details", "guide");
+    history.append(el("summary", "", "Ledger since founding"));
     const led = el("table", "ledger");
     const lr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); led.append(r); };
-    const hr = el("tr", "h"); hr.append(el("td", "", "LEDGER since founding"), el("td", "num", money(w.cash))); led.append(hr);
+    const hr = el("tr", "h"); hr.append(el("td", "", "Treasury"), el("td", "num", money(w.cash))); led.append(hr);
     for (const [k, v] of Object.entries(w.ledger)) lr(k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
-    body.append(led);
-    if (w.ledger.cheat) body.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));
-    body.append(el("p", "note", "Cash below −§10,000 is receivership: rates forced to n+2 and building frozen until the treasury is back above zero. Never a game over."));
+    history.append(led);
+    body.append(history);
+    if (w.ledger.cheat) history.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));
+    body.append(el("p", "note", `Below −${money(Math.abs(KNOBS.RECEIVERSHIP))}, the county raises taxes and freezes construction until the treasury recovers to zero.`));
   }
 
   function renderCensus(body, w) {
+    body.append(el("h2", "", "Census"));
     if(app.starIds){
-      body.append(el("h3","","People"));
+      body.append(el("h3","","Starred residents"));
       const ids=app.starIds();
       if(!ids.length)body.append(el("p","dim","Star a citizen from their Inspect card to keep them here."));
       for(const id of ids){
@@ -1012,11 +1291,19 @@ export function createUI(app) {
     body.append(el("div", "line", `${d.label} — ${characterLine(c)}`));
     const grid = el("table", "ledger");
     const tr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); grid.append(r); };
-    tr("population", c.P.toLocaleString());
+    const heading = text => {
+      const r = el("tr", "h"), cell = el("td", "", text);
+      cell.colSpan = 2;
+      r.append(cell);
+      grid.append(r);
+    };
+    heading("Residents & work");
+    tr("Population", c.P.toLocaleString());
     tr("workers / jobs", `${c.W} / ${c.J}`);
     tr("unemployed", `${c.U} (${c.W ? Math.round((100 * c.U) / c.W) : 0}%)`);
     tr("friendships", `${c.friendships}`);
-    tr("crime (built lots, mean / max)", `${Math.round(c.meanCrime)} / ${c.maxCrime}`);
+    heading("Neighbourhoods & services");
+    tr("Crime (mean / max)", `${Math.round(c.meanCrime)} / ${c.maxCrime}`);
     tr("stations", `${c.fireStations} fire · ${c.policeStations} police${c.centres ? ` · ${c.centres} pacification` : ""}`);
     // Knowledge and culture (SPEC §9e): the buildings, the knowledge index K and what it buys, who is under culture.
     if (c.libraries || c.universities || c.galleries || c.amphitheaters || c.knowledgeNoRoad || c.cultureNoRoad) {
@@ -1033,6 +1320,7 @@ export function createUI(app) {
     if (c.walls) tr("walls · tunnels", `${c.walls} · ${c.tunnels}`);
     if (c.railTiles || c.stations) tr("rail · stations · riders", `${c.railTiles} · ${c.stations} · ${c.riders}`);
     if (c.commuteN) tr(`mean commute (walk-steps; a ride is ${railShare()})`, c.meanCommute.toFixed(1));
+    if (c.streetSellers || c.markets) heading("Meat trade");
     if (c.streetSellers) tr("the street trade", `${c.streetSellers} seller${c.streetSellers === 1 ? "" : "s"} off the kerb · ${c.streetUnserved} carnivores no market reaches`);
     if (c.markets) {
       tr("meat markets", `${c.markets} (${c.Jm} jobs) · ${c.herbNear} herbivores within the smell`);
@@ -1053,6 +1341,7 @@ export function createUI(app) {
         tr("held · cells · sold at the hall", `${c.held} · ${j.cells || 0} · ${j.sold || 0}`);
         tr("litters lost last month", `${fig.littersLost || 0}`);
       } }
+    heading("Quality of life");
     tr("Zoo City index (cross-species share)", hIndex(c));
     if (c.fixed) tr("— of which by pacification", pct(c.hKnife));
     if (hSmall(c)) { const r = el("tr"); const td = el("td", "dim", `fading in over the first ${KNOBS.H_FLOOR} friendships — raw share ${pct(hRaw(c))}`); td.colSpan = 2; r.append(td); grid.append(r); }
@@ -1113,6 +1402,9 @@ export function createUI(app) {
   // The tab is the glance; `R` opens the reader. Both read the same feed, and
   // both run OLDEST FIRST — the order the owner asked to read them in.
   function renderNews(body, w) {
+    const reader = el("button", "primary", "Open newspaper");
+    reader.addEventListener("click", () => app.news.toggle());
+    body.append(el("h2", "", "City news"), reader);
     const all = newsRows(w);
     if (!all.length) { body.append(el("p", "note", "Events and advisor lines land here as the months pass. R opens the reader.")); return; }
     // The glance is the NEWS; the crime and the weddings are sections of their own, counted here and read in the reader.
@@ -1188,13 +1480,16 @@ export function createUI(app) {
   /** Seed, dice, no-disasters, FOUND THE CITY. Returns the seed input (for focus); `done()` runs after founding. */
   function foundForm(box, done, back = null) {
     const row = el("div", "row");
-    row.append(el("label", "", "seed"));
+    const label = el("label", "", "City seed");
     const seed = el("input");
+    label.htmlFor = seed.id = `seed${++uid}`;
+    row.append(label);
     seed.type = "text";
     seed.value = diceSeed();
     seed.spellcheck = false;
-    const dice = el("button", "", "⚄");
-    dice.title = "roll a seed";
+    const dice = el("button", "dice", "⚄");
+    dice.title = "Choose a random seed";
+    dice.setAttribute("aria-label", dice.title);
     dice.addEventListener("click", () => { seed.value = diceSeed(); });
     row.append(seed, dice);
     box.append(row);
@@ -1202,7 +1497,7 @@ export function createUI(app) {
     const nd = el("input");
     nd.type = "checkbox";
     nd.id = `noDisasters${++uid}`;
-    const ndl = el("label", "", " No disasters (masks fire, flood, tornado, smog, revolt, recession)");
+    const ndl = el("label", "", " Disable disasters for this city");
     ndl.htmlFor = nd.id;
     row2.append(nd, ndl);
     box.append(row2);
@@ -1281,13 +1576,14 @@ export function createUI(app) {
     const ta = el("textarea");
     ta.rows = 4;
     ta.spellcheck = false;
-    ta.placeholder = "paste a city here and press IMPORT — or EXPORT the current one";
+    ta.setAttribute("aria-label", "City data in JSON format");
+    ta.placeholder = "Paste a city’s JSON here to import it.";
     ta.value = initialText;
     const br = el("div", "btnrow");
-    const ex = el("button", "", "EXPORT current");
+    const ex = el("button", "", "Export current");
     ex.disabled = !app.entered;
     ex.addEventListener("click", () => { ta.value = app.exportText(); ta.select(); });
-    const im = el("button", "", "IMPORT");
+    const im = el("button", "", "Import");
     im.addEventListener("click", () => { try { app.importText(ta.value); done(); } catch (e) { flash(`Import failed: ${e.message}`); } });
     br.append(ex, im);
     box.append(ta, br);
@@ -1308,8 +1604,10 @@ export function createUI(app) {
     if (app.entered) {
       box.append(el("h2", "", "Save this city"));
       const row = el("div", "row");
-      row.append(el("label", "", "name"));
+      const label = el("label", "", "Name");
       name = el("input");
+      label.htmlFor = name.id = `saveName${++uid}`;
+      row.append(label);
       name.type = "text";
       name.value = `${app.cityName} — ${dateOf(app.world).label}`;
       name.spellcheck = false;
@@ -1359,10 +1657,10 @@ export function createUI(app) {
     seed.focus();
     seed.select();
   }
-  function closeModals() { dom.newcity.hidden = true; if (app.news) app.news.close(); }
+  function closeModals() { if (shortcuts) shortcuts.hidden = true; dom.newcity.hidden = true; if (app.news) app.news.close(); }
   // The title screen counts: the clock stops under it (main.js) and Esc is its own (input.js).
   // So does the news reader: months must not pass while you are reading them.
-  const modalOpen = () => !dom.newcity.hidden || !dom.choice.hidden || !!(app.title && app.title.isOpen()) || !!(app.news && app.news.isOpen());
+  const modalOpen = () => !!(shortcuts && !shortcuts.hidden) || !dom.newcity.hidden || !dom.choice.hidden || !!(app.title && app.title.isOpen()) || !!(app.news && app.news.isOpen());
 
   function setWorld() {
     // A loaded city brings its own event log and yearly reports with it, and
@@ -1372,12 +1670,18 @@ export function createUI(app) {
     newsJump = true;
     lastHoverKey = "";
     governanceDraft.clear();
-    tab = "rules"; // SPEC §2: the Rules tab is open by default on a new city
+    tab = "overview";
+    if (overview) overview.scrollTop = 0;
+    dom.card.dataset.pin = "";
+    automaticCoverage = true;
+    drawers?.dismiss();
+    setCost("");
     refresh();
     showChoice();
   }
 
   buildStrip();
+  buildStats();
   buildUsePicker();
   buildBars();
   buildTabs();
@@ -1387,5 +1691,13 @@ export function createUI(app) {
   hideChoice();
   closeModals();
 
-  return { refresh, onTick, setTool, setCost, flash, updateHover, showChoice, hideChoice, openNewCity, closeModals, modalOpen, setWorld, foundForm, savesPanel, savesList, portBox, get tab() { return tab; } };
+  return {
+    refresh, onTick, setTool, setCost, flash, updateHover, showChoice, hideChoice, openNewCity,
+    closeModals, modalOpen, setWorld, foundForm, savesPanel, savesList, portBox, openHelp,
+    dismissTransient, dismissDrawers: () => drawers?.dismiss(),
+    positionAtlas: () => atlas?.position(),
+    overrideCoverage() { automaticCoverage = false; },
+    get coverageTool() { return automaticCoverage ? brush : null; },
+    get tab() { return tab; },
+  };
 }

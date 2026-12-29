@@ -4,35 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ZOO CITY 2000</title>
+<link rel="icon" type="image/svg+xml" href="img/crest.svg">
 <link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/palette.css">
+<link rel="stylesheet" href="css/dialogs.css">
 </head>
 <body>
-<header id="strip">
-  <h1>ZOO CITY 2000</h1>
-  <div id="tools"></div>
-  <span id="cost" role="status" aria-live="polite"></span>
-  <span id="clock">—</span>
-</header>
-<section id="usePicker" aria-label="Use zoning choices" hidden></section>
-<main>
-  <nav id="palette" aria-label="Build tools"></nav>
-  <div id="stage">
-    <canvas id="map" tabindex="0"></canvas>
-    <div id="bars" title="demand: V_R · V_C · V_I, −1..+1; the dash is the tax term, the tick on R is the cap"></div>
-    <div id="flash"></div>
-    <div id="banner"></div>
-  </div>
-  <aside id="panel">
-    <div id="stats"></div>
-    <section id="card"></section>
-    <nav id="tabs"></nav>
-    <section id="tabBody"></section>
-    <footer id="help"></footer>
-  </aside>
-</main>
-<div id="choice" class="modal" hidden></div>
-<div id="news" class="modal" hidden></div>
-<div id="newcity" class="modal" hidden></div>
+<div id="game">
+  <header id="strip">
+    <h1><img src="img/crest.svg" alt="" width="44" height="44"><span>Zoo City <em>2000</em></span></h1>
+    <div id="stats" aria-label="City finances and population"></div>
+    <div id="clock"></div>
+    <div id="tools"></div>
+  </header>
+  <nav id="mapTools" aria-label="Map controls"></nav>
+  <section id="usePicker" aria-label="Use zoning choices" hidden></section>
+  <main>
+    <nav id="palette" aria-label="Build tools"></nav>
+    <div id="stage">
+      <div id="viewport">
+        <canvas id="map" tabindex="0" aria-label="Isometric city map. Move with the arrow keys, WASD or right drag."></canvas>
+        <div id="margins" aria-hidden="true"><img src="img/compass.svg" alt="" width="84" height="84" hidden></div>
+        <div id="flash" role="status"></div>
+        <div id="banner"></div>
+      </div>
+      <div id="status">
+        <span id="brush"></span>
+        <span id="cost" role="status" aria-live="polite"></span>
+        <button id="btnHelp" aria-controls="shortcuts" title="Keyboard shortcuts (?)">Shortcuts</button>
+      </div>
+    </div>
+    <aside id="panel" aria-label="City reports">
+      <nav id="tabs" aria-label="Reports"></nav>
+      <section id="overview" aria-label="City overview">
+        <div class="overview-title">
+          <div><div id="mode"></div><h2 id="cityName"></h2></div>
+          <button id="goStart" title="Centre the camera on the starting road">Start road</button>
+        </div>
+        <div id="atlas" title="Click or drag to move the camera">
+          <canvas id="mini" width="640" height="320" aria-label="City minimap. Click or drag to move the view, or use arrow keys on the main map."></canvas>
+          <div id="viewFrame"></div>
+        </div>
+        <div id="goal"></div>
+        <h3>Zone demand</h3>
+        <div id="bars" title="Demand ranges from −1 to +1. The thin line is the tax effect and the triangle shows the residential limit."></div>
+        <div id="brief"></div>
+      </section>
+      <section id="tabBody" hidden></section>
+      <section id="inspection" aria-label="Inspector">
+        <div class="inspect-title"><h3>Inspector</h3><button id="clearPin" hidden>Unpin</button></div>
+        <div id="card"></div>
+      </section>
+    </aside>
+  </main>
+</div>
+<div id="choice" class="modal" role="dialog" aria-modal="true" aria-label="City decision" hidden></div>
+<div id="news" class="modal" role="dialog" aria-modal="true" aria-label="City newspaper" tabindex="-1" hidden></div>
+<div id="newcity" class="modal" role="dialog" aria-modal="true" aria-label="New city and saved cities" hidden></div>
+<div id="shortcuts" class="modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" hidden>
+  <div class="modalbox"><div class="shortcuts-head"><h2>Keyboard shortcuts</h2><button id="closeHelp">Close</button></div><div id="help"></div></div>
+</div>
 <div id="title" hidden></div>
 <script type="module" src="js/main.js"></script>
 </body>

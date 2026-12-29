@@ -1,9 +1,8 @@
 // title.js — the title screen and the pause menu. SPEC §11 (the title screen).
 //
 // One full-window overlay over the map: the owner's painting, the name in
-// letter-spaced type over the dark sky, five buttons on a parchment bar
-// along the bottom (NEW GAME · CONTINUE · LOAD · SAVE · OPTIONS) and one
-// card for the panels. It opens at boot over whatever boot resumed, and
+// the sky, a menu across the base and one card for the panels. Continue
+// and Save appear once there is a city to return to. It opens at boot, and
 // from the game on Esc or the strip's "menu". While it stands the clock is
 // stopped (ui.modalOpen() counts it) and the map is not drawn.
 //
@@ -31,21 +30,27 @@ const money = (v) => `§${Math.round(v).toLocaleString()}`;
 
 export function createTitle(app) {
   const root = document.getElementById("title");
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
   let shown = false;
   let panel = null; // null | "new" | "saves" | "options"
+  let returnTo = null;
   let bootCity = null; // { name, tick, slot } while the boot-time title stands: what CONTINUE resumes
   let said = null; // the last line a flash routed here while the painting covered #flash
 
   // ---- the frame: mast, card, bar -------------------------------------------------
   const mast = el("div", "mast");
-  mast.append(el("h1", "", "ZOO CITY 2000"), el("div", "tag", "where animals live and grow together"));
+  const heading = el("h1", "", "Zoo City ");
+  heading.append(el("span", "", "2000"));
+  mast.append(heading, el("div", "tag", "Where animals live and grow together"));
   const card = el("div", "modalbox wide tcard");
   card.hidden = true;
   const bar = el("div", "tbar");
   const menu = el("nav", "tmenu");
+  menu.setAttribute("aria-label", "Main menu");
   const note = el("div", "tnote");
-  const foot = el("div", "tfoot", "Esc returns here · MIT");
-  bar.append(menu, note, foot);
+  note.setAttribute("role", "status");
+  bar.append(menu, note);
   root.append(mast, card, bar);
 
   const buttons = {};
@@ -70,17 +75,29 @@ export function createTitle(app) {
   /** Enable what applies and say what CONTINUE would do. */
   function renderMenu() {
     const inPlay = !!app.entered;
-    buttons.continue.disabled = !inPlay;
-    buttons.save.disabled = !inPlay;
-    buttons.continue.title = inPlay ? "back to the map (Esc)" : "no city yet — NEW GAME founds one, LOAD reopens a saved one";
-    buttons.load.title = "load, delete, export or import a named save";
-    buttons.save.title = inPlay ? "write a new named save of this city" : "nothing to save yet";
+    buttons.continue.hidden = buttons.save.hidden = !inPlay;
+    menu.classList.toggle("playing", inPlay);
+    buttons.continue.title = "Return to the map (Esc)";
+    buttons.load.title = "Open a saved city or import city data";
+    buttons.save.title = "Save a named copy of this city";
     for (const b of Object.values(buttons)) b.classList.remove("primary");
     (inPlay ? buttons.continue : buttons.new).classList.add("primary");
-    if (!inPlay) note.textContent = "No city yet. NEW GAME founds one; LOAD reopens a saved city or imports one.";
-    else if (bootCity && bootCity.name === app.cityName && bootCity.tick === app.world.tick) note.textContent = `Continue loads “${bootCity.slot}” from ${cityLine()}`;
-    else note.textContent = `${cityLine()} · Continue returns to the map`;
+    if (!inPlay) note.textContent = "";
+    else if (bootCity && bootCity.name === app.cityName && bootCity.tick === app.world.tick) note.textContent = `Continue “${bootCity.slot}” · ${cityLine()}`;
+    else note.textContent = cityLine();
   }
+
+  // Keep Tab inside the open menu or form, including after the saves list is rebuilt.
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const items = [...(panel ? card : menu).querySelectorAll("button, input, textarea, select, a[href]")]
+      .filter((item) => !item.disabled && item.getClientRects().length);
+    const first = items[0], last = items.at(-1);
+    if (event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
 
   /** A flash while the painting stands: the bar's note line carries it, and close() re-flashes it on the map. */
   function say(msg) {
@@ -90,8 +107,9 @@ export function createTitle(app) {
 
   // ---- the panels -----------------------------------------------------------------------
   function backRow() {
-    const row = el("div", "btnrow");
-    const b = el("button", "", "back");
+    const row = el("div", "btnrow back-row");
+    const b = el("button", "", "Back");
+    b.title = "Return to the menu (Esc)";
     b.addEventListener("click", hidePanel);
     row.append(b);
     card.append(row);
@@ -100,10 +118,20 @@ export function createTitle(app) {
     panel = null;
     card.hidden = true;
     card.innerHTML = "";
+    root.classList.remove("showing-panel");
+    root.setAttribute("aria-label", "Zoo City 2000");
     renderMenu();
+    returnTo?.focus({ preventScroll: true });
+    returnTo = null;
   }
   function showPanel(which, focus = "list") {
     panel = which;
+    // Ctrl+S can reach this panel from a fresh menu before a name field exists.
+    if (!app.entered) focus = "list";
+    returnTo = which === "saves" ? (focus === "name" ? buttons.save : buttons.load) : buttons[which];
+    root.classList.add("showing-panel");
+    root.setAttribute("aria-label", { new: "A new city", saves: "Saved cities", options: "Options" }[which]);
+    note.textContent = "";
     card.innerHTML = "";
     card.hidden = false;
     if (which === "new") {
@@ -116,66 +144,57 @@ export function createTitle(app) {
       backRow();
     } else {
       card.append(el("h2", "", "Options"));
-      optionsPanel(card);
+      const first = optionsPanel(card);
       backRow();
+      first.focus({ preventScroll: true });
     }
   }
 
   function optionsPanel(box) {
-    // The cheat: a preference that unlocks the button; each press an op.
-    const row = el("div", "row");
-    const cb = el("input");
-    cb.type = "checkbox";
-    cb.id = "optCheat";
-    cb.checked = !!app.prefs.get().cheat;
-    const lab = el("label", "", " Cheats — unlock a GIVE ME CASH button");
-    lab.htmlFor = cb.id;
-    row.append(cb, lab);
-    box.append(row);
-    const give = el("div", "row");
-    const btn = el("button", "primary", `GIVE ME ${money(KNOBS.CHEAT_CASH)}`);
+    function setting(id, label, detail, checked, change) {
+      const row = el("div", "setting");
+      const input = el("input");
+      input.type = "checkbox";
+      input.id = id;
+      input.checked = !!checked;
+      input.addEventListener("change", () => change(input.checked));
+      const name = el("label", "", label);
+      name.htmlFor = id;
+      const description = el("div", "note", detail);
+      description.id = `${id}Help`;
+      input.setAttribute("aria-describedby", description.id);
+      row.append(input, name, description);
+      box.append(row);
+      return input;
+    }
+
+    // Display and cheat preferences belong to this browser. Each cash grant
+    // and change to the disaster rules is an operation saved with the city.
+    const dusk = setting("optDusk", "Dusk", "Press / on the map to switch between daylight and dusk.",
+      app.prefs.get().dusk, (on) => app.setDusk(on));
+    const disasters = setting("optNoDisasters", "No disasters",
+      app.entered ? "Prevent new disaster events, including fires, floods, heists and recessions." : "Start or load a city to change its disaster settings.",
+      app.entered && app.world.events.noDisasters, (on) => app.doOp({ kind: "toggle", key: "noDisasters", value: on }));
+    disasters.disabled = !app.entered;
+
+    const amount = money(KNOBS.CHEAT_CASH);
+    const cb = setting("optCheat", "Cash cheat",
+      `Show a button here and beside the treasury to add ${amount} at a time. The budget records every grant.`,
+      app.prefs.get().cheat, (on) => { app.prefs.set({ cheat: on }); app.ui.refresh(); sync(); });
+    const give = el("div", "row cash-grant");
+    const btn = el("button", "primary", `Give me ${amount}`);
     const now = el("span", "dim", "");
+    now.setAttribute("role", "status");
     give.append(btn, now);
     box.append(give);
-    box.append(el("p", "note", `The button appears beside the treasury too. Each press books ${money(KNOBS.CHEAT_CASH)} in the ledger under "cheat" and goes into the city's input log like any other op, so the Budget tab always says how much of the treasury came that way. The switch is this browser's, not the city's.`));
-    const sync = () => {
+    function sync() {
       give.hidden = !cb.checked;
       btn.disabled = !app.entered;
-      btn.title = app.entered ? "post the cash now (logged as an op)" : "found or load a city first";
-      now.textContent = app.entered ? ` treasury ${money(app.world.cash)}${app.world.ledger.cheat ? ` · ${money(app.world.ledger.cheat)} of it cheat money` : ""}` : "";
-    };
-    cb.addEventListener("change", () => { app.prefs.set({ cheat: cb.checked }); app.ui.refresh(); sync(); });
+      now.textContent = app.entered ? `Treasury ${money(app.world.cash)} · Grants ${money(app.world.ledger.cheat || 0)}` : "Start or load a city first.";
+    }
     btn.addEventListener("click", () => { app.cheat(); sync(); });
     sync();
-
-    // Dusk: a view, and this BROWSER'S, like the cheat switch above — it
-    // changes nothing a save records, so a city handed to someone else does
-    // not arrive at nightfall. The '/' key flips the same preference.
-    const row3 = el("div", "row");
-    const dk = el("input");
-    dk.type = "checkbox";
-    dk.id = "optDusk";
-    dk.checked = !!app.prefs.get().dusk;
-    const dkl = el("label", "", " Dusk — draw the city in the evening light");
-    dkl.htmlFor = dk.id;
-    dk.addEventListener("change", () => app.setDusk(dk.checked));
-    row3.append(dk, dkl);
-    box.append(row3);
-    box.append(el("p", "note", "The sun goes low: every surface is repainted through one table, the shadows run long, and the lit windows are the brightest thing left. Nothing about the city changes — the same month, the same citizens, the same save. '/' toggles it without coming in here."));
-
-    // Disasters, per city: the same toggle op the found form uses, so it is saved and logged.
-    const row2 = el("div", "row");
-    const nd = el("input");
-    nd.type = "checkbox";
-    nd.id = "optNoDisasters";
-    nd.checked = !!(app.entered && app.world.events.noDisasters);
-    nd.disabled = !app.entered;
-    const ndl = el("label", "", " No disasters in this city (masks fire, flood, tornado, smog, revolt, recession)");
-    ndl.htmlFor = nd.id;
-    nd.addEventListener("change", () => app.doOp({ kind: "toggle", key: "noDisasters", value: nd.checked }));
-    row2.append(nd, ndl);
-    box.append(row2);
-    box.append(el("p", "note", app.entered ? "Saved with the city and written to its input log." : "Found or load a city to set this; NEW GAME asks too."));
+    return dusk;
   }
 
   // ---- open / close ----------------------------------------------------------------------
@@ -196,6 +215,7 @@ export function createTitle(app) {
     if (!shown || !app.entered) return;
     shown = false;
     panel = null;
+    returnTo = null;
     card.hidden = true;
     root.hidden = true;
     const same = bootCity && bootCity.name === app.cityName && bootCity.tick === app.world.tick;
@@ -211,7 +231,7 @@ export function createTitle(app) {
   function back() {
     if (panel) hidePanel();
     else if (app.entered) close();
-    else say("No city yet — NEW GAME founds one.");
+    else say("Choose New game to start a city or Load to open a saved one.");
   }
 
   return { open, close, back, say, showPanel, isOpen: () => shown };

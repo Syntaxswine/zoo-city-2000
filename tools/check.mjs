@@ -5112,6 +5112,17 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const costRepicked = costRefreshes > costBeforePan;
   input.setTool("road");
   const roadCleared = cursorCalls.at(-1)?.tile == null && cursorCalls.at(-1)?.pin == null;
+  let consumed = false, committed = false;
+  const doOpBeforeTouch = inputApp.doOp;
+  inputApp.doOp = () => { committed = true; };
+  canvasEvents.pointerdown(pe(10, 10));
+  const roadStarted = !!input.state.drag;
+  canvasEvents.touchmove({ cancelable: true, preventDefault() { consumed = true; } });
+  canvasEvents.pointercancel(pe(20, 20));
+  canvasEvents.pointerup(pe(20, 20));
+  inputApp.doOp = doOpBeforeTouch;
+  check("input: map drags consume native scrolling and a cancelled stroke never builds",
+    roadStarted && consumed && !committed && !input.state.drag && !input.state.pan);
   input.setTool("inspect");
   canvasEvents.pointerdown(pe(10, 10));
   canvasEvents.pointerup(pe(10, 10));
@@ -6042,22 +6053,36 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const uiSrc = readFileSync(path.join(ROOT, "js", "ui.js"), "utf8");
   const inputSrc = readFileSync(path.join(ROOT, "js", "input.js"), "utf8");
   const newsSrc = readFileSync(path.join(ROOT, "js", "news.js"), "utf8");
-  check("palette: markup and CSS put a scroll-safe 2×8 remote before the map and reflow it 4×4 below 720px",
+  // The grouped palette replaces the fixed remote. Walk the real controls:
+  // duplicates would make a tool difficult to find or silently detach its key.
+  const paletteCSS = readFileSync(path.join(ROOT, "css", "palette.css"), "utf8");
+  const rendered = [];
+  function visit(node) {
+    if (node.dataset?.tool) rendered.push(node);
+    for (const child of node.children || []) visit(child);
+  }
+  visit(host);
+  const labels = rendered.every(button => {
+    const tool = TOOLS.find(t => t.id === button.dataset.tool);
+    const field = cls => button.children.find(c => c.className === cls)?.textContent;
+    return tool && field("palette-label") === tool.label && field("palette-key") === tool.key && !!field("palette-price");
+  });
+  check("palette: all tools mounted once with names, prices and keys in a scrollable rail",
     html.indexOf('id="palette"') < html.indexOf('id="stage"')
-      && /grid-template-columns:\s*repeat\(2/.test(css) && /max-height:\s*719px/.test(css)
-      && /grid-template-columns:\s*repeat\(4/.test(css) && /overflow-y:\s*auto/.test(css));
-  // Conservative declared-width budget at 12 px monospace. The breakpoint
-  // hides every command label (ARIA/title retain it), so even the longest
-  // possible clock leaves a real cost gutter instead of clipping the clock.
-  const worstClock = "Sep 999999 · paused (×0.25) · overlay: pollution · ×2";
-  const visibleKeys = ["H", "U", "␣", ",", ".", "⌫", "Ctrl+S", "L", "O", "R", "+", "N", "Esc"].join("");
-  const titleWidth = 145, chromeWidth = 16 + 18, costGutter = 70;
-  const toolBoxesAndGaps = 13 * 14 + visibleKeys.length * 7.5 + 3 * 14 + 15 * 2;
-  const stripBudget1280 = titleWidth + chromeWidth + costGutter + toolBoxesAndGaps + worstClock.length * 7.5;
-  check("palette: the unwrapped 1280px strip has a declared width budget and keeps the clock visible",
-    stripBudget1280 < 1280 && /@media \(max-width:\s*1350px\)/.test(css)
-      && /button\.tool\s*>\s*span:not\(\.key\)\s*\{\s*display:\s*none/.test(css)
-      && /#clock\s*\{[^}]*flex:\s*none/.test(css) && /#cost\s*\{[^}]*flex:\s*1/.test(css), `${stripBudget1280}px upper bound`);
+      && rendered.length === TOOLS.length && new Set(rendered.map(button => button.dataset.tool)).size === TOOLS.length
+      && labels && /overflow-y:\s*auto/.test(paletteCSS) && html.includes("css/palette.css"));
+  const groups = made.filter(e => e.className === "palette-toggle");
+  const openGroups = () => groups.filter(e => e.attributes["aria-expanded"] === "true").map(e => e.dataset.group);
+  groups.find(g => g.dataset.group === "parks").events.click();
+  const parksOpen = openGroups().join() === "parks";
+  palette.setTool("rail");
+  check("palette: shortcuts reveal their group and leave the permanent tools available",
+    groups.length === 5 && parksOpen && openGroups().join() === "works"
+    && made.find(e => e.className === "palette-quick").children.map(b => b.dataset.tool).join() === "inspect,bulldoze");
+  check("layout: the clock, map controls, live cost and reference have dedicated regions",
+    html.includes('id="clock"') && html.includes('id="mapTools"') && html.includes('id="shortcuts"')
+    && html.includes('id="mini"') && html.includes('id="overview"')
+    && /#cost\s*\{[^}]*flex:\s*1/.test(css) && /#clock, #tools\s*\{[^}]*flex:\s*none/.test(css));
   const { createRenderer } = await import("../js/render.js");
   const { toScreen, HALF_H } = await import("../js/iso/iso.js");
   let boxW = 640, boxH = 400;
@@ -7624,6 +7649,30 @@ function costOfBulldoze(w, x, y) { return (0, costOfOp)(w, { kind: "bulldoze", x
 
   const panelApp = stubApp(U);
   const ui = createUI(panelApp);
+  const tabs = document.getElementById("tabs").children;
+  const report = document.getElementById("tabBody");
+  const openReport = id => tabs.find(b => b.dataset.tab === id).dispatch("click");
+  check("overview: default report, visible zone names and independent clock",
+    ui.tab === "overview" && report.hidden && tabs.length === 6 &&
+    /Residential.*Commercial.*Industrial/.test(textOf(document.getElementById("bars"))) &&
+    document.querySelector("#month").textContent.includes(String(2000 + Math.floor(U.tick / 12))));
+  openReport("rules");
+  const guides = report.querySelectorAll("details");
+  guides[1].open = true;
+  report.scrollTop = 75;
+  ui.refresh();
+  const intact = report.querySelectorAll("details")[1].open && report.scrollTop === 75;
+  const allRules = (await import("../js/sim/rules.js")).RULES;
+  check("reports: each rule is present within a topic and an open topic survives refresh",
+    intact && guides.length > 4 && report.querySelectorAll("li").length === allRules.length
+    && allRules.every(r => textOf(report).includes(r.title)));
+  openReport("budget");
+  const sends = [];
+  panelApp.doOp = op => sends.push(op);
+  report.querySelectorAll(".rate")[0].querySelectorAll("button")[1].dispatch("click");
+  check("reports: opening Budget resets the scroll, then the tax stepper sends the original rate operation",
+    report.scrollTop === 0 && sends.length === 1 && sends[0].kind === "rate" && sends[0].zone === "R" && sends[0].value === U.rates.R + 1);
+  openReport("overview");
   panelApp.input.setTool = (id) => { panelApp.input.state.tool = id; ui.setTool(id, 3); };
   panelApp.input.setUse = (mask) => { panelApp.input.state.use = mask; panelApp.input.state.tool = "use"; ui.setTool("use", 3); };
   const pickerHash = stateHash(U);

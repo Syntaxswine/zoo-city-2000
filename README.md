@@ -40,17 +40,36 @@ node tools/playtest.mjs       # scripted mayor, 30 years, prints the curves
 node tools/shots.mjs --sheet  # every sprite family to docs/shots/*.png
 ```
 
-No dependencies, no build. Everything under `js/sim/`, `js/art/` and
-`js/iso/` imports in Node; only `render.js`, `ui.js`, `input.js` and
-`main.js` touch the DOM.
+The game runs from source without a build step or runtime dependencies.
+Use Node 22 or newer for the tools.
+
+## Finding your way around
+
+- **Build** opens the toolbox. Inspect and Bulldoze stay at the top. Expand
+  Land & zoning, Public works, Parks & culture, Civic services or Public safety
+  to see prices, shortcuts and chapter requirements.
+- **Reports** opens the city overview. Click or drag on its small map to move
+  the camera, or use **Start road** to find the original junction. The three
+  demand bars show how strongly homes, shops and industry want to grow.
+  Campaign cities also show the current chapter and each goal.
+- Select a treasury figure to open **Budget** or a population figure to open
+  **Census**. Expand a topic in **Rules** to see its equations and live values.
+  **Governance** lists each current policy with its available changes.
+- **Layers** switches directly to any map overlay. The adjacent moon button
+  toggles evening light. Select **Inspect** and click a lot or citizen to keep
+  its details open. Use **Unpin** or `Esc` to clear the inspector.
+- Hide either sidebar for a wider map. On small screens they open over the city.
+  Selecting a tool closes the narrow toolbox. Tap the map behind a panel to
+  dismiss it without building.
 
 ## The title screen
 
-The game opens on a painting: NEW GAME, CONTINUE (the newest named slot of
-the last city), LOAD, SAVE, OPTIONS. LOAD and SAVE enter one named-saves
-panel: save as many copies as you want, load, overwrite or delete one,
-export any slot, and import city JSON. `Ctrl+S` focuses the save name and `L`
-focuses the list; the automatic save remains one overwritten row per city.
+The painted title screen offers **New game**, **Load** and **Options**.
+With an active city it also offers **Continue** and **Save**. At startup,
+Continue resumes the latest save from the last city. Load and Save share a
+panel for naming, loading, overwriting, deleting, exporting and importing
+cities. `Ctrl+S` focuses the save name and `L` focuses the list.
+The automatic save updates one row per city.
 If browser storage fills up, the refused save's JSON is left in the export
 box so the city can still be copied somewhere safe. `Esc` brings the title
 back mid-game as the pause menu. OPTIONS
@@ -63,7 +82,7 @@ toggles disasters for the current city.
 
 ## Controls
 
-The build remote on the left is the key: `1` Residential, `2` Commercial,
+Use the toolbox or press `1` for Residential, `2` Commercial,
 `3` Industrial, `4` Meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `9`
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
 `B` Bulldoze, the four public buildings — `K` Library, `Y` University, `M` Gallery, `T` Amphitheater (knowledge
@@ -76,8 +95,8 @@ own, like a storey: one household keeps the house and the rest are moved out (th
 first and sentenced a step harder; every lot's card says which items are in range and which the next class still wants).
 `H` changes density and `U` opens the use-zoning checklist. WASD and the
 arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
-`L` opens the saves list. The generated help line in the game carries the
-remaining pause, speed, overlay, news, zoom, new-city and menu keys.
+`L` opens the saves list. Open **Shortcuts** or press `?` for the full
+keyboard reference, including pause, speed, layers, news, zoom and city management.
 
 Scroll, use `+` / `−`, or press the two zoom buttons to step through **1×,
 2×, 3× and 4×**. The original 1× sprites are preserved. At 2×, buildings
@@ -96,7 +115,7 @@ carried items retain their usual layering.
 alone to check every solid recipe and 2,688 citizen combinations and generate
 before/after sheets in `out/closeups/` (old left, new right).
 
-Inspect a citizen and use **Star** to keep them in Census → People, or **Follow**
+Inspect a citizen and use **Star** to keep them in Census → Starred residents, or **Follow**
 to track their walks and train rides. Stars persist in this browser for that city;
 dragging, panning or selecting a build tool stops following. Personal life-event
 toasts accompany starred citizens' recorded chapters.

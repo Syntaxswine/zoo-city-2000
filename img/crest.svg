@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Zoo City 2000</title>
+  <path fill="#153d39" d="M0 1l15 7 4-4h6l7-4 7 4h6l4 4 15-7-4 36-28 27L4 37Z"/>
+  <!-- Stepped towers between the fox's ears. -->
+  <path fill="#e9b961" d="M20 15V9h5v10zm8 4V7h2V3h4v4h2v12zm11 0V9h5v6z"/>
+  <path fill="#e9b961" d="M3 6l22 16h14L61 6l-4 28-25 26L7 34Z"/>
+  <path fill="#c6793e" d="M32 22h7L61 6l-4 28-25 26Z"/>
+  <path fill="#153d39" d="M8 14l12 10-10 5zm48 0L44 24l10 5z"/>
+  <path fill="#fff1c9" d="M5 33l16-1 11 15 11-15 16 1-27 27Z"/>
+  <path fill="#153d39" d="M15 29l11 5 1 5-7-3zm34 0-11 5-1 5 7-3zM26 48h12l-6 7z"/>
+</svg>

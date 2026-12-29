@@ -316,7 +316,7 @@ export function createInput(canvas, app) {
     if (t.tagName !== "INPUT") return false;
     return !["checkbox", "radio", "button", "submit", "reset"].includes(String(t.type || "text").toLowerCase());
   };
-  const activating = (e) => e.target && (["BUTTON", "A"].includes(e.target.tagName)
+  const activating = (e) => e.target && (["BUTTON", "A", "SUMMARY"].includes(e.target.tagName)
     || (e.target.tagName === "INPUT" && ["checkbox", "radio", "button", "submit", "reset"].includes(String(e.target.type || "").toLowerCase())));
   const PAN_KEYS = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] };
   function command(k, e) {
@@ -345,6 +345,7 @@ export function createInput(canvas, app) {
       case "r": case "R": app.news.toggle(); break;
       case "+": case "=": app.zoomAt(1); repickAfterCameraMove(); break;
       case "-": case "_": app.zoomAt(-1); repickAfterCameraMove(); break;
+      case "?": app.ui.openHelp(); break;
       case "n": case "N": app.ui.openNewCity(); break;
       case "Escape":
         // Two-step: a drag or a pinned card is cleared first; a clean map opens the title menu.
@@ -363,6 +364,7 @@ export function createInput(canvas, app) {
       if (app.title && app.title.isOpen()) { app.title.back(); e.preventDefault(); return; }
       if (app.news && app.news.isOpen()) { app.news.close(); e.preventDefault(); return; }
       if (app.ui.modalOpen()) { app.ui.closeModals(); e.preventDefault(); return; }
+      if (app.ui.dismissTransient?.()) { e.preventDefault(); return; }
     }
     // Space by its code too: a synthetic KeyboardEvent can carry key "" with code "Space".
     const key = e.code === "Space" ? " " : e.key;
@@ -378,7 +380,7 @@ export function createInput(canvas, app) {
     // reader does not get a phantom click on keyup.
     if (app.news && app.news.isOpen()) {
       const readerControl = activating(e) && e.target.closest?.("#news");
-      if (readerControl && (key === " " || key === "Enter")) return;
+      if (key === "Tab" || (readerControl && (key === " " || key === "Enter"))) return;
       held.clear();
       if (app.news.key(e) || activating(e) || key === "Backspace" || e.ctrlKey || e.metaKey) e.preventDefault();
       return;
@@ -482,7 +484,16 @@ export function createInput(canvas, app) {
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
-  canvas.addEventListener("pointercancel", onUp);
+  // Pointer events handle the whole drag. Cancel native scrolling here so a
+  // quick stroke cannot consume the next toolbar tap as a stop-scroll gesture.
+  canvas.addEventListener("touchmove", (e) => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener("pointercancel", () => {
+    // A cancelled touch must never commit a half-drawn road or demolition.
+    state.drag = state.pan = null;
+    onLeave();
+  });
   canvas.addEventListener("pointerleave", onLeave);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -500,6 +511,16 @@ export function createInput(canvas, app) {
     hoverInfo,
     refreshCost,
     previewTool,
+    resetForCity() {
+      // Keep the previous city's bulldozer, species mask and partial drag
+      // from carrying over to a freshly founded or loaded city.
+      state.drag = state.pan = state.hover = state.lastHover = null;
+      state.mouse.inside = false;
+      state.use = 0;
+      state.density = chapterOf(app.world) < 2 ? 1 : 3;
+      clearPins();
+      setTool("R");
+    },
     toggleDensity() { command("H", { preventDefault() {} }); },
     pinCitizen(id) {
       if (app.following !== Number(id)) app.stopFollowing?.();
