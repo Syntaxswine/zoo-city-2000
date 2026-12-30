@@ -70,9 +70,9 @@ export function yardPanel(app,i,pinned,el,money,plural,refresh,drive,delivery) {
     const needsRoad=distance>KNOBS.ROAD_REACH;
     const needsStop=!reason && !needsRoad && (net.served != null ? net.served<2
       : !net.stations.some(j=>j!==info.track && siteRoadDist(w,j)<=KNOBS.ROAD_REACH));
-    const status=needsRoad ? `Boarding unavailable. Give riders a clear walk to a road within ${KNOBS.ROAD_REACH} tiles of any edge.`
-      : needsStop ? "Platform connected. A second stop needs road access for passenger trips."
-      : `${reason ? "Central platform" : "Board and alight here"} · Road ${plural(distance,"tile")} away`;
+    const status=needsRoad ? `Boarding unavailable. Give riders a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`
+      : needsStop ? "Platform connected. A second stop needs walking access for passenger trips."
+      : `${reason ? "Central platform" : "Board and alight here"} · Walk ${plural(distance,"tile")}`;
     banner.append(el("div",needsRoad || needsStop ? "warn" : "",status));
   }
   panel.append(banner);

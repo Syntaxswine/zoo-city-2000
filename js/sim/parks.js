@@ -2,7 +2,7 @@
 // park, entrance tile, departure month, walking time one way and place.
 // Reconstruct paths and occupancy from the map, even when nobody is watching.
 import { KNOBS } from "./rules.js";
-import { CIVIC, TERRAIN, absent, anchorOf, civicAnchorOf, civicSideOf, footprintOf } from "./world.js";
+import { CIVIC, TERRAIN, absent, anchorOf, civicAnchorOf, civicSideOf, footprintOf, isWalkway } from "./world.js";
 import { doorSearch, passable } from "./fields.js";
 import { crossable } from "./reach.js";
 
@@ -17,11 +17,11 @@ export const stayLength = () => KNOBS.PARK_STAY + 2; // walk in, linger, walk ou
 const networks = new WeakMap();
 const CHOICES = 3;
 function network(world) {
-  const { w, h, road, civic, terrain, rail, wall, tier } = world;
+  const { w, h, civic, terrain, rail, wall, tier } = world;
   let net = networks.get(world);
-  if (net && net.tick === world.tick && net.edits === world.log.length && net.epoch === world._commercialEpoch) return net;
+  if (net && net.tick === world.tick && net.revision === world._roadRevision && net.edits === world.log.length && net.epoch === world._commercialEpoch) return net;
   const previous = net;
-  net = { tick: world.tick, edits: world.log.length, epoch: world._commercialEpoch, homes:new Map(),
+  net = { tick: world.tick, revision: world._roadRevision, edits: world.log.length, epoch: world._commercialEpoch, homes:new Map(),
     sellers:new Set((world.street?.sellers || []).map(s=>s.id)) };
   networks.set(world,net);
   if (!civic.includes(CIVIC.PARK) && !civic.includes(CIVIC.LARGE_PARK)) return net;
@@ -49,7 +49,7 @@ function network(world) {
   }
   function extend(i,from,d) {
     if (civic[i] || tier[i]) return;
-    if (!road[i] && (d > 3 || terrain[i] === TERRAIN.WATER || wall[i] || rail[i])) return;
+    if (!isWalkway(world, i) && (d > 3 || terrain[i] === TERRAIN.WATER || wall[i] || rail[i])) return;
     if (!crossable(world,Math.floor(from/CHOICES),i)) return;
     put(i,owner[from],from,d);
   }
@@ -86,7 +86,7 @@ export function parkRoutes(world,home) {
     if (i%w) consider(i-1,i);
   }
   if (!picks.size) {
-    const {doors} = doorSearch(world,home,net.seen,{passable});
+    const {doors} = doorSearch(world,home,net.seen,{passable,way:isWalkway});
     for (const door of doors) consider(door,home);
   }
   const result = [];

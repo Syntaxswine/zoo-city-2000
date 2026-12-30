@@ -1,4 +1,5 @@
 import { readGoods } from "./goods.js";
+import { readSafety } from "./crossings.js";
 import { legacyOutside } from "./outside.js";
 import { readResponses } from "./responses.js";
 import { POLICIES } from './governance.js';
@@ -10,10 +11,10 @@ import { POLICIES } from './governance.js';
 // id maps. Paths are re-derived BEFORE the first tick so a loaded city and
 // the straight run see the same traffic — the save/load hash invariant.
 
-import { createWorld, jobsOf, LARGE_SIDE, isRailYard, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
+import { createWorld, jobsOf, LARGE_SIDE, TERRAIN, isRailYard, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
-import { computeFields, recountRosters, commutePath, doorsOf } from "./fields.js";
+import { computeFields, recountRosters, commutePath, walkDoorsOf } from "./fields.js";
 import { citizenDefaults, rebuildMaps } from "./citizens.js";
 import { clearZonedMeat } from "./meat.js";
 import { computeStreet } from "./street.js";
@@ -22,7 +23,7 @@ import { refreshLast } from "./tick.js";
 import { migrateLegacyNames } from "./legacy.js";
 import { normalizeUse } from "./use.js";
 
-export const TILE_ARRAYS = Object.freeze(["terrain", "road", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "meat", "big", "theme", "since", "cam", "mansion"]);
+export const TILE_ARRAYS = Object.freeze(["terrain", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "meat", "big", "theme", "since", "cam", "mansion"]);
 
 // This expanded shape is the pre-Part-B save shape. stateHash deliberately
 // keeps using it: storage compaction must not redefine simulation identity.
@@ -93,11 +94,14 @@ export function toPlain(world) {
   if (world.legacy?.length) o.legacy = world.legacy.slice();
   if (Object.keys(world.names || {}).length) o.names = { ...world.names };
   o.outside=world.outside;
+  const safety=world.safety;
+  if (safety.road || safety.rail || Object.keys(safety.waits).length)
+    o.safety={...safety,spots:{...safety.spots},waits:{...safety.waits}};
   if (world.goods.runs.length || Object.keys(world.goods.inventory).length || world.goods.totals.railExports || world.goods.totals.roadExports)
     o.goods=JSON.parse(JSON.stringify(world.goods));
   const yards=Object.entries(world.railYards);
   if (yards.length) o.railYards=Object.fromEntries(yards.map(([i,cars])=>[i,cars.slice()]));
-  for (const k of TILE_ARRAYS) if ((k !== "civicSize" && k !== "mansion") || world[k].some(Boolean)) o[k] = Array.from(world[k]); // an all-zero civicSize or mansion is left out: the save and the hash of a town without them are unchanged
+  for (const k of TILE_ARRAYS) if ((k !== "footpath" && k !== "civicSize" && k !== "mansion") || world[k].some(Boolean)) o[k] = Array.from(world[k]); // an empty footpath, civicSize or mansion layer is left out: the save and the hash of a town without them are unchanged
   return o;
 }
 
@@ -155,9 +159,16 @@ export function fromPlain(o) {
   world.festivalBonus = o.festivalBonus;
   for (const k of TILE_ARRAYS) if (o[k] && k !== "use") world[k].set(o[k]); // an old save without walls keeps its zeros
   if (!o.rail) world.rail.fill(0);
+  // An older save has no path layer. Validate new path tiles against
+  // the same mutually exclusive land uses as the construction tool.
+  if (o.footpath && (o.footpath.length !== world.footpath.length ||
+      o.footpath.some((v,i)=>v!==0 && (v!==1 || world.terrain[i] !== TERRAIN.GRASS ||
+        world.road[i] || world.rail[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.tier[i]))))
+    throw Error("Invalid footpath layer");
   world.outside=Number.isInteger(o.outside) ? o.outside : legacyOutside(world);
   if (world.outside < -1 || world.outside>=world.rail.length) throw Error("Invalid outside connection");
   world.goods=readGoods(world,o.goods);
+  world.safety=readSafety(world,o.safety);
   if (o.railYards!=null) {
     if (typeof o.railYards!=="object" || Array.isArray(o.railYards)) throw Error("Invalid rail yard data");
     for (const [i,cars] of Object.entries(o.railYards)) {
@@ -263,8 +274,8 @@ export function rebuildDerived(world) {
   // could never fire - a mutant deleting it survived every check there is.)
   for (const c of world.citizens) {
     if (c.job < 0 || c.home < 0) continue;
-    const a = doorsOf(world, c.home);
-    const b = doorsOf(world, c.job);
+    const a = walkDoorsOf(world, c.home);
+    const b = walkDoorsOf(world, c.job);
     c.path = a.length && b.length ? (commutePath(world, c.species, a, b) || { path: null }).path : null; // the weighted commute (use-zoning), never the unit BFS: a loaded city must take the roads the live one took
   }
   // The street trade (street.js) needs the routes computeFields just built; refreshLast's fields then carry its smell

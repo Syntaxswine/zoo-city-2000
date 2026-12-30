@@ -58,6 +58,9 @@ import { appendResponses, responding, spray } from "./emergency.js";
 import { fireEffect } from "./art/emergency.js";
 import { drawResponse } from "./response-overlay.js";
 import { drawGoods, drawOutside } from "./goods-overlay.js";
+import { marked, walkLight, streetTime } from "./sim/signals.js";
+import { walkSignal, pedestrianPath } from "./art/crossings.js";
+import { accidentScenes } from "./street-crossings.js";
 import { appendGoods, parkedAt } from "./goods-traffic.js";
 import { createStreetLife } from "./street-life.js";
 import { canPaint, paintArchitecture } from "./art/paint.js";
@@ -471,6 +474,13 @@ export function createRenderer(canvas, initialWorld, art) {
   const waterAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.terrain[ty * world.w + tx] === TERRAIN.WATER;
   const gateMasks=new Map();
   const roadMask = (tx, ty, roads=world.road) => (road(tx, ty - 1,roads) ? 1 : 0) | (road(tx + 1, ty,roads) ? 2 : 0) | (road(tx, ty + 1,roads) ? 4 : 0) | (road(tx - 1, ty,roads) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
+  function pathSprite(i,turns,drag=null) {
+    const x=i%world.w;
+    const connects=j=>world.footpath[j] || world.road[j] || drag?.has(j);
+    const mask=(connects(i-world.w)?1:0) | (x<world.w-1 && connects(i+1)?2:0)
+      | (connects(i+world.w)?4:0) | (x && connects(i-1)?8:0);
+    return pedestrianPath(viewMask(mask,turns),world.variant[i]&3);
+  }
   function wideSprite(i,mask,turns,{wide,roads,tapers}) {
     const strips=section(world,i,wide[i]), first=strips[0], last=strips.at(-1);
     const at=j=>roadMask(j%world.w,Math.floor(j/world.w),roads);
@@ -568,7 +578,8 @@ export function createRenderer(canvas, initialWorld, art) {
           }
           items.push({ sprite, tx, ty, kind: "ground", tint });
           const path = walked.get(i);
-          if (path) items.push({ sprite: art.footpath(viewMask(path.mask, turns), path.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
+          if (world.footpath[i]) items.push({sprite:pathSprite(i,turns),tx,ty,kind:"ground",z:1});
+          else if (path) items.push({ sprite: art.footpath(viewMask(path.mask, turns), path.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx, ty - 1)) items.push({ sprite: art.ground("kerb", turns), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx + 1, ty)) items.push({ sprite: art.ground("kerb", (1 + turns) & 3), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx, ty + 1)) items.push({ sprite: art.ground("kerb", (2 + turns) & 3), tx, ty, kind: "ground", z: 1 });
@@ -758,7 +769,7 @@ export function createRenderer(canvas, initialWorld, art) {
         // Knowledge and culture (SPEC §9e): the class the tile is under — a Library or Gallery's reach light, a University's or Amphitheater's deep.
         else if (mode === "knowledge") fill = world.knowledge[i] ? (world.knowledge[i] === 2 ? "rgba(60,80,170,0.5)" : "rgba(60,80,170,0.26)") : null;
         else if (mode === "culture") fill = world.culture[i] ? (world.culture[i] === 2 ? "rgba(170,90,40,0.5)" : "rgba(170,90,40,0.26)") : null;
-        else if (mode === "use") fill = world.use[i] && (world.zone[i] !== ZONE.NONE || world.road[i] !== ROAD.NONE) ? useTint(world.use[i]) : null; // exact category is named on the card; each saved code has one stable tint
+        else if (mode === "use") fill = world.use[i] && (world.zone[i] !== ZONE.NONE || world.road[i] !== ROAD.NONE || world.footpath[i] || world.rail[i]) ? useTint(world.use[i]) : null; // exact category is named on the card; each saved code has one stable tint
         else if (mode === "access") {
           // The number the RULE reads, not the tile's own: fields.siteRoadDist
           // asks the whole footprint, so every tile of a block paints the one
@@ -771,7 +782,8 @@ export function createRenderer(canvas, initialWorld, art) {
           // not a complaint, it is countryside, and a first draft that washed
           // four fifths of a young map in warning red said so at the top of
           // its voice.
-          const d = siteRoadDist(world, i, accessSeen(world));
+          const distance = siteRoadDist(world, i, accessSeen(world));
+          const d=world._hasFootpaths && !world.zone[i] && !world.civic[i] && !world.rail[i] && world.terrain[i]!==TERRAIN.WATER ? Math.min(distance,world.walkDist[i]) : distance;
           fill = d === 0 ? null
             : d <= KNOBS.ROAD_REACH ? ACCESS_BAND[Math.min(d, ACCESS_BAND.length) - 1]
             : asksAccess(world, i) ? ACCESS_RED
@@ -928,12 +940,13 @@ export function createRenderer(canvas, initialWorld, art) {
     if (ambientDt != null) {
       const time = reducedMotion?.matches ? 0 : ambientDt;
       drift += time;
-      railway().update(time);
+      const now=streetTime(world,monthFraction);
+      railway().update(time,reducedMotion?.matches ? undefined : now);
       if (!street) street = createStreetLife(world, rail.crossing);
       else if (dirty) street.refresh();
       freightTime=reducedMotion?.matches ? 0 : monthFraction;
       emergency=responding(world,freightTime);
-      street.update(time,emergency);
+      street.update(time,emergency,now);
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
@@ -1082,6 +1095,8 @@ export function createRenderer(canvas, initialWorld, art) {
     const docks=ambientDt!=null && (streetVisible || cargo) && world.goods.runs.length
       ? appendGoods(items,world,range,art.hires ? S : 1,turns,duskAmount>.35,freightTime) : null;
     const parking=parkedAt(world,freightTime,range);
+    const scenes=streetVisible && !reducedMotion?.matches && !view.fit
+      ? accidentScenes(items,world,range,turns,art.hires?S:1,freightTime,duskAmount>.35) : null;
     const fixedStart = items.length;
     const smoke = turns ? [] : items;
     // A 9×9 tip spans 576×288 projection pixels. Its back corner can
@@ -1143,6 +1158,11 @@ export function createRenderer(canvas, initialWorld, art) {
             }
             items.push(post); fittings.push(post);
           }
+        }
+        if (streetVisible && view.zoom>=1 && marked(world,i)) {
+          const scale=art.hires ? S : 1;
+          const sprite=walkSignal(!!world.byId.size && walkLight(streetTime(world,freightTime)),scale);
+          items.push({tx:tx-.41,ty:ty+.32,kind:"walker",sprite,ambientScale:scale,liftY:0});
         }
         if (streetVisible && world.road[i] && world.rail[i] && !world.flooded[i]) {
           items.push(streetMarker("signal", tx+.39, ty+.39, art.hires ? S : 1, rail.crossing(i)));
@@ -1252,7 +1272,10 @@ export function createRenderer(canvas, initialWorld, art) {
             if (edges) items.push({sprite:boulevardRim(viewMask(edges,turns)),tx,ty,kind:"ground",z:3,tint:tint || GATE_OPEN});
           }
         }
-        for (const i of hover.drag.tiles) if (!changes?.has(i))
+        if (hover.drag.path && !hover.drag.refused) {
+          const tiles=new Set(hover.drag.tiles);
+          for (const i of tiles) items.push({sprite:pathSprite(i,turns,tiles),tx:i%world.w,ty:Math.floor(i/world.w),kind:"ground",z:2,alpha:.93});
+        } else for (const i of hover.drag.tiles) if (!changes?.has(i))
           items.push({ sprite: g, tx: i % world.w, ty: (i / world.w) | 0, kind: "ground", z: 3, tint });
       }
       if (hover.ghost) {
@@ -1292,7 +1315,11 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Walkers, tents, meeting glyphs.
     const winter = world.events.active.some((e) => e.id === "bearWinter");
-    const list = people.filter(w => !insideStation(w));
+    const list = people.filter(w => !insideStation(w) && !scenes?.has(w.citizen));
+    if (scenes?.size) for (const person of scenes.values()) if (person) {
+      person.look=art.look(person.id);
+      list.push(person);
+    }
     const tent = art.overlay("tent");
     for (const cp of world.campers) if (cp.kind !== "scout" && cp.tile >= 0) items.push({sprite:tent, tx:cp.tile % world.w, ty:Math.floor(cp.tile / world.w), kind:"building"});
     const meet = art.overlay("meeting");

@@ -106,6 +106,43 @@ up to 0.30 at 1/80 per crate. Warehouse road exports add up to 0.15 at
 Freight capacity is independent of passenger car purchases. Exports affect
 industry through demand and have no direct cash payout.
 
+### Pedestrian routes and crossing safety
+
+The Footpath tool builds a separate dirt surface for §5 a tile plus tree
+clearing. It has no upkeep. Paving an existing path costs the remaining §5.
+Paths meet roads at the curb. They cannot replace a rail, tunnel or bridge.
+Keep separate distance fields and entrances for pedestrians and vehicles.
+Homes, shops, park visitors and passenger platforms can use foot access.
+Porters may walk orders along paths. Motor routes and industrial and service
+access still require roads.
+
+The pedestrian signal repeats every four months (six seconds at 1×).
+WALK lasts 2.15 seconds. Drivers normally stop 0.38 seconds before WALK
+and hold for 0.32 seconds afterwards. Pedestrians allow time to cross before
+stepping off the curb. An empty city keeps the signal open to traffic.
+Persist waiting time across months and saves. Use the same walking clock
+for animation, exposure to trees and crossing decisions.
+
+Check routine adult commutes and shopping walks, skipping train riders,
+special trips and absent residents. Stable resident and tile decisions
+select potential jaywalkers at 14% of marked crossings, 10% of level
+crossings and 3.4% of unmarked street tiles. An accident requires a
+coinciding vehicle passage. Sample up to 64 motor origins per month from
+active trip plans and include moving delivery and warehouse waybills.
+Heavy traffic increases the chance a driver forces a light. At a level
+crossing, use the running train timetable to distinguish advance warning
+from a locomotive or carriage occupying the crossing. The camera, zoom
+level and animation frame rate have no influence on outcomes.
+
+An injury costs 12 mood points for four months, or 18 for a train injury.
+Fatality odds are 25% on the road, 39% for a reckless driver and 79% on
+rail. Drivers flee in 55% of road accidents, rising to 84% for reckless
+drivers. File an offence when the fleeing driver can be identified. Respect
+the existing grief, funeral and death records. A fatality gives a reachable
+market with capacity the usual 60% purchase chance, one unit of stock and
+a cart trip to the crash site. Record location totals and the citywide
+breakdown in saves. Preserve tile locations on map expansion.
+
 **Campaign update (2026-09-08; corrected 2026-09-13):** [Five-chapter campaign and infrastructure](docs/CAMPAIGN.md)
 defines the OPTIONAL Campaign mode — Free Play is the default new game — with riverbank farms, cemeteries,
 sanitation, garbage, doctors’ offices and hospitals (healthcare also runs in Free Play: +2%/+3% lifespan under

@@ -2,10 +2,35 @@
 // nor vehicle movement write to the world or draw from its random stream.
 import { CIVIC, ROAD, ZONE, isPart, siteTiles } from "./sim/world.js";
 import { CLASS } from "./sim/wealth.js";
-import { doorsOf, rides } from "./sim/fields.js";
+import { tunnelAxis } from "./sim/reach.js";
+import { motorDoorsOf, rides } from "./sim/fields.js";
 import { hash01 } from "./sim/rng.js";
 import { freightDrive } from "./sim/rail-fleet.js";
 import { SIX, boulevardMap, isMiddle, section, taperMap, taperProgress } from "./boulevards.js";
+
+// Shared with the crossing simulation. A painted strip alone doesn't
+// give a car a legal exit across a flood, fire or tunnel wall.
+export function motorGrid(world,exits=new Map()) {
+  const {w,h}=world,step=[1,w,-1,-w];
+  const allowed = new Uint8Array(w * h);
+  exits.clear();
+  for (let i = 0; i < allowed.length; i++) {
+    if (!world.road[i] || world.flooded[i] || world.burning[i] || world.rubble[i]) continue;
+    allowed[i] = !world.wall[i] ? 15 : tunnelAxis(world, i) === "ns" ? 10 : 5;
+  }
+  for (let i = 0; i < allowed.length; i++) {
+    if (!allowed[i]) continue;
+    const ways = [];
+    for (let d = 0; d < 4; d++) {
+      if ((d === 0 && i % w === w - 1) || (d === 2 && i % w === 0)) continue;
+      if ((allowed[i] & (1 << d)) && (allowed[i + step[d]] & (1 << ((d+2)%4)))) ways.push(d);
+    }
+    if (ways.length) exits.set(i, ways);
+  }
+  // All strips must be live public road. An obstruction breaks the
+  // section for lane planning, leaving its dry neighbours driveable.
+  return {exits,step};
+}
 
 export const RIGHT = .18;
 
@@ -65,7 +90,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (isPart(w, i) || w.civic[i] === CIVIC.PART || w.civic[i] === CIVIC.LARGE_PARK_PART) continue;
     const type = address(w, i);
     if (!type || siteTiles(w, i).some(j => w.flooded[j] || w.burning[j] || w.rubble[j])) continue;
-    const doors = doorsOf(w, i, seen).filter(curb);
+    const doors = motorDoorsOf(w, i, seen).filter(curb);
     if (!doors.length) continue;
     const site = { i, type, doors };
     add(site);

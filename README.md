@@ -250,6 +250,22 @@ stock. Watch a truck load crates at a factory and drop them at the store.
 Without a supplier, businesses can import from an edge road or deliver
 an order to another shop or a home.
 
+**Footpaths.** Choose **Land & zoning → Footpath** (`%`, or Shift + 5).
+Drag across open ground to link streets, homes, shops, parks and platforms.
+Hold Shift during a drag for a straight path. Each tile costs §5 plus tree
+clearing, with no upkeep. Pedestrians and porters can use the dirt path.
+Pave it with **Road** for another §5 per tile when you need vehicle access.
+
+**Crossings.** At normal speed, marked intersections give pedestrians a
+WALK phase every six seconds. Watch for jaywalkers crossing midblock or
+against the light. In heavy traffic a driver may force the light even
+during WALK. A train can strike someone who slips past the bell.
+
+Inspect a street or level crossing to see its risk and accident history.
+Open **Census** for totals or **News** for individual incidents. Survivors
+lose mood for four months. A driver who flees can face a police case.
+After a fatality a nearby meat market may send a cart if it has room.
+
 **Widen a road** with the regular **Road** tool (**5**). Drag a second
 road beside the first for four lanes. Add a third along either edge for
 six lanes, three each way. The strips must run side by side for at least
@@ -338,13 +354,13 @@ them on the real map):
 | taxes | neutral rate `n = clamp(9 − P/1600, 6, 9)`; `T = 0.04·(n − rate)` below it, `−(0.10·d + 0.0125·d²)` above |
 | demand | leaky integrator, 63% of a step in six months |
 | the cap | `Cap = (1200 + 150·parks + 500·large parks + festival) · (1 + 0.5·H)` |
-| a lot grows | road within 3 tiles, `score = V + (LV − Pol − 40)/200 > 0.05`, 70% full, land value permits the storey |
+| a lot grows | road within 3 tiles (a footpath also serves homes and shops), `score = V + (LV − Pol − 40)/200 > 0.05`, 70% full, land value permits the storey |
 | pollution | every source spreads linearly over its radius; a lone works stinks next door, pigs and skunks dirty their lot, parks are sinks; no wind |
 | crime | `40 − 0.5·LV + 0.4·density + 3·jobless in the 3×3 + 40·unemployed share + a market's hill + a street pitch's + open files − police`; above 60 it costs land value and shops; it is also the killing's hazard |
 | dread | a meat market smells from its stalls — a stall's 40 over 2 from each, then the hall's 70 over 3 and the exchange's 105 over 4 from all nine tiles; LV −0.8·dread (twice a works); herbivores mind it, carnivores do not; a street seller's pitch smells like a stall and never lowers land value |
 | use-zoning | `U` opens predator, prey and all 14 species checkboxes, then paints lots and roads; no checks is mixed, otherwise matching any check is allowed; a gate on homes and jobs; a forbidden road step costs ×6; a repainted household has 3 months to rehome or leaves |
 | trespass | `E` forbidden walking tiles on the commute (+4 for a forbidding home or job); `p = min(0.3, 0.02·E·cover/60)` a month — no police, no stop; Zoo prison for a month and a record; trespass does not count as theft |
-| rail | a commute is the cheapest walk-and-ride: a step 1, a ride 2/9 (0.22) between stations served by a road within 3 tiles (the forecourt is walked); riders move at ×4.5, 50% faster than before; traffic and trespass count walking steps only — neutral travel until you step off; a road and a line cross square-on on one tile |
+| rail | a commute is the cheapest walk-and-ride: a step 1, a ride 2/9 (0.22) between stations served by a road or footpath within 3 tiles (the forecourt is walked); riders move at ×4.5, 50% faster than before; traffic and trespass count walking steps only — neutral travel until you step off; a road and a line cross square-on on one tile |
 | walls | every area effect radiates by flood fill; a wall blocks it and receives nothing; a road through it is a tunnel, open along the road; a killer's reach stops at a wall (Glades of Arcadia's law) |
 
 The hover card's **WHY NOT** line is computed by the same function that
@@ -404,29 +420,13 @@ to the chance of arrest, capped at 95%. Between calls a squad car can
 patrol a high-crime building and prevent a burglary while on scene.
 The **O** layer shows crime in red and local police cover in blue.
 
-**Road access.** A building is served when a road comes within three tiles
-of ANY part of it, and every side it touches a road is a way in. **If you can
-build it, it works**: a fire station, a police station, a pacification centre
-or a zoo is refused where no road reaches, and says why, rather than standing
-there employing nobody. A park needs no road; a rail platform can be placed
-anywhere on the line, because a line is laid ahead of the town — and until a
-road reaches it, it wears the same no-road mark a stranded house does. A 6×6
-estate ringed by roads is served all the way to its middle; a 3×3 block
-whose far corner is four tiles out is served because its near corner is
-three, though a block never GROWS across that line — it is what keeps a
-building standing when you take its road away; a station three tiles off the
-road is a station, and its passengers walk the forecourt, which therefore has
-to be ground they can stand on (never water, never through a house); a zoo no road reaches is a fenced field — no keepers, no
-land value, no room on the population cap. Warehouses are no exception any
-more: the inside of an industrial block stands as tall as its edge. One
-rule, asked of a lot, a block, a hall, a platform and a zoo alike, and a
-citizen leaves home by whichever side its work is on. Press `O` to the
-**access** overlay and you can point at the tile: untinted on the road, then
-sand, mauve and aubergine for one, two and three tiles out, and rust where
-something asked for a road and there is none. It starts OFF in every city and
-is not saved. (It was three greens for a week, and the first band rendered as
-the grass ramp's own light shade - the owner counted two road-adjacent tiles
-where the sim had three, and the sim was innocent.)
+**Access.** Homes, shops and passenger stations can use a road or
+footpath within three tiles of any part of the site. A station needs a clear
+walk across the forecourt. A park can stand on its own. Factories and city
+services still need a motor road. Keep a street nearby if you want garbage
+trucks, fire engines and delivery vans to reach a pedestrian district.
+Press `O` to cycle to **Access** and check the distances. Sand, mauve and
+aubergine mark one, two and three tiles. Rust marks a stranded address.
 
 **Walls.** `6` lays a wall like a road (§8 a tile). Smells, dread, the
 crime a hall casts, fire and police cover and the land value a park lends
@@ -461,7 +461,7 @@ any depot for its route, stops and workload. [Campaign details](docs/CAMPAIGN.md
 **Rail.** Lay tracks with `7` and add two stations with `8`. Each connected
 network runs a steam locomotive and coach automatically. Look for the
 clock and ticket window at the platform. Inspect the station to check
-whether passengers can reach it on foot from a road within three tiles.
+whether passengers can reach it from a road or footpath within three tiles.
 The commuter calculation still charges 2/9 of a walking step per rail
 step. Rail travel adds no road traffic, and a wolf may ride through
 prey-only streets until it steps off. The Census counts riders separately

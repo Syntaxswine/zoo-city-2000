@@ -170,7 +170,7 @@ export function costOf(world, op) {
   const tiles = [];
   // Every footprint a tile op writes — the four knowledge-and-culture kinds included: until session 18 the list stopped at
   // the centre, so a Library could be dropped on an occupied tent (found while building the wealth arc; fixed as seen).
-  if (["zone", "road", "rail", "station", "railYard", "freightYard", "passengerStation", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "doctor", "hospital", "governor", "market"].includes(op.kind)) {
+  if (["zone", "road", "footpath", "rail", "station", "railYard", "freightYard", "passengerStation", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "doctor", "hospital", "governor", "market"].includes(op.kind)) {
     const side = yard?.width || CIVIC_SIDE[op.kind] || 1;
     const requested = op.tiles || (op.x0 != null ? rect(world, op) : Array.from({ length: side * (yard?.height || side) }, (_, k) => idx(world, op.tx + k % side, op.ty + Math.floor(k / side))));
     if (requested.some(i => campAt(world, i))) return { cost: 0, tiles, reason: "someone is camping here — provide housing before building" };
@@ -185,13 +185,26 @@ export function costOf(world, op) {
       if (op.zone === ZONE.M) return { cost: 0, tiles: [], reason: "meat is no longer zoned — place a Meat market (4)" };
       const zc = op.zone === ZONE.R ? C.zoneR : op.zone === ZONE.C ? C.zoneC : C.zoneI;
       for (const i of rect(world, op)) {
-        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.civic[i] || world.wall[i] || world.rail[i]) continue;
+        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.footpath[i] || world.civic[i] || world.wall[i] || world.rail[i]) continue;
         if (isBuilt(world, i)) continue;
         if (world.zone[i] === op.zone && world.maxTier[i] === (op.density || 3)) continue;
         let c = zc;
         if (world.terrain[i] === TERRAIN.TREE) c += C.bulldozeTree;
         add(i, c, "zone");
       }
+      break;
+    }
+    case "footpath": {
+      // A path ends at the sidewalk. Crossing an existing street costs
+      // nothing and does not remove its road, bridge, camera or markings.
+      for (const i of new Set(op.tiles || [])) {
+        if (!Number.isInteger(i) || i < 0 || i >= world.w * world.h) continue;
+        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.footpath[i] ||
+            world.civic[i] || world.rail[i] || world.wall[i] || isBuilt(world, i)) continue;
+        add(i, C.footpath + (world.terrain[i] === TERRAIN.TREE ? C.bulldozeTree : 0), "footpath");
+        if (world.zone[i]) replaced++;
+      }
+      if (!tiles.length) return { cost: 0, tiles, reason: "A dirt path needs clear land. It can meet a street at either end." };
       break;
     }
     case "road": {
@@ -205,7 +218,7 @@ export function costOf(world, op) {
       const refused = refuseCrossings(world, lay, "road");
       for (const i of line) {
         if (!lay.has(i)) continue;
-        let c = world.terrain[i] === TERRAIN.WATER ? C.bridge : C.road;
+        let c = world.terrain[i] === TERRAIN.WATER ? C.bridge : world.footpath[i] ? C.road - C.footpath : C.road;
         if (world.terrain[i] === TERRAIN.TREE) c += C.bulldozeTree;
         add(i, c, world.terrain[i] === TERRAIN.WATER ? "bridge" : world.rail[i] ? "crossing" : "road");
         if (world.zone[i]) replaced++; // an empty zoned lot under the road: the strip says so
@@ -222,6 +235,7 @@ export function costOf(world, op) {
         if (world.wall[i]) { add(i, C.bulldoze, "wall"); continue; } // a tunnel's wall comes down first; the road stays
         if (world.rail[i] && !world.civic[i]) { add(i, C.bulldoze, world.rail[i] === 2 ? "station" : "rail"); continue; }
         if (world.road[i]) { add(i, C.bulldoze, "road"); continue; }
+        if (world.footpath[i]) { add(i, C.bulldoze, "footpath"); continue; }
         if (world.civic[i]) {
           const a = civicAnchorOf(world, i);
           for (const j of civicTiles(world, i)) { taken.add(j); add(j, C.bulldoze, "civic"); }
@@ -249,7 +263,7 @@ export function costOf(world, op) {
     }
     case "tree": {
       for (const i of rect(world, op)) {
-        if (world.terrain[i] !== TERRAIN.GRASS || world.road[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.rail[i]) continue;
+        if (world.terrain[i] !== TERRAIN.GRASS || world.road[i] || world.footpath[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.rail[i]) continue;
         add(i, C.tree, "tree");
       }
       break;
@@ -263,7 +277,7 @@ export function costOf(world, op) {
         const tx = op.tx + dx, ty = op.ty + dy;
         if (!inBounds(world, tx, ty)) return { cost: 0, tiles: [], reason: "the whole footprint must fit on the map" };
         const i = idx(world, tx, ty);
-        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.zone[i] || world.civic[i] || world.wall[i] || (world.rail[i] && !(world.rail[i]===1 && yard?.rails.includes(i))) || isBuilt(world, i))
+        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.footpath[i] || world.zone[i] || world.civic[i] || world.wall[i] || (world.rail[i] && !(world.rail[i]===1 && yard?.rails.includes(i))) || isBuilt(world, i))
           return {cost:0,tiles:[],reason:yard ? "Clear a 7×9 site or align its middle with straight track." : "the whole footprint needs clear ground"};
         add(i, (dx || dy ? 0 : C[op.kind]) + (world.terrain[i] === TERRAIN.TREE ? C.bulldozeTree : 0), dx || dy ? "civicPart" : op.kind);
       }
@@ -287,7 +301,7 @@ export function costOf(world, op) {
       const painted = new Set();
       for (const i of rect(world, op)) {
         if (painted.has(i)) continue;
-        if (world.zone[i] === ZONE.NONE && world.road[i] === ROAD.NONE && !(world.rail && world.rail[i])) continue;
+        if (world.zone[i] === ZONE.NONE && world.road[i] === ROAD.NONE && !world.footpath[i] && !(world.rail && world.rail[i])) continue;
         // A block takes one line over its whole footprint (its tiles must agree for the merge and stay agreed after).
         const tiles = world.big[i] ? footprintOf(world, anchorOf(world, i)) : [i];
         for (const j of tiles) {
@@ -304,7 +318,7 @@ export function costOf(world, op) {
       const line = (op.tiles || []).filter((i) => i >= 0 && i < world.w * world.h);
       const lay = new Set();
       for (const i of line) {
-        if (world.cam[i] || world.rail[i] || world.civic[i] || world.zone[i] || isBuilt(world, i)) continue;
+        if (world.cam[i] || world.footpath[i] || world.rail[i] || world.civic[i] || world.zone[i] || isBuilt(world, i)) continue;
         if (world.road[i] && !crossable(world, i)) continue;
         lay.add(i);
       }
@@ -339,7 +353,7 @@ export function costOf(world, op) {
       let walled = 0;
       for (const i of op.tiles || []) {
         if (!(i >= 0 && i < world.w * world.h)) continue;
-        if (world.cam[i] || world.wall[i] || world.rail[i] === 2 || world.terrain[i] === TERRAIN.WATER || world.civic[i] || world.zone[i] || isBuilt(world, i)) continue;
+        if (world.cam[i] || world.footpath[i] || world.wall[i] || world.rail[i] === 2 || world.terrain[i] === TERRAIN.WATER || world.civic[i] || world.zone[i] || isBuilt(world, i)) continue;
         if (world.road[i] && world.rail[i]) { walled++; continue; }
         let c = C.wall;
         if (world.terrain[i] === TERRAIN.TREE) c += C.bulldozeTree;
@@ -380,7 +394,7 @@ function snapshot(world, tiles) {
     i,
     stock: world.railYards[i]?.slice(),
     since: world.since[i],
-    terrain: world.terrain[i], road: world.road[i], zone: world.zone[i], maxTier: world.maxTier[i],
+    terrain: world.terrain[i], road: world.road[i], footpath: world.footpath[i], zone: world.zone[i], maxTier: world.maxTier[i],
     tier: world.tier[i], civic: world.civic[i], civicSize: world.civicSize[i], rubble: world.rubble[i], wall: world.wall[i], use: world.use[i], rail: world.rail[i], big: world.big[i], theme: world.theme[i], cam: world.cam[i], mansion: world.mansion[i],
   }));
 }
@@ -512,9 +526,11 @@ function applyOperation(world, op, { log = true } = {}) {
         world.maxTier[i] = op.density === 1 ? 1 : 3;
         world.tier[i] = 0;
         break;
+      case "footpath":
       case "road":
         if (world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
-        world.road[i] = what === "bridge" ? ROAD.BRIDGE : ROAD.ROAD;
+        world.footpath[i] = what === "footpath" ? 1 : 0;
+        world.road[i] = what === "bridge" ? ROAD.BRIDGE : world.footpath[i] ? ROAD.NONE : ROAD.ROAD;
         world.zone[i] = ZONE.NONE;
         world.maxTier[i] = 3;
         roads = true;
@@ -526,6 +542,7 @@ function applyOperation(world, op, { log = true } = {}) {
         // "road"), and it stays because it is what makes "no camera without a
         // road under it" true by construction instead of by argument.
         else if (what === "road") { world.road[i] = ROAD.NONE; world.cam[i] = 0; roads = true; }
+        else if (what === "footpath") { world.footpath[i] = 0; world.use[i] = 0; roads = true; }
         else if (what === "wall") { world.wall[i] = 0; walls = true; }
         else if (what === "rail" || what === "station") { world.rail[i] = 0; rails = true; }
         else if (what === "civic") {
@@ -671,7 +688,7 @@ export function undo(world) {
     if (world.tier[s.i] > 0 && s.tier === 0) continue; // something grew here since; leave it
     if (s.stock) world.railYards[s.i] = s.stock.slice();
     world.since[s.i] = s.since || 0;
-    setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
+    setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.footpath[s.i] = s.footpath; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
     world.tier[s.i] = s.tier; world.civic[s.i] = s.civic; world.civicSize[s.i] = s.civicSize; world.rubble[s.i] = s.rubble; world.wall[s.i] = s.wall; world.use[s.i] = s.use; world.rail[s.i] = s.rail; world.big[s.i] = s.big; world.theme[s.i] = s.theme; world.cam[s.i] = s.cam; world.mansion[s.i] = s.mansion;
   }
   if (u.roads) { world.roadsDirty = true; invalidatePaths(world); computeOcclusion(world); computeRoadDist(world); computeStationDoors(world); } // live, as apply does

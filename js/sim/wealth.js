@@ -74,8 +74,9 @@
 // affluent; the owner: "this applies just to the home, yes harsher punishment".
 
 import { KNOBS } from "./rules.js";
-import { ZONE, CIVIC, ROAD, TERRAIN, PART, inBounds, anchorOf, sideOf, footprintOf, civicAnchorOf, isPart } from "./world.js";
-import { doorsOf, REACH } from "./fields.js";
+import { ZONE, CIVIC, isWalkway, TERRAIN, PART, inBounds, anchorOf, sideOf, footprintOf, civicAnchorOf, isPart } from "./world.js";
+import { crossable } from "./reach.js";
+import { walkDoorsOf, REACH } from "./fields.js";
 import { placeHousehold, displaceFrom } from "./citizens.js";
 import { KIND, remember } from "./life.js";
 import { pluralSpecies } from "./landmarks.js";
@@ -132,15 +133,16 @@ export function siteOf(world, i, footprint = null) {
  * storey in lotsTick; zoning makes chalk, not a shop).
  */
 export function shopDoorSet(world) {
-  if (world._shopDoors && world._shopDoorsAt === world.tick) return world._shopDoors;
+  if (world._shopDoors && world._shopDoorsAt === world.tick && world._shopRevision === world._roadRevision) return world._shopDoors;
   const set = new Set();
   const n = world.w * world.h;
   for (let i = 0; i < n; i++) {
     if (world.zone[i] !== ZONE.C || world.tier[i] === 0 || world.rubble[i] || isPart(world, i)) continue;
-    for (const d of doorsOf(world, i)) set.add(d);
+    for (const d of walkDoorsOf(world, i)) set.add(d);
   }
   world._shopDoors = set;
   world._shopDoorsAt = world.tick;
+  world._shopRevision = world._roadRevision;
   return set;
 }
 
@@ -151,7 +153,7 @@ export function shopDoorSet(world) {
  * built by the caller when it asks for many lots, or here for one.
  */
 export function shopWithinRoad(world, lot, maxRoad, shopDoors = null) {
-  const from = doorsOf(world, lot);
+  const from = walkDoorsOf(world, lot);
   if (!from.length) return false;
   const doors = shopDoors || shopDoorSet(world);
   const { w, h } = world;
@@ -169,7 +171,7 @@ export function shopWithinRoad(world, lot, maxRoad, shopDoors = null) {
       const yy = ty + dy;
       if (!inBounds(world, xx, yy)) continue;
       const j = yy * w + xx;
-      if (world.road[j] === ROAD.NONE || dist[j] !== -1) continue;
+      if (!isWalkway(world, j) || dist[j] !== -1 || !crossable(world, i, j)) continue;
       dist[j] = d + 1;
       if (doors.has(j)) return true;
       q.push(j);
@@ -198,7 +200,7 @@ export const ITEMS = Object.freeze({
   largePark: { cheap: false, ok: (w, s) => parkLevel(w, s.heart, KNOBS.CLASS_PARK_RADIUS) === 2, has: () => "a Large Park", want: () => `a Large Park within ${KNOBS.CLASS_PARK_RADIUS}` },
   police: { cheap: true, ok: (w, s) => w.policeCov[s.heart] > 0, has: () => "police", want: () => "a police station's cover" },
   fire: { cheap: true, ok: (w, s) => w.fireCov[s.heart] > 0, has: () => "fire", want: () => "a fire station's cover" },
-  shop: { cheap: false, ok: (w, s, ctx) => shopWithinRoad(w, s.anchor, KNOBS.CLASS_SHOP_ROAD, (ctx && ctx.shopDoors) || null), has: () => "a shop", want: () => `a shop within ${KNOBS.CLASS_SHOP_ROAD} road tiles` },
+  shop: { cheap: false, ok: (w, s, ctx) => shopWithinRoad(w, s.anchor, KNOBS.CLASS_SHOP_ROAD, (ctx && ctx.shopDoors) || null), has: () => "a shop", want: () => `a shop within ${KNOBS.CLASS_SHOP_ROAD} walking steps` },
 });
 
 /**

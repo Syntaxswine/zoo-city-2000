@@ -10,7 +10,7 @@ import { policy } from './governance.js';
 
 import { KNOBS } from "./rules.js";
 import { CIVIC, ZONE, anchorOf, footprintOf, capacityOf, absent, isMarket, clearZoneTiles } from "./world.js";
-import { WALK, TILE, dial, doorsOf, nodePath } from "./fields.js";
+import { WALK, TILE, dial, motorDoorsOf, nodePath } from "./fields.js";
 import { DIET_OF } from "./species.js";
 import { removeCitizen } from "./citizens.js";
 import { KIND, remember } from "./life.js";
@@ -204,7 +204,7 @@ function hallCandidates(world, opts) {
     if (opts.penSpace && penCount(world, hall) >= penCapacity(world, hall)) continue;
     // Every side of the hall is a loading bay (SPEC 6c): the cart takes the
     // one nearest wherever it is coming from. An unserved hall has no doors.
-    for (const door of doorsOf(world, hall)) {
+    for (const door of motorDoorsOf(world, hall)) {
       let list = byDoor.get(door);
       if (!list) byDoor.set(door, (list = []));
       list.push(hall);
@@ -226,7 +226,7 @@ function hallCandidates(world, opts) {
  * Ties are settled by hall anchor, never by discovery order.
  */
 export function hallReach(world, lot, max = KNOBS.MEAT_ROAD, opts = {}) {
-  const from = doorsOf(world, lot);
+  const from = motorDoorsOf(world, lot);
   if (!from.length) return null;
   if (world._meatReachTick !== world.tick || !world._meatReach) resetMeatRoutes(world);
   const key = `${lot}|${Number.isFinite(max) ? max : "inf"}|${opts.space ? 1 : 0}|${opts.penSpace ? 1 : 0}`;
@@ -260,8 +260,8 @@ export function hallReach(world, lot, max = KNOBS.MEAT_ROAD, opts = {}) {
 export function routeToHall(world, lot, hall, max = KNOBS.MEAT_ROAD) {
   hall = anchorOf(world, hall);
   if (!isHall(world, hall)) return null;
-  const from = doorsOf(world, lot);
-  const to = new Set(doorsOf(world, hall));
+  const from = motorDoorsOf(world, lot);
+  const to = new Set(motorDoorsOf(world, hall));
   if (!from.length || !to.size) return null;
   let end = -1;
   const { dist, prev } = dial(world, null, from, routeLimit(world, max), (tile) => (to.has(tile) ? ((end = tile), true) : false),
@@ -452,6 +452,17 @@ function normalizeStock(world) {
   reconcilePens(world);
   if (world.citizens.reduce((n, c) => n + (!c.dead && c.pen ? 1 : 0), 0) !== heldBefore) changed = true;
   if (changed) resetMeatRoutes(world);
+}
+
+/** The collection starts on the actual crash tile, never at the home.
+ * Only a legal, reachable market with space can dispatch the cart. */
+export function purchaseAccident(world,tile,body) {
+  if (!world.road[tile] || world.burning[tile] || world.flooded[tile]) return -1;
+  const route=hallReach(world,tile,KNOBS.MEAT_ROAD,{space:true});
+  if (!route || route.from!==tile || !addStock(world,route.hall,"bought",1)) return -1;
+  post(world,"cut",KNOBS.MEAT_PRICE);
+  queueTrip(world,"body",route,{subject:body});
+  return route.hall;
 }
 
 function buyNaturalDeaths(world) {

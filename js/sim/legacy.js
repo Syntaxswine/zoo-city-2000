@@ -17,6 +17,7 @@ const SPECIES_CODE = Object.freeze(["rabbit", "mouse", "fox", "beaver", "owl", "
 const SPECIES_NUMBER = Object.freeze(Object.fromEntries(SPECIES_CODE.map((id, i) => [id, i])));
 const CAUSE_CODE = Object.freeze({
   died: "d", killed: "k", sold: "s", slaughtered: "m", left: "l",
+  "hit-and-run":"a", "train accident":"t", "road accident":"v",
   evicted: "e", bulldozed: "b", homeless: "h", zonedOut: "z", revolt: "r",
 });
 const CODE_CAUSE = Object.freeze(Object.fromEntries(Object.entries(CAUSE_CODE).map(([cause, code]) => [code, cause])));
@@ -168,6 +169,9 @@ export function personName(world, id) {
 
 const ENDING = Object.freeze({
   died: "died", killed: "was killed", sold: "was sold at the hall",
+  "hit-and-run": "was killed in a hit-and-run",
+  "train accident": "was killed at a level crossing",
+  "road accident": "died in a road accident",
   slaughtered: "went to market", left: "left town", evicted: "left after an eviction",
   bulldozed: "left after losing their home", homeless: "left without a home",
   zonedOut: "was zoned out", revolt: "left in the tax revolt",

@@ -14,9 +14,10 @@ import { parkMood } from "./parks.js";
 import { SPECIES, SPECIES_BY_ID, NAME_PARTS, affinity, ARRIVING, PREY_OF, DIET_OF, isPredatorOf, isPredPrey, admits } from "./species.js";
 import { temperOf, compat } from "./temper.js";
 import { computeInfrastructure, medicalLifespanModifier } from "./progression.js";
-import { ZONE, CIVIC, TERRAIN, ROAD, idx, inBounds, capacityOf, jobsOf, jobZone, absent, civicAnchorOf, anchorOf, smellAt } from "./world.js";
+import { ZONE, CIVIC, TERRAIN, isWalkway, idx, inBounds, capacityOf, jobsOf, jobZone, absent, civicAnchorOf, anchorOf, smellAt } from "./world.js";
 import { useName } from "./use.js";
-import { doorsOf, edgeRoads, commutePath, dial, WALK, nodePath, commuteTime } from "./fields.js";
+import { crossable } from "./reach.js";
+import { walkDoorsOf, edgeRoads, commutePath, dial, WALK, nodePath, commuteTime } from "./fields.js";
 import { ageYears, ageMonths, isWorker } from "./census.js";
 import { neutralRate } from "./demand.js";
 import { DEATHS_MAX, KIND, remember } from "./life.js";
@@ -178,7 +179,7 @@ export function removeCitizen(world, c, cause, lastHome = c.home) {
     }
   }
   if (!world.deaths) world.deaths = [];
-  if (cause === "died" || cause === "killed" || cause === "sold") {
+  if (["died","killed","sold","train accident","hit-and-run","road accident"].includes(cause)) {
     world.deaths.push([world.tick, c.id]);
     if (world.deaths.length > DEATHS_MAX) world.deaths.splice(0, world.deaths.length - DEATHS_MAX);
   }
@@ -387,7 +388,7 @@ function detachPresent(world, hh) {
 
 /** Lots with a door within `maxRoad` road tiles of ANY of `fromLot`'s doors. */
 function lotsWithinRoad(world, fromLot, maxRoad) {
-  const from = doorsOf(world, fromLot);
+  const from = walkDoorsOf(world, fromLot);
   const set = new Set();
   if (!from.length) return set;
   const { w, h } = world;
@@ -406,7 +407,7 @@ function lotsWithinRoad(world, fromLot, maxRoad) {
       const yy = ty + dy;
       if (!inBounds(world, xx, yy)) continue;
       const j = yy * w + xx;
-      if (world.road[j] === ROAD.NONE || dist[j] !== -1) continue;
+      if (!isWalkway(world, j) || dist[j] !== -1 || !crossable(world, i, j)) continue;
       dist[j] = d + 1;
       roads.add(j);
       q.push(j);
@@ -416,7 +417,7 @@ function lotsWithinRoad(world, fromLot, maxRoad) {
   const n = w * h;
   for (let i = 0; i < n; i++) {
     if (world.zone[i] !== ZONE.R || world.tier[i] === 0) continue;
-    for (const dr of doorsOf(world, i)) if (roads.has(dr)) { set.add(i); break; }
+    for (const dr of walkDoorsOf(world, i)) if (roads.has(dr)) { set.add(i); break; }
   }
   return set;
 }
@@ -1365,8 +1366,8 @@ export function replanStale(world, { release = true } = {}) {
     if (c.job < 0 || c.home < 0) { c.stale = false; continue; }
     // The player's line: a lot repainted against its workers releases them (they search again under the gate).
     const barred = !admits(world.use[c.job], c.species);
-    const a = barred ? null : doorsOf(world, c.home);
-    const b = barred ? null : doorsOf(world, c.job);
+    const a = barred ? null : walkDoorsOf(world, c.home);
+    const b = barred ? null : walkDoorsOf(world, c.job);
     const r = !barred && a.length && b.length ? commutePath(world, c.species, a, b) : null;
     const path = r ? r.path : null;
     if (path) { c.path = path; c.stale = false; continue; }
@@ -1402,7 +1403,7 @@ function jobSearch(world, out) {
   for (let i = 0; i < n; i++) {
     const jobs = jobsOf(world, i);
     if (!jobs || world.staff[i] >= jobs || world.rubble[i] || world.burning[i]) continue;
-    const doors = doorsOf(world, i);
+    const doors = walkDoorsOf(world, i);
     if (!doors.length) continue;
     doorsByLot.set(i, doors);
     for (const door of doors) {
@@ -1420,7 +1421,7 @@ function jobSearch(world, out) {
     looked = k + 1;
     if (c.dead || c.home < 0 || c.job >= 0 || !isWorker(world, c)) continue;
     searches++;
-    const doors = doorsOf(world, c.home);
+    const doors = walkDoorsOf(world, c.home);
     if (!doors.length) { c.jobless++; continue; }
     const sp = SPECIES_BY_ID[c.species];
     // Dial from EVERY door of the home, up to COMMUTE_MAX, scoring open jobs as

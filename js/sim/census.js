@@ -256,7 +256,7 @@ export function census(world) {
     if (world.rail[i] === 1) railTiles++;
     else if (world.rail[i] === 2) stations++;
     if (world.wall[i]) { walls++; if (world.road[i] !== ROAD.NONE) tunnels++; }
-    if (world.use[i] && (world.zone[i] !== ZONE.NONE || world.road[i] !== ROAD.NONE || world.rail[i])) {
+    if (world.use[i] && (world.zone[i] !== ZONE.NONE || world.road[i] !== ROAD.NONE || world.footpath[i] || world.rail[i])) {
       if (world.use[i] & USE.PRED) usePred++;
       if (world.use[i] & USE.PREY) usePrey++;
       for (const id of USE_SPECIES) if (world.use[i] & USE_BIT_OF[id]) useBySpecies[id]++;

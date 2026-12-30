@@ -22,6 +22,7 @@ import { allMarket } from './market.js';
 //   art.chalk(zone, high)               the same, spelled out
 //   art.meadow(corners, seed)           the grass tile whose corners hold [N, E, S, W] levels (0 kept · 1 meadow · 2 rough), dither seed 0..5 (terrain.js, T3.3)
 //   art.footpath(mask, worn)            the path worn across a walked grass tile, towards the neighbours in mask (N=1 E=2 S=4 W=8); an overlay (terrain.js, T3.3)
+//   art.pedestrianPath(mask, variant)   deliberately laid dirt path on meadow, including an isolated tile
 //   art.tree(kind)                      'round' | 'tall' | 'willow' or 0..2
 //   art.citizen(species, facing, frame, age, opts)   opts.look, opts.suit, opts.hat, opts.carry 'sack'|'cart'
 //   art.camera(yaw)                     a security camera, yaw 0 | 1 (which drawn face wears the lens)
@@ -56,6 +57,7 @@ import { allCivicVariations } from "./civic-variations.js";
 import { hires } from "./hires.js";
 import { shadow, billboardShadow } from "./shadow.js"; // what a solid puts on the ground (SPEC §12)
 import { roadSprite, bridgeSprite, allRoads } from "./roads.js";
+import { pedestrianPath } from "./crossings.js";
 import { wallSprite, tunnelSprite, allWalls } from "./walls.js";
 import { railSprite, railBridgeSprite, stationSprite, crossingSprite, allRail } from "./rail.js";
 import { GRASS, meadowSprite, footpathSprite, CHALK, RUBBLE, WATER_TILE, KERB, GROVES, TREE_LIST, ZOTS, PLAZA, CURSOR, GHOST, waterTint, WATER_FRAMES, allTerrain } from "./terrain.js";
@@ -154,6 +156,7 @@ export const art = Object.freeze({
   chalk,
   meadow: meadowSprite,
   footpath: footpathSprite,
+  pedestrianPath,
   tree,
   citizen: citizenSprite,
   overlay,

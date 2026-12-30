@@ -9,6 +9,7 @@ import { outsideMarkers, drawGate } from "./goods-overlay.js";
 function shade(w, i) {
   if (w.burning[i]) return 0xdb382a;
   if (w.road[i]) return 0xfbf0cc;
+  if (w.footpath[i]) return 0xc68a49;
   if (w.rail[i] || w.wall[i]) return 0x3d433c;
   if (w.terrain[i] === TERRAIN.WATER || w.flooded[i]) return 0x4b929e;
   if (w.civic[i]) return w.civic[i] <= CIVIC.LARGE_PARK_PART ? 0x377658 : 0x864e43;

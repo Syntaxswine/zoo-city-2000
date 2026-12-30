@@ -303,7 +303,7 @@ app.setOverlay = (id) => {
     crime: "Red marks crime, blue marks police cover and a ring marks an open case.",
     dread: "Wine marks the smell that herbivores avoid.",
     use: "Rust admits predators, teal admits prey. Species colours blend where groups overlap.",
-    access: "Overlay: road access — sand, mauve and purple mark one, two and three tiles. Rust signals an unserved site.",
+    access: "Overlay: road access and footpaths · Sand, mauve and purple mark 1, 2 and 3 tiles. Rust marks an unserved site.",
     score: "Blue lots favour growth. Red lots are at risk of decay.",
     watch: "Overlay: camera cover — blue marks coverage. Each ring is a camera.",
     knowledge: "Light blue marks library reach and dark blue marks university reach.",

@@ -26,7 +26,7 @@ export const KNOBS = {
   UPKEEP_GARBAGE: 180,
   UPKEEP_DELIVERY: 120,
   UPKEEP_WAREHOUSE: 720,
-  WALK_GOODS: 10,          // road steps, counted from the producer's doors
+  WALK_GOODS: 10,          // total walking steps, including both doorways
   DELIVERY_RANGE: 28,
   WAREHOUSE_RANGE: 96,
   WAREHOUSE_TRUCKS: 12,
@@ -222,7 +222,7 @@ export const KNOBS = {
   NO_MEDICAL_PENALTY: 0.03, // citywide, while no medical facility operates
   MAX_TRAINS: 6,
   MAX_COACHES: 6,
-  COST: { railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, road: 10, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
+  COST: { railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, road: 10, footpath: 5, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
   // ---- knowledge and culture (the owner, 2026-09-05; docs/PROPOSAL-KNOWLEDGE-CULTURE-2026-09-05.md, its review and the owner's ruling) ----
   // Four public buildings: Library 2×2 and University 3×3 give KNOWLEDGE, Gallery 2×2 and Amphitheater 3×3 give CULTURE.
   // C-type jobs, a road touching to build, served to operate. The owner ruled the reach: five tiles for the small
@@ -256,10 +256,10 @@ export const KNOBS = {
   CLASS_NEEDS: [                 // the CHECKLISTS, by class — every item required (wealth.ITEMS says how each is read)
     [],                          //   poverty: the street with none of it
     ["culture", "park"],         //   modest: culture in reach (a Gallery or an Amphitheater) and a park within CLASS_PARK_RADIUS — the proposal's default; the owner has not ruled on the modest
-    ["amphitheater", "university", "library", "gallery", "largePark", "police", "fire", "shop"], // affluent: the owner's list, word for word — "the affluent house MUST be in range of all of these, amphitheater, university, library, gallery, large park within 5 tiles, police, fire. and a shop within 10 road tiles"
+    ["amphitheater", "university", "library", "gallery", "largePark", "police", "fire", "shop"], // affluent: the owner's list, word for word — "the affluent house MUST be in range of all of these, amphitheater, university, library, gallery, large park within 5 tiles, police, fire. and a shop within 10 walking steps"
   ],
   CLASS_PARK_RADIUS: 5,          // a park within this many tiles of the heart — the owner's "large park within 5 tiles"
-  CLASS_SHOP_ROAD: 10,           // a standing shop within this many road tiles of a door — the owner's "a shop within 10 road tiles"
+  CLASS_SHOP_ROAD: 10,           // a standing shop within this many road tiles of a door — the owner's "a shop within 10 walking steps"
   ARREST_PRIORITY: [0, 0.05, 0.15], // added to the ARREST roll by the class at the victim's address — "priority policing" as probability, since files roll independently
   CASE_MONTHS_RICH: 12,          // … and a file from an affluent address is worked twice as long (CASE_MONTHS 6 for everyone else)
   // ---- crime and punishment (the owner, 2026-09-02; docs/PROPOSAL-CRIME-AND-PUNISHMENT.md) ----
@@ -494,13 +494,13 @@ export const RULES = Object.freeze([
   },
   {
     id: "W1", title: "Wealth and class: an address is what the opportunities near it afford, this month",
-    formula: "every R lot is in POVERTY, MODEST or AFFLUENT by its own street each month, and its households with it (a 3×3 is read at its heart, one in from the kerb) ; a class is a CHECKLIST, every item required and none weighed: MODEST = culture in reach (a Gallery or an Amphitheater) + a park within 5 ; AFFLUENT = an Amphitheater + a University + a Library + a Gallery each in reach + a Large Park within 5 + a police station's cover + a fire station's cover + a shop within 10 road tiles — the owner's list; nothing else (not the air, the crime, the land value or the trees) is on it ; R tax × 1 / 2 / 5 (progressive) ; where a 3×3 of housing — lots of their own or whole blocks inside it — would be affluent and demand is positive it may rise as a MANSION at 0.25·score a month: one household keeps the house, everyone else on the nine tiles is moved out, and eight animals live where 270 could",
+    formula: "every R lot is in POVERTY, MODEST or AFFLUENT by its own street each month, and its households with it (a 3×3 is read at its heart, one in from the kerb) ; a class is a CHECKLIST, every item required and none weighed: MODEST = culture in reach (a Gallery or an Amphitheater) + a park within 5 ; AFFLUENT = an Amphitheater + a University + a Library + a Gallery each in reach + a Large Park within 5 + a police station's cover + a fire station's cover + a shop within 10 walking steps — the owner's list; nothing else (not the air, the crime, the land value or the trees) is on it ; R tax × 1 / 2 / 5 (progressive) ; where a 3×3 of housing — lots of their own or whole blocks inside it — would be affluent and demand is positive it may rise as a MANSION at 0.25·score a month: one household keeps the house, everyone else on the nine tiles is moved out, and eight animals live where 270 could",
     live: (w) => { const c = w.last.census; const by = c.byClass || [0, 0, 0]; const sh = c.taxShareByClass || [0, 0, 0]; return `${by[0]} in poverty · ${by[1]} modest · ${by[2]} affluent of ${c.P} · R tax share ${Math.round(100 * sh[0])}% / ${Math.round(100 * sh[1])}% / ${Math.round(100 * sh[2])}% · ${c.mansions || 0} mansion${c.mansions === 1 ? "" : "s"}${c.affluentLots ? ` · ${c.affluentLots} affluent address${c.affluentLots === 1 ? "" : "es"}` : ""}`; },
   },
   {
-    id: "G1", title: "Road access: one rule, asked of the whole building, and every side is a way in",
-    formula: "a fire station, a police station, a pacification centre and a zoo occupy 3×3 tiles and can only be BUILT adjacent to a road along the footprint (small and large parks and a platform anywhere; a platform out of reach shows the no-road mark). served ⇔ min roadDist over the FOOTPRINT ≤ ROAD_REACH (BFS through any tile, round a bare wall, and along a tunnel's own axis only) — a lot, a block, a hall, a zoo, one question. A STATION is asked the same question a different way: nobody walks a lot's gap, but a platform's forecourt is walked tile by tile, so it is a search over ground an animal can stand on (not water, not a wall, not a building) rather than a distance; doors = every road tile at that distance",
-    live: (w) => `${w.last.census.lotsNoRoad} zoned lots have no road; parks retain their amenities without a road`,
+    id: "G1", title: "Street and footpath access",
+    formula: "Homes, shops and passenger stations need a street or dirt path within three tiles of any side. A platform needs a walkable entrance. Walls block access, and tunnels open along their own axis. Industry and public services need roads. Parks stay open without a road. Each dirt path tile costs §5 plus §4 to clear a tree. Paving it costs another §5. Paths have no upkeep. Pedestrians can commute, stroll and carry parcels along them. Vehicles stay on roads.",
+    live: (w) => `${w.last.census.lotsNoRoad} zoned lots lack access`,
   },
   {
     id: "G2", title: "Local score: land value minus smog",
@@ -563,8 +563,8 @@ export const RULES = Object.freeze([
     live: (w) => `${w.last.census.friendships} friendships · ${w.last.census.predPrey} predator–prey · Zoo City index ${f2(w.last.census.H)} · approval ${Math.round(w.last.census.approval)}`,
   },
   {
-    id: "C4", title: "Weddings: a single courts within twelve road tiles",
-    formula: "a single (the only adult at home) courts at 1/12 a month within 12 road tiles: 1 in 10 looks across the predator line, else its own species, else anyone but predator and prey; the twelve temperaments weigh the choice (kindred ×1.5, alike ×1.25, crossed ×0.5); the lot with room hosts the other household; 1 couple in 10 are companions and keep no litter ; a FULL home breeds at ×0.25 and goes over capacity — the push toward a storey",
+    id: "C4", title: "Weddings: a single courts within twelve walking steps",
+    formula: "a single (the only adult at home) courts at 1/12 a month within 12 walking steps: 1 in 10 looks across the predator line, else its own species, else anyone but predator and prey; the twelve temperaments weigh the choice (kindred ×1.5, alike ×1.25, crossed ×0.5); the lot with room hosts the other household; 1 couple in 10 are companions and keep no litter ; a FULL home breeds at ×0.25 and goes over capacity — the push toward a storey",
     live: (w) => { const hhs = w.households.filter((h) => !h.gone); const mixed = hhs.filter((h) => new Set(h.members.map((id) => w.byId.get(id)?.species).filter(Boolean)).size > 1).length; return `${w.last.weddings || 0} wedding${w.last.weddings === 1 ? "" : "s"} last tick · ${hhs.filter((h) => h.companions).length} companion households · ${mixed} mixed households`; },
   },
   {

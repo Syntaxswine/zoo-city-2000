@@ -10,7 +10,7 @@ import { remoteIcon } from "./remote-icons.js";
 // Keep the name, key, operation and shortcut order in tools.js. Here we only
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
-  ["land", "Land & zoning", "Zones, roads, farms & markets", ["R", "C", "I", "road", "farm", "market"]],
+  ["land", "Land & zoning", "Zones, roads & footpaths", ["R", "C", "I", "road", "footpath", "farm", "market"]],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
@@ -37,7 +37,8 @@ function toolButton(id, label) {
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.", market: "Meat supply and jobs; grows from a bare site as trade allows; spreads dread and attracts crime.",
-  road: "All widths cost the same per tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.",
+  road: `Pave an existing footpath for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
+  footpath: "Links homes, shops, parks and platforms. Vehicles stay on roads. No upkeep.",
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
   railYard: fleetPrices,
@@ -61,17 +62,18 @@ const PURPOSE = {
 function basePrice(tool) {
   const cost = KNOBS.COST[tool.op.kind === "zone" ? `zone${tool.id}` : tool.id];
   if (cost == null) return "Free";
-  const perTile = ["zone", "road", "rail", "wall", "tree", "camera", "bulldoze"].includes(tool.op.kind);
+  const perTile = ["zone", "road", "footpath", "rail", "wall", "tree", "camera", "bulldoze"].includes(tool.op.kind);
   return `§${cost.toLocaleString("en-US")}${perTile ? "/tile" : ""}`;
 }
 
 export function toolTooltip(world, tool) {
   let price = basePrice(tool);
-  if (tool.id === "road") price += `; bridges §${KNOBS.COST.bridge}/tile`;
+  if (tool.id === "road") price += ` · Bridges §${KNOBS.COST.bridge}/tile`;
   if (tool.id === "rail") price += `; rail bridges §${KNOBS.COST.railBridge}/tile`;
   if (tool.id === "bulldoze") price += `; trees §${KNOBS.COST.bulldozeTree}/tile; occupied demolition cannot be undone`;
+  else if (tool.id === "footpath") price += ` · §${KNOBS.COST.bulldozeTree} extra per tree cleared`;
   else if (price !== "Free" && tool.id !== "tree") price += "; clearing costs extra where needed";
-  const needs = tool.op.kind === "zone" ? ` Requires road access within ${KNOBS.ROAD_REACH} tiles; buildings grow when demand permits.` : "";
+  const needs = tool.op.kind === "zone" ? ` Needs a ${tool.id === "I" ? "road" : "road or footpath"} within ${KNOBS.ROAD_REACH} tiles. Buildings grow when demand permits.` : "";
   const locked = lockedReason(world, { ...tool.op, density: 1 });
   return `${tool.label} · Hotkey ${tool.key}\n${price}\n${tool.hint}${needs}${PURPOSE[tool.id] ? `\n${PURPOSE[tool.id]}` : ""}${locked ? `\n🔒 ${locked}` : ""}`;
 }

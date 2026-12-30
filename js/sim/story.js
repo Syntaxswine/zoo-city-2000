@@ -47,7 +47,7 @@ export function storyTick(world) {
   for (const e of world.lifeEvents) {
     if (e?.kind !== KIND.LOST_FRIEND || !Array.isArray(e.arg)) continue;
     const dead = Number(e.arg[0]);
-    if (!Number.isInteger(dead) || (e.arg[1] !== "died" && e.arg[1] !== "killed")) continue;
+    if (!Number.isInteger(dead) || !["died","killed","train accident","hit-and-run","road accident"].includes(e.arg[1])) continue;
     if (!mourners.has(dead)) mourners.set(dead, new Set());
     mourners.get(dead).add(Number(e.id));
   }

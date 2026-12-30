@@ -7,7 +7,7 @@ import { policy } from './governance.js';
 
 import { computeInfrastructure } from "./progression.js";
 import { KNOBS } from "./rules.js";
-import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
+import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isRoad, isWalkway, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
 import { SPECIES_BY_ID, DIET_OF, admits } from "./species.js";
 import { forEachWithin, forEachWithinAll, floodBudget, computeOcclusion, isBarrier, crossable } from "./reach.js";
 
@@ -18,14 +18,24 @@ export function computeRoadDist(world) {
   // Road, wall and rail edits (including undo) invalidate derived
   // carriageway geometry. This counter never enters a save.
   world._roadRevision = (world._roadRevision || 0) + 1;
-  const { w, h, road, roadDist } = world;
+  const queue = new Int32Array(world.w * world.h);
+  distanceField(world, world.roadDist, queue, isRoad);
+  world._hasFootpaths = world.footpath.includes(1);
+  if (world._hasFootpaths) distanceField(world, world.walkDist, queue, isWalkway);
+  else world.walkDist.set(world.roadDist);
+  world.roadsDirty = false;
+}
+
+// Separate origins preserve real road frontage for workplaces, vehicle
+// dispatch and civic placement. Walls and tunnel axes apply to both.
+function distanceField(world, roadDist, queue, way) {
+  const { w, h } = world;
   const n = w * h;
   roadDist.fill(NO_ROAD);
-  const queue = new Int32Array(n);
   let head = 0;
   let tail = 0;
   for (let i = 0; i < n; i++) {
-    if (road[i] !== ROAD.NONE) {
+    if (way(world, i)) {
       roadDist[i] = 0;
       queue[tail++] = i;
     }
@@ -49,7 +59,6 @@ export function computeRoadDist(world) {
   }
   // Cap: anything unreached or beyond reach+1 reads as 4 ("no road").
   for (let i = 0; i < n; i++) if (roadDist[i] === NO_ROAD || roadDist[i] > KNOBS.ROAD_REACH) roadDist[i] = KNOBS.ROAD_REACH + 1;
-  world.roadsDirty = false;
 }
 
 // A passenger hall has a single platform and one shared set of entrances.
@@ -58,6 +67,15 @@ function passengerHall(world, i) {
   if (!world.civic[i]) return -1;
   const a = civicAnchorOf(world, i);
   return world.civic[a] === CIVIC.PASSENGER_STATION ? a : -1;
+}
+
+/** Which addresses can operate without a motor road? A park is open
+ * regardless of access, but its visitor directions use pedestrian doors. */
+export function allowsFootAccess(world, i) {
+  if (world.footpath[i] || world.rail[i] === 2 || world.zone[i] === ZONE.R || world.zone[i] === ZONE.C) return true;
+  if (!world.civic[i]) return false;
+  const c = world.civic[civicAnchorOf(world, i)];
+  return c === CIVIC.PASSENGER_STATION || c === CIVIC.PARK || c === CIVIC.LARGE_PARK;
 }
 
 /**
@@ -85,14 +103,18 @@ export function siteRoadDist(world, i, seen = null) {
     const access = world._hallAccess?.get(hall);
     if (access && access.reach === KNOBS.ROAD_REACH && !world.roadsDirty && !world.wallsDirty) return access.d;
   }
-  if (world.rail[i] === 2 || hall >= 0) return doorSearch(world, i, seen || doorScratch(world), { passable }).d;
+  if (world.rail[i] === 2 || hall >= 0) return doorSearch(world, i, seen || doorScratch(world), { passable, way:isWalkway }).d;
+  const distance = world._hasFootpaths && allowsFootAccess(world, i) ? world.walkDist : world.roadDist;
   let d = KNOBS.ROAD_REACH + 1;
-  for (const j of siteTiles(world, i)) if (world.roadDist[j] < d) d = world.roadDist[j];
+  for (const j of siteTiles(world, i)) if (distance[j] < d) d = distance[j];
   return d;
 }
 
 /** The search options for the thing at i - the one place that knows a platform is asked differently. */
-const accessOpts = (world, i) => (world.rail[i] === 2 || passengerHall(world, i) >= 0 ? { passable } : {});
+const accessOpts = (world, i) => ({
+  passable: world.rail[i] === 2 || passengerHall(world, i) >= 0 ? passable : null,
+  way: allowsFootAccess(world, i) ? isWalkway : isRoad,
+});
 
 /**
  * WALKABLE ground, for the one place the gap between a site and its road is
@@ -727,7 +749,7 @@ const notBarrier = (world, j) => !isBarrier(world, j); // the default question: 
  * with each tile's parent, so a caller can walk a door back to the site (the
  * station approach below).
  */
-export function doorSearch(world, i, seen, { reach = KNOBS.ROAD_REACH, prev = null, passable: pass = null } = {}) {
+export function doorSearch(world, i, seen, { reach = KNOBS.ROAD_REACH, prev = null, passable: pass = null, way = isRoad } = {}) {
   const { w } = world;
   const open = pass || notBarrier;
   seen.fill(0);
@@ -737,7 +759,7 @@ export function doorSearch(world, i, seen, { reach = KNOBS.ROAD_REACH, prev = nu
   for (const j of siteTiles(world, i)) {
     if (seen[j]) continue;
     seen[j] = 1;
-    if (world.road[j] !== ROAD.NONE) doors.push(j); // the site stands on a road
+    if (way(world, j)) doors.push(j);
     // A site tile sealed inside a bare wall is a way out of nothing. Without
     // this the search STARTS inside the barrier and walks out, while
     // computeRoadDist never gets in - and the two would report different
@@ -778,7 +800,7 @@ export function doorSearch(world, i, seen, { reach = KNOBS.ROAD_REACH, prev = nu
         if (!crossable(world, cur, j)) continue; // a gate is open along its axis only (SPEC 6b), door or no door
         seen[j] = 1;
         if (prev) prev[j] = cur; // a DOOR needs its parent too: the chain back to the platform is read off it
-        if (world.road[j] !== ROAD.NONE) { doors.push(j); continue; } // a road is the answer, whatever else is on it
+        if (way(world, j)) { doors.push(j); continue; }
         if (!open(world, j)) continue; // a bare wall is not a way to a road; nor, for a forecourt, is a river or a house
         next.push(j);
       }
@@ -809,6 +831,25 @@ const doorScratch = (world) => {
  */
 export function doorsOf(world, i, seen = null) {
   return doorSearch(world, i, seen || doorScratch(world), accessOpts(world, i)).doors;
+}
+
+/** A nearer footpath never hides the street where a truck can stop. */
+export function motorDoorsOf(world, i, seen = null) {
+  return doorSearch(world, i, seen || doorScratch(world)).doors;
+}
+
+const pathOnly = (world, i) => world.footpath[i] === 1;
+
+/** Retain the nearest curb and the nearest path as independent choices.
+ * Adding a garden shortcut must not strand an existing street commuter.
+ * Industrial and civic jobs are available only if served by a real road. */
+export function walkDoorsOf(world, i, seen = null) {
+  if (!world._hasFootpaths) return doorsOf(world, i, seen);
+  const scratch = seen || doorScratch(world), opts = accessOpts(world, i);
+  const roads = doorSearch(world, i, scratch, { passable:opts.passable }).doors;
+  if (!roads.length && opts.way === isRoad) return roads;
+  const paths = doorSearch(world, i, scratch, { passable:opts.passable, way:pathOnly }).doors;
+  return paths.length ? roads.concat(paths).sort((a,b)=>a-b) : roads;
 }
 
 /** ONE door of the site at i (the lowest-numbered), or null. The single-tile reader: the tools (need-stress, check) and any caller that wants a doorstep rather than a set. */
@@ -892,34 +933,40 @@ export function computeStationDoors(world) {
     // The SAME search `served` asks of a platform, so the field and the graph
     // cannot disagree: a station the card calls served is one a citizen can
     // walk to, and the tiles it walks are tiles it can stand on.
-    const { d, doors } = doorSearch(world, i, seen, { prev, passable });
     const hall = passengerHall(world, i);
-    if (hall >= 0) (world._hallAccess ??= new Map()).set(hall, { d, reach: KNOBS.ROAD_REACH });
-    if (d < 1 || !doors.length) continue; // d === 0 cannot happen: ops.js refuses a station on a road
     const shape = [];
-    for (const j of doors) {
-      const chain = [];
-      for (let k = prev[j]; k !== -1 && k !== i; k = prev[k]) chain.push(k);
-      if (hall >= 0 && chain.length) concourse(chain, j, i, world.w, world.civicSize[hall] === YARD_LENGTH);
-      chain.reverse(); // platform-first
-      add(i, j, chain);
-      add(j, i, chain.slice().reverse());
-      // THE SIGNATURE CARRIES THE CHAIN, NOT JUST THE DOOR. Endpoint identity
-      // is not enough: a door set is not the graph, and the tiles BETWEEN a
-      // platform and its door are what `nodePath` lays into every stored
-      // path, what `computeTraffic` counts, what `commuteTime` prices, what
-      // `exposure` reads the player's line on, and what a walker is drawn
-      // standing on. A building or a civic that reroutes a forecourt WITHOUT
-      // taking the door away moves all of that and leaves the door list
-      // alone: a hostile review found the door-set version blind to exactly
-      // that, on this part's own flagship fixture, with 99 animals walking
-      // through a police station and save -> load -> continue parting company
-      // a month later. (Two agents fixed this in the same hour, separately
-      // and equivalently; X2's shape string is the one that landed.)
-      shape.push(`${j}>${chain.join(",")}`);
-      world._hasStationDoors = true;
+    let distance = KNOBS.ROAD_REACH + 1;
+    // An added foot entrance must not replace the street entrance on
+    // the other side of a passenger hall. Build both sets of links.
+    for (const way of world._hasFootpaths ? [isRoad, pathOnly] : [isRoad]) {
+      const { d, doors } = doorSearch(world, i, seen, { prev, passable, way });
+      distance = Math.min(distance, d);
+      if (d < 1 || !doors.length) continue;
+      for (const j of doors) {
+        const chain = [];
+        for (let k = prev[j]; k !== -1 && k !== i; k = prev[k]) chain.push(k);
+        if (hall >= 0 && chain.length) concourse(chain, j, i, world.w, world.civicSize[hall] === YARD_LENGTH);
+        chain.reverse(); // platform-first
+        add(i, j, chain);
+        add(j, i, chain.slice().reverse());
+        // THE SIGNATURE CARRIES THE CHAIN, NOT JUST THE DOOR. Endpoint identity
+        // is not enough: a door set is not the graph, and the tiles BETWEEN a
+        // platform and its door are what `nodePath` lays into every stored
+        // path, what `computeTraffic` counts, what `commuteTime` prices, what
+        // `exposure` reads the player's line on, and what a walker is drawn
+        // standing on. A building or a civic that reroutes a forecourt WITHOUT
+        // taking the door away moves all of that and leaves the door list
+        // alone: a hostile review found the door-set version blind to exactly
+        // that, on this part's own flagship fixture, with 99 animals walking
+        // through a police station and save -> load -> continue parting company
+        // a month later. (Two agents fixed this in the same hour, separately
+        // and equivalently; X2's shape string is the one that landed.)
+        shape.push(`${j}>${chain.join(",")}`);
+        world._hasStationDoors = true;
+      }
     }
-    sig.push(`${i}:${shape.join(";")}`);
+    if (hall >= 0) (world._hallAccess ??= new Map()).set(hall, { d:distance, reach: KNOBS.ROAD_REACH });
+    if (shape.length) sig.push(`${i}:${shape.join(";")}`);
   }
   markDoorsMoved(world, sig.join("|"));
 }
@@ -1038,7 +1085,8 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
           const ny = ty + dy;
           if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
           const j = ny * w + nx;
-          if (road[j] === ROAD.NONE && rail[j] !== 2) continue; // a road, or a platform
+          if (road[j] === ROAD.NONE && rail[j] !== 2 && (neutral || !world.footpath[j])) continue;
+          if ((world.footpath[tile] || world.footpath[j]) && !crossable(world, tile, j)) continue;
           // Logistics (Part H) is neutral freight: use-zoning is a rule for
           // animals living, working and walking, not for a hall's cart. It
           // still uses this one two-layer graph, with an explicit cost policy.
@@ -1053,6 +1101,7 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
         // the trespass fields.exposure will read back off the stored path.
         const links = world._hasStationDoors ? world._stationDoors[tile] : null;
         if (links) for (const [j, chain] of links) {
+          if (neutral && (world.footpath[j] || chain.some(t=>world.footpath[t]))) continue;
           let lc = neutral ? WALK : stepCost(world, species, j);
           for (const t of chain) lc += neutral ? WALK : stepCost(world, species, t);
           relax(j, c + lc, i);

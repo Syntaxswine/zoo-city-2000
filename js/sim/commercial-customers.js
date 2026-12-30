@@ -1,6 +1,6 @@
 // Potential shoppers, derived from the same routes as commuters. No trips or RNG are created.
 import { ZONE, isPart, footprintOf, occAt } from "./world.js";
-import { dial, doorsOf, nodePath, rides, WALK } from "./fields.js";
+import { dial, walkDoorsOf, nodePath, rides, WALK } from "./fields.js";
 import { KNOBS } from "./rules.js";
 
 const cache = new WeakMap();
@@ -15,7 +15,7 @@ function railCustomers(world) {
   const shops = [];
   for (let i = 0; i < values.length; i++) {
     if (world.zone[i] !== ZONE.C || isPart(world, i)) continue;
-    const doors = doorsOf(world, i);
+    const doors = walkDoorsOf(world, i);
     if (doors.length) shops.push({ i, doors });
   }
   if (!shops.length) return values;
@@ -31,7 +31,7 @@ function railCustomers(world) {
   }
   const budget = KNOBS.C_SHOP_TRAVEL * WALK;
   for (const { home, species, count } of homes.values()) {
-    const from = doorsOf(world, home);
+    const from = walkDoorsOf(world, home);
     if (!from.length) continue;
     const footprint = [...footprintOf(world, home)];
     const { dist, prev } = dial(world, species, from, budget, () => false);

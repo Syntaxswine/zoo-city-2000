@@ -1,9 +1,11 @@
 // A routine walk has the same clock and street in the simulation and on
 // screen. The camera samples these trips. It never decides who took one.
+import { crossingChoice, waitForPassage, MONTH } from "./signals.js";
 import { KNOBS } from "./rules.js";
-import { ZONE, absent } from "./world.js";
+import { ZONE, absent, isWalkway } from "./world.js";
+import { crossable } from "./reach.js";
 import { activeVisit, approach, scheduleParks } from "./parks.js";
-import { doorOf, RIDE, TILE } from "./fields.js";
+import { walkDoorsOf, RIDE, TILE } from "./fields.js";
 import { SPECIES_BY_ID } from "./species.js";
 
 export const JOB_STAND = 1.5, HOME_STAND = 1, STROLL_STAND = 3;
@@ -21,22 +23,25 @@ function destinations(world) {
   let tail = 0;
   const goal = i => zone[i] === ZONE.C && tier[i] > 0;
   for (let i = 0; i < road.length; i++) {
-    if (!road[i]) continue;
+    if (!isWalkway(world,i)) continue;
     if (goal(i-w) || (i%w !== w-1 && goal(i+1)) || goal(i+w) || (i%w && goal(i-1))) {
       dist[i] = 0;
       queue[tail++] = i;
     }
   }
-  function visit(j,d) {
-    if (road[j] && dist[j] === 255) { dist[j] = d; queue[tail++] = j; }
+  function visit(i,j,d) {
+    if (dist[j] === 255 && isWalkway(world,j) && crossable(world,i,j)) {
+      dist[j] = d;
+      queue[tail++] = j;
+    }
   }
   for (let k = 0; k < tail; k++) {
     const i = queue[k], d = dist[i]+1;
     if (d > 40) break;
-    visit(i-w,d);
-    if (i%w !== w-1) visit(i+1,d);
-    visit(i+w,d);
-    if (i%w) visit(i-1,d);
+    visit(i,i-w,d);
+    if (i%w !== w-1) visit(i,i+1,d);
+    visit(i,i+w,d);
+    if (i%w) visit(i,i-1,d);
   }
   return dist;
 }
@@ -45,11 +50,19 @@ export function strollPath(world, home) {
   if (home < 0) return null;
   const { w, h, tick, log } = world;
   let s = streets.get(world);
-  if (!s || s.tick !== tick || s.edits !== log.length) {
-    s = { tick, edits:log.length, seen:new Uint8Array(w*h), doors:new Map(), paths:new Map() };
+  if (!s || s.tick !== tick || s.edits !== log.length || s.revision !== world._roadRevision) {
+    s = { tick, edits:log.length, revision:world._roadRevision, seen:new Uint8Array(w*h), doors:new Map(), paths:new Map() };
     streets.set(world,s);
   }
-  if (!s.doors.has(home)) s.doors.set(home,doorOf(world,home,s.seen));
+  if (!s.doors.has(home)) {
+    const doors=walkDoorsOf(world,home,s.seen);
+    let best=doors[0];
+    if (doors.length>1 && world._hasFootpaths) {
+      const dist=s.shops ??= destinations(world);
+      for (const j of doors) if (dist[j]<dist[best]) best=j;
+    }
+    s.doors.set(home,best);
+  }
   let i = s.doors.get(home);
   if (i == null) return null;
   const key = i;
@@ -59,7 +72,9 @@ export function strollPath(world, home) {
   if (dist[i] !== 255) {
     while (dist[i]) {
       const d = dist[i]-1;
-      i = dist[i-w] === d ? i-w : i%w !== w-1 && dist[i+1] === d ? i+1 : dist[i+w] === d ? i+w : i-1;
+      i = dist[i-w] === d && crossable(world,i,i-w) ? i-w
+        : i%w !== w-1 && dist[i+1] === d && crossable(world,i,i+1) ? i+1
+        : dist[i+w] === d && crossable(world,i,i+w) ? i+w : i-1;
       path.push(i);
     }
   }
@@ -95,6 +110,81 @@ export function walkClock(path, speed, stop) {
   const times = stations(path);
   const duration = (times ? times[times.length-1] : path.length-1) / speed;
   return { times, duration, period:2*duration + stop + HOME_STAND };
+}
+
+// Keep a saved offset only for residents who have stopped at a kerb.
+// The same interval is sampled by the animator, tree memory and accidents.
+export function streetPhase(world,id,period) {
+  const held=world.safety?.waits[id]||0;
+  const t=phaseAt(world.tick,id,period)-held%period;
+  return t<0 ? t+period : t;
+}
+
+export function timeWalking(plan,elapsed) {
+  let t=elapsed;
+  for (const pause of plan?.stops||[]) {
+    t-=Math.max(0,Math.min(pause.end,elapsed)-pause.at);
+  }
+  return t;
+}
+
+const trips=new WeakMap();
+export function walkingPlan(world,id,path,speed,stop) {
+  let batch=trips.get(world);
+  if (!batch || batch.tick!==world.tick || batch.edits!==world.log.length ||
+      batch.revision!==world._roadRevision || batch.state!==world.infrastructure) {
+    batch={tick:world.tick,edits:world.log.length,revision:world._roadRevision,state:world.infrastructure,plans:new Map()};
+    trips.set(world,batch);
+  }
+  const old=batch.plans.get(id);
+  if (old?.path===path && old.speed===speed && old.stop===stop) return old;
+  const {times,period,duration}=walkClock(path,speed,stop);
+  const start=streetPhase(world,id,period), home=2*duration+stop;
+  const plan={path,speed,stop,start,held:0};
+  batch.plans.set(id,plan);
+  // The kerb is half a step before a crossing tile. Binary search the
+  // mixed rail/walk clock rather than scanning the full commute.
+  function pass(reverse,shift) {
+    const base=reverse ? home+shift-start : shift-start;
+    const threshold=(reverse ? base-MONTH : -base)*speed+(reverse ? -.5 : .5);
+    let lo=reverse ? 0 : 1, hi=path.length-(reverse?1:0);
+    if (times) {
+      while (lo<hi) {
+        const mid=(lo+hi)>>>1;
+        if (times[mid]<threshold-1e-7) lo=mid+1;
+        else hi=mid;
+      }
+    } else lo=Math.max(lo,Math.ceil(threshold-1e-7));
+    let k=lo;
+    if (reverse) {
+      const upper=base*speed-.5;
+      while (k<path.length-1 && (times?times[k]:k)<=upper+1e-7) k++;
+      k--;
+    }
+    for (const d=reverse?-1:1; k>=0 && k<path.length; k+=d) {
+      if (reverse ? k<lo : k===0) break;
+      const t=(times?times[k]:k)-d*.5;
+      let at=base+d*t/speed+plan.held;
+      if (at>=MONTH-1e-8) break;
+      if (at< -1e-7 || (path[k]|path[k-d])&RIDE) continue;
+      const tile=path[k], choice=crossingChoice(world,id,tile);
+      if (!choice) continue;
+      at=Math.max(0,at);
+      const wait=choice===1 ? waitForPassage(world,tile,at,speed) : 0;
+      if (wait>1e-8) {
+        const end=Math.min(MONTH,at+wait);
+        (plan.stops??=[]).push({at,end,tile});
+        plan.held+=end-at;
+        at=end;
+        if (at>=MONTH-1e-8) break;
+      }
+      (plan.entries??=[]).push({tile,from:path[k-d],at,back:reverse,jay:choice===2});
+    }
+  }
+  if (start<=duration) pass(false,0);
+  if (start+MONTH>=duration+stop && start<=home) pass(true,0);
+  if (start+MONTH>=period) pass(false,period);
+  return plan;
 }
 
 // Does an on-foot tile centre fall in this part of the trip? No search
@@ -136,7 +226,8 @@ export function passesTree(world, c, elapsed = KNOBS.MONTH_SECONDS) {
   const speed = walkSpeed(c.species, years >= SPECIES_BY_ID[c.species].retire ? "elder" : "adult");
   const stop = commute ? JOB_STAND : STROLL_STAND;
   const { times, period, duration } = walkClock(path,speed,stop);
-  const a = phaseAt(world.tick,c.id,period), b = a + elapsed;
+  const plan=walkingPlan(world,c.id,path,speed,stop);
+  const a=plan.start, b=a+timeWalking(plan,elapsed);
   const home = 2 * duration + stop;
   // Forward, return (read the same path backwards), or a new outbound
   // walk after spending a moment at home. Standing still is not a visit.
@@ -159,7 +250,7 @@ function departureSpeed(world,c) {
   const path = commute ? c.path : strollPath(world,c.home);
   if (!path) return speed;
   const { period } = walkClock(path,speed,commute ? JOB_STAND : STROLL_STAND);
-  const t = phaseAt(world.tick,c.id,period);
+  const t = streetPhase(world,c.id,period);
   return t >= period-HOME_STAND || t < KNOBS.MONTH_SECONDS-HOME_STAND ? speed : 0;
 }
 

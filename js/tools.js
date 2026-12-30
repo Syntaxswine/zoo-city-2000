@@ -21,7 +21,7 @@ export const TOOLS = Object.freeze([
   row(5, "road", "5", "Road", { kind: "road" }, { kind: "road", args: [5, false] }, "Drag beside a road for 3+ tiles to make a 4-lane boulevard. Add a third road for 6 lanes."),
   row(6, "wall", "6", "Wall", { kind: "wall" }, { kind: "wall", args: [5] }, "L-drag; Shift = straight; a road or rail through it is a tunnel"),
   row(7, "rail", "7", "Rail", { kind: "rail" }, { kind: "rail", args: [5] }, "Drag track between two stations to start a steam train. Hold Shift for a straight line."),
-  row(8, "station", "8", "Station", { kind: "station" }, { kind: "station", args: ["ns"] }, `Place on plain track. Passengers need a clear path to a road within ${KNOBS.ROAD_REACH} tiles.`),
+  row(8, "station", "8", "Station", { kind: "station" }, { kind: "station", args: ["ns"] }, `Place on plain track. Riders need a road or footpath within ${KNOBS.ROAD_REACH} tiles.`),
   row(9, "tree", "9", "Tree", { kind: "tree" }, { kind: "tree", args: ["round"] }, "Drag on open grass to plant trees."),
   row(10, "park", "0", "Park", { kind: "park" }, { kind: "civic", args: ["park"] }, `1×1 park · +${KNOBS.CAP_PARK} base city capacity`),
   row(11, "zoo", "Z", "Zoo", { kind: "zoo" }, { kind: "civic", args: ["zoo", 3] }, "place a 3×3 prison zoo beside a road"),
@@ -46,9 +46,10 @@ export const TOOLS = Object.freeze([
   row(29, "governor", ";", "Governor’s Mansion", { kind: "governor" }, { kind: "civic", args: ["governor", 3] }, "unique 3×3 estate beside a road; §3,000, §360/year, 12 jobs; unlocks policy changes in Governance"),
   row(30, "railYard", "'", "Rail yard", { kind: "railYard" }, { kind: "civic", args: ["railYard", CIVIC_SIDE.railYard] }, "Centre the 7×9 yard over straight rail or connect its two ends. Inspect the yard to buy trains and add passenger cars."),
   row(31, "freightYard", "\\", "Commercial rail yard", { kind: "freightYard" }, { kind: "civic", args: ["freightYard", CIVIC_SIDE.freightYard] }, "7×9 rail yard with separate truck entry and exit. Lay plain road beside tiles 3 and 7 on the marked long side."),
-  row(32, "passengerStation", "`", "Passenger station", { kind: "passengerStation" }, { kind: "civic", args: ["passengerStation", CIVIC_SIDE.passengerStation] }, `7×9 rail yard with a central passenger stop. Riders need a road within ${KNOBS.ROAD_REACH} tiles of any edge.`),
+  row(32, "passengerStation", "`", "Passenger station", { kind: "passengerStation" }, { kind: "civic", args: ["passengerStation", CIVIC_SIDE.passengerStation] }, `7×9 rail yard with a central passenger stop. Riders need a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`),
   row(33, "delivery", "{", "Delivery depot", { kind: "delivery" }, { kind: "civic", args: ["delivery", CIVIC_SIDE.delivery] }, `3×3 office and parking beside a road. One van collects and delivers goods within ${KNOBS.DELIVERY_RANGE} road steps.`),
   row(34, "warehouse", "}", "Warehouse", { kind: "warehouse" }, { kind: "civic", args: ["warehouse", CIVIC_SIDE.warehouse] }, `9×9 beside a road. ${KNOBS.WAREHOUSE_TRUCKS} trucks collect, deliver and export within ${KNOBS.WAREHOUSE_RANGE} road steps.`),
+  row(35, "footpath", "%", "Footpath", { kind: "footpath" }, { kind: "pedestrianPath", args: [5] }, "Drag a dirt path for pedestrians only. Hold Shift to draw straight."),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".

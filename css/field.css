@@ -307,6 +307,14 @@ button.tool .label:empty { display: none; }
 #card .service-state.warn { background: #fff4dd; border-color: var(--warn); color: var(--ink); }
 #card .service-state b { color: var(--accent); }
 #card .service-state.warn b { color: var(--warn); }
+#card .crossing {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; font-size: 12px;
+  padding: 5px 0; border-block: 1px solid var(--border); color: var(--accent);
+}
+#card .crossing.elevated { color: var(--warn); }
+#card .crossing.high { color: var(--bad); }
+#card .crossing::before { content: ""; width: 7px; height: 7px; background: currentColor; transform: rotate(45deg); margin-left: 2px; }
+#card .crossing span:last-child { margin-left: auto; }
 #card .rail-panel { display: grid; gap: 6px; }
 #card .rail-purchase, #card .rail-train { display: flex; align-items: center; gap: 9px; }
 #card .rail-panel button { display: flex; align-items: center; gap: 7px; min-height: 34px; font-size: 12px; padding: 6px 9px; }

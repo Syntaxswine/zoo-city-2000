@@ -24,12 +24,14 @@
 // cued by `world.predations`, which justice.kill publishes before the victim
 // is scrubbed; the figure in the sack is a record, not a citizen).
 
-import { ROAD, TERRAIN, inBounds, anchorOf, absent } from "./sim/world.js";
-import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, phaseAt } from "./sim/walks.js";
+import { crossingChoice, marked } from "./sim/signals.js";
+import { crossable } from "./sim/reach.js";
+import { ROAD, TERRAIN, inBounds, anchorOf, absent, isWalkway } from "./sim/world.js";
+import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, walkingPlan, timeWalking } from "./sim/walks.js";
 import { ageYears } from "./sim/census.js";
 import { SPECIES_BY_ID } from "./sim/species.js";
 import { hash01 } from "./sim/rng.js";
-import { doorsOf, edgeRoads } from "./sim/fields.js";
+import { walkDoorsOf, edgeRoads } from "./sim/fields.js";
 import { KNOBS } from "./sim/rules.js";
 import { activeVisit, parkRoster } from "./sim/parks.js";
 import { placeVisitor } from "./park-walkers.js";
@@ -79,9 +81,9 @@ export function createWalkers(initialWorld) {
     seen = new Uint8Array(n);
   }
 
-  /** Shortest road path from road tile `from` to the first road tile satisfying `goal(j)`; inclusive array or null. */
+  /** Shortest walking route from street or path tile `from` to the first road tile satisfying `goal(j)`; inclusive array or null. */
   function roadSearch(from, goal, max = 400) {
-    if (from < 0 || world.road[from] === ROAD.NONE) return null;
+    if (from < 0 || !isWalkway(world,from)) return null;
     resize();
     dist.fill(-1);
     let head = 0;
@@ -90,7 +92,7 @@ export function createWalkers(initialWorld) {
     prev[from] = -1;
     queue[tail++] = from;
     if (goal(from)) return [from];
-    const { w, road } = world;
+    const { w } = world;
     while (head < tail) {
       const i = queue[head++];
       const d = dist[i];
@@ -102,7 +104,7 @@ export function createWalkers(initialWorld) {
         const ny = ty + dy;
         if (!inBounds(world, nx, ny)) continue;
         const j = ny * w + nx;
-        if (road[j] === ROAD.NONE || dist[j] !== -1) continue;
+        if (dist[j] !== -1 || !isWalkway(world,j) || !crossable(world,i,j)) continue;
         dist[j] = d + 1;
         prev[j] = i;
         if (goal(j)) {
@@ -133,7 +135,7 @@ export function createWalkers(initialWorld) {
   function door(i) {
     if (i < 0) return -1;
     resize();
-    const doors = doorsOf(world, i, seen);
+    const doors = walkDoorsOf(world, i, seen);
     return doors.length ? doors[0] : -1;
   }
 
@@ -234,7 +236,21 @@ export function createWalkers(initialWorld) {
     w.routine = path;
     if (elapsed != null) {
       const { period } = walkClock(path,w.speed,w.legs[0].stand);
-      step(w,(phaseAt(world.tick,w.id,period) + elapsed) % period);
+      const route = walkingPlan(world,w.id,path,w.speed,w.legs[0].stand);
+      const travel = timeWalking(route,elapsed);
+      step(w,(route.start+travel)%period);
+      w.walkTime=world.tick*KNOBS.MONTH_SECONDS+travel-(world.safety?.waits[w.id]||0);
+      // When cutting across a block, switch pavement and stay on the
+      // other side to the next intersection instead of snapping back.
+      for (const leg of w.legs) {
+        let side=1;
+        for (let j=1;j<leg.path.length-1;j++) {
+          const i=leg.path[j];
+          if (world.rail[i] || marked(world,i)) side=1;
+          else if (crossingChoice(world,w.id,i)===2) side=-side;
+          if (side<0) (leg.across??=new Set()).add(j);
+        }
+      }
     }
     return add(w);
   }
@@ -434,7 +450,7 @@ export function createWalkers(initialWorld) {
       const ny = ty + dy;
       if (!inBounds(world, nx, ny)) continue;
       const j = ny * w + nx;
-      if (world.road[j] === ROAD.NONE && world.terrain[j] !== TERRAIN.WATER && !world.zone[j] && !world.civic[j] && !world.wall[j]) return j;
+      if (!isWalkway(world,j) && world.terrain[j] !== TERRAIN.WATER && !world.zone[j] && !world.civic[j] && !world.wall[j]) return j;
     }
     return r;
   }
@@ -468,7 +484,7 @@ export function createWalkers(initialWorld) {
         const ny = ty + dy;
         if (!inBounds(world, nx, ny)) continue;
         const j = ny * world.w + nx;
-        if (world.road[j] !== ROAD.NONE) opts.push(j);
+        if (isWalkway(world,j) && crossable(world,from,j)) opts.push(j);
       }
       if (!opts.length) break;
       const fwd = opts.filter((j) => j !== last);
@@ -801,6 +817,7 @@ export function createWalkers(initialWorld) {
     // A path can run down the centre strip of a six-lane road. Walk
     // along its outer pavement, keeping the usual offset when crossing.
     const code=lane && boulevardMap(world)[tile], inward=code&15;
+    if (!code && leg.across?.has(index)) lane=-lane;
     let x=inward===10 ? -dy*(1+lane) : (inward===2 ? -1 : inward===8 ? 1 : -dy)*lane;
     let y=inward===5 ? dx*(1+lane) : (inward===4 ? -1 : inward===1 ? 1 : dx)*lane;
     if (bend) [x,y]=followKerb(bend,x,y);
@@ -820,7 +837,14 @@ export function createWalkers(initialWorld) {
     for (const w of active) {
       if (w.kind === "park") { placeVisitor(world,w,month,sidewalkStep); continue; }
       if (w.kind === "camper" || w.kind === "penned" || w.kind === "seller") { w.idle += dt; w.frame = w.idle > 1 ? 3 : 0; continue; }
-      step(w, w.routine ? walked : dt);
+      if (w.routine && !w.release && elapsed!=null) {
+        const plan=walkingPlan(world,w.id,w.routine,w.speed,w.legs[0].stand);
+        const now=world.tick*KNOBS.MONTH_SECONDS+timeWalking(plan,elapsed)-(world.safety?.waits[w.id]||0);
+        step(w, w.walkTime==null ? walked : Math.max(0,now-w.walkTime));
+        w.walkTime=now;
+        w.waiting=!!plan.stops?.some(s=>elapsed>=s.at && elapsed<s.end);
+        if (w.waiting) w.frame=0;
+      } else step(w, w.routine ? walked : dt);
     }
     for (let k = active.length - 1; k >= 0; k--) if (active[k].done) remove(k);
     flushPending(); // before the sampler, so a freed killer is the sack's and not a commuter's

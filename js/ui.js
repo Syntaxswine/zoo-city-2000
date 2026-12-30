@@ -24,7 +24,8 @@ import { canExpand } from "./sim/expand.js";
 import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
-import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
+import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess } from "./sim/fields.js";
+import { crossingInfo } from "./sim/crossings.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
 import { STATIONS, responseScope, stationAt } from "./response-scope.js";
@@ -117,7 +118,7 @@ export function createUI(app) {
   const zoneLabels = { R: "Residential", C: "Commercial", I: "Industrial" };
   const layerLabels = {
     off: "Layers", lv: "Land value", pol: "Pollution", crime: "Crime", dread: "Dread",
-    use: "Land use", access: "Road access", score: "Lot score", watch: "Cameras",
+    use: "Land use", access: "Roads & paths", score: "Lot score", watch: "Cameras",
     knowledge: "Knowledge", culture: "Culture", health: "Health"
   };
   const governanceDraft=new Map();
@@ -357,6 +358,7 @@ export function createUI(app) {
 
   function setCost(text, refused = false) {
     const hint = {
+      footpath: `Drag a dirt path · ${money(KNOBS.COST.footpath)}/tile · Pedestrians only · Shift for straight`,
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
       fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
       police: "Place a 3×3 station beside a road. Each station has one police car.",
@@ -364,11 +366,11 @@ export function createUI(app) {
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
       delivery: "Place the 3×3 van depot beside a road between suppliers and shops.",
       warehouse: "Place the 9×9 warehouse beside a road to collect, deliver and export goods.",
-      passengerStation: `Centre the stop on straight rail. Riders need a road within ${KNOBS.ROAD_REACH} tiles.`,
+      passengerStation: `Centre the stop on straight rail. Riders need a road or path within ${KNOBS.ROAD_REACH} tiles.`,
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
       largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. Room for ${KNOBS.LARGE_PARK_GUESTS} visitors.`,
-      R: "Drag beside a road to zone homes.", C: "Drag near a road to zone shops.",
-      I: "Drag near a road to zone industry.", use: "Drag over lots and roads to set access.",
+      R: "Drag near a road or footpath to zone homes.", C: "Drag near a road or footpath to zone shops.",
+      I: "Drag near a road to zone industry.", use: "Drag over lots, roads, paths and rails to set access.",
       inspect: "Click to pin a lot or citizen. Drag to pan."
     };
     // The status bar already names the active brush. Keep the name on
@@ -696,7 +698,7 @@ export function createUI(app) {
       brief.append(el("h3", "", "Your first neighbourhood"));
       const steps = el("ol");
       steps.append(el("li", "", "Extend the starting road across open land."));
-      steps.append(el("li", "", `Zone homes within ${KNOBS.ROAD_REACH} tiles of the road.`));
+      steps.append(el("li", "", `Zone homes within ${KNOBS.ROAD_REACH} tiles of a road or footpath.`));
       steps.append(el("li", "", campaign && !campaign.chapter ? "Add farms for food and jobs." : "Zone shops and industry for jobs."));
       brief.append(steps);
     } else if (c) {
@@ -709,6 +711,8 @@ export function createUI(app) {
       const goods = goodsReport(w);
       if (goods.shops.size) line(brief, "Shops stocked for a month", `${goods.supplied} / ${goods.shops.size}`);
       if (goods.demand) line(brief, "Export demand · Industry", f2(goods.demand));
+      const accidents = w.safety.road + w.safety.rail;
+      if (accidents) line(brief, "Accidents since founding", accidents.toLocaleString());
     }
     atlas?.paint();
   }
@@ -845,8 +849,8 @@ export function createUI(app) {
       lines.push(serviceStatus("No steam train", action, true));
     } else {
       const access = route.station && !route.accessible
-        ? `This platform needs a clear path to a road within ${KNOBS.ROAD_REACH} tiles.`
-        : `Road access at ${route.served} of ${plural(route.stations, "station")}.${route.served < 2 ? " Give passengers road access at both ends." : ""}`;
+        ? `This platform needs a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles.`
+        : `Walking access at ${route.served} of ${plural(route.stations, "station")}.${route.served < 2 ? " Link both ends to roads or paths." : ""}`;
       lines.push(serviceStatus(`Steam service · Line ${route.line}`, access, route.served < 2 || (route.station && !route.accessible)));
       lines.push(el("div","",`${plural(route.trains,"train")} · ${plural(route.cars,"passenger car")} · Inspect a rail yard to manage this line.`));
     }
@@ -952,6 +956,27 @@ export function createUI(app) {
       detail + (queued ? ` · ${queued} waiting at depot` : "") + (delayed && runs.length === 1 ? " · Traffic delay" : ""), !!delayed || !!queued));
   }
 
+  function crossingStatus(w, i, lines) {
+    if (w.footpath[i]) {
+      lines.push(serviceStatus("Pedestrians only",
+        `Commuter traffic ${w.traffic[i]} · No upkeep. Pave with Road (5) for ${money(KNOBS.COST.road - KNOBS.COST.footpath)}.`));
+      return;
+    }
+    if (!w.road[i] && !w.rail[i]) return;
+    const info = crossingInfo(w, i);
+    if (!info) return;
+    const label = info.rail ? (info.activeRail ? "Active rail" : "Rail track")
+      : info.marked ? "Marked crossing" : "Unmarked road";
+    const band = el("div", "crossing " + info.danger.toLowerCase());
+    band.append(el("b", "", label), el("span", "", info.danger + " risk"));
+    if (info.incidents) band.append(el("span", "", plural(info.incidents, "accident") + " here"));
+    lines.push(band);
+    if (info.rail && w.road[i]) lines.push(el("div", "dim", "Barriers close for passing trains at this level crossing."));
+    else if (info.rail && info.activeRail) lines.push(el("div", "dim", "Pedestrians can be struck on active tracks."));
+    else if (info.marked) lines.push(el("div", "dim", "Traffic stops for WALK. Crossing against the light is dangerous."));
+    else if (info.danger !== "Low") lines.push(el("div", "dim", "A separate footpath can keep walkers away from traffic."));
+  }
+
   function cardForTile(i, pinned, trips, station) {
     const w = world();
     const rep = lotReport(w, i);
@@ -976,6 +1001,7 @@ export function createUI(app) {
     else if (w.rail[i]) what = w.road[i] !== ROAD.NONE ? "Level crossing" : "Rail"; // the head names BOTH layers, the way a road under a wall reads "Tunnel"
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
     else if (w.road[i] === ROAD.ROAD) what = "Road";
+    else if (w.footpath[i]) what = "Dirt footpath";
     else if (rep.civic === CIVIC.PARK) what = "Park";
     else if (rep.civic === CIVIC.LARGE_PARK || rep.civic === CIVIC.LARGE_PARK_PART) what = "Large park";
     else if (rep.civic === CIVIC.ZOO) what = "Zoo (prison)";
@@ -1002,11 +1028,14 @@ export function createUI(app) {
     head.append(el("b", "", what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
     const waste = rep.civic === CIVIC.SANITATION || rep.civic === CIVIC.GARBAGE;
     const site = ty * w.w + tx;
+    const canWalk = allowsFootAccess(w, site);
+    const pathDoor = canWalk && rep.doors.some(j => w.footpath[j]);
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
     if (station) stationStatus(w, station, rep, head, lines);
+    if (!railSite) crossingStatus(w, i, lines);
     goodsStatus(w, site, rep, head, lines, inspectedGoods);
     if (boulevard) {
       const six = boulevard & SIX;
@@ -1014,8 +1043,8 @@ export function createUI(app) {
       lines.push(serviceStatus(six ? "6 lanes · Three each way" : "4 lanes · Two each way",
         `Commuter traffic ${traffic.toLocaleString()} across ${six ? "all three" : "both"} tiles. Cars and trucks travel faster on clear stretches.`));
     }
-    if (w.road[i] && w.treeCover[i]) {
-      lines.push(serviceStatus(`${plural(w.treeCover[i], "tree")} beside this road`,
+    if ((w.road[i] || w.footpath[i]) && w.treeCover[i]) {
+      lines.push(serviceStatus(`${plural(w.treeCover[i], "tree")} beside this ${w.footpath[i] ? "path" : "road"}`,
         `Walking here refills Seen a tree for up to +${KNOBS.TREE_MOOD} mood.`));
     }
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
@@ -1165,7 +1194,7 @@ export function createUI(app) {
       const tot = Math.round(s.score * 100) / 100;
       const vs = Math.round(s.parts.valve * 100) / 100;
       const ls = Math.round((tot - vs) * 100) / 100;
-      const parts = s.access ? `V_${rep.civic === CIVIC.MARKET ? "M" : ZONE_NAME[rep.zone]} ${f2(vs)} + local ${f2(ls)} = ${f2(tot)}` : "no road access → score −1";
+      const parts = s.access ? `V_${rep.civic === CIVIC.MARKET ? "M" : ZONE_NAME[rep.zone]} ${f2(vs)} + local ${f2(ls)} = ${f2(tot)}` : canWalk ? "no walking access → score −1" : "no road access → score −1";
       lines.push(el("div", "", `${arrow} ${s.reason} (${parts}${p})`));
       if (s.customers) lines.push(el("div", "dim", `customer support: ${s.customers.local.toFixed(1)} nearby + ${s.customers.rail.toFixed(1)} by rail (weighted for journey time)`));
       // The block it could join (SPEC §3b): what it is waiting for, from the same window the rule reads.
@@ -1179,14 +1208,19 @@ export function createUI(app) {
       const xy = (t) => `(${t % w.w},${(t / w.w) | 0})`;
       if (rep.served) {
         const doors = rep.doors.slice(0, 4).map(xy).join(" ");
+        const access = pathDoor ? (rep.doors.some(j => w.road[j]) ? "road & footpath" : "footpath") : "road";
         lines.push(el("div", "", rep.siteDist === 0
           ? `road access: on the road · ${rep.doors.length === 1 ? "its tile" : `${rep.doors.length} road tiles`} ${doors}`
-          : `road access: ${rep.siteDist} tile${rep.siteDist === 1 ? "" : "s"} · ${rep.doors.length === 1 ? "door" : `${rep.doors.length} doors, every side counts:`} ${doors}${rep.doors.length > 4 ? " …" : ""}`));
+          : `${access} access: ${rep.siteDist} tile${rep.siteDist === 1 ? "" : "s"} · ${rep.doors.length === 1 ? "door" : `${rep.doors.length} doors, every side counts:`} ${doors}${rep.doors.length > 4 ? " …" : ""}`));
       } else if (rep.nearest && rep.nearest.doors.length) {
         // Parallel to the served line above, and NOT another "no road within
         // 3": the score line has already said that, and what the reader wants
         // next is how far and which way.
-        lines.push(el("div", "warn", `road access: none — the nearest road is ${rep.nearest.d} tiles away at ${xy(rep.nearest.doors[0])}, ${rep.nearest.d - KNOBS.ROAD_REACH} too far`));
+        const entrance = rep.nearest.doors[0];
+        const type = w.footpath[entrance] ? "footpath" : "road";
+        lines.push(el("div", "warn", `${type} access: none — the nearest ${type} is ${rep.nearest.d} tiles away at ${xy(entrance)}, ${rep.nearest.d - KNOBS.ROAD_REACH} too far`));
+      } else if (canWalk && w.walkDist[site] < rep.roadDist) {
+        lines.push(el("div", "warn", `A footpath is ${plural(w.walkDist[site], "tile")} away. Clear a walking route to the platform.`));
       } else if (rep.roadDist <= KNOBS.ROAD_REACH) {
         // NO DOOR, AND YET A ROAD IS RIGHT THERE, close enough that the raw
         // field on the env line below prints it. ONLY A PLATFORM can be here:
@@ -1214,6 +1248,7 @@ export function createUI(app) {
     const roadDist = railSite || station ? rep.siteDist : rep.roadDist;
     const access = waste ? ["Gate", gate?.active ? "Open" : "Closed"]
       : drive ? ["Gates", `${Number(drive.entryOpen)+Number(drive.exitOpen)}/2`]
+      : pathDoor && !w.footpath[i] ? ["walk", rep.siteDist]
       : ["road", roadDist > KNOBS.ROAD_REACH ? "—" : roadDist];
     for (const [label, value] of [["Land value", rep.lv], ["Pollution", rep.pol], ["Crime", rep.crime], access]) {
       const measure = el("span");
@@ -1223,7 +1258,7 @@ export function createUI(app) {
     lines.push(env);
     const local = [w.road[i] && !boulevard && `Commuter traffic ${rep.traffic}`, rep.dread && `Dread ${rep.dread}`, rep.fireCov && "Fire cover", rep.policeCov && `Police cover −${rep.policeCov}`].filter(Boolean);
     if (local.length) lines.push(el("div", "dim", local.join(" · ")));
-    if (w.use[i] && (rep.zone !== ZONE.NONE || w.road[i] !== ROAD.NONE || w.rail[i])) {
+    if (w.use[i] && (rep.zone !== ZONE.NONE || w.road[i] !== ROAD.NONE || w.footpath[i] || w.rail[i])) {
       const code = w.use[i];
       const open = SPECIES.filter((s) => admits(code, s.id)).map((s) => s.id);
       lines.push(el("div", "warn", `use: ${useName(code)} — admits ${open.join(", ")}; every animal matching any checked box may live, work and walk here, and the rest are stopped under police cover`));
@@ -1242,9 +1277,9 @@ export function createUI(app) {
       // access line above has already given the distance and the direction,
       // and saying "no road within 3" twice in one card is a stutter.
       lines.push(el("div", rep.served ? "dim" : "warn", rep.served
-        ? `For a connected trip, riders board from ${rep.doors.length === 1 ? "the road at" : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}. Riding counts as ${railShare()} of the walking distance at ${rideFactor()}× speed. Hall carts ride for free. Rail leaves property distances unchanged.`
-        : "Without a walking route to the street, this is a station nobody can board."));
-    } else if (!railSite && w.rail[i]) lines.push(el("div", "dim", w.road[i] !== ROAD.NONE ? "a level crossing: the road and the line share this tile square-on — animals walk across it, anything on the line passes straight through without stopping, and the city maintains both" : `rail: citizen commutes price it at ${railShare()} of a walk (×${rideFactor()} speed); hall logistics count it as free travel; it never shortens property-value distance`));
+        ? `For a connected trip, riders board from ${rep.doors.length === 1 ? (pathDoor ? "the footpath at" : "the road at") : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}. Riding counts as ${railShare()} of the walking distance at ${rideFactor()}× speed. Hall carts ride for free. Rail leaves property distances unchanged.`
+        : "Without a link to a road or footpath, this is a station nobody can board."));
+    } else if (!railSite && w.rail[i] && !w.road[i]) lines.push(el("div", "dim", `rail: citizen commutes price it at ${railShare()} of a walk (×${rideFactor()} speed); hall logistics count it as free travel; it never shortens property-value distance`));
     if (w.cam[i]) lines.push(el("div", "dim", `a camera: it watches this street for ${KNOBS.CAM_REACH} blocks and the lots the street serves. It solves crimes — it does not prevent them, and it needs a police station to do anything at all`));
     if (w.camCov[i]) lines.push(el("div", "dim", `watched: ${w.camCov[i]}/${KNOBS.CAM_EFFECT}${w.policeCov[i] ? ` · police cover ${w.policeCov[i]}/${KNOBS.POLICE_EFFECT}` : " · no police cover, so the pictures go nowhere"}`));
     if (w.wall[i]) lines.push(el("div", "dim", w.road[i] !== ROAD.NONE ? "a tunnel: the road runs through the wall; smells, dread and cover pass along it and nowhere else" : "a wall: smells, dread, cover and land-value halos go round it, and a killer's reach stops at it; a road through it is a tunnel"));
@@ -1292,7 +1327,7 @@ export function createUI(app) {
     switch (s.reason) {
       case REASON.GROWING: case REASON.STABLE: case REASON.MERGING: return "—";
       case REASON.PART: return `part of the block at (${rep.tx},${rep.ty})`;
-      case REASON.NO_ROAD: return `no road within ${KNOBS.ROAD_REACH} tiles`; // the knob, not a 3: SPEC 6c says everything moves with it
+      case REASON.NO_ROAD: return `no ${allowsFootAccess(w, rep.ty*w.w + rep.tx) ? "road or footpath" : "road"} within ${KNOBS.ROAD_REACH} tiles`;
       case REASON.SMOG: return `smog ${rep.pol} > ${KNOBS.SMOG_REFUSE}`;
       case REASON.NO_DEMAND: case REASON.EMPTY: case REASON.MARKET_SITE: {
         const v = s.parts.valve;
@@ -1676,11 +1711,17 @@ export function createUI(app) {
       el("p", "", `Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
     body.append(greenery);
     const works = el("details", "guide");
-    works.append(el("summary", "", "Public works · roads, waste & rail"),
+    works.append(el("summary", "", "Public works · roads, paths, waste & rail"),
       el("h3", "", "Roads and boulevards (5)"),
       el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Only plain road tiles count."),
-      el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing. Upkeep per tile and walking times stay the same.`),
+      el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing, or ${money(KNOBS.COST.road - KNOBS.COST.footpath)} to pave a footpath. Upkeep per road tile and walking times stay the same.`),
       el("p", "", "Vehicles travel faster on clear stretches. Cars can pass on the inside while trucks keep to the outside. Inspect any tile for combined commuter traffic and active routes."),
+      el("h3", "", "Footpaths (% or Shift+5)"),
+      el("p", "", `Drag a dirt path over dry land for ${money(KNOBS.COST.footpath)} per tile, plus any tree clearing. Hold Shift for a straight line. Paths have no upkeep. The Road tool can pave one for ${money(KNOBS.COST.road - KNOBS.COST.footpath)} per tile.`),
+      el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross rail.`),
+      el("h3", "", "Crossing safety"),
+      el("p", "", "Drivers stop for WALK at marked crossings. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
+      el("p", "", "Inspect a road or rail tile for local danger and accidents. See Census for city totals and News for fatal accidents and hit-and-runs."),
       el("h3", "", "Fire and police stations (F and P)"),
       el("p", "", `Place a 3×3 station beside a road. Each has one fire engine or police car. Teal roads show the ${RESPONSE_RANGE}-step driving range from station doors. Pale teal marks land served by those roads. Inspect a station to follow its vehicle’s route in gold.`),
       el("p", "", `The outline marks local prevention. Fire risk falls within ${KNOBS.FIRE_RADIUS} tiles of a fire station. Police deter crime within ${KNOBS.POLICE_RADIUS} tiles, most strongly within ${KNOBS.POLICE_NEAR}. Walls block this coverage unless a tunnel lets it through.`),
@@ -1705,9 +1746,9 @@ export function createUI(app) {
       el("p", "", "Pin a depot, warehouse, business or road to see active routes in gold. Congestion slows deliveries. A shortage cuts that shop’s job tax by 35%. After two missed months, its growth score also falls by 0.22."),
       el("p", "", `Shops get first priority. Both fleets export surplus through a commercial rail yard. Warehouse trucks also use the outside road. Use the buttons below the minimap to find both exits. A pale sign means a missing link. One working rail export yard adds ${f2(KNOBS.RAIL_MARKET)} industrial demand. Actual shipments add more.`));
     works.append(el("h3", "", "Steam trains (7 and 8)"),
-      el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. For passengers, give each platform a clear walking route to a road within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check both the line and road access.`));
+      el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. Give each platform a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check the line and walking access.`));
     works.append(el("h3", "", "Rail yards and passenger stations"),
-      el("p", "", `Each 7×9 site costs ${money(KNOBS.COST.railYard)}. Rail yard and Commercial rail yard offer the same fleet controls. Passenger station adds a central stop where riders can board and alight. Give them a clear walk to a road within ${KNOBS.ROAD_REACH} tiles of any edge.`),
+      el("p", "", `Each 7×9 site costs ${money(KNOBS.COST.railYard)}. Rail yard and Commercial rail yard offer the same fleet controls. Passenger station adds a central stop where riders can board and alight. Give them a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`),
       el("p", "", "Build on open ground or over straight track. The site aligns with nearby rails. For through service, connect the middle of both short ends."),
       el("p", "", "At a Commercial rail yard, lay plain road beside tiles 3 and 7 on the highlighted long side. Connect both gates to the delivery network. Keep bridges, crossings and tunnels clear of both gates. Connect the track to Outside rail. Inspect the yard for gate coordinates and export status."),
       el("p", "", `Inspect any tile of the site to buy a locomotive with one passenger car for ${money(KNOBS.COST.train)} or add a car to a train for ${money(KNOBS.COST.railCar)}. A longer line has room for more trains. If you shorten it, the yard stores the extras until they fit again. Demolishing a yard removes its purchases.`));
@@ -1872,7 +1913,7 @@ export function createUI(app) {
       if (rail) {
         tr("steam trains", rail.trains);
         tr("passenger cars", rail.cars);
-        tr("stations with road access", `${rail.served} / ${rail.stations}`);
+        tr("stations with walking access", `${rail.served} / ${rail.stations}`);
       }
     }
     if (c.commuteN) tr(`mean commute (walk-steps; a ride is ${railShare()})`, c.meanCommute.toFixed(1));
@@ -1909,6 +1950,13 @@ export function createUI(app) {
       tr("exports last month", `${goods.railExports} rail · ${goods.exported - goods.railExports} road`);
       tr("industrial demand from trade", f2(goods.demand));
     }
+    const safety = w.safety;
+    heading("Pedestrian safety · since founding");
+    tr("road accidents", safety.road.toLocaleString());
+    tr("rail accidents", safety.rail.toLocaleString());
+    tr("hit-and-runs", safety.fled.toLocaleString());
+    tr("fatalities", safety.fatal.toLocaleString());
+    if (safety.market) tr("victims collected by meat markets", safety.market.toLocaleString());
     heading("Quality of life");
     tr("Zoo City index (cross-species share)", hIndex(c));
     if (c.fixed) tr("— of which by pacification", pct(c.hKnife));
@@ -2009,7 +2057,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || (brush === "road" && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

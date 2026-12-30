@@ -60,7 +60,7 @@ function candidate(w,length,old=null,preferred=-1) {
       const j=i+k*step, tx=j%w.w, ty=Math.floor(j/w.w);
       if (old && tx<old.w && ty<old.h) continue outer;
       if (w.start && Math.max(Math.abs(tx-w.start.tx),Math.abs(ty-w.start.ty))<12) continue outer;
-      if (w.terrain[j]===TERRAIN.WATER || w.road[j] || w.rail[j] || w.civic[j] ||
+      if (w.terrain[j]===TERRAIN.WATER || w.road[j] || w.footpath[j] || w.rail[j] || w.civic[j] ||
           w.zone[j] || w.wall[j] || w.rubble[j] || w.tier[j]) continue outer;
       if (w.terrain[j]===TERRAIN.TREE) trees++;
     }

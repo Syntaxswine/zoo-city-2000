@@ -8,7 +8,7 @@ export function campSite(world, id) {
   const occupied = new Set(world.campers.filter(c => c.kind !== 'scout').map(c => c.tile));
   for (let d = 0; d < n; d++) {
     const i = (start + d) % n;
-    if (world.terrain[i] !== TERRAIN.GRASS || world.zone[i] || world.road[i] || world.rail[i] || world.wall[i] || world.civic[i] || world.tier[i] || world.big[i] || world.rubble[i] || world.burning[i] || world.flooded[i] || occupied.has(i)) continue;
+    if (world.terrain[i] !== TERRAIN.GRASS || world.zone[i] || world.road[i] || world.footpath[i] || world.rail[i] || world.wall[i] || world.civic[i] || world.tier[i] || world.big[i] || world.rubble[i] || world.burning[i] || world.flooded[i] || occupied.has(i)) continue;
     return i;
   }
   return -1;

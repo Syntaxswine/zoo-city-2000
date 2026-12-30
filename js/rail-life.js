@@ -1,6 +1,7 @@
 // Stock lives at the yards. Only movement, steam and signal phases live
 // here. The timetable stays independent of commute costs and the sim RNG.
-import { railNetwork, yardInfo, GAP, PAD, R, LEAD, ARC, HEADWAY } from "./sim/rail-fleet.js";
+import { locate, timetable } from "./sim/train-clock.js";
+import { railNetwork, yardInfo, GAP, R, LEAD, ARC } from "./sim/rail-fleet.js";
 import { TERRAIN, isRailYard, civicTiles } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 import { siteRoadDist } from "./sim/fields.js";
@@ -12,47 +13,6 @@ import { Z_BUILDING } from "./iso/painter.js";
 const TAU = 2 * Math.PI;
 const mod = (n, d) => (n % d + d) % d;
 const clamp = x => Math.max(0, Math.min(1, x));
-
-// The centreline in each tile is either straight or tangent to a quarter
-// circle. Short straight ends guarantee that a reversing train at a fork
-// is in exactly the same place when it changes to the next branch.
-function track(path, world, loop, span) {
-  const w = world.w, pieces = [], stops = [];
-  let length = 0;
-  for (let j = 0; j < path.length; j++) {
-    const i = path[j], prev = path[j-1] ?? (loop ? path.at(-1) : null);
-    const next = path[j+1] ?? (loop ? path[0] : null);
-    const a = prev == null ? next-i : i-prev, b = next == null ? a : next-i;
-    const len = a === b ? 1 : 2*LEAD + ARC;
-    pieces.push({i, start:length, ax:a%w, ay:Math.trunc(a/w), bx:b%w, by:Math.trunc(b/w), bend:a!==b});
-    if (world.rail[i] === 2) stops.push({ i, at:length + (len+span)/2 });
-    length += len;
-  }
-  if (loop) stops.push({i:path[0], at:length + stops[0].at});
-  else {
-    const first=.5-PAD+span, last=length-.5+PAD;
-    stops[0].at=first;
-    stops.at(-1).at=last;
-    // If a platform is closer to a terminal than half the fleet length,
-    // slide the stops together so no carriage rolls past the buffers.
-    for (let k=1;k<stops.length-1;k++) {
-      const t=(stops[k].at-span/2-.5)/(length-1);
-      stops[k].at=first+t*(last-first);
-    }
-  }
-  return { pieces, length, stops, loop };
-}
-
-function locate(path, s) {
-  const parts = path.pieces;
-  let lo = 0, hi = parts.length;
-  while (lo + 1 < hi) {
-    const mid = (lo+hi) >> 1;
-    if (parts[mid].start <= s) lo = mid;
-    else hi = mid;
-  }
-  return lo;
-}
 
 function point(world, path, s, reverse) {
   if (path.loop) s = mod(s, path.length);
@@ -81,66 +41,18 @@ function point(world, path, s, reverse) {
   return { tx, ty, i, liftY, heading };
 }
 
-// On single track the trains run in sequence and reverse together, so
-// they can never meet head-on. A ring shares the open space evenly.
-// All engines on one line read the same curves and station timetable.
-function timetable(world,net) {
-  const {paths,loop,running,limit}=net;
-  const length=running.reduce((a,n)=>a+n*GAP,0);
-  // Leave over half the line for travel where possible, so the whole
-  // fleet can pass a central yard before the return trip. On short lines
-  // retain safe separation even when this reduces the distance travelled.
-  const gap=loop ? (limit-length)/running.length
-    : running.length===1 ? 0 : Math.max(HEADWAY,(.45*limit-length)/(running.length-1));
-  const span=loop ? GAP : length+gap*(running.length-1);
-  const runs=paths.map(p=>track(p,world,loop,span));
-  let offset=0;
-  return running.map((cars,index)=>{
-    const train=service(world,runs,loop,span,offset,cars,index);
-    offset+=cars*GAP+gap;
-    return train;
-  });
-}
-
-function service(world,runs,loop,span,offset,cars,index) {
-  let leg = 0, path = runs[0], stop = 0, reverse = false;
-  let dwell = 1.35, clock = 0, distance = path.stops[0].at, odometer = 0;
-  let puff = 0, beat = 0, clouds = [];
-  const head = () => distance - (reverse ? span-offset-cars*GAP : offset);
-  const pose = k => point(world,path,head() - (reverse ? cars-Number(k) : Number(k))*GAP,reverse);
-
-  function advance(dt) {
-    while (dt > 1e-9) {
-      if (dwell > 0) {
-        const d = Math.min(dt,dwell);
-        dwell -= d; dt -= d;
-        continue;
-      }
-      // Symmetric acceleration and braking, with a constant speed centre
-      // section on longer journeys. Short hops turn into a triangle.
-      const a = path.stops[stop], b = path.stops[stop+1], span = b.at - a.at;
-      const accel = 3.1, speed = Math.min(KNOBS.RIDE_SPEED*.72, Math.sqrt(span*accel));
-      const ramp = speed/accel, duration = span/speed + ramp;
-      const used = Math.min(dt,duration-clock);
-      dt -= used; clock += used;
-      const pos = clock < ramp ? a.at + .5*accel*clock*clock
-        : clock <= duration-ramp ? a.at + (clock-ramp/2)*speed
-        : b.at - .5*accel*(duration-clock)**2;
-      odometer += (pos-distance)*(reverse ? -1 : 1);
-      distance = pos;
-      if (clock >= duration - 1e-9) {
-        clock = 0; stop++;
-        dwell = 1.04;
-        if (stop === path.stops.length - 1) {
-          if (!loop) { reverse = !reverse; dwell = 1.58; }
-          leg = (leg+1) % runs.length;
-          path = runs[leg]; stop = 0; distance = path.stops[0].at;
-        }
+function service(world,motion) {
+  let puff=0, beat=0, clouds=[];
+  const pose=k=>point(world,motion.path,motion.centre(k),motion.reverse);
+  function update(dt,at) {
+    if (Number.isFinite(at)) {
+      dt=at-motion.time;
+      if (dt<-.0001 || dt>1.25) {
+        motion.seek(at);
+        clouds=[]; puff=0;
+        return;
       }
     }
-  }
-
-  function update(dt) {
     // Record actual stack positions so the steam trail follows a curve.
     while (dt > 1e-9) {
       if (puff <= 1e-9) {
@@ -148,41 +60,24 @@ function service(world,runs,loop,span,offset,cars,index) {
         if (!world.wall[e.i]) {
           const a = e.heading * TAU / HEADINGS;
           clouds.push({ tx:e.tx+Math.cos(a)*STACK.x/16, ty:e.ty+Math.sin(a)*STACK.x/16,
-            height:e.liftY+STACK.h, age:0, rise:18+2.8*Math.sin(beat*2.27), idle:dwell>0 });
+            height:e.liftY+STACK.h, age:0, rise:18+2.8*Math.sin(beat*2.27), idle:motion.dwell>0 });
         }
         // Slightly uneven paired beats, thinning to wisps at a standstill.
-        puff = dwell > 0 ? .31 : beat%2 ? .051 : .085;
+        puff = motion.dwell > 0 ? .31 : beat%2 ? .051 : .085;
         beat++;
       }
       const part = Math.min(dt,puff);
-      advance(part);
+      motion.advance(part);
       dt -= part; puff -= part;
       for (const cloud of clouds) cloud.age += part;
       if (clouds[0]?.age >= 1.04) clouds = clouds.filter(c => c.age < 1.04);
     }
   }
 
-  function reserve(closed) {
-    // Let approaching cars clear the road before the train arrives.
-    const leading=head(), a=leading-cars*GAP-.92;
-    const b=leading+Math.min(path.stops[stop+1].at-distance+.92,dwell>.7 ? .92 : 3.35);
-    const pieces = path.pieces;
-    let k = locate(path,path.loop ? mod(a,path.length) : a);
-    let cycle = path.loop ? Math.floor(a/path.length) : 0;
-    for (let n = 0; n < pieces.length; n++) {
-      const seg = pieces[k];
-      if (!seg || seg.start+cycle*path.length > b) break;
-      if (world.road[seg.i]) closed.add(seg.i);
-      if (++k === pieces.length && path.loop) { k = 0; cycle++; }
-    }
-  }
-
   return {
-    update, reserve, pose, cars, index,
-    get steam() { return clouds; },
-    get step() { return mod(Math.floor(odometer*16),8); },
-    get at() { return dwell > 0 ? path.stops[stop].i : null; },
-    get next() { return path.stops[stop+1].i; },
+    update, pose, reserve:motion.reserve, cars:motion.cars, index:motion.index,
+    get steam(){return clouds;}, get step(){return motion.step;},
+    get at(){return motion.at;}, get next(){return motion.next;}
   };
 }
 
@@ -198,7 +93,7 @@ export function createRailLife(world) {
     for (const net of graph.lines) {
       if (!net.line) continue;
       const key=net.stations.join(",")+"/"+net.nodes.join(",")+"/"+net.running.join(",");
-      net.trains=previous.get(key) || timetable(world,net);
+      net.trains=previous.get(key) || timetable(world,net).map(m=>service(world,m));
       keep.set(key,net.trains);
       active.push(...net.trains);
     }
@@ -238,10 +133,10 @@ export function createRailLife(world) {
       served:net?.served ?? 0, active:!!tr, station:world.rail[i]===2, accessible:accessible.has(i),
       status, at:tr?.at ?? null, next:tr?.next ?? null };
   }
-  function update(dt) {
+  function update(dt,at) {
     closed.clear();
     for (const tr of active) {
-      if (dt > 0 && Number.isFinite(dt)) tr.update(dt);
+      if (Number.isFinite(at) || dt > 0 && Number.isFinite(dt)) tr.update(dt,at);
       tr.reserve(closed);
     }
   }

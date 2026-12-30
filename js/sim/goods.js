@@ -123,10 +123,11 @@ export function goodsRouteOpen(w,r) {
   }
   for (let k=0;k<r.path.length;k++) {
     const i=r.path[k], j=r.path[k-1];
-    if (!driveable(w,i)) {
+    const foot=r.kind==="walk" && w.footpath[i] && open(w,i);
+    if (!foot && !driveable(w,i)) {
       if (r.mode!=="rail" || civicAnchorOf(w,i)!==r.target ||
           w.civic[r.target]!==CIVIC.FREIGHT_YARD || !open(w,i)) return false;
-    } else if (k && w.road[j] && !crossable(w,j,i)) return false;
+    } else if (k && (w.road[j] || w.footpath[j]) && !crossable(w,j,i)) return false;
   }
   return true;
 }

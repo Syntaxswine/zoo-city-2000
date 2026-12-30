@@ -2,9 +2,9 @@
 // or save data. Positions are in painter coordinates (integer = centre).
 import { ROAD, YARD_LENGTH, civicHeight } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
-import { tunnelAxis } from "./sim/reach.js";
+import { marked, stopCars, impatient } from "./sim/signals.js";
 import { collectionRound, truckBody } from "./collection.js";
-import { motorTrips, RIGHT } from "./motor-trips.js";
+import { motorTrips, motorGrid, RIGHT } from "./motor-trips.js";
 import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
 import { dumpFlues } from "./art/refuse.js";
 import { streetMarker } from "./art/streetlights.js";
@@ -132,7 +132,7 @@ export function createStreetLife(world, crossing = () => false) {
   let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
   const departed = new Map();
   const passing = new Set(), delivered = new Set();
-  let refill = 0, elapsed = 0, requests;
+  let refill = 0, elapsed = 0, requests, signalTime=0;
 
   // Short door and pickup manoeuvres keep their logical stop index,
   // even where the painted kerb has moved across a tile boundary.
@@ -264,23 +264,7 @@ export function createStreetLife(world, crossing = () => false) {
   }
 
   function refresh() {
-    const allowed = new Uint8Array(w * h);
-    exits.clear();
-    for (let i = 0; i < allowed.length; i++) {
-      if (!world.road[i] || world.flooded[i] || world.burning[i] || world.rubble[i]) continue;
-      allowed[i] = !world.wall[i] ? 15 : tunnelAxis(world, i) === "ns" ? 10 : 5;
-    }
-    for (let i = 0; i < allowed.length; i++) {
-      if (!allowed[i]) continue;
-      const ways = [];
-      for (let d = 0; d < 4; d++) {
-        if ((d === 0 && i % w === w - 1) || (d === 2 && i % w === 0)) continue;
-        if ((allowed[i] & (1 << d)) && (allowed[i + step[d]] & (1 << reverse(d)))) ways.push(d);
-      }
-      if (ways.length) exits.set(i, ways);
-    }
-    // All strips must be live public road. An obstruction breaks the
-    // section for lane planning, leaving its dry neighbours driveable.
+    motorGrid(world,exits);
     const map = boulevardMap(world), tapers = taperMap(world);
     wide.fill(0); clear.fill(0);
     for (const i of exits.keys()) if (map[i] & 6 && !isMiddle(map[i])) {
@@ -501,6 +485,24 @@ export function createStreetLife(world, crossing = () => false) {
     // A train rings the crossing in advance. Traffic already committed
     // can finish clearing the rails. Nobody waits on the track.
     if (crossing(next) && toEdge(car) > .34 && (1 - t) * r.length <= .5) return false;
+    // Stop at the line, never in the middle of the intersection or on
+    // a railway. A legal wait is not gridlock and must not start a horn
+    // or a reversing manoeuvre. Impatient motorists may run the signal.
+    // The pedestrian phase is demand activated. In an uninhabited
+    // district the signal stays open to the service fleet.
+    if (world.byId.size && stopCars(signalTime) && toEdge(car)>.32 &&
+        (1-t)*r.length<=.39 && !world.rail[r.i] &&
+        marked(world,next) && !marked(world,r.i)) {
+      if (car.force>0 || car.run && impatient(world,next,car.run.origin)) {
+        if (!(car.rush>0)) car.honked=elapsed;
+        car.rush=1.2;
+      } else {
+        car.atLight=true;
+        car.drive=0;
+        return true;
+      }
+    }
+    car.atLight=false;
     let round = car.round, index = car.index, stop;
     // Crossing the same curb a second time after reversing is not a new stop.
     const curb = round || car.run?.drive && index ? .5 : .24; // align the lorry with the loading bay
@@ -561,7 +563,7 @@ export function createStreetLife(world, crossing = () => false) {
     if (car.wait < .33 + .99 * roll(car.id, 58, seedNum)) return;
     let ahead = car;
     for (let k = 0; k < cars.length && ahead; k++, ahead = ahead.blocked) {
-      if (crossing(nextTile(ahead.road))) return;
+      if (ahead.atLight || crossing(nextTile(ahead.road))) return;
     }
     if (cars.some(b => elapsed - b.honked < 1.8 &&
         Math.hypot(car.pose.tx - b.pose.tx, car.pose.ty - b.pose.ty) < 5)) return;
@@ -582,7 +584,7 @@ export function createStreetLife(world, crossing = () => false) {
     }
   }
 
-  function update(dt,responders=[]) {
+  function update(dt,responders=[],at) {
     priority=responders;
     frameStart = elapsed;
     if (!(dt > 0)) return;
@@ -590,7 +592,9 @@ export function createStreetLife(world, crossing = () => false) {
     const steps = Math.ceil(dt * 40), seconds = dt / steps;
     for (let n = 0; n < steps; n++) {
       elapsed += seconds;
+      signalTime=at==null ? elapsed : at-(steps-n-1)*seconds;
       for (const car of cars) {
+        if (car.rush>0) car.rush-=seconds;
         car.wait = move(car, seconds) ? 0 : car.wait + seconds;
         if (car.wait) car.drive = 0;
         if (car.blocked && car.wait > .33) {
@@ -624,6 +628,12 @@ export function createStreetLife(world, crossing = () => false) {
     for (const car of cars) {
       if (trucksOnly && !car.round) continue;
       let { tx:x, ty:y, angle } = car.pose;
+      if ((car.rush>0 || car.force>0) && !car.road.turn) {
+        const shove=.09*Math.sin((car.rush>0 ? car.rush : car.force)*5);
+        x-=car.pose.sin*shove;
+        y+=car.pose.cos*shove;
+        angle+=shove;
+      }
       // Ease towards the kerb while the emergency vehicle passes
       // between queues. Keep all actual stop and lane indices intact.
       if (!car.road.turn && !car.road.flow && !car.road.inner) for (const b of priority) {

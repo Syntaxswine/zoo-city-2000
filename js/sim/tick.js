@@ -12,6 +12,7 @@ import { lotsTick } from "./lots.js";
 import { citizensTick, compact, invalidatePaths, replanStale } from "./citizens.js";
 import { budgetTick } from "./budget.js";
 import { goodsTick } from "./goods.js";
+import { crossingMonth } from "./crossings.js";
 import { advanceResponses, dispatchResponses } from "./responses.js";
 import { eventsTick } from "./events.js";
 import { justiceTick } from "./justice.js";
@@ -63,6 +64,10 @@ export function tick(world) {
   // Resolve the interval just walked before growth, moves and new jobs
   // change the routes. Includes residents outside the visible streets.
   treeMonth(world);
+  resetMeatRoutes(world);
+  const streetLosses=crossingMonth(world);
+  notices.push(...streetLosses.notices);
+  if (streetLosses.deaths) compact(world);
   finishParkMonth(world);
   recountRosters(world);
   computeClass(world); // wealth (SPEC §9f): the class every address attains this month — the census, the budget, the lots and justice read it
@@ -91,6 +96,9 @@ export function tick(world) {
   settleDoors(world);
   // 5. citizens
   const cit = citizensTick(world, cen, dem);
+  cit.deaths+=streetLosses.deaths;
+  cit.funerals+=streetLosses.funerals;
+  cit.meetings.push(...streetLosses.meetings);
   notices.push(...cit.notices);
   notices.push(...cit.zonedOutLines); // use-zoning: households that left under the player's line (SPEC §7.8)
   // 6. budget
@@ -163,6 +171,7 @@ export function tick(world) {
   // Every line the ticker shows goes into the log too, so a loaded city can
   // show its own history (rolled events already logged themselves).
   for (const line of notices) {
+    if (streetLosses.notices.includes(line)) continue;
     if (evNotices.includes(line) || jNotices.includes(line) || meatNotices.includes(line) || lots.landmarks.includes(line) || lots.mansions.includes(line) || storyNotices.includes(line)) continue;
     const report = /^REPORT /.test(line);
     const notable = cen.notables || {};

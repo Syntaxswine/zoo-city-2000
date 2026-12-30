@@ -111,14 +111,8 @@ export function createInput(canvas, app) {
         return { kind: "bulldoze", x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
       case "use":
         return { kind: "use", use: state.use, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
-      case "road":
-        return { kind: "road", tiles: roadL(w, d.ax, d.ay, d.bx, d.by, d.shift) };
-      case "wall":
-        return { kind: "wall", tiles: roadL(w, d.ax, d.ay, d.bx, d.by, d.shift) };
-      case "rail":
-        return { kind: "rail", tiles: roadL(w, d.ax, d.ay, d.bx, d.by, d.shift) };
-      case "camera":
-        return { kind: "camera", tiles: roadL(w, d.ax, d.ay, d.bx, d.by, d.shift) };
+      case "road": case "footpath": case "wall": case "rail": case "camera":
+        return { kind: spec.kind, tiles: roadL(w, d.ax, d.ay, d.bx, d.by, d.shift) };
       default:
         return null;
     }
@@ -150,7 +144,7 @@ export function createInput(canvas, app) {
     const kind = tool.op.kind;
     if (PLACE_TOOLS.includes(id)) return placeOp(kind, tx, ty);
     if (kind === "zone") return { kind, zone: tool.op.zone, x0: tx, y0: ty, x1: tx, y1: ty, density: state.density };
-    if (kind === "road" || kind === "wall" || kind === "rail" || kind === "camera") return { kind, tiles: [idx(world(), tx, ty)] };
+    if (["road", "footpath", "wall", "rail", "camera"].includes(kind)) return { kind, tiles: [idx(world(), tx, ty)] };
     return { kind, x0: tx, y0: ty, x1: tx, y1: ty };
   }
 
@@ -209,7 +203,7 @@ export function createInput(canvas, app) {
           : "Road to both marks on long side";
         return `${price} · ${road} · ${track}`;
       }
-      const access = op.kind === "passengerStation" ? ` · Road within ${KNOBS.ROAD_REACH} tiles for riders` : "";
+      const access = op.kind === "passengerStation" ? ` · Road or path within ${KNOBS.ROAD_REACH} tiles for riders` : "";
       return `${price} · ${track}${access}`;
     }
     if (op.kind === "sanitation" || op.kind === "garbage") {
@@ -231,10 +225,18 @@ export function createInput(canvas, app) {
     // costOf() counts the empty zoned lots a road paves over (`replaced`, no
     // refund) and the built lots a bulldoze empties of animals (`evicts`, not undoable).
     const repl = plan.replaced ? ` · replaces ${plan.replaced} zoned lot${plan.replaced === 1 ? "" : "s"}` : "";
+    if (op.kind === "footpath") {
+      const skipped = op.tiles.length - n;
+      const trees = plan.tiles.filter(t => world().terrain[t.i] === TERRAIN.TREE).length;
+      const clearing = trees ? ` · clears ${trees} tree${trees === 1 ? "" : "s"}` : "";
+      return `${name}: ${n} tile${n === 1 ? "" : "s"} · §${plan.cost.toLocaleString()}${skipped ? " · " + skipped + " skipped" : ""}${clearing}${repl}`;
+    }
     const ev = plan.evicts ? ` · turns out ${plan.evicts} lot${plan.evicts === 1 ? "" : "s"} (no undo)` : "";
     const fleet = op.kind === "bulldoze" && plan.tiles.some(t => world().railYards[t.i])
       ? " · removes the yard’s purchased trains and cars" : "";
-    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${boulevardLabel(boulevards)}${repl}${ev}${fleet}`;
+    const paved = op.kind === "road" && plan.tiles.filter(t => world().footpath[t.i]).length;
+    const upgrade = paved ? ` · Paves ${paved} path tile${paved === 1 ? "" : "s"}` : "";
+    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${upgrade}${boulevardLabel(boulevards)}${repl}${ev}${fleet}`;
   }
 
   function refreshCost() {
@@ -334,9 +336,9 @@ export function createInput(canvas, app) {
     if (tile) state.lastHover = tile;
     syncThoughts(tile);
     if (state.drag) {
-      // The pointer can move many times inside a single tile. A road preview
+      // The pointer can move many times inside a single tile. A linear preview
       // changes only at a tile boundary, on Shift, or when the city refreshes.
-      if (state.tool === "road" && tile && state.drag.bx === tile[0] && state.drag.by === tile[1] &&
+      if ((state.tool === "road" || state.tool === "footpath") && tile && state.drag.bx === tile[0] && state.drag.by === tile[1] &&
           state.drag.shift === e.shiftKey) return;
       state.drag.shift = e.shiftKey;
       if (tile) { state.drag.bx = tile[0]; state.drag.by = tile[1]; }
@@ -508,7 +510,7 @@ export function createInput(canvas, app) {
       return;
     }
     if (e.repeat) return;
-    command(key, e);
+    command(e.shiftKey && key === "5" ? "%" : key, e);
   }
   function onKeyUp(e) {
     held.delete(e.code);
@@ -574,6 +576,7 @@ export function createInput(canvas, app) {
     if (state.drag && state.cost) {
       h.drag = { tiles: state.cost.tiles, refused: state.cost.refused };
       if (state.cost.boulevards) h.drag.boulevards = state.cost.boulevards;
+      if (state.tool==="footpath") h.drag.path=true;
     }
     if (!state.drag && state.hover && GHOST_TOOLS.includes(state.tool) && state.mouse.inside) {
       const [tx, ty] = state.hover;

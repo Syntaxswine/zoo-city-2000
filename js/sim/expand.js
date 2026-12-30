@@ -21,6 +21,9 @@ export function expandedCity(source) {
   const data = toPlain(source);
   data.w = data.h = LARGE_SIDE;
   data.outside=region.outside;
+  if (data.safety)
+    data.safety.spots=Object.fromEntries(Object.entries(data.safety.spots).map(([i,n])=>[tile(+i),n]));
+  for (const entry of data.events.log) if (entry.id==="accident") entry.tile=tile(entry.tile);
   if (data.goods) {
     const move = rows => Object.fromEntries(Object.entries(rows).map(([i,o])=>[tile(Number(i)),o]));
     data.goods.inventory=move(data.goods.inventory);

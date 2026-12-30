@@ -46,6 +46,13 @@ const icons = Object.freeze({
     flat(steel, "M7.5 4h1L5 20H3zm8 0h1L21 20h-2Z"),
     flat(gold, "M11.5 4h1v3h-1zM11.3 9h1.4v4h-1.4zM11 15h2v5h-2Z"),
   ],
+  footpath: [
+    shape(leaf, "M2 10 12 5l10 5v9l-10 3-10-3Z"),
+    shape("#e6bc77", "M10 5h4c9 5-9 8 3 15l-5 2-5-1c-5-7 13-11 3-16Z"),
+    line("M12 17l-.5-1.4M10 14l.6-1.2M14 11l.8-1.3", wood),
+    line("M5 4v8"), shape(ivory, "M3 3h6l2 2-2 2H3Z"),
+    line("M18 16l1-3m0 3 1.5-2", pine),
+  ],
   wall: [
     shape("#d68a5e", "M2 6h20v14H2Z"),
     flat(brick, "M3 11h5v4H3zm11-4h7v3h-7zm0 9h7v3h-7Z"),

@@ -123,6 +123,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     terrain: new Uint8Array(n),
     treeCover: new Uint8Array(n), // adjacent trees, derived and never saved
     road: new Uint8Array(n),
+    footpath: new Uint8Array(n), // unpaved pedestrian tiles, independent of roads
     zone: new Uint8Array(n),
     maxTier: new Uint8Array(n).fill(3),
     tier: new Uint8Array(n),
@@ -131,6 +132,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     civicSize: new Uint8Array(n), // anchor side or encoded part offset (see civicAnchorOf)
     burning: new Uint8Array(n),
     responseSites: [], // derived with the station coverage fields
+    safety: {road:0,rail:0,fled:0,fatal:0,market:0,spots:{},waits:{}},
     responses: [],     // active dispatches, including the trip home
     outside: -1,       // designated rail connection, even if its track is cut
     goods: { inventory:{}, runs:[], totals:{} },
@@ -148,6 +150,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     mansion: new Uint8Array(n), // WEALTH (SPEC §9f, sim/wealth.js): 1 on a MANSION's anchor — a 3×3 R block that rose where the address became affluent; 0 everywhere else, and omitted from the save and the hash while it is
     // derived
     roadDist: new Uint8Array(n),
+    walkDist: new Uint8Array(n), // nearest road or path
     pol: new Uint8Array(n),
     lv: new Uint8Array(n),
     traffic: new Uint16Array(n),
@@ -437,6 +440,9 @@ function placeStartingRoad(world) {
 // ---------------------------------------------------------------------------
 
 export const N4 = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
+
+/** Connected pedestrian surfaces. Motor traffic deliberately uses only road. */
+export const isWalkway = (world, i) => !!(world.road[i] || world.footpath[i]);
 
 export function isRoad(world, i) {
   return world.road[i] !== ROAD.NONE;

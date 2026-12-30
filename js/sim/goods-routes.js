@@ -1,14 +1,15 @@
 // A delivery district is measured on public streets. The curb gap is
 // separate from the driving distance and never connects two road graphs.
-import { CIVIC, N4, anchorOf, civicAnchorOf, civicTiles, inBounds, siteTiles } from "./world.js";
+import { CIVIC, N4, ZONE, anchorOf, civicAnchorOf, civicTiles, inBounds, siteTiles } from "./world.js";
 import { KNOBS } from "./rules.js";
-import { doorSearch } from "./fields.js";
+import { doorSearch, walkDoorsOf, served } from "./fields.js";
 import { crossable, computeOcclusion, isBarrier } from "./reach.js";
 import { driveable } from "./refuse.js";
 import { freightDrive } from "./rail-fleet.js";
 
 const cities=new WeakMap();
 const owner=(w,i)=>w.civic[i] ? civicAnchorOf(w,i) : anchorOf(w,i);
+const usable=(w,i,walking)=>driveable(w,i) || (walking && w.footpath[i] && !w.flooded[i] && !w.rubble[i] && !w.burning[i]);
 
 // Per-city scratch and bounded snapshots. A delivery can be requested
 // during a tick, before and after a hazard or commuter recalculation.
@@ -31,7 +32,7 @@ function context(w) {
 function state(w,i) {
   const closed=!!(w.flooded[i] || w.rubble[i] || w.burning[i]);
   const tile=w.big[i]<<24 | w.civicSize[i]<<16 | w.civic[i]<<10 | w.zone[i]<<7 |
-    w.rail[i]<<5 | w.wall[i]<<4 | w.road[i]<<2 | +closed;
+    w.rail[i]<<5 | w.wall[i]<<4 | w.road[i]<<2 | w.footpath[i]<<1 | +closed;
   return tile+w.traffic[i]*4294967296;
 }
 function current(w,entry) {
@@ -57,7 +58,7 @@ function remember(w,c,key,map,watch) {
 
 // Breadth first by road steps. On equally short routes, prefer the one
 // with fewer commuters. All parents of a layer settle before it expands.
-function search(w,start,limit,cost,watch,allowed,end) {
+function search(w,start,limit,cost,watch,allowed,end,walking=false) {
   const roads=new Map(), prev=new Map();
   for (const i of start) { roads.set(i,0); prev.set(i,i); cost[i]=w.traffic[i]; }
   for (const [i,d] of roads) {
@@ -67,7 +68,7 @@ function search(w,start,limit,cost,watch,allowed,end) {
       if (!inBounds(w,x+dx,y+dy)) continue;
       const j=i+dx+dy*w.w;
       watch?.add(j);
-      if ((allowed && !allowed.has(j)) || !driveable(w,j) || !crossable(w,i,j)) continue;
+      if ((allowed && !allowed.has(j)) || !usable(w,j,walking) || !crossable(w,i,j)) continue;
       const prior=roads.get(j), price=cost[i]+w.traffic[j];
       if (prior!==undefined && (prior<d+1 || price>=cost[j])) continue;
       roads.set(j,d+1);
@@ -119,9 +120,11 @@ export function goodsMap(w,site,range,side=0) {
   // Hubs have vehicle bays, so even after an edit they must open directly
   // onto a street. Producers and shops can carry boxes to a nearby curb.
   const hub=side || type===CIVIC.DELIVERY || type===CIVIC.WAREHOUSE;
-  map.doors=doorSearch(source,site,c.seen,{reach:hub ? 1 : reach}).doors.filter(i=>driveable(w,i));
+  const walking=!hub && w._hasFootpaths;
+  const doors=walking ? walkDoorsOf(source,site,c.seen) : doorSearch(source,site,c.seen,{reach:hub ? 1 : reach}).doors;
+  map.doors=doors.filter(i=>usable(w,i,walking));
   if (!map.doors.length) return remember(w,c,key,map,watch);
-  Object.assign(map,search(view,map.doors,range,c.cost,watch));
+  Object.assign(map,search(view,map.doors,range,c.cost,watch,null,null,walking));
   const {roads,lots,curb,gates}=map;
   // A station can touch two separate street grids. Group the reachable
   // tiles once to avoid searching for an impossible journey between
@@ -156,7 +159,7 @@ export function goodsMap(w,site,range,side=0) {
         if (!inBounds(w,x+dx,y+dy)) continue;
         const j=i+dx+dy*w.w;
         watch.add(j);
-        if (w.road[j] || c.seen[j] || isBarrier(view,j) || !crossable(view,i,j)) continue;
+        if (w.road[j] || (walking && w.footpath[j]) || c.seen[j] || isBarrier(view,j) || !crossable(view,i,j)) continue;
         c.seen[j]=1;
         c.nearest[j]=c.nearest[i];
         queue.push(j);
@@ -167,6 +170,9 @@ export function goodsMap(w,site,range,side=0) {
         if (gap>1 && (w.civic[a]===CIVIC.DELIVERY || w.civic[a]===CIVIC.WAREHOUSE)) continue;
         if (w.civic[a]===CIVIC.FREIGHT_YARD) { yards.add(a); continue; }
         const road=c.nearest[j];
+        // Porters may leave a road-served producer on foot. A dirt path
+        // alone cannot turn an isolated factory or farm into a supplier.
+        if (walking && w.footpath[road] && (w.zone[a]===ZONE.I || w.civic[a]===CIVIC.FARM) && !served(w,a)) continue;
         lots.set(a,roads.get(road));
         curb.set(a,road);
       }
