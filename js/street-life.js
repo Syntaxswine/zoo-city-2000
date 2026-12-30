@@ -4,6 +4,7 @@ import { ROAD, YARD_LENGTH, civicHeight } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
 import { marked, stopCars, impatient, streetTime, MONTH } from "./sim/signals.js";
 import { activeTrainCrashes } from "./sim/crossings.js";
+import { patrolView } from "./sim/traffic-stops.js";
 import { along, passingPose, tryPass } from "./overtaking.js";
 import { appendRiskWake } from "./art/risky-driving.js";
 import { isRiskTaker } from "./sim/risk.js";
@@ -135,6 +136,9 @@ export function createStreetLife(world, crossing = () => false) {
   const through = i => clear[i];
   let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
   const departed = new Map();
+  // A driver under observation is drawn once by the shared patrol clock.
+  // Free their ambient slot so an invisible duplicate cannot block traffic.
+  const detained=new Set();
   const passing = new Set(), delivered = new Set();
   let refill = 0, elapsed = 0, requests, signalTime=0;
   let clocked=false, clearance;
@@ -264,6 +268,7 @@ export function createStreetLife(world, crossing = () => false) {
       if (active.has(source.i) || source.stranded) continue;
       const run = plan(source, busy, delivered.has(source.i));
       if (!run) { source.stranded = true; continue; }
+      if (detained.has(run.driverId)) continue;
       if ((returning.size || merging.size) &&
           run.route.some(p => merging.has(p.i) || ((p.inner || p.flow?.inner) && returning.has(p.i)))) continue;
       const incoming = direction(run.route.at(-1).i, run.gate);
@@ -478,11 +483,22 @@ export function createStreetLife(world, crossing = () => false) {
   }
 
   let priority=[];
+  // Witnessed violations follow the city clock. Don't let background
+  // traffic invent a second red-light runner in sight of a free patrol.
+  function watchedSignal(i) {
+    return priority.some(b=>b.r?.kind==="police" && b.r.patrol && !b.stop &&
+      !b.r.offDuty && patrolView(world,Math.round(b.tx)+Math.round(b.ty)*w,i));
+  }
   // Give an approaching engine or squad car the intersection. A car
   // already crossing finishes the move, so the way stays open.
   function giveWay(car) {
     const a=car.pose;
     for (const b of priority) {
+      if (b.stop && (b.stop.phase==="ticket" || b.stop.phase==="pulling")) {
+        const x=b.tx-a.tx,y=b.ty-a.ty, distance=x*a.cos+y*a.sin;
+        if (distance>.45 && distance<1.16 && Math.abs(y*a.cos-x*a.sin)<.29 &&
+            a.cos*b.cos+a.sin*b.sin>.8 && !car.road.turn && !world.rail[car.road.i]) return true;
+      }
       if (!b.priority || Math.abs(a.cos*b.cos+a.sin*b.sin)>.55) continue;
       const dx=b.tx-a.tx, dy=b.ty-a.ty;
       const approach=dx*a.cos+dy*a.sin, closing=-dx*b.cos-dy*b.sin;
@@ -549,7 +565,7 @@ export function createStreetLife(world, crossing = () => false) {
     if (world.byId.size && stopCars(signalTime) && toEdge(car)>.32 &&
         (1-t)*r.length<=.39 && !world.rail[r.i] &&
         marked(world,next) && !marked(world,r.i)) {
-      if (car.pass?.red===next || car.force>0 || impatient(world,next,car.run)) {
+      if (car.pass?.red===next || car.force>0 || (impatient(world,next,car.run) && !watchedSignal(next))) {
         if (!(car.rush>0)) {
           car.honked=elapsed;
           if (isRiskTaker(world,car.run?.driverId)) car.accelerated=elapsed;
@@ -650,6 +666,10 @@ export function createStreetLife(world, crossing = () => false) {
 
   function update(dt,responders=[],at) {
     priority=responders;
+    detained.clear();
+    for (const b of responders) if (b.offender) detained.add(b.stop.driverId);
+    if (detained.size && cars.some(c=>detained.has(c.run?.driverId)))
+      cars=cars.filter(c=>!detained.has(c.run?.driverId));
     clocked=Number.isFinite(at);
     clearance=null;
     frameStart = elapsed;

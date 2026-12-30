@@ -399,6 +399,12 @@ button.tool .label:empty { display: none; }
 #card .service-state.warn { background: #fff4dd; border-color: var(--warn); color: var(--ink); }
 #card .service-state b { color: var(--accent); }
 #card .service-state.warn b { color: var(--warn); }
+#card .traffic-stop .stop-title {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 3px 6px; flex-wrap: wrap; margin-bottom: 3px;
+}
+#card .stop-jump { padding: 3px 7px; min-height: 28px; font-size: 12px; }
+@media (pointer: coarse) { #card .stop-jump { min-height: 36px; } }
 #card .crossing {
   display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; font-size: 12px;
   padding: 5px 0; border-block: 1px solid var(--border); color: var(--accent);

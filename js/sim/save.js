@@ -3,6 +3,7 @@ import { validateGreatWork } from "./great-work.js";
 import { readSafety } from "./crossings.js";
 import { legacyOutside } from "./outside.js";
 import { readResponses } from "./responses.js";
+import { readTrafficStops } from "./traffic-tickets.js";
 import { readAid } from "./aid.js";
 import { POLICIES } from './governance.js';
 // save.js — JSON round trip and the state hash. SPEC §15.
@@ -47,6 +48,7 @@ function canonicalCitizen(c) {
   if (c.parkMonths) out.parkMonths = c.parkMonths;
   if (c.parkTrip) out.parkTrip = c.parkTrip.slice();
   if (c.thefts) out.thefts = c.thefts;
+  if (c.tickets) out.tickets = c.tickets;
   if (c.pen) { out.pen = true; out.penSince = c.penSince || 0; }
   if (c.burgled) out.burgled = true;
   return out;
@@ -83,7 +85,8 @@ export function toPlain(world) {
     households: world.households.filter((h) => !h.gone).map((h) => ({ id: h.id, members: h.members.slice(), home: h.home, species: h.species, surname: h.surname, arrived: h.arrived, notice: h.notice || 0, ...(h.companions ? { companions: true } : {}), ...(h.homed != null && h.homed !== h.arrived ? { homed: h.homed } : {}), ...(h.burnedAt != null ? { burnedAt: h.burnedAt } : {}) })), // companions (SPEC §7.2) only when true, homed only when it differs from arrived, burnedAt only when set (§7.4): a town without them saves and hashes as it did
     campers: world.campers.map((c) => ({ ...c })),
     nextId: world.nextId, nextHouseholdId: world.nextHouseholdId,
-    ...(world.responses.length ? { responses:world.responses.map(r=>({...r,path:r.path.slice()})) } : {}),
+    ...(world.responses.length ? { responses:world.responses.map(r=>({...r,path:r.path.slice(),
+      ...(r.stop ? {stop:{...r.stop,path:r.stop.path.slice()}} : {})})) } : {}),
     ...(world.aid.dispatched ? { aid:JSON.parse(JSON.stringify(world.aid)) } : {}),
     events: JSON.parse(JSON.stringify({ ...world.events, log: world.events.log.slice(-200) })),
     ledger: { ...world.ledger },
@@ -227,6 +230,7 @@ export function fromPlain(o) {
   world.greatWork=validateGreatWork(world,o.greatWork);
   for (const c of world.citizens) if (!Number.isFinite(c.careBonus) || c.careBonus < 0 || c.careBonus > c.deathAge * KNOBS.HEALTH_BONUS_MAX) throw new Error("Invalid health bonus");
   for (const c of world.citizens) {
+    if (!Number.isSafeInteger(c.tickets) || c.tickets < 0) throw new Error("Invalid traffic tickets");
     if (!Number.isInteger(c.treeMonths) || c.treeMonths < 0 || c.treeMonths > KNOBS.TREE_MONTHS) throw new Error("Invalid tree sighting");
     if (!Number.isInteger(c.parkMonths) || c.parkMonths < 0 || c.parkMonths > KNOBS.PARK_MONTHS) throw new Error("Invalid park visit");
     if (c.parkTrip != null) {
@@ -254,6 +258,7 @@ export function fromPlain(o) {
   }
   const jDefaults = world.events.justice;
   world.events = { ...world.events, ...o.events };
+  if ("trafficStops" in world.events) world.events.trafficStops = readTrafficStops(world.events.trafficStops);
   world.responses = readResponses(world,o.responses);
   readAid(world,o.aid);
   if(world.events.governance){

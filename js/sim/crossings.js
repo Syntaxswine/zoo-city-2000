@@ -3,6 +3,8 @@
 import { absent, ROAD } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { isRiskTaker } from "./risk.js";
+import { watchTraffic } from "./traffic-stops.js";
+import { responseProgress, routeOpen } from "./responses.js";
 import { ageYears } from "./census.js";
 import { SPECIES_BY_ID } from "./species.js";
 import { removeCitizen, holdFuneral } from "./citizens.js";
@@ -42,7 +44,9 @@ export function crossingInfo(w,i,fraction=0) {
     gate:level && activeRail ? gateAt(w,i,fraction*MONTH) : 0};
 }
 
-function motorPasses(w,points) {
+function motorPasses(w,points,watch) {
+  const occupied=new Set();
+  for (const r of w.responses) if (r.stop) occupied.add(r.stop.driverId);
   const passes=new Map();
   function record(i,car) {
     if (!points.has(i) || w.road[i]!==ROAD.ROAD || w.wall[i] || w.flooded[i] || w.burning[i]) return;
@@ -71,7 +75,7 @@ function motorPasses(w,points) {
   for (let k=0;k<Math.min(queue.length,64);k++) {
     const source=queue[(k+w.tick)%queue.length];
     const trip=plan(source,busy);
-    if (!trip) continue;
+    if (!trip || occupied.has(trip.driverId)) continue;
     busy.add(trip.stop);
     const {route,origin,freight}=trip;
     const speed=(freight?1.24:1.50)+.36*chance(origin,w.seedNum,53);
@@ -80,8 +84,10 @@ function motorPasses(w,points) {
       const pos=(s+route.length)%route.length;
       const from=route[(pos+route.length-1)%route.length].i;
       const leg=route[pos];
-      if (!points.has(leg.i)) continue;
+      if (!watch && !points.has(leg.i)) continue;
       const car={at:(s-begin)/speed,origin,driverId:trip.driverId,from,model:freight?"lorry":"saloon"};
+      if (watch && car.driverId && !w.rail[leg.i]) watch.see(trip,pos,{...car,speed});
+      if (!points.has(leg.i)) continue;
       if (w.rail[leg.i]) {
         // Only an ordinary through trip can run a railway gate. Private
         // drives and scheduled service vehicles keep their real itinerary.
@@ -125,7 +131,7 @@ const plans=new WeakMap();
 export function crossingPlan(w) {
   const old=plans.get(w);
   if (old && old.tick===w.tick && old.edits===w.log.length && old.state===w.infrastructure &&
-      old.revision===w._roadRevision && old.goods===w.goods && old.safety===w.safety) return old;
+      old.revision===w._roadRevision && old.goods===w.goods && old.safety===w.safety && old.fleet===w.responses) return old;
   const waits={}, risks=[], crashes=[], points=new Set();
   const salt=w.tick^w.seedNum;
   for (const c of w.citizens) {
@@ -164,7 +170,9 @@ export function crossingPlan(w) {
 
   const arrivals=trainArrivals(w);
   for (const a of arrivals) points.add(a.tile);
-  const passes=points.size ? motorPasses(w,points) : null;
+  const patrols=w.responses.filter(r=>r.kind==="police" && r.patrol && !r.stop && !r.offDuty && routeOpen(w,r));
+  const watch=patrols.length ? watchTraffic(w,patrols,responseProgress) : null;
+  const passes=points.size || watch ? motorPasses(w,points,watch) : null;
   const drivers=new Set(), people=new Set(), locations=new Set();
   for (const {c,age,entry,at,rail=false,risky} of risks) {
     const {tile,from}=entry;
@@ -187,7 +195,8 @@ export function crossingPlan(w) {
   }
   const trainCrashes=railEncounters(w,arrivals,passes,drivers,locations);
   const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,
-    goods:w.goods,safety:w.safety,crashes,waits,trainCrashes};
+    goods:w.goods,safety:w.safety,crashes,waits,trainCrashes,fleet:w.responses,
+    sightings:watch?.choose(crashes,trainCrashes)};
   plans.set(w,result);
   return result;
 }
@@ -223,11 +232,11 @@ function settle(w,out,c,scene,assisted) {
 }
 
 export function crossingMonth(w) {
-  const {waits,crashes,trainCrashes}=crossingPlan(w);
+  const {waits,crashes,trainCrashes,sightings}=crossingPlan(w);
   w.safety={...w.safety,waits};
   w.incidents=crashes;
   w.trainIncidents=trainCrashes;
-  const out={notices:[],deaths:0,funerals:0,meetings:[]};
+  const out={notices:[],deaths:0,funerals:0,meetings:[],sightings};
   const address=i=>"("+i%w.w+", "+Math.floor(i/w.w)+")";
   function report(kind,scene,line) {
     out.notices.push(line);

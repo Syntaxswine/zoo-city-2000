@@ -85,7 +85,7 @@ export function citizenDefaults() {
     pen: false,
     penSince: 0,
     fixed: false,
-    record: 0, thefts: 0,
+    record: 0, thefts: 0, tickets: 0,
     wrongful: false,
     wrongedBy: 0,
     exonerated: false,

@@ -1,6 +1,8 @@
 // Emergency motion follows the simulation's road path and month clock.
 // A street edit or a camera turn never resolves an incident.
 import { ROAD } from "./sim/world.js";
+import { crossingPlan } from "./sim/crossings.js";
+import { stopVehicles, paintStopVehicle } from "./traffic-stop-display.js";
 import { responseProgress, routeOpen } from "./sim/responses.js";
 import { viewTile } from "./iso/rotation.js";
 import { toScreen } from "./iso/iso.js";
@@ -54,10 +56,10 @@ export function responsePose(w,r,fraction) {
   let angle=last ? Math.atan2(next.y-back.y,next.x-back.x)
     : w.road[i+w.w] || w.road[i-w.w] ? Math.PI/2 : 0;
   if (r.phase==="return") angle+=Math.PI;
-  if (r.phase==="scene") angle+=Math.PI*clamp((fraction-.76)/.24);
+  if (r.phase==="scene" && (!r.traffic || r.watched)) angle+=Math.PI*clamp((fraction-.76)/.24);
   // Keep the centre clear of both queues when overtaking. Pull to the
   // side at the call, then swing round for the trip home.
-  const curb=.17*clamp(1-(last-distance)*2);
+  const curb=(r.traffic ? .29 : .17)*clamp(1-(last-distance)*2);
   const cos=Math.cos(angle), sin=Math.sin(angle);
   const spraying=r.kind==="fire" && (r.phase==="scene" && fraction<.76 ||
     r.phase==="outbound" && distance===last);
@@ -99,7 +101,12 @@ export function aidPose(w,call,v,fraction) {
 
 export function responding(w,fraction) {
   const vehicles=[];
-  for (const r of w.responses) if (routeOpen(w,r)) vehicles.push(responsePose(w,r,fraction));
+  const sightings=w.responses.some(r=>r.patrol && !r.stop && !r.offDuty) ? crossingPlan(w).sightings : null;
+  for (const r of w.responses) if (routeOpen(w,r)) {
+    const approach=sightings?.get(r.station);
+    if (r.stop || approach) vehicles.push(...stopVehicles(w,r,fraction,approach,point));
+    else vehicles.push(responsePose(w,r,fraction));
+  }
   for (const call of w.aid?.calls || []) {
     for (const v of [call.ambulance,call.cart]) if (v && visible(w,v)) {
       const pose=aidPose(w,call,v,fraction);
@@ -110,7 +117,12 @@ export function responding(w,fraction) {
 }
 
 export function appendResponses(items,w,vehicles,scale,turns,night,time,still) {
-  for (const {r,tx:x,ty:y,angle,liftY,spraying,call,loaded} of vehicles) {
+  for (const vehicle of vehicles) {
+    if (vehicle.stop) {
+      paintStopVehicle(items,w,vehicle,scale,turns,night,still);
+      continue;
+    }
+    const {r,tx:x,ty:y,angle,liftY,spraying,call,loaded}=vehicle;
     const [tx,ty]=viewTile(w,x,y,turns);
     const heading=(Math.round(angle*HEADINGS/(2*Math.PI))+turns*HEADINGS/4+HEADINGS)%HEADINGS;
     const flash=!r.patrol && r.phase!=="return" && (still || (Math.floor(time*4)+r.station)%2===0);

@@ -395,6 +395,7 @@ export const EVENT_TITLES = Object.freeze({
   exonerated: "Exonerated", namedMood: "Exonerated (the town)", raid: "Raid", greensLeague: "The Greens' League", greensMood: "The Greens' League (the march)", licence: "The Butchers' licence",
   mansion: "A mansion rises", estate: "The estate",
   greatWork: "The Great Work",
+  trafficChase: "Police pursuit", trafficTicket: "Traffic ticket", trafficEscape: "Police evasion",
 });
 export const eventTitle = (id) => EVENT_TITLES[id] || id;
 
@@ -426,6 +427,7 @@ const NEWS_EXTRA = Object.freeze([
   ["cold-file", "The file", "bad", false, "crime"],
   // The police's own paperwork, which had no row: into the blotter, no tone, never over the map.
   ["caseWaiting", "CASE WAITING", null, false, "crime"], ["interview", "INTERVIEW", null, false, "crime"], ["collect", "COLLECT", null, false, "crime"],
+  ["trafficChase", "PURSUIT", "bad", true, "crime"], ["trafficTicket", "TICKET", null, false, "crime"], ["trafficEscape", "EVASION", "bad", true, "crime"],
   ["story-obituary", "OBITUARY", "bad", false], ["story-litter", "LITTER", "good", false], ["story-centenary", "CENTENARY", "good", false],
   // The WEDDING had no row until it took its own section (2026-09-27), so it never popped up — story.js offers it to
   // the month's notices, and this column decides. It still does not, and has no tone: whether a wedding should pop up

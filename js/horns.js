@@ -4,6 +4,29 @@ export function honk(pan = 0) {
   return play?.(pan) ?? false;
 }
 
+export function siren(pan=0,chase=false) {
+  return play?.(pan,chase ? 3 : 2) ?? false;
+}
+
+// A hand-switched motor siren. The slotted rotor coasts as the officer
+// releases the switch. Another quick squeeze sustains a pursuit call.
+function patrolBuffer(context,chase) {
+  const rate=24000, duration=chase ? 2.24 : 1.08;
+  const buffer=context.createBuffer(1,Math.ceil(rate*duration),rate);
+  const samples=buffer.getChannelData(0);
+  let phase=0, rpm=0;
+  for (let i=0;i<samples.length;i++) {
+    const t=i/rate, powered=t<.38 || (chase && t>.75 && t<1.39);
+    rpm+=((powered?1:0)-rpm)/(rate*(powered ? .22 : .6));
+    phase+=2*Math.PI*(185+578*rpm)/rate;
+    const edge=Math.min(1,t/.056,(duration-t)/.24);
+    const pulse=Math.sin(phase)+.31*Math.sin(2*phase+.3)+.17*Math.sin(3*phase);
+    samples[i]=.074*edge*rpm*(.94+.06*Math.sin(phase/10))*pulse;
+    if (i>=1440) samples[i]+=.12*samples[i-1440];
+  }
+  return buffer;
+}
+
 // Two short taps of a diaphragm horn, or the winding up and coasting down
 // of a motor-driven klaxon. Bake each waveform once at a modest sample rate.
 function hornBuffer(context, klaxon) {
@@ -78,15 +101,15 @@ export function setupHorns(app) {
     document.defaultView?.addEventListener("pagehide", release);
   }
 
-  play = (pan) => {
+  play = (pan,alert=0) => {
     if (!enabled || context?.state !== "running" || context.currentTime < next ||
         document.hidden || !app.entered || app.paused || app.ui.modalOpen()) return false;
     try {
       // One cooldown for the entire visible street, independent of game speed.
       // A busy junction drops extra requests instead of playing them later.
-      const variant = count % 3 === 1 ? 1 : 0;
+      const variant = alert || (count % 3 === 1 ? 1 : 0);
       const source = context.createBufferSource();
-      source.buffer = clips[variant] ??= hornBuffer(context, variant);
+      source.buffer = clips[variant] ??= alert ? patrolBuffer(context,alert===3) : hornBuffer(context, variant);
       source.playbackRate.value = [1, .98, .89, 1.06, .93][count % 5];
       const level = context.createGain();
       source.connect(level);

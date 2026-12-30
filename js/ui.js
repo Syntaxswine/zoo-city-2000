@@ -41,6 +41,8 @@ import { goodsReport } from "./sim/goods.js";
 import { roadTarget } from "./sim/outside.js";
 import { RESPONSE_RANGE } from "./sim/response-routes.js";
 import { responseETA } from "./sim/responses.js";
+import { SIGHT, stopAt } from "./sim/traffic-stops.js";
+import { TRAFFIC_FINE, PURSUIT_FINE } from "./sim/traffic-tickets.js";
 import { boulevardMap, section, SIX } from "./boulevards.js";
 import { parkCapacity, parkMood, parkRoster, activeVisit, visitStage, parkRoutes } from "./sim/parks.js";
 import { passesTree, treeMood } from "./sim/walks.js";
@@ -1061,18 +1063,74 @@ export function createUI(app) {
     }
   }
 
-  function stationStatus(w, scope, rep, head, lines) {
+  function addDriver(w, panel, id) {
+    const driver = id > 0 && w.byId.get(id);
+    if (!driver) return;
+    const row = el("div", "route-driver"), link = personLink(driver);
+    link.classList.add("driver-link");
+    link.dataset.driver = String(driver.id);
+    row.append(el("span","dim","Driver"),link);
+    if (isRiskTaker(w,driver.id)) row.append(riskTag());
+    panel.append(row);
+  }
+
+  // A stop follows the driver across cards. Use the original violation
+  // as a stable map link even while both vehicles are moving.
+  function trafficPanel(w, run, from, pinned) {
+    const { driverId, tile, reason, phase, fled } = run.stop;
+    const xy = i => `(${i % w.w}, ${Math.floor(i / w.w)})`;
+    const fine = money(fled ? PURSUIT_FINE : TRAFFIC_FINE);
+    const heading = phase === "chase" ? "Police pursuit"
+      : phase === "escape" ? "Driver escaped"
+      : phase === "ticket" ? (fled ? `Caught · ${fine} fine` : `Ticket issued · ${fine}`)
+      : "Traffic stop · Pulling over";
+    const box = el("div","service-state traffic-stop");
+    box.classList.toggle("warn",phase === "chase" || phase === "escape");
+    const top = el("div","stop-title");
+    top.append(el("b","",heading));
+    if (pinned) {
+      const toStation = from === "road", dest = toStation ? run.station : tile;
+      const jump = el("button","stop-jump",toStation ? "Station" : "Show road");
+      jump.type = "button";
+      jump.title = (toStation ? "Police station" : "Traffic violation") + " at " + xy(dest);
+      jump.addEventListener("click", () => {
+        if (world() !== w || !w.responses.some(r => r.station === run.station &&
+            r.stop?.driverId === driverId && r.stop.tile === tile)) return;
+        inspectAt(w,dest);
+        $("#clearPin")?.focus({preventScroll:true});
+      });
+      top.append(jump);
+    }
+    const violation = reason === "red" ? "Ran a red light" : "Reckless driving";
+    let detail = `${violation} at ${xy(tile)}`;
+    if (phase === "escape") detail += " · Evasion case opened";
+    if ((phase === "chase" || phase === "pulling") && run.target !== tile)
+      detail += " · Heading to " + xy(run.target);
+    box.append(top,el("div","",detail));
+    if (pinned && from !== "driver") addDriver(w,box,driverId);
+    return box;
+  }
+
+  function stationStatus(w, scope, rep, head, lines, pinned) {
     const { kind, roads, prevention, run } = scope;
     const { vehicle, effect, radius } = STATIONS[kind];
     const reach = `${plural(roads.size, "road tile")} within ${RESPONSE_RANGE} steps`;
     let state = "On standby", detail = reach;
-    if (run) {
+    if (run?.stop) {
+      lines.push(trafficPanel(w,run,"station",pinned));
+    } else if (run) {
       const xy = `(${run.target % w.w}, ${Math.floor(run.target / w.w)})`;
-      const call = run.patrol ? "Patrol" : kind === "fire" ? "Fire" : "Incident";
       const returning = run.phase === "return";
-      state = returning ? "Returning" : run.phase === "outbound" ? (run.patrol ? "Patrolling" : "En route")
-        : run.patrol ? "On patrol" : kind === "fire" ? "Fighting fire" : "Investigating";
-      detail = returning ? `From ${xy}` : `${call} at ${xy}`;
+      if (returning) {
+        state = "Returning";
+        detail = "From " + xy;
+      } else if (run.patrol) {
+        state = run.traffic ? "Traffic patrol" : "High-crime patrol";
+        detail = (run.phase === "outbound" ? "Heading to " : "Watching ") + xy;
+      } else {
+        state = run.phase === "outbound" ? "En route" : kind === "fire" ? "Fighting fire" : "Investigating";
+        detail = (kind === "fire" ? "Fire at " : "Incident at ") + xy;
+      }
       if (run.phase !== "scene") {
         const eta = responseETA(run);
         detail += ` · ${plural(eta, "month")} to ${returning ? "station" : run.patrol ? "patrol stop" : "scene"}`;
@@ -1082,7 +1140,7 @@ export function createUI(app) {
       detail = "Restore an open road at a station door to dispatch vehicles.";
     }
     head.append(el("span", "", `  jobs ${rep.staff}/${rep.jobs}`));
-    lines.push(serviceStatus(`${vehicle} · ${state}`, detail, !run && !roads.size));
+    if (!run?.stop) lines.push(serviceStatus(`${vehicle} · ${state}`, detail, !run && !roads.size));
     if (run) lines.push(el("div", "", reach));
     const local = prevention.size ? `${effect} reaches ${radius} tiles from the station` +
       (kind === "police" ? `, strongest within ${KNOBS.POLICE_NEAR}.` : ".") : `${effect} needs road access.`;
@@ -1223,7 +1281,7 @@ export function createUI(app) {
     else if (info.danger !== "Low") lines.push(el("div", "dim", "A separate footpath can keep walkers away from traffic."));
   }
 
-  function cardForTile(i, pinned, trips, station, crossing) {
+  function cardForTile(i, pinned, trips, station, crossing, traffic) {
     const w = world();
     const rep = lotReport(w, i);
     const railSite = isRailYard(rep.civic);
@@ -1292,7 +1350,8 @@ export function createUI(app) {
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
-    if (station) stationStatus(w, station, rep, head, lines);
+    if (station) stationStatus(w, station, rep, head, lines, pinned);
+    else if (traffic) lines.push(trafficPanel(w,traffic,"road",pinned));
     if (w.road[i] || w.rail[i] || rep.civic === CIVIC.HOSPITAL || rep.civic === CIVIC.MARKET) {
       for (const call of aidReport(w).calls) {
         if (call.tile === i || call.ambulance?.station === site || call.cart?.station === site)
@@ -1319,7 +1378,8 @@ export function createUI(app) {
       // tripsAt lists routes using this street. Show a single named route
       // when possible, without implying the vehicle is on this tile now.
       const onRoad = pinned && w.road[i];
-      const run = (onRoad && trips.find(t => t.driverId > 0 && w.byId.has(t.driverId))) || trips[0];
+      const run = (onRoad && trips.find(t => traffic ? t.driverId === traffic.stop.driverId
+        : t.driverId > 0 && w.byId.has(t.driverId))) || trips[0];
       const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
       const title = run.freight ? "Commercial truck" : "Household car";
       const line = w.road[i] ? `${xy(run.origin)} ↔ ${xy(run.destination)}`
@@ -1330,15 +1390,7 @@ export function createUI(app) {
         const counts=[trucks && plural(trucks,"truck"),trips.length>trucks && plural(trips.length-trucks,"car")];
         route = serviceStatus(`Active routes · ${counts.filter(Boolean).join(" · ")}`,`${run.purpose} · ${line}`);
       } else route = serviceStatus(`${title} · ${run.purpose}`,line);
-      const driver = onRoad && run.driverId > 0 && w.byId.get(run.driverId);
-      if (driver) {
-        const row = el("div", "route-driver"), link = personLink(driver);
-        link.classList.add("driver-link");
-        link.dataset.driver = String(driver.id);
-        row.append(el("span","dim","Driver"),link);
-        if (isRiskTaker(w,driver.id)) row.append(riskTag());
-        route.append(row);
-      }
+      if (onRoad && !traffic) addDriver(w,route,run.driverId);
       lines.push(route);
     }
     const loss = s?.refuse?.penalty[site];
@@ -1697,7 +1749,7 @@ export function createUI(app) {
     return memoryMeter("Park visit","bench",caption,months,full,hint);
   }
 
-  function cardForCitizen(id, wk, pinned, target, justSeen) {
+  function cardForCitizen(id, wk, pinned, target, justSeen, traffic) {
     const w = world();
     const lines = [];
     const c = w.byId?.get(id);
@@ -1721,6 +1773,8 @@ export function createUI(app) {
       if (app.starIds) title.append(personActions(id));
       head.append(residentPortrait(w, c, y), title);
       lines.push(head);
+      if (traffic) lines.push(trafficPanel(w,traffic,"driver",pinned));
+      if (c.tickets) lines.push(el("div","dim","Lifetime traffic tickets · " + c.tickets.toLocaleString()));
       if (w.patients?.has(id)) {
         const call = aidReport(w).calls.find(c => c.id === id);
         if (call) lines.push(incidentPanel(w, call, null, pinned));
@@ -1854,7 +1908,11 @@ export function createUI(app) {
     // monthly settlement. Reading the inspector never changes the city.
     const person = info?.citizen != null && w.byId.get(info.citizen);
     const justSeen = !!person && passesTree(w, person, (app.acc || 0) * app.speed);
-    const dispatchKey = run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}` : "";
+    const traffic = run?.stop ? run : person ? w.responses?.find(r => r.stop?.driverId === person.id)
+      : info?.pinned && tile != null && w.road[tile] ? stopAt(w,tile,(app.acc || 0) * (app.speed || 1) / KNOBS.MONTH_SECONDS) : null;
+    const stop = traffic?.stop;
+    const dispatchKey = stop ? [traffic.station,traffic.target,stop.tile,stop.driverId,stop.reason,stop.phase,stop.fled].join("/")
+      : run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}/${!!run.traffic}` : "";
     const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
@@ -1865,6 +1923,7 @@ export function createUI(app) {
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
     // Keep focus on the pinned action through monthly updates.
     const actionSelector = document.activeElement?.classList?.contains("aid-jump") ? ".aid-jump"
+      : document.activeElement?.classList?.contains("stop-jump") ? ".stop-jump"
       : document.activeElement?.classList?.contains("work-return") ? ".work-return"
       : document.activeElement?.classList?.contains("rail-manage") ? ".rail-manage"
       : document.activeElement?.parentElement?.classList?.contains("market-pen") ? "summary"
@@ -1899,8 +1958,8 @@ export function createUI(app) {
       dom.card.append(el("div", "dim", "Hover for details. Use Inspect (I) to pin a lot or citizen."));
       return;
     }
-    const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target, justSeen)
-      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station, crossing);
+    const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target, justSeen, traffic)
+      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station, crossing, traffic);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
@@ -2026,6 +2085,13 @@ export function createUI(app) {
       el("p", "", `When choosing an offender from eligible adults, the game gives a risk-taker ${RISK_CRIME_WEIGHT}× their usual weight. It tracks actual offences separately.`),
       el("p", "", "Pin a road to inspect a driver on an active route when a name is available."));
     body.append(risk);
+    const patrol = el("details","guide");
+    patrol.append(el("summary","","Traffic patrols & pursuits"),
+      el("p","","Between calls, each station’s police car patrols busy junctions or high-crime areas."),
+      el("p","",`Officers can spot a driver running a red light or driving recklessly up to ${SIGHT} tiles away along a straight, open road. Bends and barriers block their view.`),
+      el("p","",`Most drivers pull over and pay ${money(TRAFFIC_FINE)}. Risk-takers may flee if there’s enough open road ahead. A driver caught after a pursuit pays ${money(PURSUIT_FINE)} in total. A getaway opens an evasion case.`),
+      el("p","","Pin the station, driver or road at the incident to follow a stop. Traffic tickets appear separately from a resident’s criminal record. Census totals include tickets issued after a pursuit."));
+    body.append(patrol);
     const greenery = el("details", "guide");
     greenery.append(el("summary", "", "Trees, walks & park benefits"),
       el("p", "", `Pin a resident to see their Seen a tree bar. Walking past a tree on a commute or a stroll refills it, even on a diagonal. The bonus starts at +${KNOBS.TREE_MOOD} mood and fades over ${KNOBS.TREE_MONTHS} months. Another sighting refreshes it. Train rides do not count.`),
@@ -2071,7 +2137,7 @@ export function createUI(app) {
       el("h3", "", "Fire and police stations (F and P)"),
       el("p", "", `Place a 3×3 station beside a road. Each has one fire engine or police car. Teal roads show the ${RESPONSE_RANGE}-step driving range from station doors. Pale teal marks land served by those roads. Inspect a station to follow its vehicle’s route in gold.`),
       el("p", "", `The outline marks local prevention. Fire risk falls within ${KNOBS.FIRE_RADIUS} tiles of a fire station. Police deter crime within ${KNOBS.POLICE_RADIUS} tiles, most strongly within ${KNOBS.POLICE_NEAR}. Walls block this coverage unless a tunnel lets it through.`),
-      el("p", "", "Fire crews stop a blaze from spreading when they arrive. Police on scene guard against burglary and improve the chance of an arrest on an open case. Between calls, police can patrol high-crime areas."),
+      el("p", "", "Fire crews stop a blaze from spreading when they arrive. Police on scene guard against burglary and improve the chance of an arrest on an open case. Between calls, police can patrol busy junctions or high-crime areas."),
       el("p", "dim", "Stations can dispatch with vacant jobs. A vehicle returns to the station before taking another call."),
       el("h3", "", "Dump (J)"),
       el("p", "", `One 9×9 dump handles disposal for the whole city. Place it against a road away from homes. The red area shows where land value falls, by up to ${KNOBS.LV_DUMP} points over ${KNOBS.DUMP_RADIUS} tiles. The loss continues while the dump is closed.`),
@@ -2318,6 +2384,13 @@ export function createUI(app) {
       tr("industrial demand from trade", f2(goods.demand));
     }
     const safety = w.safety;
+    const stops = w.events.trafficStops;
+    if (stops || c.policeStations) {
+      heading("Traffic enforcement · since founding");
+      tr("tickets issued", (stops?.tickets || 0).toLocaleString());
+      tr("pursuits started", (stops?.chases || 0).toLocaleString());
+      tr("drivers caught / escaped", `${(stops?.caught || 0).toLocaleString()} / ${(stops?.escaped || 0).toLocaleString()}`);
+    }
     if (safety.trainCars || c.railTiles) {
       heading("Level crossings · since founding");
       tr("train–vehicle collisions", (safety.trainCars || 0).toLocaleString());

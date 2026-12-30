@@ -23,7 +23,8 @@ export function expandedCity(source) {
   data.outside=region.outside;
   if (data.safety) for (const key of ["spots","trainSpots"])
     data.safety[key]=Object.fromEntries(Object.entries(data.safety[key]).map(([i,n])=>[tile(+i),n]));
-  for (const entry of data.events.log) if (entry.id==="accident" || entry.id==="ambulance" || entry.id==="trainCollision" || entry.id==="greatWork") entry.tile=tile(entry.tile);
+  for (const entry of data.events.log) if (entry.id==="accident" || entry.id==="ambulance" || entry.id==="trainCollision" || entry.id==="greatWork" ||
+      ["trafficChase","trafficTicket","trafficEscape"].includes(entry.id)) entry.tile=tile(entry.tile);
   for (const call of data.aid?.calls || []) {
     call.tile=tile(call.tile);
     for (const vehicle of [call.ambulance,call.cart]) if (vehicle) {
@@ -66,6 +67,11 @@ export function expandedCity(source) {
     r.station=tile(r.station);
     r.target=tile(r.target);
     r.path=r.path.map(tile);
+    if (r.stop) {
+      r.stop.path=r.stop.path.map(tile);
+      r.stop.tile=tile(r.stop.tile);
+      r.stop.origin=tile(r.stop.origin);
+    }
   }
   for (const group of [data.campers, data.events.files, data.events.arrests, data.events.centenaries])
     for (const entry of group || []) if ("tile" in entry) entry.tile = tile(entry.tile);

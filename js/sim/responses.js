@@ -2,6 +2,7 @@
 // frame rate, the current camera, or whether a vehicle is visible.
 import { CIVIC, anchorOf, footprintOf } from "./world.js";
 import { KNOBS } from "./rules.js";
+import { SIGHT, RUN, advanceStop, chaseOpen, stopProgress, takeStop, trafficBeat } from "./traffic-stops.js";
 import { driveable } from "./refuse.js";
 import { crossable } from "./reach.js";
 import { responseMap, responsePath, RESPONSE_RANGE } from "./response-routes.js";
@@ -10,6 +11,7 @@ const speed=r=>r.kind==="fire" ? 6 : 4; // road steps per month
 const type=kind=>kind==="fire" ? CIVIC.FIRE : CIVIC.POLICE;
 
 export function responseETA(r) {
+  if (r.stop && r.phase==="outbound") return r.stop.duration-r.stop.elapsed;
   if (r.phase==="scene") return 0;
   const remaining=r.phase==="return" ? r.progress : r.path.length-1-r.progress;
   return Math.max(1,Math.ceil(remaining/speed(r)));
@@ -17,6 +19,7 @@ export function responseETA(r) {
 
 // Share the exact clock between monthly resolution and interpolated travel.
 export function responseProgress(r,fraction) {
+  if (r.stop) return stopProgress(r,fraction).police;
   const delta=Math.min(1,Math.max(0,fraction))*speed(r);
   if (r.phase==="return") return Math.max(0,r.progress-delta);
   if (r.phase==="outbound") return Math.min(r.path.length-1,r.progress+delta);
@@ -24,7 +27,7 @@ export function responseProgress(r,fraction) {
 }
 
 export function routeOpen(w,r) {
-  if (w.civic[r.station]!==type(r.kind)) return false;
+  if (w.civic[r.station]!==type(r.kind) || !chaseOpen(w,r)) return false;
   const end=r.phase==="return" ? r.progress : r.path.length-1;
   for (let k=0;k<=end;k++) {
     const i=r.path[k];
@@ -40,11 +43,18 @@ function fileFor(w,r) {
 
 // Complete the previous interval before fire spread and investigation.
 // Returning vehicles keep their station busy until they are home again.
-export function advanceResponses(w) {
+export function advanceResponses(w,sightings,notices=[]) {
   if (!w.responses.length) return;
   w.responses=w.responses.filter(r=>{
     if (w.civic[r.station]!==type(r.kind)) return false;
+    if (r.stop) return routeOpen(w,r) && advanceStop(w,r,notices);
+    const sighting=sightings?.get(r.station);
+    if (sighting && r.patrol && routeOpen(w,r) && takeStop(w,r,sighting,notices)) return true;
     if (r.phase==="scene") {
+      if (r.traffic && !r.watched && routeOpen(w,r)) {
+        r.watched=true;
+        return true;
+      }
       r.phase="return";
       return routeOpen(w,r);
     }
@@ -54,7 +64,7 @@ export function advanceResponses(w) {
       return r.progress>0;
     }
     const file=r.kind==="police" && !r.patrol && fileFor(w,r);
-    const stillNeeded=r.kind==="fire" ? w.burning[r.target] : r.patrol ? w.tier[r.target] : file;
+    const stillNeeded=r.kind==="fire" ? w.burning[r.target] : r.traffic ? driveable(w,r.target) : r.patrol ? w.tier[r.target] : file;
     if (!stillNeeded) {
       r.phase="return";
       return r.progress>0 && routeOpen(w,r);
@@ -138,6 +148,10 @@ export function dispatchResponses(w) {
       }
     }
     if (target>=0) send(station,"police",target,{patrol:true});
+    else {
+      const beat=trafficBeat(w,station,access(station),reserved.police);
+      if (beat>=0) send(station,"police",beat,{patrol:true,traffic:true});
+    }
   }
 }
 
@@ -147,14 +161,37 @@ export function readResponses(w,entries) {
   if (entries==null) return [];
   const sites=new Set(), tile=i=>Number.isInteger(i) && i>=0 && i<w.w*w.h;
   if (!Array.isArray(entries) || entries.length>w.w*w.h) throw Error("Invalid emergency fleet");
+  const drivers=new Set();
+  const chain=(path,max)=>Array.isArray(path) && path.length>0 && path.length<=max &&
+    path.every((i,k)=>tile(i) && (!k || Math.abs(i%w.w-path[k-1]%w.w)+
+      Math.abs(Math.floor(i/w.w)-Math.floor(path[k-1]/w.w))===1));
   return entries.map(r=>{
     if (!r || !["fire","police"].includes(r.kind) || !tile(r.target) ||
         !tile(r.station) || sites.has(r.station) || !["outbound","scene","return"].includes(r.phase) ||
-        !Array.isArray(r.path) || r.path.length<1 || r.path.length>RESPONSE_RANGE+1 ||
-        !Number.isInteger(r.progress) || r.progress<0 || r.progress>=r.path.length ||
-        r.path.some((i,k)=>!tile(i) || (k && Math.abs(i%w.w-r.path[k-1]%w.w)+
-          Math.abs(Math.floor(i/w.w)-Math.floor(r.path[k-1]/w.w))!==1))) throw Error("Invalid emergency route");
+        r.traffic && (r.kind!=="police" || !r.patrol) ||
+        !chain(r.path,RESPONSE_RANGE+1+(r.stop || r.traffic && r.phase==="return" ? SIGHT+RUN : 0)) ||
+        !Number.isInteger(r.progress) || r.progress<0 || r.progress>=r.path.length)
+      throw Error("Invalid emergency route");
     sites.add(r.station);
+    if (r.stop!=null) {
+      const s=r.stop, integer=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
+      const moving=s.phase==="chase" || s.phase==="pulling";
+      const gap=s.slipped ? 3 : 1;
+      if (!r.traffic || !integer(s.driverId,1,Number.MAX_SAFE_INTEGER) || drivers.has(s.driverId) ||
+          !tile(s.origin) || !["saloon","lorry"].includes(s.model) || !["red","reckless"].includes(s.reason) ||
+          typeof s.fled!=="boolean" || typeof s.slipped!=="boolean" || (s.slipped && !s.fled) ||
+          r.phase!==(moving?"outbound":"scene") ||
+          s.phase!==(moving ? s.fled?"chase":"pulling" : s.slipped?"escape":"ticket") ||
+          !integer(s.duration,1,6) || !integer(s.elapsed,0,moving?s.duration-1:s.slipped?0:2) ||
+          !integer(s.start,0,Math.min(RESPONSE_RANGE,r.progress)) || !Number.isFinite(s.head) ||
+          s.head<0 || s.head>3 || !chain(s.path,RUN+7) || !integer(s.cross,1,3) ||
+          !integer(s.end,s.cross+Math.max(2,gap),Math.min(s.cross+RUN,s.path.length-1)) ||
+          s.end-s.cross<=s.head || s.path[s.cross]!==s.tile || s.path[s.end]!==r.target ||
+          r.path.at(-1)!==s.path[s.end-gap] || Math.round(stopProgress(r,0).police)!==r.progress)
+        throw Error("Invalid traffic stop");
+      drivers.add(s.driverId);
+      return {...r,path:r.path.slice(),stop:{...s,path:s.path.slice()}};
+    }
     return {...r,path:r.path.slice()};
   });
 }

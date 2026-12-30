@@ -1664,16 +1664,18 @@ function cameraJusticeWorld(){
   check("rail: bulldozing the far station leaves the line but nobody alights — the commute walks", rb.ok && F.rail[at(px + 13, py + 1)] === 0 && !!ride3 && !rides(ride3.path) && ride3.cost === walkOnly, `cost ${ride3 && ride3.cost}`);
   undo(F);
   // The larger civic campuses occupy the east/south side. Route this test's
-  // shortcut around the north/west, with platforms beside opposite corners.
+  // shortcut around the north/west. Patrol duty changes which residents
+  // work where. Link the west residential frontage to the north shops
+  // so this fixture still exercises the boarding and riding decisions.
   const G = load(save(A.world));
   apply(G, { kind: "cheat", amount: KNOBS.CHEAT_MAX });
   const sx = G.start.tx, sy = G.start.ty;
   const gat = (x, y) => y * G.w + x;
   apply(G, { kind: "bulldoze", x0: sx-5, y0: sy-5, x1: sx-5, y1: sy-5 });
-  const col = []; for (let y = sy - 5; y <= sy + 3; y++) col.push(gat(sx - 5, y));
-  const row = []; for (let x = sx - 5; x <= sx - 3; x++) row.push(gat(x, sy - 5));
+  const col = []; for (let y = sy - 5; y <= sy + 2; y++) col.push(gat(sx - 5, y));
+  const row = []; for (let x = sx - 5; x <= sx - 1; x++) row.push(gat(x, sy - 5));
   const l1 = apply(G, { kind: "rail", tiles: col }), l2 = apply(G, { kind: "rail", tiles: row });
-  const g1 = apply(G, { kind: "station", tx: sx - 3, ty: sy - 5 }), g2 = apply(G, { kind: "station", tx: sx - 5, ty: sy + 3 });
+  const g1 = apply(G, { kind: "station", tx: sx - 1, ty: sy - 5 }), g2 = apply(G, { kind: "station", tx: sx - 5, ty: sy + 2 });
   check("rail: the scripted city takes a line and two stations", l1.ok && l2.ok && g1.ok && g2.ok, [l1, l2, g1, g2].map((r) => r.reason || r.cost).join(", "));
   let trafficBefore = 0; for (let i = 0; i < G.w * G.h; i++) trafficBefore += G.traffic[i];
   tick(G); // the rail ops invalidated every path; this tick's census runs before the job search rebuilds them
@@ -5616,14 +5618,14 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
 {
   const { newsRows, FILTERS, monthFlashes, createNews } = await import("../js/news.js");
   const CEV = await import("../js/sim/events.js");
-  const CRIME_LEADS = ["HEIST", "RAID", "KILLING", "BURGLARY", "SOLD", "CELLS", "TAKEN IN", "HOME", "RELEASED", "EXONERATED", "COLD", "IDENTIFIED", "THE STREET", "TRESPASS", "The file", "CASE WAITING", "INTERVIEW", "COLLECT"];
+  const CRIME_LEADS = ["HEIST", "RAID", "KILLING", "BURGLARY", "SOLD", "CELLS", "TAKEN IN", "HOME", "RELEASED", "EXONERATED", "COLD", "IDENTIFIED", "THE STREET", "TRESPASS", "The file", "CASE WAITING", "INTERVIEW", "COLLECT", "PURSUIT", "TICKET", "EVASION"];
   check("news crime: the blotter's leads, spelt out here, are the roster's, in its order (the summary ranks by it)",
     JSON.stringify(CEV.CRIME_LEADS) === JSON.stringify(CRIME_LEADS), CEV.CRIME_LEADS.join(","));
   // The section IS the line's lead, so a grep over the producers' line templates is the right tool: every lead the
   // police, the courts and the street write must read as crime, and no other producer's may (the roster's RAID and
   // HEIST excepted — events.js writes the police's raids and a heist among its weather).
   const leadsOf = (f) => [...new Set([...readFileSync(path.join(ROOT, f), "utf8").matchAll(/[`"']([A-Z][A-Z0-9'’ ]*[A-Z0-9]) —/g)].map((m) => m[1]))];
-  const police = ["js/sim/justice.js", "js/sim/police-actions.js", "js/sim/street.js"].flatMap(leadsOf);
+  const police = ["js/sim/justice.js", "js/sim/police-actions.js", "js/sim/street.js", "js/sim/traffic-tickets.js"].flatMap(leadsOf);
   const others = ["js/sim/story.js", "js/sim/tick.js", "js/sim/citizens.js", "js/sim/meat.js", "js/sim/events.js", "js/sim/ops.js", "js/sim/wealth.js", "js/sim/landmarks.js"]
     .flatMap(leadsOf).filter((l) => l !== "RAID" && l !== "HEIST");
   const isCrime = (l) => CEV.TICKER_CRIME.test(`${l} — x`);
@@ -5632,7 +5634,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       && CEV.TICKER_CRIME.test("The file on the burglary at (4,4) closed after 6 months. Ranpa Howell (wolf) was never charged."),
     `${police.length} police leads, not crime: ${police.filter((l) => !isCrime(l)).join(",") || "none"} · ${others.length} others, crime: ${others.filter(isCrime).join(",") || "none"}`);
   // On a real feed — the suite city's own — a row is crime exactly when its producer is the police's.
-  const CRIME_IDS = new Set(["arrest", "released", "home", "killing", "burglary", "cold", "street", "raid", "heist", "interview", "police-collection", "identified", "exonerated"]);
+  const CRIME_IDS = new Set(["arrest", "released", "home", "killing", "burglary", "cold", "street", "raid", "heist", "interview", "police-collection", "identified", "exonerated", "trafficChase", "trafficTicket", "trafficEscape"]);
   const feed = newsRows(A.world);
   const idOf = (r) => r.id.replace(/:.*$/, "");
   const crimeRows = feed.filter((r) => r.crime), kinds = new Set(crimeRows.map(idOf));

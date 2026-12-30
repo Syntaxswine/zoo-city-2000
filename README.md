@@ -317,7 +317,7 @@ ends back at the address that sent it.
 At a tight corner, cars, delivery trucks and garbage trucks can back up
 to let another driver through. Some honk and edge into the gap. A long
 queue keeps its vehicles, even when a train is blocking the crossing.
-To silence the horns, switch off **Traffic horns** in **Menu → Options**.
+To silence traffic, switch off **Traffic horns & sirens** in **Menu → Options**.
 The little lettering above the bonnet stays visible with the sound off.
 
 Street animation leaves city finances, traffic calculations and saved
@@ -443,6 +443,17 @@ Arrival gives the investigation a one-time 40 percentage point boost
 to the chance of arrest, capped at 95%. Between calls a squad car can
 patrol a high-crime building and prevent a burglary while on scene.
 The **O** layer shows crime in red and local police cover in blue.
+
+**Traffic stops.** Free squads watch busy junctions between calls.
+An officer can spot a driver running a red light or swerving recklessly
+up to three tiles away on a straight, open road. Follow the flashing
+red lamp or pin the road, station or driver. A routine ticket costs §5
+and stays off the driver’s criminal record.
+
+With room to run, a risk-taker has a 30% chance of trying to escape.
+A head start and an open road help. Traffic gives the squad time to catch
+up. A driver caught after a pursuit pays §20 in total. A getaway opens
+an evasion case. Find individual stops in **News** and totals in **Census**.
 
 **Access.** Homes, shops and passenger stations can use a road or
 footpath within three tiles of any part of the site. A station needs a clear

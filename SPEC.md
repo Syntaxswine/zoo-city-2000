@@ -1273,7 +1273,7 @@ drive 12 connected road steps, observing tunnel direction, bridge access
 and closed roads. A reachable street serves lots within ROAD_REACH.
 The build tool and pinned inspector use this same map. A gold line shows
 the active route. Travel, time on scene and the return trip persist
-through saves and map expansion. Crews spend one month at the scene.
+through saves and map expansion. Fire crews spend one month at the scene.
 An occupied station becomes available again when its vehicle returns.
 
 A squad car travels four steps per month. Open cases take priority over
@@ -1282,6 +1282,20 @@ capped at 0.95. An idle station periodically checks for reachable
 addresses above CRIME_HIGH and sends its car to the highest one.
 Police on scene prevent burglary at that address. The citywide force
 continues investigating open files outside driving range.
+
+If no high-crime address needs a guard, a free car can watch a busy
+road or junction for two months. A squad on patrol can witness reckless
+swerves in congestion or red-light violations up to three unobstructed
+road tiles away in a straight line. The crossing simulation samples up
+to 64 motor origins per month. Only named drivers qualify. Crashes take
+priority. A ticket requires a clear route to a safe kerb beyond the
+intersection. The same events occur off camera and survive a reload.
+
+With three or more tiles left to run, a risk-taker has a 30% chance to
+flee. The patrol follows the road for up to 11 tiles. Lead, speed and
+congestion determine whether the driver can get away. A stop adds §5 to
+fines, or §20 total after a pursuit, without a criminal record. A getaway
+opens an evasion case. The squad returns to its station after the stop.
 
 ```
 fireCov(i)   = 1 within Chebyshev 6 of ANY TILE of a fire station — a 3×3 covers a 15×15 square centred on itself

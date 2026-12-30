@@ -106,8 +106,10 @@ export function tick(world) {
   const bud = budgetTick(world);
   notices.push(...bud.notices);
   // 7. events
-  advanceResponses(world);
+  const trafficNotices=[];
+  advanceResponses(world,streetLosses.sightings,trafficNotices);
   const evNotices = eventsTick(world, cen, dem);
+  evNotices.unshift(...trafficNotices);
   notices.push(...evNotices);
   // 7c. AND AGAIN, because eventsTick moves the ground too: a fire razes
   // buildings and a sinkhole opens new WATER, both of them things
