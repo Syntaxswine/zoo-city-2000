@@ -8,6 +8,9 @@ import { boulevardMap, section, taperMap, taperProgress } from "./boulevards.js"
 import { DECK_TOP } from "./art/roads.js";
 import { HEADINGS, roadPatch } from "./art/motorcars.js";
 import { emergencyNozzle, emergencyVehicle } from "./art/emergency.js";
+import { aidVehicle, aidMarker } from "./art/ambulance.js";
+import { aidPosition } from "./sim/aid.js";
+import { aidRouteOpen } from "./sim/aid-routes.js";
 
 const clamp=n=>Math.max(0,Math.min(1,n));
 
@@ -63,18 +66,56 @@ export function responsePose(w,r,fraction) {
     steam:r.phase==="scene" ? clamp((1-fraction)*3) : 0};
 }
 
+// A route can be severed between ticks. Recheck on edits, never flood
+// the network per frame, and leave the actual decision to the simulation.
+const checked=new WeakMap();
+function visible(w,v) {
+  const entry=checked.get(v);
+  if (entry && entry.tick===w.tick && entry.revision===w._roadRevision && entry.edits===w.log.length)
+    return entry.open;
+  const open=aidRouteOpen(w,v);
+  checked.set(v,{tick:w.tick,revision:w._roadRevision,edits:w.log.length,open});
+  return open;
+}
+
+export function aidPose(w,call,v,fraction) {
+  const {distance,turn,arrived,home}=aidPosition(call,v,fraction);
+  const last=v.path.length-1, i=v.path[0];
+  // Stop short of the stretcher. The ambulance passes down the middle,
+  // while the cart keeps to the outer edge even on a shared approach.
+  const pos=distance-.32*Math.min(1,distance / Math.max(last,1));
+  const at=point(w,v.path,pos), a=point(w,v.path,Math.max(0,pos-.01));
+  const b=point(w,v.path,Math.min(last,pos+.01));
+  const tangent=last ? Math.atan2(b.y-a.y,b.x-a.x)
+    : w.road[i+w.w] || w.road[i-w.w] ? Math.PI/2 : 0;
+  const angle=tangent+Math.PI*turn;
+  const ambulance=v.kind==="ambulance", lane=(ambulance ? -.08 : .25)*Math.cos(turn*Math.PI);
+  const r={kind:v.kind,station:v.station,target:call.tile,phase:call.phase,path:v.path,progress:distance};
+  return {r,call,home,angle,tx:at.x-Math.sin(tangent)*lane,ty:at.y+Math.cos(tangent)*lane,
+    cos:Math.cos(angle),sin:Math.sin(angle),liftY:at.liftY,
+    priority:ambulance && !arrived && call.phase==="outbound",
+    loaded:call.phase==="return" && (ambulance ? call.winner==="ambulance" && !call.fatal : call.collected)};
+}
+
 export function responding(w,fraction) {
   const vehicles=[];
   for (const r of w.responses) if (routeOpen(w,r)) vehicles.push(responsePose(w,r,fraction));
+  for (const call of w.aid?.calls || []) {
+    for (const v of [call.ambulance,call.cart]) if (v && visible(w,v)) {
+      const pose=aidPose(w,call,v,fraction);
+      if (!pose.home) vehicles.push(pose);
+    }
+  }
   return vehicles;
 }
 
 export function appendResponses(items,w,vehicles,scale,turns,night,time,still) {
-  for (const {r,tx:x,ty:y,angle,liftY,spraying} of vehicles) {
+  for (const {r,tx:x,ty:y,angle,liftY,spraying,call,loaded} of vehicles) {
     const [tx,ty]=viewTile(w,x,y,turns);
     const heading=(Math.round(angle*HEADINGS/(2*Math.PI))+turns*HEADINGS/4+HEADINGS)%HEADINGS;
     const flash=!r.patrol && r.phase!=="return" && (still || (Math.floor(time*4)+r.station)%2===0);
-    const sprite=emergencyVehicle(r.kind,heading,scale,flash);
+    const sprite=call ? aidVehicle(r.kind,heading,scale,flash,loaded)
+      : emergencyVehicle(r.kind,heading,scale,flash);
     const item={sprite,tx,ty,kind:"walker",ambientScale:scale,liftY};
     items.push({...item,sprite:roadPatch(heading,scale),alpha:.5});
     if (night && !w.wall[r.path[Math.round(r.progress)]])
@@ -87,6 +128,14 @@ export function appendResponses(items,w,vehicles,scale,turns,night,time,still) {
       item.hose={sx,sy:sy-nozzle.height,ex,ey:ey+liftY-10-4*w.tier[r.target]};
     }
     items.push(item);
+  }
+  for (const call of w.aid?.calls || []) {
+    if (call.phase==="return") continue;
+    const [tx,ty]=viewTile(w,call.tile%w.w,Math.floor(call.tile/w.w),turns);
+    const sprite=aidMarker(scale,still || Math.floor(time*3)%2===0);
+    // The incident flag needs to clear a WALK post on the next corner.
+    items.push({sprite,tx:tx+.23,ty:ty+.23,keyAt:[tx+.6,ty+.6],
+      kind:"walker",ambientScale:scale,liftY:0,z:1000});
   }
 }
 

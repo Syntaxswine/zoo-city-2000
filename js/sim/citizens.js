@@ -882,7 +882,7 @@ export function citizensTick(world, cen, dem) {
 
   // 2. Deaths, with the funeral rule.
   for (const c of world.citizens) {
-    if (c.dead) continue;
+    if (c.dead || world.patients.has(c.id)) continue; // one outcome for a patient in transit
     // Healthcare follows current home coverage, without accumulating saved credit.
     const home = c.home >= 0 && !absent(world, c) ? anchorOf(world, c.home) : -1;
     if (ageMonths(world, c) < c.deathAge * (1 + medicalLifespanModifier(world, home))) continue;
@@ -1321,7 +1321,7 @@ export function moodTerms(world, c, context = moodContext(world)) {
   if (c.grief && c.grief > world.tick) terms.push({ code: "GRIEF", value: -10 });
   if (c.moodPenalty && c.moodPenaltyUntil > world.tick) terms.push({ code: "PENALTY", value: c.moodPenalty });
   if (c.fixed) terms.push({ code: "FIXED", value: -KNOBS.FIXED_MOOD });
-  if (absent(world, c)) terms.push({ code: "HELD", value: -KNOBS.HELD_MOOD });
+  if (c.pen || (c.held || 0) > world.tick) terms.push({ code: "HELD", value: -KNOBS.HELD_MOOD });
   terms.push({ code: "BOOST", value: moodBoost });
   return terms;
 }

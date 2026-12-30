@@ -270,6 +270,22 @@ button.tool .label:empty { display: none; }
 #brief ol { margin: 0; padding-left: 21px; }
 #brief li { padding: 2px 0 2px 2px; }
 #brief li::marker { color: var(--accent); font-weight: 700; }
+.aid {
+  --signal: var(--accent);
+  border: 1px solid #c3ccb2; border-left: 4px solid var(--signal);
+  padding: 6px 8px; background: #e7eedf; font-size: 12px; border-radius: 2px;
+}
+#accident { margin-top: 10px; }
+.aid.urgent { --signal: var(--warn); border-color: #dec18e; border-left-color: var(--signal); background: #fff3d6; }
+.aid.fatal { --signal: var(--bad); background: #f8e8d9; }
+.aid-title { display: flex; align-items: center; gap: 5px; }
+.aid-title b { flex: 1; min-width: 0; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.aid-title button { flex: none; min-height: 30px; padding: 4px 6px; }
+.aid-jump { background: var(--deep); color: #fff5d8; border-color: var(--deep); }
+.aid-jump:not(:disabled):hover { background: var(--accent); }
+.aid-status { font-weight: 700; color: var(--signal); margin-top: 3px; }
+.aid-detail { font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .aid-title button { min-height: 38px; } }
 #bars .bar { display: flex; align-items: center; gap: 7px; padding: 3px 0; }
 #bars .lab { width: 84px; font-weight: 500; }
 #bars .amount { flex: none; width: 41px; font: bold 14px/1.3 var(--mono); text-align: right; }

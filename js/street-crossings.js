@@ -38,7 +38,10 @@ export function accidentScenes(items,world,range,turns,scale,fraction,night) {
       visitor.ty+=dy*(scene.fatal ? .1 : .23)*Math.min(t*4,1);
       visitor.frame=0;
     }
-    scenes.set(id,t>.05 && (scene.fatal || t<.58) ? null : visitor);
+    // A casualty awaiting a crew stays on the ground until the result.
+    const pending=world.patients.has(id) || t<.58 ||
+      (!world.incidents?.includes(scene) && world.infrastructure?.counts?.hospital);
+    scenes.set(id,t>.05 && (scene.fatal || pending) ? null : visitor);
     if (t>=0 && t<.96) {
       const [tx,ty]=viewTile(world,u,v,turns);
       items.push({tx,ty,kind:"walker",sprite:crossingImpact(Math.floor(t*12/.96),scale,rail),

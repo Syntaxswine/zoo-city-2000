@@ -91,8 +91,8 @@ export function civicJobs(c) {
 }
 export const ZONE_NAME = ["none", "R", "C", "I", "M"];
 /** Use-zoning: who a lot or road admits. Stable 16-bit codes live in use.js; species.js applies them. */
-/** In custody or a market pen: not working, socialising, breeding, hunting or on the street. */
-export const absent = (world, c) => !!c.pen || (c.held || 0) > world.tick;
+/** People in custody, in a pen or awaiting medical aid are off the street. */
+export const absent = (world, c) => !!c.pen || (c.held || 0) > world.tick || !!world.patients?.has(c.id);
 
 export const idx = (w, tx, ty) => ty * w.w + tx;
 export const inBounds = (w, tx, ty) => tx >= 0 && ty >= 0 && tx < w.w && ty < w.h;
@@ -133,6 +133,8 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     burning: new Uint8Array(n),
     responseSites: [], // derived with the station coverage fields
     safety: {road:0,rail:0,fled:0,fatal:0,market:0,spots:{},waits:{}},
+    aid: {calls:[],dispatched:0,first:0,saved:0,cartFirst:0},
+    patients: new Set(), // derived from active calls on load
     responses: [],     // active dispatches, including the trip home
     outside: -1,       // designated rail connection, even if its track is cut
     goods: { inventory:{}, runs:[], totals:{} },

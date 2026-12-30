@@ -2,6 +2,7 @@ import { readGoods } from "./goods.js";
 import { readSafety } from "./crossings.js";
 import { legacyOutside } from "./outside.js";
 import { readResponses } from "./responses.js";
+import { readAid } from "./aid.js";
 import { POLICIES } from './governance.js';
 // save.js — JSON round trip and the state hash. SPEC §15.
 //
@@ -81,6 +82,7 @@ export function toPlain(world) {
     campers: world.campers.map((c) => ({ ...c })),
     nextId: world.nextId, nextHouseholdId: world.nextHouseholdId,
     ...(world.responses.length ? { responses:world.responses.map(r=>({...r,path:r.path.slice()})) } : {}),
+    ...(world.aid.dispatched ? { aid:JSON.parse(JSON.stringify(world.aid)) } : {}),
     events: JSON.parse(JSON.stringify({ ...world.events, log: world.events.log.slice(-200) })),
     ledger: { ...world.ledger },
     history: world.history.slice(),
@@ -223,6 +225,7 @@ export function fromPlain(o) {
   const jDefaults = world.events.justice;
   world.events = { ...world.events, ...o.events };
   world.responses = readResponses(world,o.responses);
+  readAid(world,o.aid);
   if(world.events.governance){
     const g=world.events.governance;
     // `unlocked` is a legacy key (saves of 2026-09-12/13): tolerated, never read, never added — forcing it in

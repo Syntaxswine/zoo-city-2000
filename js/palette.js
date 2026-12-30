@@ -3,6 +3,7 @@
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { TOOLS, TOOL_BY_ID } from "./tools.js";
 import { KNOBS } from "./sim/rules.js";
+import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
 import { hasPolice } from "./sim/police-actions.js";
 
 import { remoteIcon } from "./remote-icons.js";
@@ -36,7 +37,8 @@ function toolButton(id, label) {
 
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
 const PURPOSE = {
-  R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.", market: "Meat supply and jobs; grows from a bare site as trade allows; spreads dread and attracts crime.",
+  R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
+  market: "Meat supply and jobs. Open markets with room can send a cart to an accident. Grows with trade, spreads dread and attracts crime.",
   road: `Pave an existing footpath for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
   footpath: "Links homes, shops, parks and platforms. Vehicles stay on roads. No upkeep.",
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
@@ -54,7 +56,7 @@ const PURPOSE = {
   police: "Reduces nearby crime and enables citywide investigations.", fire: "Reduces fire risk, limits spread and can save burning buildings.",
   farm: "Must lie within three tiles of edge-connected river water; ponds do not qualify. Flooding or lost road access stops food production.",
   doctor: "Covered homes receive +2% natural lifespan. Any operating medical facility removes the citywide −3% lifespan penalty. Needs road access and a dry, unburned footprint to operate.",
-  hospital: "Covered homes receive +3% natural lifespan; overlapping care does not stack. Any operating medical facility removes the citywide −3% penalty. Needs road access and a dry, unburned footprint to operate.",
+  hospital: `One ambulance travels up to ${AMBULANCE_RANGE} road steps. Covered homes receive +3% natural lifespan. Care does not stack. Removes the citywide −3% penalty. Needs road access and a dry, unburned footprint.`,
   sanitation: `One dump handles disposal citywide. Nearby land loses up to ${KNOBS.LV_DUMP} value within ${KNOBS.DUMP_RADIUS} tiles, even when the dump closes.`,
   garbage: `Each truck collects from up to ${KNOBS.INFRA_CAPACITY} residents within ${KNOBS.GARBAGE_STEPS} road steps. The road to the dump can be any length.`,
 };

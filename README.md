@@ -264,7 +264,18 @@ during WALK. A train can strike someone who slips past the bell.
 Inspect a street or level crossing to see its risk and accident history.
 Open **Census** for totals or **News** for individual incidents. Survivors
 lose mood for four months. A driver who flees can face a police case.
-After a fatality a nearby meat market may send a cart if it has room.
+
+**Ambulances.** An operating hospital can send one ambulance up to 30
+road steps. A meat market with room can send a cart to the same accident.
+Watch both arrival times in **Overview** and click **Show scene** to go
+straight to the crossing. Traffic slows both vehicles, but drivers yield to
+the ambulance. A short street connection to a hospital can save a life.
+
+When an ambulance arrives first or ties, the risk of death drops by 80%.
+For an ordinary road accident, that means 5% instead of 25%. A cart that
+wins can collect only a fatality. If the pedestrian survives, it returns
+empty. With no ambulance available, the normal accident and market rules
+apply. Check **Census → Pedestrian safety** for lives saved.
 
 **Widen a road** with the regular **Road** tool (**5**). Drag a second
 road beside the first for four lanes. Add a third along either edge for

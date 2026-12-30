@@ -638,7 +638,7 @@ export function createStreetLife(world, crossing = () => false) {
       // between queues. Keep all actual stop and lane indices intact.
       if (!car.road.turn && !car.road.flow && !car.road.inner) for (const b of priority) {
         const dx=b.tx-x,dy=b.ty-y;
-        if (b.r.phase==="scene" || Math.abs(dx)>1.6 || Math.abs(dy)>1.6) continue;
+        if (b.r.kind==="cart" || b.r.phase==="scene" || Math.abs(dx)>1.6 || Math.abs(dy)>1.6) continue;
         const {sin,cos}=car.pose;
         if (Math.abs(cos*b.cos+sin*b.sin)<.84 || Math.abs(dx*sin-dy*cos)>.4) continue;
         const d=.095*Math.min(1,Math.max(0,(1.6-Math.hypot(dx,dy))*1.5));

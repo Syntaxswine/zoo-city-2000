@@ -6,7 +6,8 @@ import { ageYears } from "./census.js";
 import { SPECIES_BY_ID } from "./species.js";
 import { removeCitizen, holdFuneral } from "./citizens.js";
 import { openFile } from "./justice.js";
-import { purchaseAccident } from "./meat.js";
+import { purchaseAccident, receiveAccident } from "./meat.js";
+import { advanceAid, dispatchAid } from "./aid.js";
 import { walkSpeed, walkingPlan, strollPath, JOB_STAND, STROLL_STAND } from "./walks.js";
 import { goodsRouteOpen } from "./goods.js";
 import { boulevardMap } from "../boulevards.js";
@@ -139,24 +140,71 @@ export function crossingPlan(w) {
   return result;
 }
 
+// Keep one death, funeral and stock transaction per crash, whether the
+// outcome is immediate or was deferred while an ambulance was on the road.
+function settle(w,out,c,scene,assisted) {
+  const {id,tile,rail,fatal,fled}=scene;
+  if (!fatal) {
+    c.moodPenalty=Math.min(c.moodPenaltyUntil>w.tick ? c.moodPenalty : 0,rail ? -18 : -12);
+    c.moodPenaltyUntil=Math.max(c.moodPenaltyUntil||0,w.tick+4);
+    return -1;
+  }
+  const body={id,name:c.name+" "+c.surname,species:c.species,age:ageYears(w,c),home:c.home};
+  const friends=c.friends.slice(), family=w.hhById.get(c.household)?.members.slice()||[];
+  removeCitizen(w,c,rail ? "train accident" : fled ? "hit-and-run" : "road accident");
+  delete w.safety.waits[id];
+  holdFuneral(w,friends,out);
+  for (const member of family) {
+    const relative=w.byId.get(member);
+    if (relative) relative.grief=w.tick+12;
+  }
+  out.deaths++;
+  w.safety.fatal++;
+  let hall=-1;
+  if (assisted) {
+    if (scene.winner==="cart" && receiveAccident(w,scene.cart.station)) hall=scene.cart.station;
+  } else if (chance(id,tile,w.seedNum^w.tick^0x68dc)<KNOBS.MEAT_BUY_P) {
+    hall=purchaseAccident(w,tile,body);
+  }
+  if (hall>=0) w.safety.market++;
+  return hall;
+}
+
 export function crossingMonth(w) {
   const {waits,crashes}=crossingPlan(w);
   w.safety={...w.safety,waits};
   w.incidents=crashes;
-  const notices=[];
-  const out={notices,deaths:0,funerals:0,meetings:[]};
+  const out={notices:[],deaths:0,funerals:0,meetings:[]};
+  const address=i=>"("+i%w.w+", "+Math.floor(i/w.w)+")";
+  function report(kind,scene,line) {
+    out.notices.push(line);
+    w.events.log.push({t:w.tick,id:kind,tile:scene.tile,line,links:[scene.id],who:[scene.id]});
+  }
+  advanceAid(w,(call,c)=>{
+    const hall=settle(w,out,c,call,true);
+    call.collected=hall>=0;
+    const result=call.winner==="ambulance"
+      ? (call.cart ? "The ambulance beat the cart" : "The ambulance arrived")
+      : call.winner==="cart" ? "The meat cart arrived first" : "The road was cut off";
+    let line="AMBULANCE — "+result+" at "+address(call.tile)+". "+call.name;
+    if (call.fatal) line+=" died of the injuries.";
+    else if (call.wouldDie) line+=" was saved by the crew.";
+    else line+=" survived.";
+    if (hall>=0) line+=" The cart collected the victim for the market at "+address(hall)+".";
+    else if (call.winner==="cart") line+=" The cart went home empty.";
+    report("ambulance",call,line);
+  });
   for (const scene of crashes) {
     const {id,tile,rail,fatal,fled,driver,rash}=scene;
     const c=w.byId.get(id);
-    if (!c || c.dead) continue;
-    const body={id,name:c.name+" "+c.surname,species:c.species,age:ageYears(w,c),home:c.home};
-    const address=i=>"("+i%w.w+", "+Math.floor(i/w.w)+")";
-    const s=w.safety;
+    if (!c || c.dead || w.patients.has(id)) continue;
+    const s=w.safety, name=c.name+" "+c.surname;
     s[rail ? "rail":"road"]++;
     s.spots[tile]=(s.spots[tile]||0)+1;
     if (fled) s.fled++;
+    const call=dispatchAid(w,scene,name);
     const heading=rail ? "LEVEL CROSSING" : fled ? "HIT AND RUN" : "ROAD ACCIDENT";
-    let line=heading+" — "+body.name+(fatal ? " was killed" : " was injured")+
+    let line=heading+" — "+name+(!call && fatal ? " was killed" : " was injured")+
       " at "+address(tile)+". ";
     if (rail) line+="A train was passing as the pedestrian slipped past the bell.";
     else {
@@ -164,32 +212,17 @@ export function crossingMonth(w) {
         marked(w,tile) ? "The pedestrian crossed against the light." : "The pedestrian crossed midblock.";
       line+=fled ? " The driver fled." : " The driver stopped.";
     }
-    if (fatal) {
-      const friends=c.friends.slice(), family=w.hhById.get(c.household)?.members.slice()||[];
-      removeCitizen(w,c,rail ? "train accident" : fled ? "hit-and-run" : "road accident");
-      delete waits[id];
-      holdFuneral(w,friends,out);
-      for (const member of family) {
-        const relative=w.byId.get(member);
-        if (relative) relative.grief=w.tick+12;
-      }
-      out.deaths++;
-      s.fatal++;
-      if (chance(id,tile,w.seedNum^w.tick^0x68dc)<KNOBS.MEAT_BUY_P) {
-        const hall=purchaseAccident(w,tile,body);
-        if (hall>=0) {
-          s.market++;
-          line+=" A cart from the meat market at "+address(hall)+" collected the victim.";
-        }
-      }
+    if (call) {
+      line+=" An ambulance left the hospital at "+address(call.ambulance.station)+".";
+      if (call.cart) line+=" A meat cart is racing it from "+address(call.cart.station)+".";
     } else {
-      c.moodPenalty=Math.min(c.moodPenaltyUntil>w.tick ? c.moodPenalty : 0,rail ? -18 : -12);
-      c.moodPenaltyUntil=Math.max(c.moodPenaltyUntil||0,w.tick+4);
+      const hall=settle(w,out,c,scene,false);
+      if (hall>=0) line+=" A cart from the meat market at "+address(hall)+" collected the victim.";
     }
+    // Investigate at impact, even while the casualty's fate is undecided.
     if (fled && driver && w.byId.has(driver))
       openFile(w,{tile,culpritId:driver,victimId:id,cause:"hit-and-run",line});
-    notices.push(line);
-    w.events.log.push({t:w.tick,id:"accident",tile,line,links:[id],who:[id]});
+    report("accident",scene,line);
   }
   return out;
 }

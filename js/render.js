@@ -1315,7 +1315,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Walkers, tents, meeting glyphs.
     const winter = world.events.active.some((e) => e.id === "bearWinter");
-    const list = people.filter(w => !insideStation(w) && !scenes?.has(w.citizen));
+    const list = people.filter(w => !insideStation(w) && !scenes?.has(w.citizen) && !world.patients.has(w.citizen));
     if (scenes?.size) for (const person of scenes.values()) if (person) {
       person.look=art.look(person.id);
       list.push(person);

@@ -26,6 +26,11 @@ import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess } from "./sim/fields.js";
 import { crossingInfo } from "./sim/crossings.js";
+import { aidReport, RISK_REDUCTION } from "./sim/aid.js";
+import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
+import { viewTile } from "./iso/rotation.js";
+import { toScreen, HALF_H } from "./iso/iso.js";
+import { restoreCamera } from "./iso/zoom.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
 import { STATIONS, responseScope, stationAt } from "./response-scope.js";
@@ -104,6 +109,9 @@ export function createUI(app) {
   };
   const overview = $("#overview");
   const atlas = $("#mini") && createAtlas(app);
+  const dispatch = overview && aidPanel(true);
+  if (dispatch) overview.insertBefore(dispatch.box, $("#atlas", overview));
+  let incidentClocks = [];
   const expansion = $("#expansion");
   $("#expandMap")?.addEventListener("click", () => {
     if (app.expandMap()) $("#map").focus({ preventScroll: true });
@@ -361,6 +369,8 @@ export function createUI(app) {
       footpath: `Drag a dirt path · ${money(KNOBS.COST.footpath)}/tile · Pedestrians only · Shift for straight`,
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
       fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
+      hospital: `3×3 beside a road · One ambulance · ${AMBULANCE_RANGE} road steps`,
+      market: "3×3 beside a road · H for Light or Heavy · Cart can race an ambulance.",
       police: "Place a 3×3 station beside a road. Each station has one police car.",
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
@@ -647,7 +657,137 @@ export function createUI(app) {
     dom.banner.classList.toggle("warning", !!w.flags.receivership);
   }
 
+  // Use the displayed case, not its position in the list. An accident can
+  // clear or a save can change between pointerdown and click.
+  function showAccident(panel) {
+    const w = world();
+    if (panel.city !== w || !panel.call) return;
+    const call = aidReport(w).calls.find(c => c.id === panel.call.id && c.tile === panel.call.tile);
+    if (!call) return;
+    const { input, camera } = app;
+    input.resetGesture();
+    input.unpin();
+    input.state.pinned = call.tile;
+    input.setTool("inspect");
+    const [x, y] = viewTile(w, call.tile % w.w, Math.floor(call.tile / w.w), camera.turns);
+    const [sx, sy] = toScreen(x, y);
+    restoreCamera(camera);
+    camera.x = sx;
+    camera.y = sy + HALF_H;
+    camera.zoom = Math.max(1, camera.zoom);
+    input.syncCamera();
+    refresh();
+    updateHover(input.hoverInfo());
+    drawers?.dismiss();
+    $("#map").focus({ preventScroll: true });
+  }
+
+  function aidPanel(summary) {
+    const box = el("div", "aid");
+    const title = el("div", "aid-title");
+    const name = el("b");
+    const status = el("div", "aid-status");
+    const detail = el("div", "aid-detail");
+    const jump = el("button", "aid-jump", "Show scene");
+    const panel = { box, name, status, detail, jump };
+    jump.type = "button";
+    jump.addEventListener("click", () => showAccident(panel));
+    title.append(name, jump);
+    if (summary) {
+      box.id = "accident";
+      box.hidden = true;
+      status.setAttribute("role", "status");
+      const next = panel.next = el("button", "aid-next");
+      next.type = "button";
+      next.addEventListener("click", () => refreshAccidents(world(), true));
+      title.append(next);
+    }
+    box.append(title, status, detail);
+    return panel;
+  }
+
+  // Only the clocks change between ticks. Never infer the outcome from
+  // the ETA or rebuild a focused button as tenths of a second pass.
+  function updateAidClock(panel) {
+    const call = panel.call;
+    if (call?.phase !== "outbound") return;
+    const elapsed = (app.acc || 0) * app.speed;
+    const eta = vehicle => {
+      const seconds = vehicle.eta * KNOBS.MONTH_SECONDS - elapsed;
+      return seconds < .05 ? "arriving" : seconds.toFixed(1) + "s";
+    };
+    const times = [];
+    if (call.ambulance) times.push("Ambulance " + eta(call.ambulance));
+    if (call.cart) times.push("Cart " + eta(call.cart));
+    const label = times.length ? times.join(" · ") + " at 1×" : "Awaiting dispatch";
+    if (panel.detail.textContent !== label) panel.detail.textContent = label;
+  }
+
+  function updateAidPanel(panel, w, call, station = null) {
+    const { box, name, status, detail, jump } = panel;
+    const { ambulance, cart, winner } = call;
+    panel.city = w;
+    panel.call = call;
+    const place = call.rail ? "Rail accident" : "Road accident";
+    const coords = `(${call.tile % w.w}, ${Math.floor(call.tile / w.w)})`;
+    name.textContent = `${place} · ${call.name}`;
+    jump.textContent = station === call.tile ? "Centre" : "Show scene";
+    jump.setAttribute("aria-label", `Show scene for ${call.name} at ${coords}`);
+    jump.title = `Inspect ${place.toLowerCase()} at ${coords}`;
+    const racing = call.phase === "outbound";
+    box.classList.toggle("urgent", racing);
+    box.classList.toggle("fatal", !racing && call.fatal === true);
+    let message;
+    if (racing) {
+      const lead = !cart ? "Ambulance only" : !ambulance ? "Market cart only"
+        : Math.abs(ambulance.eta - cart.eta) <= 1e-9 ? "Even" : ambulance.eta < cart.eta ? "Ambulance leads" : "Market cart leads";
+      message = "En route · " + lead;
+      updateAidClock(panel);
+    } else {
+      const first = winner === "ambulance" ? "Ambulance first" : winner === "cart" ? "Market cart first" : "No arrival";
+      const lost = station != null && (station === ambulance?.station && winner === "cart" ||
+        station === cart?.station && winner === "ambulance");
+      const phase = call.phase === "return" || lost ? "Returning"
+        : winner === "ambulance" && !call.fatal ? "Treating" : "Clearing scene";
+      message = `${phase} · ${first}`;
+      detail.textContent = call.fatal == null ? "Outcome pending" : call.fatal ? "Patient died" : "Patient survived";
+    }
+    if (status.textContent !== message) status.textContent = message;
+  }
+
+  function refreshAccidents(w, next = false) {
+    const { calls } = aidReport(w);
+    const old = dispatch.city === w && dispatch.call;
+    const current = old ? calls.findIndex(c => c.id === old.id && c.tile === old.tile) : -1;
+    const focus = document.activeElement;
+    if (!calls.length && (focus === dispatch.jump || focus === dispatch.next))
+      $("#goStart")?.focus({ preventScroll: true });
+    else if (calls.length === 1 && focus === dispatch.next) dispatch.jump.focus({ preventScroll: true });
+    dispatch.box.hidden = !calls.length;
+    if (!calls.length) {
+      dispatch.call = dispatch.city = null;
+      return;
+    }
+    const outbound = calls.findIndex(c => c.phase === "outbound");
+    const newCall = current >= 0 && !dispatch.manual && calls[current].phase !== "outbound" && outbound >= 0;
+    const index = next ? (current + 1) % calls.length : current >= 0 && !newCall ? current : Math.max(0, outbound);
+    dispatch.manual = next || (current >= 0 && calls.length > 1 && dispatch.manual);
+    updateAidPanel(dispatch, w, calls[index]);
+    dispatch.next.hidden = calls.length < 2;
+    dispatch.next.textContent = `${index+1}/${calls.length} ›`;
+    dispatch.next.setAttribute("aria-label", `Next accident. Showing ${index+1} of ${calls.length}.`);
+  }
+
+  function incidentPanel(w, call, site, pinned) {
+    const panel = aidPanel(false);
+    updateAidPanel(panel, w, call, site);
+    panel.jump.hidden = !pinned;
+    if (call.phase === "outbound") incidentClocks.push(panel);
+    return panel.box;
+  }
+
   function refreshOverview(w, c, population) {
+    refreshAccidents(w);
     const campaign = w.flags.campaign;
     const name = $("#cityName");
     name.textContent = app.cityName;
@@ -1035,6 +1175,12 @@ export function createUI(app) {
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
     if (station) stationStatus(w, station, rep, head, lines);
+    if (w.road[i] || w.rail[i] || rep.civic === CIVIC.HOSPITAL || rep.civic === CIVIC.MARKET) {
+      for (const call of aidReport(w).calls) {
+        if (call.tile === i || call.ambulance?.station === site || call.cart?.station === site)
+          lines.push(incidentPanel(w, call, site, pinned));
+      }
+    }
     if (!railSite) crossingStatus(w, i, lines);
     goodsStatus(w, site, rep, head, lines, inspectedGoods);
     if (boulevard) {
@@ -1117,8 +1263,12 @@ export function createUI(app) {
       const kind = hospital ? "hospital" : "doctor";
       const operating = activeInfrastructure(w, rep.ty * w.w + rep.tx);
       head.append(el("span", "", `  jobs ${rep.staff}/${rep.jobs}`));
+      if (hospital && !aidReport(w).calls.some(call => call.ambulance?.station === site)) {
+        lines.push(serviceStatus(operating ? "Ambulance · On standby" : "Ambulance · Unavailable",
+          `One crew · Up to ${AMBULANCE_RANGE} connected road steps`, !operating));
+      }
       lines.push(el("div", "", `§${KNOBS.COST[kind].toLocaleString("en-US")} to build · §${hospital ? KNOBS.UPKEEP_HOSPITAL : KNOBS.UPKEEP_DOCTOR}/yr · ${hospital ? "3×3" : "2×2"}`));
-      lines.push(el("div", "", hospital ? `Reach: nearest ${Math.ceil(w.w * w.h * KNOBS.KNOW_UNI_SHARE)} tiles, like a university.` : `Reach: ${KNOBS.DOCTOR_RADIUS} tiles from the footprint.`));
+      lines.push(el("div", "", hospital ? `Preventive care · Nearest ${Math.ceil(w.w * w.h * KNOBS.KNOW_UNI_SHARE)} tiles` : `Reach: ${KNOBS.DOCTOR_RADIUS} tiles from the footprint.`));
       lines.push(el("div", "dim", `Covered homes receive +${(hospital ? KNOBS.HOSPITAL_CARE : KNOBS.DOCTOR_CARE) * 100}% natural lifespan. Overlapping services do not stack. Any operating medical facility removes the citywide −${KNOBS.NO_MEDICAL_PENALTY * 100}% lifespan penalty.`));
       lines.push(el("div", operating ? "dim" : "warn", operating ? "In service" : "NOT IN SERVICE — needs road access and a dry, unburned footprint."));
     }
@@ -1304,7 +1454,7 @@ export function createUI(app) {
       const wn = el("div", "why");
       wn.append(el("b", "", "WHY NOT: "), why);
       if (!s.grow && s.reason !== REASON.STABLE && s.reason !== REASON.GROWING) wn.classList.add("warn");
-      lines.splice(1, 0, wn);
+      lines.splice(lines[1]?.classList?.contains("aid") ? 2 : 1, 0, wn);
     }
     const plaque = w.events.centenaries.find((c) => c.tile === i);
     if (plaque) lines.push(el("div", "dim", `plaque: ${plaque.name}, one hundred years. LV +${plaque.bonus} within ${plaque.radius}.`));
@@ -1441,6 +1591,10 @@ export function createUI(app) {
       if (app.starIds) title.append(personActions(id));
       head.append(residentPortrait(w, c, y), title);
       lines.push(head);
+      if (w.patients?.has(id)) {
+        const call = aidReport(w).calls.find(c => c.id === id);
+        if (call) lines.push(incidentPanel(w, call, null, pinned));
+      }
       lines.push(treeMeter(justSeen ? KNOBS.TREE_MONTHS : c.treeMonths || 0, justSeen));
       lines.push(parkMeter(w,c));
       const need = needOf(w, c);
@@ -1531,6 +1685,8 @@ export function createUI(app) {
   }
 
   function updateHover(info) {
+    if (dispatch) updateAidClock(dispatch);
+    for (const panel of incidentClocks) updateAidClock(panel);
     const key = !info ? "" : info.citizen != null ? `c${info.citizen}` : info.walker ? `w${info.walker.id}` : `t${info.tile}`;
     const w = world();
     const goods = goodsScope(w, info?.tile, null, info?.pinned);
@@ -1556,8 +1712,8 @@ export function createUI(app) {
     // monthly settlement. Reading the inspector never changes the city.
     const person = info?.citizen != null && w.byId.get(info.citizen);
     const justSeen = !!person && passesTree(w, person, (app.acc || 0) * app.speed);
-    const dispatch = run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}` : "";
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatch}`;
+    const dispatchKey = run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}` : "";
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;
@@ -1566,7 +1722,8 @@ export function createUI(app) {
     const scroll = samePin ? dom.card.scrollTop : 0;
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
     // Retain focus on citizen and rail yard actions through monthly updates.
-    const actionSelector = info?.citizen != null ? ".btnrow button" : ".rail-panel button";
+    const actionSelector = document.activeElement?.classList?.contains("aid-jump") ? ".aid-jump"
+      : info?.citizen != null ? ".btnrow button" : ".rail-panel button";
     const activeAction = samePin
       ? Array.from(dom.card.querySelectorAll(actionSelector)).indexOf(document.activeElement) : -1;
     const expanded = samePin && $("details", dom.card)?.open;
@@ -1577,6 +1734,7 @@ export function createUI(app) {
       $("h3", inspection).textContent = pinned ? "Pinned" : "Inspector";
       $("#clearPin").hidden = !pinned;
     }
+    incidentClocks = [];
     dom.card.innerHTML = "";
     if (!info) {
       dom.card.append(el("div", "dim", "Hover for details. Use Inspect (I) to pin a lot or citizen."));
@@ -1722,6 +1880,10 @@ export function createUI(app) {
       el("h3", "", "Crossing safety"),
       el("p", "", "Drivers stop for WALK at marked crossings. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
       el("p", "", "Inspect a road or rail tile for local danger and accidents. See Census for city totals and News for fatal accidents and hit-and-runs."),
+      el("h3", "", "Ambulance calls"),
+      el("p", "", `Each operating hospital dispatches one ambulance up to ${AMBULANCE_RANGE} steps along open roads. Shorter routes and lighter traffic help crews reach a patient sooner. Preventive care covers a separate area.`),
+      el("p", "", `An open meat market with room can send a cart to the same scene. If the ambulance arrives first or ties, the patient’s risk of death falls by ${pct(RISK_REDUCTION)}. If the cart arrives first, the usual risk applies. The cart can collect the patient only after a death.`),
+      el("p", "", "Choose Show scene in Overview or pin a responding hospital or market. Arrival times show seconds at normal speed. Census counts a life saved only when treatment prevented a death."),
       el("h3", "", "Fire and police stations (F and P)"),
       el("p", "", `Place a 3×3 station beside a road. Each has one fire engine or police car. Teal roads show the ${RESPONSE_RANGE}-step driving range from station doors. Pale teal marks land served by those roads. Inspect a station to follow its vehicle’s route in gold.`),
       el("p", "", `The outline marks local prevention. Fire risk falls within ${KNOBS.FIRE_RADIUS} tiles of a fire station. Police deter crime within ${KNOBS.POLICE_RADIUS} tiles, most strongly within ${KNOBS.POLICE_NEAR}. Walls block this coverage unless a tunnel lets it through.`),
@@ -1957,6 +2119,11 @@ export function createUI(app) {
     tr("hit-and-runs", safety.fled.toLocaleString());
     tr("fatalities", safety.fatal.toLocaleString());
     if (safety.market) tr("victims collected by meat markets", safety.market.toLocaleString());
+    const aid = aidReport(w);
+    tr("ambulances dispatched", aid.dispatched.toLocaleString());
+    tr("ambulance first, including solo calls", aid.first.toLocaleString());
+    tr("market cart first", aid.cartFirst.toLocaleString());
+    tr("lives saved by treatment", aid.saved.toLocaleString());
     heading("Quality of life");
     tr("Zoo City index (cross-species share)", hIndex(c));
     if (c.fixed) tr("— of which by pacification", pct(c.hKnife));
@@ -2295,6 +2462,7 @@ export function createUI(app) {
   function setWorld() {
     inspectedScope = null;
     inspectedStation = null;
+    incidentClocks = [];
     // A loaded city brings its own event log and yearly reports with it, and
     // newsRows() reads them where they lie — the panel keeps no second copy,
     // so a live session and the same city reloaded read the same document.

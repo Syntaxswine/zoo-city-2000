@@ -138,10 +138,36 @@ An injury costs 12 mood points for four months, or 18 for a train injury.
 Fatality odds are 25% on the road, 39% for a reckless driver and 79% on
 rail. Drivers flee in 55% of road accidents, rising to 84% for reckless
 drivers. File an offence when the fleeing driver can be identified. Respect
-the existing grief, funeral and death records. A fatality gives a reachable
-market with capacity the usual 60% purchase chance, one unit of stock and
-a cart trip to the crash site. Record location totals and the citywide
-breakdown in saves. Preserve tile locations on map expansion.
+the existing grief, funeral and death records. Record location totals and
+the citywide breakdown in saves. Preserve tile locations on map expansion.
+
+### Hospital dispatch
+
+Record the crash and any police case immediately. If no free ambulance
+can reach the casualty, resolve the ordinary odds immediately. After a
+fatality, a reachable market with room has its usual 60% purchase chance.
+
+Otherwise send the quickest available hospital ambulance within 30 road
+steps. The fastest available meat market cart within 60 road steps joins
+the race if trade is legal and the hall has room. Each site assigns one
+vehicle at a time. Keep the casualty off the street until the call resolves
+and the patient leaves care. Each vehicle stays busy through the drive home.
+
+Turnout takes 0.55 months. Base speeds are 4 tiles per month for the
+ambulance and 2.5 for the cart. Wider roads help both. Use traffic when
+dispatching, with one quarter of the usual congestion penalty for the
+ambulance. Save the winning routes and cumulative times along them. Stop
+a run if its route closes. Compare fractional arrival times within the
+month, with ties going to the ambulance. The other vehicle turns back
+from the point reached when the winner arrives.
+
+An ambulance arriving first, including on a solo call, saves 80% of
+otherwise fatal cases. This leaves a 5% fatality risk on ordinary roads,
+7.8% with reckless drivers and 15.8% at rail crossings. Count a life saved
+only when the outcome changed. If the cart arrives first the usual odds
+apply. Only a cart winning a fatal case collects the victim. Record one
+purchase at that hall and use the existing cart for the return trip.
+Outcomes, location totals and active journeys survive saves and expansion.
 
 **Campaign update (2026-09-08; corrected 2026-09-13):** [Five-chapter campaign and infrastructure](docs/CAMPAIGN.md)
 defines the OPTIONAL Campaign mode — Free Play is the default new game — with riverbank farms, cemeteries,

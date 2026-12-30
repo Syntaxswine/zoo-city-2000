@@ -24,6 +24,15 @@ export function pinTarget(world, walkers, rawId) {
   if (!world || !Number.isInteger(id) || id < 0) return null;
   const c = world.byId?.get(id);
   if (c && !c.dead) {
+    if (world.patients?.has(id)) {
+      const call=world.aid.calls.find(r=>r.id===id && !r.fatal);
+      if (call) {
+        const returning=call.phase==="return" && call.ambulance;
+        return Object.freeze({id,state:"away",citizen:c,walker:null,
+          ...xy(world,returning ? call.ambulance.station : call.tile),
+          line:returning ? "on the way to hospital" : "injured at a crossing"});
+      }
+    }
     const winter = c.species === "bear" && world.events?.active?.some((e) => e.id === "bearWinter" && e.until > world.tick);
     if (absent(world, c) || c.onLeave || winter || c.home < 0) {
       const camp = world.campers?.find(cp => cp.householdId === c.household);

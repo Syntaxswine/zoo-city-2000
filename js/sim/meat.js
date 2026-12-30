@@ -454,6 +454,15 @@ function normalizeStock(world) {
   if (changed) resetMeatRoutes(world);
 }
 
+// A dispatched market cart is already at the casualty. Credit only its
+// own hall, without scheduling another walker or a second collection.
+export function receiveAccident(world,hall) {
+  if (!addStock(world,hall,"bought",1)) return false;
+  post(world,"cut",KNOBS.MEAT_PRICE);
+  note(world,hall,"cartTrips",1);
+  return true;
+}
+
 /** The collection starts on the actual crash tile, never at the home.
  * Only a legal, reachable market with space can dispatch the cart. */
 export function purchaseAccident(world,tile,body) {
