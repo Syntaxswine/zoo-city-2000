@@ -14,7 +14,7 @@ const tau = Math.PI * 2;
 // and the finial line up from the stone sill to the last metal course.
 function round(out, a, b, z, r, height, dome, paint) {
   const A = .5 + (dome ? r * r / (height * height) : 0);
-  function trace(h, Y) {
+  function trace(h, Y, px, py, turns=0) {
     const x = (Y + h + z) / 2 - a, y = (Y - h + z) / 2 - b;
     const B = x + y, C = x * x + y * y - r * r;
     const delta = B * B - 4 * A * C;
@@ -24,7 +24,8 @@ function round(out, a, b, z, r, height, dome, paint) {
     if (k < 0 || k < (-root - B) / (2 * A)) return null;
     const u = (x + k / 2) / r, v = (y + k / 2) / r, p = k / height;
     const top = k === height;
-    const angle = Math.atan2(v, u) / tau;
+    const bearing = Math.atan2(v, u) / tau - turns / 4;
+    const angle = bearing < -.5 ? bearing + 1 : bearing;
     const light = top ? .76 : .49 - u * .31 + (dome ? p * .22 : 0);
     const key = paint(angle, p, top, u < v, k);
     return { key, depth: Y + 3 * (z + k), face: dome || top ? 1 : u < v ? 2 : 3, light };
@@ -100,7 +101,7 @@ function clockSkin(width, height, detail) {
     }
     return detail && r > .76 ? "V" : "-";
   };
-  return { ...limestone, side: dial(true), end: dial(false),
+  return { ...limestone, side: dial(true), end: dial(false), back: dial(true), left: dial(false),
     detail: (face, u, k, x, y, ink) => ink };
 }
 
@@ -134,7 +135,7 @@ function pitched(base, deck, fan, finish) {
   const { a0, a1, b0, b1, c0 } = base;
   const w = a1 - a0, d = b1 - b0, H = deck.c1 - c0;
   const ka = (deck.a0 - a0) / H, kb = (deck.b0 - b0) / H;
-  function trace(h, Y) {
+  function trace(h, Y, px, py, turns=0) {
     const A = (Y + h + c0) / 2 - a0, B = (Y - h + c0) / 2 - b0;
     const right = (w - A) / (ka + .5), left = (d - B) / (kb + .5);
     const rear = ka > .5 ? A / (ka - .5) : Infinity;
@@ -143,9 +144,11 @@ function pitched(base, deck, fan, finish) {
     const a = A + t / 2, b = B + t / 2;
     if (t < 0 || a < ka * t - 1e-6 || b < kb * t - 1e-6) return null;
     const depth = Y + 3 * (c0 + t);
-    if (fan && t === left) return { key: fan(a, H - t), depth, face: 2, light: .63 };
-    const flat = t === H, u = flat || t === left || t === back ? a : b;
-    const light = flat ? .68 : t === left ? (finish === "clay" ? .64 : .81) : t === right ? .29 : .58;
+    const A0 = turns>=2 ? w-a : a, B0 = turns===1 || turns===2 ? d-b : b;
+    if (fan && t === left) return { key: turns===1 || turns===2 ? "V" : fan(A0, H - t), depth, face: 2, light: .63 };
+    const flat = t === H, u = flat || t === left || t === back ? A0 : B0;
+    const sun = (turns&1) ? right : left, shade = (turns&1) ? left : right;
+    const light = flat ? .68 : t === sun ? (finish === "clay" ? .64 : .81) : t === shade ? .29 : .58;
     const seam = frac(u / 1.65), ridge = Math.abs(Math.min(right,rear) - Math.min(left,back));
     let key = ";";
     if (finish === "clay") {
@@ -156,13 +159,13 @@ function pitched(base, deck, fan, finish) {
       else key = hash(Math.floor(course), Math.floor(u / 1.17), 13) < .39 ? "C" : "D";
     } else if (finish === "steel") {
       key = ridge < .17 ? ";" : seam < .12 ? "_" : seam < .2 ? ";" : ":";
-    } else if (flat) key = frac(b / 2) < .054 ? ">" : "?";
+    } else if (flat) key = frac(B0 / 2) < .054 ? ">" : "?";
     else if (fan && (b < .25 || b > d - .32)) key = "V";
     else if (ridge < .19) key = "/";
     else if (seam < .14) key = seam < .07 ? "_" : "?";
     return { key, depth, face: 1, light };
   }
-  return box(a0,a1,b0,b1,c0,deck.c1,{trace});
+  return box(a0,a1,b0,b1,c0,deck.c1,{trace,axial:true});
 }
 
 // Only the concentric slate tiers are replaced. The vents, coping and

@@ -3,6 +3,7 @@
 import { TERRAIN, CIVIC, ZONE } from "./sim/world.js";
 import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
 import { restoreCamera } from "./iso/zoom.js";
+import { viewTile } from "./iso/rotation.js";
 
 function shade(w, i) {
   if (w.burning[i]) return 0xdb382a;
@@ -38,12 +39,15 @@ export function createAtlas(app) {
       pixels = ctx.createImageData(w.w, w.h);
     }
     const { data } = pixels;
+    const turns = app.camera.turns;
     for (let i = 0; i < w.w * w.h; i++) {
       const rgb = shade(w, i);
-      data[i * 4] = rgb >> 16;
-      data[i * 4 + 1] = (rgb >> 8) & 255;
-      data[i * 4 + 2] = rgb & 255;
-      data[i * 4 + 3] = 255;
+      const [x,y] = viewTile(w, i % w.w, Math.floor(i / w.w), turns);
+      const p = (y * w.w + x) * 4;
+      data[p] = rgb >> 16;
+      data[p + 1] = (rgb >> 8) & 255;
+      data[p + 2] = rgb & 255;
+      data[p + 3] = 255;
     }
     ctx.putImageData(pixels, 0, 0);
     const paper = mini.getContext("2d");
@@ -59,9 +63,10 @@ export function createAtlas(app) {
   let previous = "";
   function position() {
     const { camera: c, world: w } = app;
-    const stamp = [c.x, c.y, c.zoom, c.fit?.x, c.fit?.y, c.fit?.zoom, map.width, map.height, w.w, w.h].join("/");
+    const stamp = [c.x, c.y, c.turns, c.zoom, c.fit?.x, c.fit?.y, c.fit?.zoom, map.width, map.height, w.w, w.h].join("/");
     if (stamp === previous) return;
     previous = stamp;
+    rose.style.transform = "rotate(" + (c.turns || 0) * 90 + "deg)";
     const pct = 100 / (w.w + w.h);
     frame.hidden = !!c.fit;
     frame.style.left = (c.x / HALF_W + w.h) * pct + "%";
@@ -122,7 +127,7 @@ export function createAtlas(app) {
   atlas.addEventListener("pointerup", () => app.ui.dismissDrawers());
   document.getElementById("goStart").addEventListener("click", () => {
     const { tx, ty } = app.world.start;
-    jump(tx + 0.5, ty + 0.5);
+    jump(...viewTile(app.world, tx + .5, ty + .5, app.camera.turns, 0));
     app.ui.dismissDrawers();
     map.focus({ preventScroll: true });
   });

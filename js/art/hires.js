@@ -9,6 +9,7 @@ import { renderRecipe } from "./buildings.js";
 import { diamond, TILE_ANCHOR } from "./terrain.js";
 import { defineSprite, toRows } from "./format.js";
 import { detailedRecipe } from "./architecture-detail.js";
+import { turnRecipe } from "./building-view.js";
 import { detailedCitizen } from "./citizen-detail.js";
 
 export const HI_SCALE = 2;
@@ -25,7 +26,8 @@ export function hires(sprite, scale = HI_SCALE) {
   const recipe = RECIPES.get(sprite);
   let hi = null;
   if (recipe && recipe.boxes) {
-    const r = renderRecipe(detailedRecipe(recipe, scale), scale);
+    const detail = detailedRecipe(recipe.original || recipe, scale);
+    const r = renderRecipe(turnRecipe(detail, recipe.turns, scale), scale);
     hi = Object.freeze({
       ...defineSprite({ name: `${sprite.name}@${scale}x`, rows: toRows(r.grid), anchor: r.anchor, footprint: sprite.footprint, tags: [...sprite.tags, "hires"] }),
       scale,

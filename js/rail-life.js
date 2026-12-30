@@ -5,6 +5,8 @@ import { KNOBS } from "./sim/rules.js";
 import { siteRoadDist } from "./sim/fields.js";
 import { DECK_TOP } from "./art/roads.js";
 import { trainSprite, trainTint, trainSteam, HEADINGS, STACK } from "./art/trains.js";
+import { viewTile, viewVector } from "./iso/rotation.js";
+import { Z_BUILDING } from "./iso/painter.js";
 
 const GAP = .81; // centre-to-centre along the rails, in tiles
 const PAD = .17; // stop with the end car just beyond the platform centre
@@ -276,23 +278,53 @@ export function createRailLife(world) {
       tr.reserve(closed);
     }
   }
-  function append(items, range, scale, night, shadows) {
+
+  function platformDepth(item, p, turns) {
+    let x = p.i%w, y = Math.floor(p.i/w);
+    if (world.wall[p.i]) {
+      item.keyAt = viewTile(world, x, y, turns); // always inside the tunnel
+      return;
+    }
+    // A buffer crosses the platform edge before the centre of the car.
+    // Keep the same order from the first buffer to the last one.
+    if (world.rail[p.i] !== 2) {
+      const dx = p.tx - x, dy = p.ty - y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) + GAP/2 <= .5) return;
+      if (Math.abs(dx) > Math.abs(dy)) x += Math.sign(dx);
+      else y += Math.sign(dy);
+      if (x < 0 || x >= w || world.rail[y*w+x] !== 2 || world.wall[y*w+x]) return;
+    }
+    // The shelter stands east of a north/south line or south of an
+    // east/west one. Turn that normal to find the camera-facing side.
+    const i = y*w+x, ns = world.rail[i-w] || world.rail[i+w];
+    const [nx, ny] = viewVector(ns ? 1 : 0, ns ? 0 : 1, turns);
+    const anchor = item.keyAt = viewTile(world, x, y, turns);
+    // Preserve the relative order of the two cars sharing this key.
+    const along = (item.tx-anchor[0]) + (item.ty-anchor[1]);
+    item.z = Z_BUILDING + (nx + ny < 0 ? 2 : -2) + along;
+  }
+
+  function append(items, range, scale, night, shadows, turns = 0) {
     const onScreen = ({tx,ty}) => tx >= range.x0-2 && tx <= range.x1+2 && ty >= range.y0-2 && ty <= range.y1+2;
+    const offset = (turns & 3) * HEADINGS / 4;
     for (const tr of active) {
       for (const coach of [true,false]) {
         const p = tr.pose(coach);
         if (!onScreen(p)) continue;
-        const base = { tx:p.tx, ty:p.ty, kind:"walker", ambientScale:scale, liftY:p.liftY };
-        // Remain behind the canopy or tunnel until this car leaves the tile.
-        if (world.rail[p.i] === 2 || world.wall[p.i]) base.keyAt = [p.i%w,Math.floor(p.i/w)];
-        if (shadows) items.push({ ...base, sprite:trainSprite("shadow",p.heading,scale), alpha:.46 });
-        items.push({ ...base, sprite:trainSprite(coach ? "coach":"engine",p.heading,scale,tr.step),
+        const [tx, ty] = viewTile(world, p.tx, p.ty, turns);
+        const heading = (p.heading + offset) % HEADINGS;
+        const base = { tx, ty, kind:"walker", ambientScale:scale, liftY:p.liftY };
+        platformDepth(base, p, turns);
+        if (shadows) items.push({ ...base, sprite:trainSprite("shadow",heading,scale), alpha:.46 });
+        items.push({ ...base, sprite:trainSprite(coach ? "coach":"engine",heading,scale,tr.step),
           tint:trainTint(night) });
       }
       for (const c of tr.steam) {
         if (!onScreen(c)) continue;
         const t = c.age/1.04, breeze = t*t*.18, fade = clamp(t*9)*(1-t);
-        items.push({ tx:c.tx+breeze, ty:c.ty-breeze, ambientScale:scale, kind:"walker",
+        // Existing puffs stay over the track where the stack emitted them.
+        const [tx, ty] = viewTile(world, c.tx+breeze, c.ty-breeze, turns);
+        items.push({ tx, ty, ambientScale:scale, kind:"walker",
           sprite:trainSteam(Math.floor(t*7),scale), liftY:c.height+t*c.rise, alpha:(c.idle ? .71 : .55)*fade });
       }
     }

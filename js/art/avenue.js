@@ -95,7 +95,7 @@ function fenestration(span, h, front, spec) {
 
 function elevation(b,spec) {
   const f = {...spec, ground:b.c0<1.1};
-  return { ...b, faces:{ ...b.faces, glazing:true, uplit:spec.deco,
+  return { ...b, faces:{ ...b.faces, glazing:true, uplit:spec.deco, facingStone:spec.skin,
     side:fenestration(width(b),height(b),true,f),
     end:fenestration(length(b),height(b),false,f) } };
 }
@@ -208,17 +208,19 @@ function canopy(out,b,n,seed) {
   const color=["~","k","[","_"][seed%4];
   const stripe=u=>(Math.floor(u*stripes/w)&1)?"v":color;
   const fall=1.5/depth;
-  const trace=(h,Y)=>{
-    const t=(Y+z-h-2*y)/(2+fall), u=h+y+t-x;
+  const trace=(h,Y,px,py,turns=0)=>{
+    const back=turns===1 || turns===2;
+    const t=back ? (Y+z-1.5-h-2*y)/(2-fall) : (Y+z-h-2*y)/(2+fall), u=h+y+t-x;
     if(t>=0&&t<=depth&&u>=0&&u<=w){
-      const c=z-fall*t;
-      return {depth:Y+3*c,key:stripe(u),face:1};
+      const c=z-fall*(back ? depth-t : t);
+      return {depth:Y+3*c,key:stripe(turns>=2 ? w-u : u),face:1};
     }
+    if(back)return;
     const a=h+y+depth, dx=a-x, c=a+y+depth-Y;
     if(dx<0||dx>w||c>z-1.5||c<z-2.1-.49*Math.sin(Math.PI*mod(dx*stripes/w,1)))return;
     return {depth:Y+3*c,key:stripe(dx)==="v"?"V":color,face:2};
   };
-  out.push(box(x,x+w,y,y+depth,z-2.7,z,{trace}));
+  out.push(box(x,x+w,y,y+depth,z-2.7,z,{trace,axial:true}));
 }
 
 // A cylindrical copper lantern or an eight-sided spire on the lift motor

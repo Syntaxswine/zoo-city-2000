@@ -89,6 +89,16 @@ const PLATFORM = {
 
 // Cast bezel, enamel dial, twelve indices and hands at ten past ten.
 const CLOCK = {
+  // The platform clock hangs from a post behind its round enamel case.
+  left(u,k) {
+    const x = (u-1.85)/1.85, y = (k-3.78)/3.78;
+    const r = Math.hypot(x,y);
+    if (r>1) return null;
+    if (r>.91) return "j";
+    if (r>.81) return "[";
+    if (r>.7 && Math.abs(Math.sin(Math.atan2(y,x)*4))<.12) return "V";
+    return Math.abs(x)<.22 && y>-.24 ? ":" : y<-.42 ? "l" : "k";
+  },
   end(u, k) {
     const x = (u - 1.85) / 1.85, y = (k - 3.78) / 3.78, r = Math.hypot(x, y);
     if (r > 1) return null;
@@ -107,7 +117,7 @@ function stationBoxes(axis, pavilion) {
   function add(a0, a1, b0, b1, z, h, skin) {
     if (axis === "ns") boxes.push(box(a0, a1, b0, b1, z, h, skin));
     else boxes.push(box(b0, b1, a0, a1, z, h, {
-      ...skin, side: skin.end, end: skin.side,
+      ...skin, side: skin.end, end: skin.side, back: skin.left, left: skin.back,
       top: skin.top && ((u, v, x, y) => skin.top(v, u, x, y)),
     }));
   }

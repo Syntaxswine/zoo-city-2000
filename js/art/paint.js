@@ -2,6 +2,7 @@
 // A recipe supplies all of the architecture. The view ray supplies each
 // brush's surface coordinates, so a change of zoom never re-rolls a wall.
 import { RECIPES } from "./solid.js";
+import { turnRecipe } from "./building-view.js";
 import { renderRecipe } from "./buildings.js";
 import { detailedRecipe } from "./architecture-detail.js";
 import { pitchedRoofs } from "./pitched-roofs.js";
@@ -69,6 +70,9 @@ export function canPaint(sprite) {
 }
 
 export function paintedPlan(source, scale) {
+  // Shape towers, furniture and rooflines on their original floor plan.
+  // Turn the finished solids once, before the ray and lighting passes.
+  if (source.turns) return turnRecipe(paintedPlan(source.original, scale), source.turns, scale, true);
   const shaped = civicCrowns(pitchedRoofs(source, scale), scale);
   const detailed = scale > 1 ? detailedRecipe(shaped, scale) : shaped;
   return surfaceDetail(foundryDetail(avenue(detailed, scale), scale),scale);

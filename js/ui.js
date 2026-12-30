@@ -26,6 +26,7 @@ import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
+import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
 import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
@@ -100,6 +101,7 @@ export function createUI(app) {
   let tab = "overview";
   let brush = "R";
   let automaticCoverage = true;
+  let inspectedGreenery = null;
   const coverage = { farm: "Floodplain", doctor: "Doctors", hospital: "Hospitals", sanitation: "Dump", garbage: "Pickup" };
   const zoneLabels = { R: "Residential", C: "Commercial", I: "Industrial" };
   const layerLabels = {
@@ -225,6 +227,15 @@ export function createUI(app) {
     layers.append(select);
     maps.append(layers);
     control(maps, "btnDusk", "daylight", "Auto", "Change lighting (/)", () => app.toggleDusk());
+    const rotation = el("div", "rotation");
+    rotation.setAttribute("role", "group");
+    rotation.setAttribute("aria-label", "Map rotation");
+    const left = control(rotation, "turnLeft", "rotateLeft", "", "Rotate left 90° · Shift+,", () => app.rotate(-1));
+    control(rotation, "north", "compass", "", "Reset orientation", () => app.rotate(0));
+    const right = control(rotation, "turnRight", "rotateRight", "", "Rotate right 90° · Shift+.", () => app.rotate(1));
+    left.setAttribute("aria-keyshortcuts", "Shift+,");
+    right.setAttribute("aria-keyshortcuts", "Shift+.");
+    maps.append(rotation);
     control(maps, "btnZoomOut", "minus", "", "Zoom out (−)", () => app.zoomAt(-1));
     const zoom = control(maps, "zoom", "fit", "1×", "Fit whole city (Home)", () => app.toggleFit());
     zoom.setAttribute("aria-keyshortcuts", "Home");
@@ -245,7 +256,7 @@ export function createUI(app) {
       }
       dom.help.append(group);
     }
-    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
+    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Shift+, and Shift+. Rotate left or right · Compass Reset rotation · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
     keys("Building", "H Density or market size · U Use zoning · Shift Draw straight lines · Ctrl+Z Undo this month · ⌫ Undo this month");
     keys("Tools", toolHelp());
     if (shortcuts) {
@@ -334,6 +345,9 @@ export function createUI(app) {
 
   function setCost(text, refused = false) {
     const hint = {
+      tree: "Drag on grass. Each tree raises land value 1 tile away.",
+      park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. No road needed.`,
+      largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. No road needed.`,
       R: "Drag beside a road to zone homes.", C: "Drag near a road to zone shops.",
       I: "Drag near a road to zone industry.", use: "Drag over lots and roads to set access.",
       inspect: "Click to pin a lot or citizen. Drag to pan."
@@ -383,15 +397,17 @@ export function createUI(app) {
 
   function updateLayer() {
     const select = $("#btnOverlay");
-    const label = coverage[brush];
-    const automatic = label && automaticCoverage && app.overlays !== "health";
+    const green = !app.camera.fit && GREENERY[brush === "inspect" ? inspectedGreenery : brush];
+    const label = green?.label || coverage[brush];
+    const automatic = label && automaticCoverage && app.overlays !== "health" && (brush !== "inspect" || app.overlays === "off");
     const auto = select.lastElementChild;
     auto.hidden = !label;
     auto.textContent = label || "Tool coverage";
     select.firstElementChild.textContent = app.overlays === "off" && !automatic ? "Layers" : "Layers off";
     select.value = automatic ? "auto" : app.overlays;
     select.parentElement.classList.toggle("active", !!automatic || app.overlays !== "off");
-    select.title = automatic ? `${label} highlighted while building. Choose another map layer here.` : "Choose a map layer or cycle with O";
+    select.title = automatic && green ? "Teal marks land-value reach. Choose Layers off to hide it."
+      : automatic ? `${label} highlighted while building. Choose another map layer here.` : "Choose a map layer or cycle with O";
   }
 
   function refreshLighting() {
@@ -438,6 +454,10 @@ export function createUI(app) {
     $("#stage")?.classList.toggle("fitted", fit);
     $("#btnZoom").disabled = app.camera.zoom >= 4;
     $("#btnZoomOut").disabled = fit;
+    const north = $("#north"), angle = (app.camera.turns || 0) * 90;
+    north.firstElementChild.style.transform = "rotate(" + angle + "deg)";
+    north.title = (angle ? angle + "° clockwise" : "Original orientation") + " · Reset map rotation";
+    north.setAttribute("aria-label", north.title);
   }
 
   // The unread count rides on the button, and the button goes ink-filled while
@@ -549,7 +569,8 @@ export function createUI(app) {
       const total = (counts?.doctor || 0) + (counts?.hospital || 0);
       alerts.push(`Health · ${total} operating · Teal +2% · Blue +3% · ${total ? "Untinted homes have a normal lifespan" : "Red homes −3% citywide"}`);
     }
-    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage");
+    const green = !app.camera.fit && GREENERY[brush];
+    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage" || !!green);
     if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
       const P = w.last?.census?.P ?? w.citizens.length;
@@ -559,7 +580,10 @@ export function createUI(app) {
     dom.banner.textContent = alerts.join(" · ");
     if (showKey) {
       const key = el("div", "service-key");
-      if (brush === "sanitation") {
+      if (green) {
+        const reach = brush === "tree" ? "1 tile, including diagonals" : `${green.radius} tiles from the park`;
+        key.append(el("span", "proposed", `Land value +${green.bonus} · ${reach}`), el("span", "delivery", "Site"));
+      } else if (brush === "sanitation") {
         key.append(el("span", "loss", `Red · land value falls up to ${KNOBS.LV_DUMP} points within ${KNOBS.DUMP_RADIUS} tiles`));
       } else {
         key.append(el("span", "reach", "Teal · pickup area"), el("span", "miss", "Amber · missed homes"));
@@ -694,6 +718,23 @@ export function createUI(app) {
     return box;
   }
 
+  function greeneryStatus(scope, lines) {
+    const { kind, bonus, radius, values, sources } = scope;
+    if (kind === "tree") {
+      lines.push(serviceStatus(`Land value bonus +${bonus} · 1 tile away`,
+        `Reaches ${plural(values.size, "tile")}, including diagonals. Nearby trees and water add up to +${8 * bonus} per tile.`));
+      lines.push(el("div", "dim", `Reduces emissions on this tile by ${-KNOBS.EMIT_TREE}. Zoning here clears the tree for §${KNOBS.COST.bulldozeTree}.`));
+      return;
+    }
+    const large = kind === "largePark";
+    const side = Math.sqrt(sources.size);
+    lines.push(serviceStatus(`Land value bonus +${bonus} · ${radius} tiles`,
+      `Reaches ${plural(values.size - sources.size, "tile")} outside this ${side}×${side} park. Diagonals count. Walls can shorten reach.`));
+    lines.push(el("div", "", `+10 mood for homes within 4 tiles · +${large ? KNOBS.CAP_LARGE_PARK : KNOBS.CAP_PARK} base city capacity`));
+    if (!large) lines.push(el("div", "", "Emissions −12 here, −8 one tile away, −4 two tiles away."));
+    lines.push(el("div", "dim", "Each park size adds its bonus once per tile. No road needed."));
+  }
+
   function wasteSite(w, rep, site, lines) {
     const s = w.infrastructure;
     const dump = rep.civic === CIVIC.SANITATION;
@@ -785,13 +826,15 @@ export function createUI(app) {
     else if (rep.mansion) what = "Mansion"; // wealth and class (SPEC §9f)
     else if (rep.zone !== ZONE.NONE) what = `${ZONE_NAME[rep.zone]} ${rep.maxTier === 1 ? "Low" : "High"}`;
     else if (w.terrain[i] === TERRAIN.WATER) what = "Water";
-    else if (w.terrain[i] === TERRAIN.TREE) what = "Trees";
+    else if (w.terrain[i] === TERRAIN.TREE) what = "Tree";
     else what = "Grass";
     head.append(el("b", "", what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
     const waste = rep.civic === CIVIC.SANITATION || rep.civic === CIVIC.GARBAGE;
     const site = ty * w.w + tx;
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
+    const greenery = inspectGreenery(w, i);
+    if (greenery) greeneryStatus(greenery, lines);
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
     if (w.rail[i]) railStatus(w, i, lines);
     if (trips?.length) {
@@ -1047,7 +1090,6 @@ export function createUI(app) {
     { const seller = w.street?.sellers.find((s) => s.pitch === i); const sc = seller && w.byId?.get(seller.id);
       if (sc) lines.push(el("div", "warn", `a street seller: ${sc.name} ${sc.surname} (${sc.species}) — meat off the kerb; no market reaches these streets`)); }
     if (w.streetDread?.[i]) lines.push(el("div", "dim", `the street trade's smell ${w.streetDread[i]} — herbivores fear it; land value does not see it`));
-    if (w.terrain[i] === TERRAIN.TREE && !w.zone[i]) lines.push(el("div", "dim", "a tree: −4 pollution, +3 LV next door; zoning over it fells it at §4."));
     return lines;
   }
 
@@ -1219,6 +1261,11 @@ export function createUI(app) {
   function updateHover(info) {
     const key = !info ? "" : info.citizen != null ? `c${info.citizen}` : info.walker ? `w${info.walker.id}` : `t${info.tile}`;
     const w = world();
+    const green = greeneryAt(w, info?.tile);
+    if (green !== inspectedGreenery) {
+      inspectedGreenery = green;
+      if (brush === "inspect") updateLayer();
+    }
     // A delivery can depart or park between ticks, including on a pinned road.
     const trips = info?.tile != null ? app.renderer?.tripsAt?.(anchorOf(w, info.tile)) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length].join("/")).join(",");
@@ -1362,6 +1409,15 @@ export function createUI(app) {
       guide.append(chapter);
     }
     body.append(guide);
+    const greenery = el("details", "guide");
+    greenery.append(el("summary", "", "Trees, parks & land value"),
+      el("p", "", "Choose Tree, Park or Large park to preview the teal boundary. Inspect any tree or park to see its reach. Gold outlines the site. Choose Layers off to hide the boundary."),
+      el("p", "", "The outline shows where the direct bonus applies. Total land value also depends on other local conditions. While paused, totals may take until next month to update."),
+      el("p", "", `Each of the eight neighboring trees or water tiles adds +${KNOBS.LV_NATURE} land value, up to +${8 * KNOBS.LV_NATURE}. Trees also remove up to ${-KNOBS.EMIT_TREE} pollution on their own tiles.`),
+      el("p", "", `Small parks add +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Large parks add +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any part of the park. Each size counts once per tile. Land value tops out at 100.`),
+      el("p", "", "A diagonal counts as one step. Park value and pollution effects go around walls and along tunnels. Small parks reduce emissions by 12 on site, 8 one step away and 4 two steps away."),
+      el("p", "", `Homes within 4 tiles of either park gain +10 mood once. Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
+    body.append(greenery);
     const works = el("details", "guide");
     works.append(el("summary", "", "Public works · waste & rail"),
       el("h3", "", "Dump (J)"),
@@ -1662,7 +1718,7 @@ export function createUI(app) {
     refreshStats();
     refreshNews();
     // A flood or a repair can change the route beneath a stationary preview.
-    if (brush === "garbage" && app.input?.state?.mouse?.inside) app.input.refreshCost();
+    if ((brush === "garbage" || GREENERY[brush]) && app.input?.state?.mouse?.inside) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }
@@ -1898,6 +1954,7 @@ export function createUI(app) {
   const modalOpen = () => !!(shortcuts && !shortcuts.hidden) || !dom.newcity.hidden || !dom.choice.hidden || !!(app.title && app.title.isOpen()) || !!(app.news && app.news.isOpen());
 
   function setWorld() {
+    inspectedGreenery = null;
     // A loaded city brings its own event log and yearly reports with it, and
     // newsRows() reads them where they lie — the panel keeps no second copy,
     // so a live session and the same city reloaded read the same document.
@@ -1933,7 +1990,7 @@ export function createUI(app) {
     dismissTransient, dismissDrawers: () => drawers?.dismiss(),
     positionAtlas: () => atlas?.position(),
     overrideCoverage() { automaticCoverage = false; },
-    get coverageTool() { return automaticCoverage ? brush : null; },
+    get coverageTool() { return automaticCoverage && !(app.camera.fit && GREENERY[brush]) ? brush : null; },
     get tab() { return tab; },
   };
 }

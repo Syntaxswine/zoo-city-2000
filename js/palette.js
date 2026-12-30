@@ -39,7 +39,9 @@ const PURPOSE = {
   road: "Connects homes, jobs and public services.", wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
   station: "A steam train runs automatically when two stations share a rail line. Riders walk across the forecourt.",
-  tree: "Reduces nearby pollution.", park: "Improves nearby land value and raises city capacity; no road required.", largePark: "Raises city capacity and nearby land value; no workers.",
+  tree: `+${KNOBS.LV_NATURE} land value one tile away, including diagonals. Reduces emissions on its own tile by ${-KNOBS.EMIT_TREE}.`,
+  park: `+${KNOBS.LV_PARK} land value within ${KNOBS.LV_PARK_RADIUS} tiles. No road needed.`,
+  largePark: `+${KNOBS.LV_LARGE_PARK} land value within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of its edge. No road needed.`,
   zoo: "Holds sentenced citizens in prison.", centre: "Treats sentenced citizens, permanently preventing their reproduction and killings.",
   police: "Reduces nearby crime and enables citywide investigations.", fire: "Reduces fire risk, limits spread and can save burning buildings.",
   farm: "Must lie within three tiles of edge-connected river water; ponds do not qualify. Flooding or lost road access stops food production.",
@@ -61,7 +63,7 @@ export function toolTooltip(world, tool) {
   if (tool.id === "road") price += `; bridges §${KNOBS.COST.bridge}/tile`;
   if (tool.id === "rail") price += `; rail bridges §${KNOBS.COST.railBridge}/tile`;
   if (tool.id === "bulldoze") price += `; trees §${KNOBS.COST.bulldozeTree}/tile; occupied demolition cannot be undone`;
-  else if (price !== "Free") price += "; clearing costs extra where needed";
+  else if (price !== "Free" && tool.id !== "tree") price += "; clearing costs extra where needed";
   const needs = tool.op.kind === "zone" ? ` Requires road access within ${KNOBS.ROAD_REACH} tiles; buildings grow when demand permits.` : "";
   const locked = lockedReason(world, { ...tool.op, density: 1 });
   return `${tool.label} · Hotkey ${tool.key}\n${price}\n${tool.hint}${needs}${PURPOSE[tool.id] ? `\n${PURPOSE[tool.id]}` : ""}${locked ? `\n🔒 ${locked}` : ""}`;

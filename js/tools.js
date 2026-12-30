@@ -21,15 +21,15 @@ export const TOOLS = Object.freeze([
   row(6, "wall", "6", "Wall", { kind: "wall" }, { kind: "wall", args: [5] }, "L-drag; Shift = straight; a road or rail through it is a tunnel"),
   row(7, "rail", "7", "Rail", { kind: "rail" }, { kind: "rail", args: [5] }, "Drag track between two stations to start a steam train. Hold Shift for a straight line."),
   row(8, "station", "8", "Station", { kind: "station" }, { kind: "station", args: ["ns"] }, `Place on plain track. Passengers need a clear path to a road within ${KNOBS.ROAD_REACH} tiles.`),
-  row(9, "tree", "9", "Tree", { kind: "tree" }, { kind: "tree", args: ["round"] }, "plant trees (drag)"),
-  row(10, "park", "0", "Park", { kind: "park" }, { kind: "civic", args: ["park"] }, "place a 1×1 park"),
+  row(9, "tree", "9", "Tree", { kind: "tree" }, { kind: "tree", args: ["round"] }, "Drag on open grass to plant trees."),
+  row(10, "park", "0", "Park", { kind: "park" }, { kind: "civic", args: ["park"] }, `1×1 park · +${KNOBS.CAP_PARK} base city capacity`),
   row(11, "zoo", "Z", "Zoo", { kind: "zoo" }, { kind: "civic", args: ["zoo", 3] }, "place a 3×3 prison zoo beside a road"),
   row(12, "centre", "V", "Pacification", { kind: "centre" }, { kind: "civic", args: ["centre", 3] }, "place a 3×3 pacification centre beside a road"),
   row(13, "police", "P", "Police", { kind: "police" }, { kind: "civic", args: ["police", 3] }, "place a 3×3 police station beside a road"),
   row(14, "fire", "F", "Fire station", { kind: "fire" }, { kind: "civic", args: ["fire", 3] }, "place a 3×3 fire station beside a road"),
   row(15, "inspect", "I", "Inspect", { kind: "inspect" }, { kind: "overlay", args: ["cursor"] }, "pin a lot or citizen; left-drag pans"),
   row(16, "bulldoze", "B", "Bulldoze", { kind: "bulldoze" }, { kind: "ground", args: ["rubble"] }, "clear (drag); occupied lots cannot be undone"),
-  row(17, "largePark", "G", "Large park", { kind: "largePark" }, { kind: "civic", args: ["largePark", 3] }, "place a 3×3 large park; no road required"),
+  row(17, "largePark", "G", "Large park", { kind: "largePark" }, { kind: "civic", args: ["largePark", 3] }, `3×3 park · +${KNOBS.CAP_LARGE_PARK} base city capacity`),
   row(18, "camera", "E", "Camera", { kind: "camera" }, { kind: "camera", args: [0] }, "L-drag along a street; needs a police station to do anything, and watches the lots the street serves"),
   // Knowledge and culture (SPEC §9e, 2026-09-05). Keys from the free set after the collision audit in the review: K Y M T.
   row(19, "library", "K", "Library", { kind: "library" }, { kind: "civic", args: ["library", 2] }, "place a 2×2 library beside a road; knowledge 50 within 5 tiles of it — raises the town's capacity"),
@@ -55,14 +55,10 @@ export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => ["market", "gove
  * (`art.overlay("ghost")`), green where the tile will take the thing and red
  * where it will not, plus a costed plan so the strip can price it.
  *
- * This is NOT PLACE_TOOLS, which was doing two unrelated jobs: "this tool is
- * a click, not a drag" and "this tool has a ghost". The camera is the only
- * tool that is a DRAG and still wants a ghost, so the two lists part company
- * here. Without it `refreshCost` costs nothing on hover, `ok` is false on
- * every tile, and the camera's diamond renders refused-red even on a street
- * that would take it. A flat drag (road, wall, rail) still gets neither.
+ * Cameras and trees have single-tile previews before a drag begins.
+ * Only PLACE_TOOLS commit on pointerdown.
  */
-export const GHOST_TOOLS = Object.freeze([...PLACE_TOOLS, "camera"]);
+export const GHOST_TOOLS = Object.freeze([...PLACE_TOOLS, "camera", "tree"]);
 
 /** Resolve a concrete op back to the registry row that names it. */
 export function toolForOp(op) {

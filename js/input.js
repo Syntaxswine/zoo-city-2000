@@ -12,10 +12,11 @@
 // release. Every mutation goes through `app.doOp(op)`, which is the one
 // place that calls apply() + renderer.invalidate() + walkers.notify().
 
-import { idx, CIVIC_SIDE } from "./sim/world.js";
+import { idx, CIVIC_SIDE, TERRAIN } from "./sim/world.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
 import { previewDepot } from "./sim/refuse.js";
+import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
@@ -157,7 +158,16 @@ export function createInput(canvas, app) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
+    if (!n && op.kind === "tree") return `${name}: Drag over open grass to plant.`;
     if (!n) return `${name}: nothing to do`;
+    if (GREENERY[op.kind]) {
+      const { bonus, radius } = GREENERY[op.kind];
+      const size = CIVIC_SIDE[op.kind];
+      const count = size ? `${size}×${size} · ` : n > 1 ? `×${n} · ` : "";
+      const cleared = size ? plan.tiles.filter(tile => world().terrain[tile.i] === TERRAIN.TREE).length : 0;
+      const reach = size ? `+${bonus} land value within ${radius} tiles` : `+${bonus} land value per adjacent tree`;
+      return `${name}: ${count}§${plan.cost.toLocaleString()} · ${reach}${cleared ? ` · clears ${cleared} tree${cleared === 1 ? "" : "s"}` : ""}`;
+    }
     if (op.kind === "sanitation" || op.kind === "garbage") {
       // The plan contains every tile of a single building.
       const side = CIVIC_SIDE[op.kind];
@@ -365,6 +375,8 @@ export function createInput(canvas, app) {
       case "r": case "R": app.news.toggle(); break;
       case "+": case "=": app.zoomAt(1); repickAfterCameraMove(); break;
       case "Home": app.toggleFit(); break;
+      case "<": app.rotate(-1); break;
+      case ">": app.rotate(1); break;
       case "-": case "_": app.zoomAt(-1); repickAfterCameraMove(); break;
       case "?": app.ui.openHelp(); break;
       case "n": case "N": app.ui.openNewCity(); break;
@@ -426,6 +438,11 @@ export function createInput(canvas, app) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (app.ui.modalOpen()) { if (key === "Backspace") e.preventDefault(); return; }
     if (key === " " || key === "Backspace" || key === "Home" || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
+    if (e.shiftKey && (e.code === "Comma" || e.code === "Period")) {
+      e.preventDefault();
+      if (!e.repeat) app.rotate(e.code === "Comma" ? -1 : 1);
+      return;
+    }
     if (PAN_KEYS[e.code]) {
       held.add(e.code);
       return;
@@ -460,6 +477,23 @@ export function createInput(canvas, app) {
   }
 
   // ---- what the renderer and the card need --------------------------------------------------
+  let inspection = null;
+  function greeneryForHover(w, hover) {
+    if (app.ui.coverageTool !== state.tool || app.overlays === "health") return null;
+    if (state.tool === "inspect") {
+      if ((app.overlays && app.overlays !== "off") || hover.tx < 0 || state.pinnedCitizen != null) return null;
+      const tile = idx(w, hover.tx, hover.ty);
+      if (inspection?.world !== w || inspection.tile !== tile || inspection.tick !== w.tick ||
+          inspection.cash !== w.cash || inspection.network !== w.infrastructure || w.wallsDirty) {
+        inspection = { world: w, tile, tick: w.tick, cash: w.cash, network: w.infrastructure, scope: inspectGreenery(w, tile) };
+      }
+      return inspection.scope;
+    }
+    const plan = state.cost;
+    if (!GREENERY[state.tool] || !plan || plan.refused || !plan.tiles.length || (!state.drag && !state.mouse.inside)) return null;
+    return plan.greenery ||= greeneryScope(w, state.tool, plan.tiles);
+  }
+
   function hoverForRenderer() {
     if (app.camera.fit) return null;
     const w = world();
@@ -477,10 +511,13 @@ export function createInput(canvas, app) {
       // standing sprite: the owner looked at both and the diamond reads fine
       // on a street, where a 5-px mast at 0.55 alpha over asphalt does not.
       const sprite = state.tool === "camera" ? null
+        : state.tool === "tree" ? app.art.tree("round")
         : state.tool === "station" ? app.art.station("ns")
         : app.art.civic(state.tool, size);
       h.ghost = { tx, ty, w: size, h: size, ok, sprite };
     }
+    const greenery = greeneryForHover(w, h);
+    if (greenery) h.greenery = greenery;
     return h;
   }
 
@@ -539,6 +576,7 @@ export function createInput(canvas, app) {
       app.ui.setCost("");
     },
     resetForCity({ keepTool = false } = {}) {
+      inspection = null;
       // Keep the previous city's bulldozer, species mask and partial drag
       // from carrying over to a freshly founded or loaded city.
       state.drag = state.pan = state.hover = state.lastHover = null;

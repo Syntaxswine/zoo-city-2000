@@ -2,6 +2,7 @@
 import {pinTarget} from './follow.js';
 import {toScreen,toWorld,HALF_H} from './iso/iso.js';
 import {restoreCamera} from './iso/zoom.js';
+import {viewTile} from './iso/rotation.js';
 import {lifeLines} from './sim/life.js';
 import {legacyOf} from './sim/legacy.js';
 
@@ -37,6 +38,11 @@ export function starredNotices(world,ids){
  return [...new Set(lines)];
 }
 export function installPeople(app){
+ function targetInView(target) {
+  if(!app.camera.turns || !Number.isFinite(target.tx))return target;
+  const [tx,ty]=viewTile(app.world,target.tx,target.ty,app.camera.turns);
+  return {tx,ty};
+ }
  app.following=null;
  app.starIds=()=>starIds(app.prefs.get(),peopleKey(app.cityName,app.world));
  app.toggleStar=id=>{
@@ -53,13 +59,14 @@ export function installPeople(app){
   if(!target||target.state==='gone'||target.tx==null)return false;
   app.input.pinCitizen(id);app.following=id;app.walkers.attend(id);
   restoreCamera(app.camera);
-  const [x,y]=toScreen(target.tx,target.ty);app.camera.x=x;app.camera.y=y+HALF_H;
+  const at=targetInView(target);
+  const [x,y]=toScreen(at.tx,at.ty);app.camera.x=x;app.camera.y=y+HALF_H;
   app.ui.refresh();return true;
  };
  app.updateFollowing=dt=>{
   if(app.following==null)return;
   const target=pinTarget(app.world,app.walkers.list(),app.following);
   if(!target||target.state==='gone'){app.stopFollowing();return;}
-  moveFollow(app.camera,target,dt,3);
+  moveFollow(app.camera,targetInView(target),dt,3);
  };
 }

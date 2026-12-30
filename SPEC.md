@@ -1716,6 +1716,21 @@ painted on the GROUND, so a building hides its own tile's band.
   in Fit centers it at 1× without applying the active tool. The overview
   map in `js/atlas.js` uses the same projection, accepts clicks and drags,
   and tracks the camera.
+- **Orientation.** The camera holds a clockwise quarter-turn count.
+  `js/iso/rotation.js` maps tile centers, square footprints and continuous
+  points into the view and back. Rotation preserves the location under
+  the screen center and the saved return point from Fit. The minimap and
+  compass follow it. Saved tiles, operations and transport routes keep
+  world coordinates. Shift + comma and Shift + period turn the map.
+  The compass restores the original view. `js/art/building-view.js` turns
+  the building solids before rasterization, including their stamped props,
+  service elevations and roof details. Depth and shadows use the new view.
+- **Greenery previews.** `js/greenery.js` computes the direct land-value
+  bonus in world coordinates from an accepted site or an inspected tree
+  or park. Tree drags combine adjacent sources. Park reach uses the same
+  wall and tunnel traversal as the simulation, seeded by every footprint
+  tile. The teal outline and gold site follow the map orientation.
+  Choosing a manual map layer suppresses the automatic preview.
 
 ---
 

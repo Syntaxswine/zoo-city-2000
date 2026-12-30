@@ -12,6 +12,7 @@ import { HEADINGS, motorcar, carPaint, roadPatch } from "./art/motorcars.js";
 import { RECIPES, A_STEP } from "./art/solid.js";
 import { blank, defineSprite, toRows } from "./art/format.js";
 import { Z_BUILDING } from "./iso/painter.js";
+import { viewTile, viewVector } from "./iso/rotation.js";
 
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1]; // east, south, west, north
 const RIGHT = .18; // enough separation for opposing bumpers through a bend
@@ -401,11 +402,17 @@ export function createStreetLife(world, crossing = () => false) {
     car.honked = elapsed;
   }
 
-  function signals(draw) {
+  function signals(draw, turns = 0) {
     for (const car of cars) {
+      if (car.honked == null || world.wall[car.road.i]) continue;
       const age = elapsed - car.honked;
-      if (age < HONK_TIME && !world.wall[car.road.i])
-        draw(car.pose, lift(car), age / HONK_TIME, car.honked > frameStart);
+      if (age >= HONK_TIME) continue;
+      // The burst follows the exact bonnet direction, including mid-bend.
+      const p = car.pose;
+      const [tx, ty] = viewTile(world, p.tx, p.ty, turns);
+      const [cos, sin] = viewVector(p.cos, p.sin, turns);
+      draw({ tx, ty, angle: p.angle + (turns & 3) * QUARTER, cos, sin },
+        lift(car), age / HONK_TIME, car.honked > frameStart);
     }
   }
 
@@ -438,16 +445,20 @@ export function createStreetLife(world, crossing = () => false) {
     if (t > .75) return h + (2 * t - 1.5) * (deck(nextTile(r)) - h);
     return h;
   }
-  function append(items, range, scale, night, shadows, trucksOnly = false) {
+  function append(items, range, scale, night, shadows, trucksOnly = false, turns = 0) {
+    // Cull, route and lift in world space. Only the painted items change
+    // with the camera, including the bins on their original pavement.
     for (const [i, [x, y]] of bins) {
       if (!cleared.has(i) && x >= range.x0 && x <= range.x1 && y >= range.y0 && y <= range.y1)
-        items.push(streetMarker("bin", x, y, scale));
+        items.push(streetMarker("bin", ...viewTile(world, x, y, turns), scale));
     }
+    const offset = (turns & 3) * HEADINGS / 4;
     for (const car of cars) {
       if (trucksOnly && !car.round) continue;
-      const { tx, ty, angle } = car.pose;
-      if (tx < range.x0 - 1 || tx > range.x1 + 1 || ty < range.y0 - 1 || ty > range.y1 + 1) continue;
-      const heading = (Math.round(angle * HEADINGS / (Math.PI * 2)) + HEADINGS) % HEADINGS;
+      const { tx:x, ty:y, angle } = car.pose;
+      if (x < range.x0 - 1 || x > range.x1 + 1 || y < range.y0 - 1 || y > range.y1 + 1) continue;
+      const [tx, ty] = viewTile(world, x, y, turns);
+      const heading = (Math.round(angle * HEADINGS / (Math.PI * 2)) + HEADINGS + offset) % HEADINGS;
       const model = car.round ? truckBody(car) : car.model === "lorry" && car.loaded ? "lorry-full" : car.model;
       const sprite = motorcar(model, heading, scale);
       const liftY = lift(car);
@@ -462,11 +473,11 @@ export function createStreetLife(world, crossing = () => false) {
       items.push(item);
     }
   }
-  function steam(items, standing, i, tx, ty, scale) {
+  function steam(items, standing, i, tx, ty, scale, turns = 0) {
     if (standing.tags.includes("sanitation")) {
       if (standing.footprint[0] === 9 && world.infrastructure?.refuse?.dumps.get(i)?.residents) {
         for (const [a, b, h] of dumpFlues(world.variant[i])) {
-          plume(items, standing, tx, ty, scale, roll(i, h, seedNum), { x:a/A_STEP-.5, y:b/A_STEP-.5, h });
+          plume(items, standing, tx, ty, scale, roll(i, h, seedNum), { x:a/A_STEP-.5, y:b/A_STEP-.5, h }, turns);
         }
       }
       return;
@@ -476,18 +487,19 @@ export function createStreetLife(world, crossing = () => false) {
     if (phase > .45) return;
     const stack = chimney(standing);
     if (!stack) return;
-    plume(items, standing, tx, ty, scale, phase, stack);
+    plume(items, standing, tx, ty, scale, phase, stack, turns);
   }
-  function plume(items, standing, tx, ty, scale, phase, stack) {
-    // A thin thread of cool vapour. A steady breeze carries successive
-    // curls to the right, sharing the building's sort key as they rise.
-    const keyAt = [tx, ty];
+  function plume(items, standing, tx, ty, scale, phase, stack, turns) {
+    // The building sorts by the corner of its rotated lot. Each curl
+    // follows its own flue and the breeze as a point in the same world.
+    const keyAt = viewTile(world, tx, ty, turns, standing.footprint[0]);
     for (let p = 0; p < 4; p++) {
       const age = (elapsed * (.31 + phase * .17) + phase * 2 + p * .25) % 1;
       const drift = (age * age * 14 + 1.4 * age * Math.sin(phase * 30 + elapsed * 1.8 + age * 3)) / 64;
       const fade = Math.min(1, age * 12) * (1 - age);
+      const [x, y] = viewTile(world, tx + stack.x + drift, ty + stack.y - drift, turns);
       items.push({ sprite: vapour(Math.floor(age * 7), scale), ambientScale: scale,
-        tx: tx + stack.x + drift, ty: ty + stack.y - drift, liftY: stack.h + age * 22,
+        tx: x, ty: y, liftY: stack.h + age * 22,
         alpha: .43 * fade, keyAt, footprint: standing.footprint, z: Z_BUILDING + .5 });
     }
   }

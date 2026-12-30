@@ -3,6 +3,7 @@
 import { box, flatSkin, render, RECIPES } from "./solid.js";
 import { defineSprite } from "./format.js";
 import { turned } from "./foundry-detail.js";
+import { buildingView } from "./building-view.js";
 import { hash01 } from "../sim/rng.js";
 
 const noise = (x, y, s) => (1 + hash01(x, y, s)) % 1;
@@ -69,14 +70,14 @@ function roof(out, mid, b, depth, eave, half, gambrel, wood, tile) {
   const rise = gambrel ? 9.5 : 6.6;
   function pitch(r, inset, z, height) {
     const slope = (r-inset)/height;
-    out.push(box(mid-r,mid+r,b,b+depth,eave+z,eave+z+height,{ trace(h,Y) {
+    out.push(box(mid-r,mid+r,b,b+depth,eave+z,eave+z+height,{ axial:true, trace(h,Y,px,py,turns=0) {
       const x0 = (Y+h+eave+z)*.5-mid, y0 = (Y-h+eave+z)*.5-b;
       const front = 2*(depth-y0), near = (r-x0)/(.5+slope);
       const far = slope>.5 ? (r+x0)/(slope-.5) : Infinity;
       const v = Math.min(height,near,far,front);
-      const x = x0+v*.5, y = y0+v*.5, g = z+v;
+      const x = (x0+v*.5)*(turns>=2?-1:1), y = y0+v*.5, g = z+v;
       if (v<0 || y<0 || Math.abs(x)>r-slope*v+.00001) return null;
-      const hit = {depth:Y+3*(eave+g), face:1, light:v===far?.68:.32};
+      const hit = {depth:Y+3*(eave+g), face:1, light:v===far?.68:(turns&1)?.73:.32};
       if (v===front) {
         const ax = Math.abs(x);
         hit.face = 2; hit.light = .45;
@@ -86,11 +87,12 @@ function roof(out, mid, b, depth, eave, half, gambrel, wood, tile) {
         } else hit.key = tone(wood,.36+.38*noise(Math.floor(x*1.4),0,19));
       } else {
         const edge = Math.min(y,depth-y);
-        const seam = frac(y/1.24);
-        const rust = noise(Math.floor(y*3),Math.floor(g*1.3),7);
+        const run = turns===1 || turns===2 ? depth-y : y;
+        const seam = frac(run/1.24);
+        const rust = noise(Math.floor(run*3),Math.floor(g*1.3),7);
         if (edge<.24 || g<.28) hit.key = "_";
         else if (tile) {
-          const joint = frac(y/1.04+Math.floor(g)*.5);
+          const joint = frac(run/1.04+Math.floor(g)*.5);
           hit.key = frac(g)<.12 || joint<.08 ? "B" : tone("CDE",.28+.44*rust);
         } else {
           hit.key = seam<.075 ? "_" : seam<.16 ? "/" : tone(":;;?",.24+rust*.47);
@@ -163,11 +165,12 @@ function barn(out, mid, back, width, depth, height, style) {
     for (const u of [mid-3.65,mid+3.65])
       out.push(box(u-.18,u+.18,front+2.64,front+3,.3,8,oak));
     out.push(box(mid-4,mid+4,front+2.8,front+3.1,7.5,8.1,pine));
-    out.push(box(mid-4,mid+4,front,front+3.1,8,9.55,{trace(h,Y) {
-      const v = (Y-h+9.55-2*front)/2.5, u = h+front+v-mid;
+    out.push(box(mid-4,mid+4,front,front+3.1,8,9.55,{axial:true,trace(h,Y,px,py,turns=0) {
+      const back = turns===1 || turns===2;
+      const v = back ? (Y-h+8-2*front)/1.5 : (Y-h+9.55-2*front)/2.5, u = h+front+v-mid;
       if (v<0 || v>3.1 || Math.abs(u)>4) return null;
-      const seam = frac(u);
-      return {depth:Y+3*(9.55-.5*v), key:seam<.1 ? "j" : seam<.19 ? "|" : "l", face:1};
+      const seam = frac(turns>=2 ? -u : u);
+      return {depth:Y+3*(back ? 8+.5*v : 9.55-.5*v), key:seam<.1 ? "j" : seam<.19 ? "|" : "l", face:1};
     }}));
   }
 }
@@ -244,6 +247,11 @@ function part(sprite, boxes, name, extent) {
 }
 
 export function windpump(sprite, time) {
+  const t = RECIPES.get(sprite)?.turns;
+  if (t) {
+    const parts = windpump(buildingView(sprite,-t),time);
+    return {garden:buildingView(parts.garden,t),fan:buildingView(parts.fan,t)};
+  }
   if (!garden) {
     const { boxes, extent } = RECIPES.get(sprite);
     garden = part(sprite,boxes.filter(b=>!b.faces.rotor),sprite.name,extent);

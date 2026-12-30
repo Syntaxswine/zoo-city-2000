@@ -62,14 +62,18 @@ function slope(out, spec, z, height, a, b, x, y) {
   const a0 = base.a0 + a, b0 = base.b0 + b, c0 = base.c1 + z;
   const W = w - 2 * a, D = d - 2 * b;
   const da = (x - a) / height, db = (y - b) / height;
-  const trace = (h, Y) => {
+  const trace = (h, Y, px, py, turns=0) => {
     const s = (Y + h + c0) * .5 - a0, t = (Y - h + c0) * .5 - b0;
     const va = (W - s) / (da + .5), vb = (D - t) / (db + .5);
     const ba = da > .5 ? s / (da - .5) : Infinity;
     const bb = db > .5 ? t / (db - .5) : Infinity;
     const v = Math.min(height, va, vb, ba, bb);
     if (v < -1e-6 || s + v * .5 < da * v - 1e-6 || t + v * .5 < db * v - 1e-6) return null;
-    const A = a + s + v / 2, B = b + t + v / 2, c = c0 + v;
+    // Mirrored coordinates restore the exact shingle, drip and chimney
+    // positions on the source plan. The sun stays on the screen left.
+    const alongA = a + s + v / 2, alongB = b + t + v / 2, c = c0 + v;
+    const A = turns>=2 ? w-alongA : alongA;
+    const B = turns===1 || turns===2 ? d-alongB : alongB;
     // a + b = Y + c. Return the very same depth as a solid box.
     const depth = Y + 3 * c;
     if (v === height) return { depth, face: 1, key: keys[2], light: .74 };
@@ -80,7 +84,7 @@ function slope(out, spec, z, height, a, b, x, y) {
       return { depth, face: across ? 3 : 2,
         key: pediment(u, across ? d : w, z + v, rise, inset, !across, style) };
     }
-    const dark = across && !back;
+    const dark = (across !== !!(turns&1)) && !back;
     const edge = across ? Math.min(B, d - B) - b - db * v : Math.min(A, w - A) - a - da * v;
     const drop = rise - z - v;
     let light = back ? .74 : dark ? .41 : .59;
@@ -116,7 +120,7 @@ function slope(out, spec, z, height, a, b, x, y) {
   // Only the projected envelope is scanned. Its rear corner is empty above
   // the old skyline, even when the ridge at the centre is physically higher.
   const ceiling = Math.min(c0 + height, a0 + b0 - spec.sky);
-  if (ceiling > c0) out.push(box(a0, a0 + W, b0, b0 + D, c0, ceiling, { trace }));
+  if (ceiling > c0) out.push(box(a0, a0 + W, b0, b0 + D, c0, ceiling, { trace, axial:true }));
 }
 
 function pitch(out, spec, shape) {

@@ -35,6 +35,9 @@ import { residentPose } from "./art/resident-motion.js";
 import { lightLevel } from "./art/building-character.js";
 import { buildingAge, wearLevel } from "./sim/building-age.js";
 import { toScreen, toWorld, pickTile, mapBounds, HALF_H, HALF_W, TILE_W, TILE_H } from "./iso/iso.js";
+import { viewTile, worldTile, viewMask, viewFacing } from "./iso/rotation.js";
+import { buildingView } from "./art/building-view.js";
+import { drawGreenery } from "./greenery.js";
 import { paintScene, Z_BUILDING } from "./iso/painter.js";
 import { SHADOW_K, SHADOW_ALPHA, CONTACT_ALPHA } from "./art/shadow.js";
 import { duskTable, withDusk, duskBackground } from "./art/dusk.js";
@@ -155,7 +158,7 @@ export function createRenderer(canvas, initialWorld, art) {
   }
   const onTrain = w => showTrains && w.riding && rail?.info(Math.floor(w.tx) + Math.floor(w.ty) * world.w)?.active;
   const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
-  let view = { left: 0, top: 0, w: 1, h: 1, zoom: 1 };
+  let view = { left: 0, top: 0, w: 1, h: 1, zoom: 1, turns: 0 };
   const waterTints = [0, 1, 2, 3, 4, 5].map((f) => art.waterTint(f)); // reused objects: one cache entry each
   const textWidths = new Map(); // need line (and possible group size) → screen-pixel width
 
@@ -369,7 +372,7 @@ export function createRenderer(canvas, initialWorld, art) {
     return (view.zoom === 1 ? .75 : .65) * (w.age === "cub" ? 1.08 : 1);
   }
   function bodyOf(w) {
-    return art.citizen(w.species,w.facing,0,w.age,citizenAppearance(world,w));
+    return art.citizen(w.species,viewFacing(w.facing,view.turns),0,w.age,citizenAppearance(world,w));
   }
   function figure(w, at, S, pose) {
     const sprite = bodyOf(w);
@@ -399,11 +402,15 @@ export function createRenderer(canvas, initialWorld, art) {
     const z = camera.zoom || 1;
     const w = canvas.width / z;
     const h = canvas.height / z;
-    view = { left: camera.x - w / 2, top: camera.y - h / 2, w, h, zoom: z, fit: !!camera.fit };
+    view = { left: camera.x - w / 2, top: camera.y - h / 2, w, h, zoom: z, fit: !!camera.fit, turns: camera.turns & 3 };
     return view;
   }
 
-  /** Integer tile ranges whose north vertex could put pixels inside a projection rect. */
+  function projectTile(tx, ty) {
+    return view.turns ? toScreen(...viewTile(world, tx, ty, view.turns)) : toScreen(tx, ty);
+  }
+
+  /** Return world indices for the scan, testing visibility in screen space. */
   function tileRange(rect) {
     const l = rect.left - REACH_SIDE;
     const r = rect.left + rect.w + REACH_SIDE;
@@ -411,7 +418,10 @@ export function createRenderer(canvas, initialWorld, art) {
     const b = rect.top + rect.h + REACH_UP;
     const cs = [toWorld(l, t), toWorld(r, t), toWorld(l, b), toWorld(r, b)];
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const [x, y] of cs) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (const [u, v] of cs) {
+      const [x, y] = worldTile(world,u,v,view.turns,0);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
     return {
       x0: Math.max(0, Math.floor(x0) - 2), x1: Math.min(world.w - 1, Math.ceil(x1) + 2),
       y0: Math.max(0, Math.floor(y0) - 2), y1: Math.min(world.h - 1, Math.ceil(y1) + 2),
@@ -457,7 +467,8 @@ export function createRenderer(canvas, initialWorld, art) {
     const top = view.fit ? bounds.minY : Math.floor((view.top - MARGIN) / unit) * unit;
     const w = view.fit ? bounds.width : Math.ceil((view.w + 2 * MARGIN) / unit) * unit;
     const h = view.fit ? bounds.height : Math.ceil((view.h + 2 * MARGIN) / unit) * unit;
-    G = { left, top, w, h, S, fit:view.fit, weathered, plates:new Map() };
+    const { turns } = view;
+    G = { left, top, w, h, S, fit:view.fit, turns, weathered, plates:new Map() };
     water = [];
     const range = tileRange(G);
     const items = [];
@@ -467,37 +478,47 @@ export function createRenderer(canvas, initialWorld, art) {
     const walked = wornPaths(world); // and the paths worn into it where a commute crosses grass: a station's forecourt
     for (let ty = range.y0; ty <= range.y1; ty++) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
-        const [sx, sy] = toScreen(tx, ty);
+        const [sx, sy] = projectTile(tx, ty);
         if (!range.inside(sx, sy)) continue;
         const i = ty * world.w + tx;
         const isWater = world.terrain[i] === TERRAIN.WATER;
         const hasRoad = world.road[i] !== ROAD.NONE;
+        const roads = hasRoad ? viewMask(roadMask(tx, ty), turns) : 0;
+        const tracks = world.rail[i] ? viewMask(railMask(tx, ty), turns) : 0;
         if (isWater) {
           water.push([sx, sy]);
-          if (hasRoad) items.push({ sprite: art.bridge(roadMask(tx, ty)), tx, ty, kind: "ground", z: 1 });
-          else if(world.rail[i]) items.push({sprite:art.railBridge(railMask(tx,ty)),tx,ty,kind:"ground",z:1});
+          if (hasRoad) items.push({ sprite: art.bridge(roads), tx, ty, kind: "ground", z: 1 });
+          else if(world.rail[i]) items.push({sprite:art.railBridge(tracks),tx,ty,kind:"ground",z:1});
         } else {
           let sprite;
           let tint = null;
           // A level crossing is BOTH (SPEC §7.9): one sprite from the two live masks, so it agrees with the road beside it and the track beside it.
-          if (hasRoad && world.rail[i] === 1) sprite = art.crossing(roadMask(tx, ty), railMask(tx, ty), world.traffic[i] > BUSY);
-          else if (hasRoad) sprite = art.road(roadMask(tx, ty), world.traffic[i] > BUSY);
-          else if (world.rail[i]) sprite = art.rail(railMask(tx, ty));
+          if (hasRoad && world.rail[i] === 1) sprite = art.crossing(roads, tracks, world.traffic[i] > BUSY);
+          else if (hasRoad) sprite = art.road(roads, world.traffic[i] > BUSY);
+          else if (world.rail[i]) sprite = art.rail(tracks);
           else if (world.rubble[i] && world.tier[i] === 0) sprite = art.ground("rubble");
           else if (world.zone[i] !== ZONE.NONE && world.tier[i] === 0) {
             sprite = art.chalk(world.zone[i], world.maxTier[i] === 3);
             if (world.zone[i] === ZONE.R) tint = R_CHALK_TINT;
-          } else sprite = art.meadow(meadow.corners(tx, ty), world.variant[i]);
+          } else {
+            const corners = meadow.corners(tx,ty);
+            if (turns) corners.unshift(...corners.splice(4 - turns));
+            sprite = art.meadow(corners, world.variant[i]);
+          }
           items.push({ sprite, tx, ty, kind: "ground", tint });
           const path = walked.get(i);
-          if (path) items.push({ sprite: art.footpath(path.mask, path.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
-          if (waterAt(tx, ty - 1)) items.push({ sprite: art.ground("kerb", 0), tx, ty, kind: "ground", z: 1 });
-          if (waterAt(tx + 1, ty)) items.push({ sprite: art.ground("kerb", 1), tx, ty, kind: "ground", z: 1 });
-          if (waterAt(tx, ty + 1)) items.push({ sprite: art.ground("kerb", 2), tx, ty, kind: "ground", z: 1 });
-          if (waterAt(tx - 1, ty)) items.push({ sprite: art.ground("kerb", 3), tx, ty, kind: "ground", z: 1 });
+          if (path) items.push({ sprite: art.footpath(viewMask(path.mask, turns), path.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
+          if (waterAt(tx, ty - 1)) items.push({ sprite: art.ground("kerb", turns), tx, ty, kind: "ground", z: 1 });
+          if (waterAt(tx + 1, ty)) items.push({ sprite: art.ground("kerb", (1 + turns) & 3), tx, ty, kind: "ground", z: 1 });
+          if (waterAt(tx, ty + 1)) items.push({ sprite: art.ground("kerb", (2 + turns) & 3), tx, ty, kind: "ground", z: 1 });
+          if (waterAt(tx - 1, ty)) items.push({ sprite: art.ground("kerb", (3 + turns) & 3), tx, ty, kind: "ground", z: 1 });
         }
         if (world.flooded[i]) items.push({ sprite: flood, tx, ty, kind: "ground", z: 2 });
       }
+    }
+    for (const item of items) {
+      item.index = item.ty * world.w + item.tx;
+      if (turns) [item.tx, item.ty] = viewTile(world,item.tx,item.ty,turns);
     }
     G.items=items;
     if (view.zoom >= 1 && !view.fit) computeZots(range);
@@ -527,7 +548,7 @@ export function createRenderer(canvas, initialWorld, art) {
     if (S < 1) for (const [sx,sy] of water)
       blitScaled(c,base,S,art.ground("water"),sx-HALF_W,sy,waterTints[0],true);
     paintScene(items, (sprite,sx,sy,item) => blitScaled(c,base,S,sprite,sx,sy,
-      item.tint || null,true,weathered ? world.variant[item.ty*world.w+item.tx] & 3 : null));
+      item.tint || null,true,weathered ? world.variant[item.index] & 3 : null));
     // The export tooling can also request an intermediate fixed palette.
     for(const [key,value] of G.plates) if(value===plate)G.plates.delete(key);
     G.plates.set(light,plate);
@@ -542,10 +563,10 @@ export function createRenderer(canvas, initialWorld, art) {
     G.primed ||= 0;
     const end=Math.min(G.items.length,G.primed+10);
     for (;G.primed<end;G.primed++) {
-      const {sprite,tint,tx,ty}=G.items[G.primed];
+      const {sprite,tint,index}=G.items[G.primed];
       const twin=scale>1 && art.hires ? art.hires(sprite,scale) : null;
       const road=/^(road|crossing|bridge)-/.test(sprite.name) ? sprite : null;
-      raster(twin || sprite,withDusk(tint,flat),0,road,world.variant[ty*world.w+tx]&3,light);
+      raster(twin || sprite,withDusk(tint,flat),0,road,world.variant[index]&3,light);
     }
     if (!nextBuilding) return;
     const {sprite}=nextBuilding;
@@ -608,7 +629,7 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   const needsRebuild = () =>
-    dirty || !G || G.S !== groundScale() || G.fit !== view.fit ||
+    dirty || !G || G.S !== groundScale() || G.fit !== view.fit || G.turns !== view.turns ||
     (!view.fit && (view.left < G.left + 8 || view.top < G.top + 8 ||
       view.left + view.w > G.left + G.w - 8 || view.top + view.h > G.top + G.h - 8));
 
@@ -700,7 +721,7 @@ export function createRenderer(canvas, initialWorld, art) {
           fill = s >= 0 ? `rgba(80,110,150,${Math.min(1, s * 2) * 0.6 + 0.08})` : `rgba(170,70,60,${Math.min(1, -s * 2) * 0.6 + 0.08})`;
         }
         if (!fill) continue;
-        const [sx, sy] = toScreen(tx, ty);
+        const [sx, sy] = projectTile(tx, ty);
         ctx.fillStyle = fill;
         diamond(sx, sy);
         ctx.fill();
@@ -715,7 +736,7 @@ export function createRenderer(canvas, initialWorld, art) {
       for (let ty = range.y0; ty <= range.y1; ty++) {
         for (let tx = range.x0; tx <= range.x1; tx++) {
           if (!world.cam[ty * world.w + tx]) continue;
-          const [sx, sy] = toScreen(tx, ty);
+          const [sx, sy] = projectTile(tx, ty);
           diamond(sx, sy);
           ctx.stroke();
         }
@@ -730,7 +751,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const tx = f.tile % world.w;
         const ty = (f.tile / world.w) | 0;
         if (tx < range.x0 || tx > range.x1 || ty < range.y0 || ty > range.y1) continue;
-        const [sx, sy] = toScreen(tx, ty);
+        const [sx, sy] = projectTile(tx, ty);
         diamond(sx, sy);
         ctx.stroke();
       }
@@ -786,7 +807,7 @@ export function createRenderer(canvas, initialWorld, art) {
       const c = world.byId?.get(w.citizen);
       if (!c) continue;
       const { tx,ty,dy } = walkerGround(w);
-      const [px, py] = toScreen(tx,ty);
+      const [px, py] = projectTile(tx,ty);
       const person = bodyOf(w);
       const height = Math.max(19, Math.round((person.anchor[1]+1) * stature(w) * view.zoom));
       const feet = (py + HALF_H + dy - view.top) * view.zoom;
@@ -853,7 +874,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
-    const coverage = ["farm", "sanitation", "garbage", "doctor", "hospital"].includes(tool);
+    const coverage = ["farm", "sanitation", "garbage", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
     const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
     // Surface wear is part of the street view. Static maps and analytical
     // layers retain the exact road and crossing colours from the legend.
@@ -928,6 +949,7 @@ export function createRenderer(canvas, initialWorld, art) {
 
   function paintView(plate, base, S, people, hover, overlays, tool, coverage, streetVisible, ambientDt) {
     const {z}=base;
+    const { turns } = view;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = view.fit ? "#153d38" : duskBackground(BG, duskAmount);
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -961,7 +983,9 @@ export function createRenderer(canvas, initialWorld, art) {
 
     const range = tileRange(view);
     if (overlays === "health") drawOverlay("health", range);
-    else if (coverage) drawOverlay(tool, range, hover?.ghost);
+    else if (coverage) {
+      if (!["tree","park","largePark"].includes(tool)) drawOverlay(tool, range, hover?.ghost);
+    }
     else if (overlays && overlays !== "off") drawOverlay(overlays, range);
 
     // Everything that stands or moves, in the one order.
@@ -978,9 +1002,11 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     showTrains = streetVisible;
     if (streetVisible || (ambientDt != null && tool === "garbage")) {
-      street.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, !streetVisible);
+      street.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, !streetVisible, turns);
     }
-    if (showTrains) rail.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn);
+    if (showTrains) rail.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, turns);
+    const fixedStart = items.length;
+    const smoke = turns ? [] : items;
     // A 9×9 tip spans 576×288 projection pixels. Its back corner can
     // leave the normal culling window while most of the yard is on screen.
     const dumps = world.infrastructure?.refuse?.dumps;
@@ -988,17 +1014,17 @@ export function createRenderer(canvas, initialWorld, art) {
       const side = civicSideOf(world, a), tx = a % world.w, ty = Math.floor(a / world.w);
       if (tx + side <= range.x0 || ty + side <= range.y0 || tx > range.x1 || ty > range.y1) continue;
       const sprite = art.civic("sanitation", side, world.variant[a]);
-      items.push({ sprite, tx, ty, kind:"building" });
-      if (streetVisible) street.steam(items, sprite, a, tx, ty, art.hires ? S : 1);
+      items.push({ sprite:buildingView(sprite,turns), tx, ty, kind:"building" });
+      if (streetVisible) street.steam(smoke, sprite, a, tx, ty, art.hires ? S : 1, turns);
     }
     const fireFrame = Math.floor(clock * 4) & 1;
     const fire = art.overlay("fire", fireFrame);
     const blink = Math.floor(clock * 1.5) & 1;
     for (let ty = range.y0; ty <= range.y1; ty++) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
-        const [sx, sy] = toScreen(tx, ty);
-        if (!range.inside(sx, sy)) continue;
+        const [sx, sy] = projectTile(tx, ty);
         const i = ty * world.w + tx;
+        if (!range.inside(sx, sy) && !world.big[i] && !world.civic[i]) continue;
         if (streetVisible && world.road[i] === ROAD.ROAD && !world.wall[i] && !world.rail[i] && !world.flooded[i] && !world.cam[i]) {
           const post = streetFitting(tx,ty,roadMask(tx,ty),art.hires ? S : 1,duskAmount > .35);
           if (post) { items.push(post); fittings.push(post); }
@@ -1037,7 +1063,12 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.AMPHITHEATER) standing = art.civic("amphitheater", civicSideOf(world, i), world.variant[i]);
-        else if (world.wall[i]) standing = world.road[i] !== ROAD.NONE || world.rail[i] ? art.tunnel(tunnelAxis(world, i)) : art.wall(wallMask(tx, ty)); // a wall stands; a tunnel stands over its road or rail
+        else if (world.wall[i]) {
+          const alongB = tunnelAxis(world,i) === "ns";
+          standing = world.road[i] !== ROAD.NONE || world.rail[i]
+            ? art.tunnel(alongB !== !!(turns & 1) ? "ns" : "ew")
+            : art.wall(viewMask(wallMask(tx,ty), turns));
+        }
         else if (world.rail[i] === 2) standing = art.station(railAxis(tx, ty), world.variant[i]); // the platform and shelter stand over the track
         if (standing) {
           // Let the service colour show through occupied blocks. Keep the
@@ -1045,11 +1076,15 @@ export function createRenderer(canvas, initialWorld, art) {
           const veil = (tool === "garbage" || tool === "sanitation") && world.zone[i] && !world.civic[i];
           if (streetVisible && standing.tags?.includes("windpump")) {
             const {garden, fan} = windpump(standing,drift+world.variant[i]*.31);
-            items.push({sprite:garden, tx, ty, kind:"building"}, {sprite:fan, tx, ty, kind:"building", alpha:1});
-          } else items.push({ sprite:standing, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
+            items.push({sprite:buildingView(garden,turns), tx, ty, kind:"building"},
+              {sprite:buildingView(fan,turns), tx, ty, kind:"building", alpha:1});
+          } else {
+            const sprite = world.wall[i] ? standing : buildingView(standing,turns);
+            items.push({ sprite, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
+          }
         }
         if (streetVisible && standing && world.zone[i] === ZONE.I && world.tier[i] > 0) {
-          street.steam(items, standing, i, tx, ty, art.hires ? S : 1);
+          street.steam(smoke, standing, i, tx, ty, art.hires ? S : 1, turns);
         }
         // A camera is a SECOND push, never a link in the chain above: it stands
         // over a plain road (where no branch fires) and can also share a tile
@@ -1076,7 +1111,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const g = art.overlay("ghost");
         const tint = gh.ok ? null : RED_TINT;
         for (let dy = 0; dy < gh.h; dy++) for (let dx = 0; dx < gh.w; dx++) items.push({ sprite: g, tx: gh.tx + dx, ty: gh.ty + dy, kind: "ground", z: 3, tint });
-        if (gh.sprite) items.push({ preview:true, sprite: gh.sprite, tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
+        if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
       }
       if (hover.tx != null && hover.tx >= 0 && hover.tx < world.w && hover.ty >= 0 && hover.ty < world.h) {
         // On a tile of an oblong (the zoo, a block) the cursor is keyed as
@@ -1121,6 +1156,17 @@ export function createRenderer(canvas, initialWorld, art) {
           ...spot, kind:"walker", z:falling ? 999 : undefined,
           ambientScale:1/stature(w), liftY:-at.dy+(falling ? 15*(1-u*u) : 0) });
       }
+    }
+    // Turn each item about the middle of its own footprint before depth
+    // sorting. Street and rail vehicles and chimney smoke were projected
+    // with their headings. A cursor has a distinct position and depth key.
+    if (turns) {
+      for (let i = fixedStart; i < items.length; i++) {
+        const item = items[i];
+        [item.tx,item.ty] = viewTile(world,item.tx,item.ty,turns,item.sprite.footprint[0]);
+        if (item.keyAt) item.keyAt = viewTile(world,...item.keyAt,turns,item.footprint[0]);
+      }
+      for (const puff of smoke) items.push(puff);
     }
     // THE SHADOWS, derived from the very items about to be painted — one
     // place, so anything that stands casts without a second push at each of
@@ -1185,6 +1231,7 @@ export function createRenderer(canvas, initialWorld, art) {
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (streetVisible && mist) drawMist(ctx, view, world.seedNum, drift, duskAmount);
+    if (hover?.greenery) drawGreenery(ctx,hover.greenery,base,projectTile);
     return list;
   }
 
@@ -1202,7 +1249,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const horn = hornSprite(progress, z, cos - sin);
         const front = Math.round(8 * z * (cos - sin));
         ctx.drawImage(raster(horn), x + front - horn.anchor[0], y - Math.round(12 * z) - horn.anchor[1]);
-      });
+      }, view.turns);
     }
   }
 
@@ -1216,7 +1263,9 @@ export function createRenderer(canvas, initialWorld, art) {
   }
   function pick(sx, sy, camera = null) {
     const [px, py] = toProjection(sx, sy, camera);
-    return pickTile(px, py, world.w, world.h);
+    const turns = camera ? camera.turns : view.turns;
+    const tile = pickTile(px, py, world.w, world.h);
+    return tile && turns ? worldTile(world,...tile,turns) : tile;
   }
   /** The walker under a screen point (its sprite's box), nearest feet first; null if none. */
   function pickWalker(sx, sy, list) {
@@ -1227,7 +1276,7 @@ export function createRenderer(canvas, initialWorld, art) {
     for (const w of list || []) {
       if (w.tent || onTrain(w)) continue;
       const { tx,ty,dy } = walkerGround(w);
-      const [nx, ny] = toScreen(tx,ty);
+      const [nx, ny] = projectTile(tx,ty);
       const fx = nx, fy = ny + HALF_H + dy;
       const k = stature(w);
       if (Math.abs(px-fx) > 11 || py < fy-26 || py > fy+4) continue;
@@ -1242,7 +1291,7 @@ export function createRenderer(canvas, initialWorld, art) {
 
   /** Screen point of a tile's ground centre, for the UI to anchor things. */
   function tileToScreen(tx, ty) {
-    const [nx, ny] = toScreen(tx, ty);
+    const [nx, ny] = projectTile(tx, ty);
     return [(nx - view.left) * view.zoom, (ny + HALF_H - view.top) * view.zoom];
   }
 

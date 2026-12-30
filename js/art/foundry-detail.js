@@ -25,7 +25,7 @@ export function turned(b, material, start=1, finish=1, dome=false) {
   const x=centerA(b), y=centerB(b), da=1/width(b), db=1/depth(b);
   const H=height(b), slope=(finish-start)/H, curve=dome ? 1/(H*H) : 0;
   const A=da*da+db*db-slope*slope+curve;
-  return (h,Y) => {
+  return (h,Y,px,py,turns=0) => {
     const u=(Y+h+b.c0-2*x)*da, v=(Y-h+b.c0-2*y)*db;
     const B=u*da+v*db-start*slope, C=u*u+v*v-start*start;
     let q=H;
@@ -38,7 +38,12 @@ export function turned(b, material, start=1, finish=1, dome=false) {
     const c=b.c0+q;
     const a=u+da*q, d=v+db*q, cap=!dome && q===H;
     const r=Math.hypot(a,d), radial=r/(start+q*slope);
-    const angle=Math.atan2(d,a);
+    // Spin the rivets, pipework and stave joints with the tank. The
+    // silhouette already exchanges unequal radii in the local view ray.
+    const swap=(turns&1) && Math.abs(width(b)-depth(b))>1e-5;
+    const u0=swap?d:a, v0=swap?a:d;
+    const angle=turns===1 ? Math.atan2(-u0,v0) : turns===2 ? Math.atan2(-v0,-u0) :
+      turns===3 ? Math.atan2(u0,-v0) : Math.atan2(d,a);
     const light=cap ? .82 : clamp(.46+.43*d-.5*a+(dome ? .42*q/H : 0));
     const key=material(cap,light,angle,c,H-q,radial);
     return hit(Y,c,key,cap || dome || slope<-.16 ? 1 : a<d ? 2 : 3,light);
@@ -62,7 +67,7 @@ function flue(b, scale, capped=false) {
   const z=b.c1-Math.min(1.9,height(b)*.19);
   const shaft=turned({...b,c1:z},brick,1,.72);
   const rim=turned({...b,c0:z},throat,.93,.98);
-  return (h,Y)=>rim(h,Y) || shaft(h,Y);
+  return (h,Y,x,y,t)=>rim(h,Y,x,y,t) || shaft(h,Y,x,y,t);
 }
 
 function throat(cap,l,angle,c,k,r) {
@@ -220,7 +225,7 @@ function vault(b,scale) {
   const across=width(b)<depth(b), span=Math.min(width(b),depth(b));
   const length=Math.max(width(b),depth(b)), H=height(b);
   const A=1/(span*span)+1/(H*H);
-  return (h,Y)=>{
+  return (h,Y,x,y,turns=0)=>{
     const a=(Y+h+b.c0)/2-b.a0, d=(Y-h+b.c0)/2-b.b0;
     const u=across ? a : d, v=across ? d : a;
     const M=2*u/span-1, B=M/span, C=M*M-1, det=B*B-A*C;
@@ -233,7 +238,8 @@ function vault(b,scale) {
       const key=edge>.78 || q<.4 ? "_" : mod(t,2)<.18 || Math.abs(q-H*.5)<.12 ? ":" : "I";
       return hit(Y,b.c0+q,key,across ? 2 : 3,across ? .6 : .3);
     }
-    const l=clamp(.45+.13*q/H+(across ? -.34 : .34)*n);
+    const alongA = across !== !!(turns&1);
+    const l=clamp(.45+.13*q/H+(alongA ? -.34 : .34)*n);
     const seam=mod(s,2.45);
     const oxide=rust(s,t);
     const key=s<.26 || s>length-.26 || seam<.14 ? ":" :
@@ -249,18 +255,22 @@ function northLight(b,scale) {
   const across=width(b)<depth(b), span=Math.min(width(b),depth(b));
   const length=Math.max(width(b),depth(b)), H=height(b);
   const rise=(H-.45)/span, glass=across ? b.faces.end : b.faces.side;
-  return (h,Y,x,y)=>{
+  return (h,Y,x,y,turns=0)=>{
     const a=(Y+h+b.c0)/2-b.a0, d=(Y-h+b.c0)/2-b.b0;
     const u=across ? a : d, v=across ? d : a;
-    const ramp=(.45+rise*u)/(1-rise*.5);
+    // On the opposite side the sawtooth slopes down towards the eye.
+    // The vertical glass remains on the tall edge of the original roof.
+    const back=across ? turns>=2 : turns===1 || turns===2;
+    const ramp=back ? (H-rise*u)/(1+rise*.5) : (.45+rise*u)/(1-rise*.5);
     const q=Math.min(ramp,2*(span-u),2*(length-v));
-    const t=u+q*.5, s=v+q*.5;
-    if (q<0 || t<0 || s<0) return null;
+    const along=u+q*.5, t=back?span-along:along, s=v+q*.5;
+    if (q<0 || along<0 || s<0) return null;
     let key, face, light;
     if (q===ramp) {
       const rib=mod(s,3.2), lip=span-t;
       const stain=rust(s+b.a0,t+b.b0);
-      face=1; light=across ? .66 : .46;
+      const towardA=across !== !!(turns&1);
+      face=1; light=towardA ? (back ? .34 : .66) : .46;
       key=lip<.22 ? ";" : t<.18 ? "_" : rib<.16 ? ":" :
         stain>1.3 || (stain>.8 && rib<.55) ? ink("Mr}N",.55+stain*.12) :
         rib<.32 ? "/" : scale>1 && mod(t,.73)<.12 ? ":" : across ? ";" : "%";
@@ -288,7 +298,7 @@ function deckLoaded(boxes,deck) {
 export function foundryDetail(recipe,scale=2) {
   if (!recipe.boxes) return recipe;
   const boxes=recipe.boxes.slice(), source=recipe.boxes;
-  const assign=(i,trace)=>{boxes[i]={...source[i],faces:{trace}};};
+  const assign=(i,trace,axial=false)=>{boxes[i]={...source[i],faces:{trace,axial}};};
   const skip=i=>{boxes[i]={...source[i],faces:{}};};
   const name=recipe.name;
   const industrial=/^I[1-3]/.test(name), dump=name.startsWith("civic-sanitation-9");
@@ -300,7 +310,7 @@ export function foundryDetail(recipe,scale=2) {
     if (dump) {
       if (utilityStack(source,boxes,i,scale)) changed=true;
       if (near(H,3) && near(d,3) && w>14) {
-        assign(i,northLight(b,scale));
+        assign(i,northLight(b,scale),true);
         if (next && near(next.c0,b.c1) && near(height(next),.8)) skip(i+1);
         changed=true;
       }
@@ -312,11 +322,11 @@ export function foundryDetail(recipe,scale=2) {
         (name.includes("foundry") && square(b) && near(H,14))) {
       boxes[i]={...b,faces:lattice(b)};
     } else if (b.faces.glazing && near(H,3.5) && Math.min(w,d)<4.1 && Math.max(w,d)>7) {
-      assign(i,northLight(b,scale));
+      assign(i,northLight(b,scale),true);
     } else if (b.faces.glazing && b.c0>=10 && H>=2.3 && H<=5 && Math.min(w,d)>4 &&
                next && concentric(b,next) && near(b.c1,next.c0) && height(next)<1.6 && width(next)>w &&
                !deckLoaded(source,next)) {
-      assign(i,vault(b,scale));
+      assign(i,vault(b,scale),true);
       skip(i+1);
       unrail(source,boxes,next);
     } else if (square(b) && w>1.5 && w<=4 && H>5 && b.c1>=14 &&
@@ -344,7 +354,7 @@ export function foundryDetail(recipe,scale=2) {
         const body=barrel({...b,c0:base,c1:z},scale);
         const hasCap=next && concentric(b,next) && near(next.c0,b.c1) && height(next)<=1.5;
         const top=turned({...b,c0:z},tin,1,hasCap ? width(next)/w : .1);
-        boxes[i]={...b,c0:base,faces:{trace:(h,Y)=>top(h,Y) || body(h,Y)}};
+        boxes[i]={...b,c0:base,faces:{trace:(h,Y,x,y,t)=>top(h,Y,x,y,t) || body(h,Y,x,y,t)}};
         if (hasCap) assign(i+1,turned(next,tin,1,.12));
       } else {
         assign(i,vessel(b,scale,name.includes("honey") ? brass : copper));

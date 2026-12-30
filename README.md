@@ -111,7 +111,31 @@ arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
 
+## Trees, parks and land value
+
+Choose a tree or park in **Parks & culture** to preview its reach. Gold
+marks the site and teal marks the lots in range. **Inspect** a planted
+tree or any part of a park to see the same outline and the number of
+tiles it reaches. Select **Layers off** to hide the outline.
+
+| Source | Direct land value bonus | Reach |
+| --- | ---: | --- |
+| Tree | +3 | All eight adjacent tiles |
+| Park | +12 | Up to 4 steps from the park |
+| Large park | +6 | Up to 5 steps from the nearest tile of the park |
+
+Diagonal steps count. Trees and water share a maximum bonus of +24.
+Each park size counts once per lot, so a small and a large park can
+combine for +18. Park reach follows gaps and tunnels around walls.
+While paused, measured land values can take until the next month to update.
+
 ## A closer look at the city
+
+Use the curved arrows beside the compass to rotate the city a quarter turn.
+On the keyboard, use **Shift + comma** to turn left and **Shift + period**
+to turn right. Click the compass to return to the original orientation.
+The same location stays centered and the minimap turns with the city.
+Rotation works in Fit too. Each city opens in its original orientation.
 
 Scroll or use `+` and `−` to move through **¼×, ½×, 1×, 2×, 3× and 4×**.
 Keep zooming out to fit the whole city on screen. On large displays,

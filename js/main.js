@@ -25,6 +25,7 @@ import { save, load, exportSlot } from "./sim/save.js";
 import { computeFields, recountRosters } from "./sim/fields.js";
 import { art } from "./art/index.js";
 import { toScreen, HALF_H } from "./iso/iso.js";
+import { orientCamera, viewTile } from "./iso/rotation.js";
 import { createRenderer } from "./render.js";
 import { createDaylight } from "./daylight.js";
 import { createWalkers } from "./walkers.js";
@@ -53,7 +54,7 @@ const canvas = document.getElementById("map");
 const app = {
   world: null,
   cityName: "",
-  camera: { x: 0, y: 0, zoom: 1 },
+  camera: { x: 0, y: 0, zoom: 1, turns: 0 },
   speed: 1,
   paused: false,
   overlays: "off",
@@ -97,7 +98,7 @@ app.cheat = () => {
 
 // ---- world lifecycle -------------------------------------------------------------
 function centreOn(tx, ty) {
-  const [sx, sy] = toScreen(tx, ty);
+  const [sx, sy] = toScreen(...viewTile(app.world, tx, ty, app.camera.turns));
   app.camera.x = sx;
   app.camera.y = sy + HALF_H;
 }
@@ -109,7 +110,11 @@ app.pinCitizen = (id) => {
 
 function adopt(world, name, { paused = false, expanded = false } = {}) {
   app.stopFollowing();
-  if (!expanded) restoreCamera(app.camera);
+  if (expanded) orientCamera(app.camera, app.world, app.camera.turns, world);
+  else {
+    restoreCamera(app.camera);
+    app.camera.turns = 0;
+  }
   app.world = world;
   app.cityName = name;
   app.entered = true;
@@ -333,6 +338,15 @@ function cameraChanged() {
 }
 app.zoomAt = (dir, sx, sy) => {
   if (zoomCamera(app.camera, dir, canvas.clientWidth, canvas.clientHeight, sx, sy, app.world)) cameraChanged();
+};
+app.rotate = dir => {
+  const camera = app.camera;
+  const turns = dir === 0 ? 0 : (camera.turns + dir) & 3;
+  if (turns === camera.turns) return;
+  app.input.resetGesture();
+  orientCamera(camera, app.world, turns);
+  app.ui.dismissDrawers();
+  cameraChanged();
 };
 app.toggleFit = () => {
   if (!restoreCamera(app.camera)) fitCamera(app.camera, app.world, canvas.clientWidth, canvas.clientHeight);
