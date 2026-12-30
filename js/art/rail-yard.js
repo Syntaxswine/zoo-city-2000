@@ -5,6 +5,8 @@ import { box, flatSkin, litSkin, RECIPES } from "./solid.js";
 import { KIT, renderRecipe } from "./buildings.js";
 import { defineSprite } from "./format.js";
 import { buildingView } from "./building-view.js";
+import { freightYard } from "./freight-yard.js";
+import { passengerStation } from "./passenger-station.js";
 import { yardBed } from "./track-bed.js";
 import { hash } from "./terrain.js";
 
@@ -28,7 +30,7 @@ const gravel={...dark,top:(x,y,px,py)=> {
   return grain<.07 ? "M" : grain>.89 ? "?" : dusty>.7 ? "2" : ">";
 }};
 
-export function railYardBoxes() {
+export function railYardBoxes(kind="railYard") {
   // Use the middle five tiles as the workshop's local coordinate frame.
   // An extra tile on each side holds the supply buildings and stores.
   const boxes=[box(0,112,0,144,0,.55,gravel)];
@@ -61,6 +63,17 @@ export function railYardBoxes() {
       put(x+.4,108+offset,1.25,1.25,7.2,2,light);
       slab(x+.2,107.8+offset,1.65,1.65,9.2,iron);
     }
+  }
+  if (kind === "passengerStation" || kind === "freightYard") {
+    // A street entrance on each long elevation, clear of the switches.
+    for (const x of [-13,92]) for (const y of [-29,87]) {
+      put(x,y,1,21,.55,2.4,brick);
+      slab(x-.2,y,1.4,21,2.95,stone);
+      for (const d of [0,10,20]) put(x-.45,y+d,1.9,1.9,.55,4,stone);
+    }
+    if (kind === "passengerStation") passengerStation(boxes);
+    else freightYard(boxes);
+    return boxes;
   }
   for (const x of [-13,92]) {
     put(x,-29,1,137,.55,2.4,brick);
@@ -217,21 +230,31 @@ export function railYardBoxes() {
 }
 
 // The centre track cuts the site in two. For a passing train draw the
-// nearer wing and the overhead footbridge once more above the carriages.
+// nearer wing and the bridge, vault or gantry above the carriages.
 // These are the original solids with their own depth buffer and lighting.
 const fronts=new WeakMap();
-export function yardFront(sprite,turns) {
+export function yardFront(sprite,turns,drive=false) {
   const right=(turns&3)<2;
   let views=fronts.get(sprite);
   if (!views) fronts.set(sprite,views=[]);
-  const side=right ? 1 : 0;
+  const side=(right ? 1 : 0)+(drive ? 2 : 0);
   if (!views[side]) {
     const plan=RECIPES.get(sprite);
     if (!plan?.boxes) return null;
     // Retain the source material seed so the light and grain stay still
     // as the first car enters and the last car leaves.
-    const boxes=plan.boxes.filter(p=>(p.c0>=19.8 && p.b0>=45 && p.b1<=53)
-      || (right ? p.a0>56 : p.a1<56));
+    const original=sprite.tags.includes("railYard");
+    const boxes=plan.boxes.filter(p=>{
+      if (drive) {
+        // The truck sits between the kerb and the west gantry. Only
+        // redraw the structures ahead of it, never the drive surface.
+        if (p.c0>=16) return true;
+        if (right) return p.a0>=27.5 && p.a1<=52 && p.c0>1;
+        return p.a1<6 && p.c1>1 && (p.b1<=32 || p.b0>=112);
+      }
+      const overhead=original ? p.c0>=19.8 && p.b0>=45 && p.b1<=53 : p.c0>=18;
+      return overhead || (right ? p.a0>56 : p.a1<56);
+    });
     const name=sprite.name+"-wing-"+side, recipe={...plan,boxes};
     const {rows,anchor}=renderRecipe(recipe);
     const wing=defineSprite({name,rows,anchor,footprint:sprite.footprint,tags:sprite.tags});

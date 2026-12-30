@@ -19,7 +19,7 @@ import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCo
 import { campaignText, CHAPTERS, chapterOf, farmYield, activeInfrastructure, medicalLifespanModifier } from "./sim/progression.js";
 // The chapter goals, written ONCE (progression.js CHAPTERS) and read here for the Rules tab and the new-city form.
 const GOALS = CHAPTERS.filter((c) => c.target).map((c) => c.target.toLocaleString("en-US")).join(" → ");
-import { ZONE, CIVIC, CIVIC_SIDE, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
+import { ZONE, CIVIC, CIVIC_SIDE, KIND_OF_CIVIC, isRailYard, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
 import { canExpand } from "./sim/expand.js";
 import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
@@ -32,6 +32,7 @@ import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
 import { yardPanel } from "./rail-panel.js";
+import { freightDrive } from "./sim/rail-fleet.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
 // Each species' census bar is drawn in its COAT — the art's table, not the sim's.
 import { coatMap } from "./art/citizens.js";
@@ -350,6 +351,8 @@ export function createUI(app) {
     const hint = {
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
+      freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
+      passengerStation: `Centre the stop on straight rail. Riders need a road within ${KNOBS.ROAD_REACH} tiles.`,
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
       largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. Room for ${KNOBS.LARGE_PARK_GUESTS} visitors.`,
       R: "Drag beside a road to zone homes.", C: "Drag near a road to zone shops.",
@@ -795,7 +798,7 @@ export function createUI(app) {
     if (route.status === "closed") {
       lines.push(serviceStatus("Track closed", w.flooded[i] ? "Flooding has cut the line here." : "Fire has cut the line here.", true));
     } else if (!route.active) {
-      const action = route.stations ? "Connect a second station to this line." : "Add two stations on this line with the Station tool (8).";
+      const action = route.stations ? "Connect a second station to this line." : "Add two stops using Station (8) or Passenger station.";
       lines.push(serviceStatus("No steam train", action, true));
     } else {
       const access = route.station && !route.accessible
@@ -809,6 +812,7 @@ export function createUI(app) {
   function cardForTile(i, pinned, trips) {
     const w = world();
     const rep = lotReport(w, i);
+    const railSite = isRailYard(rep.civic);
     const tx = rep.tx, ty = rep.ty;
     const camp = w.campers.find(cp => cp.kind !== "scout" && cp.tile === i);
     if (camp) {
@@ -822,7 +826,7 @@ export function createUI(app) {
     let what;
     if (w.cam[i]) what = "Camera";
     else if (w.wall[i]) what = w.road[i] !== ROAD.NONE || w.rail[i] ? "Tunnel" : "Wall";
-    else if (rep.civic === CIVIC.RAIL_YARD) what = "Rail yard";
+    else if (railSite) what = TOOL_BY_ID[KIND_OF_CIVIC[rep.civic]].label;
     else if (w.rail[i] === 2) what = "Station";
     else if (w.rail[i]) what = w.road[i] !== ROAD.NONE ? "Level crossing" : "Rail"; // the head names BOTH layers, the way a road under a wall reads "Tunnel"
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
@@ -862,13 +866,15 @@ export function createUI(app) {
         `Walking here refills Seen a tree for up to +${KNOBS.TREE_MOOD} mood.`));
     }
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
-    if (rep.civic === CIVIC.RAIL_YARD) lines.push(yardPanel(app,i,pinned,el,money,plural,()=>updateHover(app.input.hoverInfo())));
-    if (w.rail[i] && rep.civic !== CIVIC.RAIL_YARD) railStatus(w, i, lines);
-    if (trips?.length) {
+    const drive = rep.civic === CIVIC.FREIGHT_YARD ? freightDrive(w,site) : null;
+    if (railSite) lines.push(yardPanel(app,i,pinned,el,money,plural,()=>updateHover(app.input.hoverInfo()),drive,trips?.[0]));
+    else if (w.rail[i]) railStatus(w, i, lines);
+    if (!drive && trips?.length) {
       const run = trips[0];
       const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
       const title = run.freight ? "Commercial truck" : "Household car";
       const line = w.road[i] ? `${xy(run.origin)} ↔ ${xy(run.destination)}`
+        : run.drive ? `Yard ${xy(run.destination)} · ${plural(run.route.length, "step")} round trip`
         : `To ${xy(run.destination)} · ${plural(run.route.length / 2, "road step")} each way`;
       const more = trips.length > 1 ? ` · +${plural(trips.length - 1, "other route")}` : "";
       lines.push(serviceStatus(`${title} · ${run.purpose}`, line + more));
@@ -1014,7 +1020,7 @@ export function createUI(app) {
     // Road access, in the words the rule uses (SPEC 6c). Shown for anything
     // the rule is ASKED about - a lot, a zoo, the centre, a station, a
     // platform - and never for plain ground, where the question is idle.
-    if (!waste && asksAccess(w, i)) {
+    if (!waste && !railSite && asksAccess(w, i)) {
       const xy = (t) => `(${t % w.w},${(t / w.w) | 0})`;
       if (rep.served) {
         const doors = rep.doors.slice(0, 4).map(xy).join(" ");
@@ -1049,8 +1055,11 @@ export function createUI(app) {
       }
     }
     const env = el("div", "environment");
-    // Trucks enter along any edge. The anchor alone can be nine tiles from the gate.
-    const access = waste ? ["Gate", gate?.active ? "Open" : "Closed"] : ["road", rep.roadDist > KNOBS.ROAD_REACH ? "—" : rep.roadDist];
+    // Passenger hall entrances and truck gates may be far from the anchor.
+    const roadDist = railSite ? rep.siteDist : rep.roadDist;
+    const access = waste ? ["Gate", gate?.active ? "Open" : "Closed"]
+      : drive ? ["Gates", `${Number(drive.entryOpen)+Number(drive.exitOpen)}/2`]
+      : ["road", roadDist > KNOBS.ROAD_REACH ? "—" : roadDist];
     for (const [label, value] of [["Land value", rep.lv], ["Pollution", rep.pol], ["Crime", rep.crime], access]) {
       const measure = el("span");
       measure.append(label + " ", el("b", "", value));
@@ -1064,7 +1073,7 @@ export function createUI(app) {
       const open = SPECIES.filter((s) => admits(code, s.id)).map((s) => s.id);
       lines.push(el("div", "warn", `use: ${useName(code)} — admits ${open.join(", ")}; every animal matching any checked box may live, work and walk here, and the rest are stopped under police cover`));
     }
-    if (w.rail[i] === 2) {
+    if (!railSite && w.rail[i] === 2) {
       // A platform is served like a lot: riders reach it from ANY of its doors,
       // and the forecourt between costs them a walk a tile (SPEC 6c, 7.9).
       //
@@ -1080,7 +1089,7 @@ export function createUI(app) {
       lines.push(el("div", rep.served ? "dim" : "warn", rep.served
         ? `For a connected trip, riders board from ${rep.doors.length === 1 ? "the road at" : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}. Riding counts as ${railShare()} of the walking distance at ${rideFactor()}× speed. Hall carts ride for free. Rail leaves property distances unchanged.`
         : "Without a walking route to the street, this is a station nobody can board."));
-    } else if (w.rail[i]) lines.push(el("div", "dim", w.road[i] !== ROAD.NONE ? "a level crossing: the road and the line share this tile square-on — animals walk across it, anything on the line passes straight through without stopping, and the city maintains both" : `rail: citizen commutes price it at ${railShare()} of a walk (×${rideFactor()} speed); hall logistics count it as free travel; it never shortens property-value distance`));
+    } else if (!railSite && w.rail[i]) lines.push(el("div", "dim", w.road[i] !== ROAD.NONE ? "a level crossing: the road and the line share this tile square-on — animals walk across it, anything on the line passes straight through without stopping, and the city maintains both" : `rail: citizen commutes price it at ${railShare()} of a walk (×${rideFactor()} speed); hall logistics count it as free travel; it never shortens property-value distance`));
     if (w.cam[i]) lines.push(el("div", "dim", `a camera: it watches this street for ${KNOBS.CAM_REACH} blocks and the lots the street serves. It solves crimes — it does not prevent them, and it needs a police station to do anything at all`));
     if (w.camCov[i]) lines.push(el("div", "dim", `watched: ${w.camCov[i]}/${KNOBS.CAM_EFFECT}${w.policeCov[i] ? ` · police cover ${w.policeCov[i]}/${KNOBS.POLICE_EFFECT}` : " · no police cover, so the pictures go nowhere"}`));
     if (w.wall[i]) lines.push(el("div", "dim", w.road[i] !== ROAD.NONE ? "a tunnel: the road runs through the wall; smells, dread and cover pass along it and nowhere else" : "a wall: smells, dread, cover and land-value halos go round it, and a killer's reach stops at it; a road through it is a tunnel"));
@@ -1340,7 +1349,8 @@ export function createUI(app) {
       if (brush === "inspect") updateLayer();
     }
     // A delivery can depart or park between ticks, including on a pinned road.
-    const trips = info?.tile != null ? app.renderer?.tripsAt?.(anchorOf(w, info.tile)) : null;
+    const tile = info?.tile;
+    const trips = tile != null ? app.renderer?.tripsAt?.(w.civic[tile] ? civicAnchorOf(w,tile) : anchorOf(w,tile)) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length].join("/")).join(",");
     // Show the exact crossing in the inspected walk before the next
     // monthly settlement. Reading the inspector never changes the city.
@@ -1515,8 +1525,11 @@ export function createUI(app) {
     }
     works.append(el("h3", "", "Steam trains (7 and 8)"),
       el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. For passengers, give each platform a clear walking route to a road within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check both the line and road access.`));
-    works.append(el("h3", "", "Rail yards"),
-      el("p", "", `Build a 7×9 yard on open ground or over straight track. It aligns with nearby rails. Trains can run through when you connect the middle of both short ends. Inspect any tile of the yard to buy a locomotive with one passenger car for ${money(KNOBS.COST.train)} or add a car to a train for ${money(KNOBS.COST.railCar)}. A longer line has room for more trains. If you shorten it, the yard stores the extras until they fit again. Demolishing a yard removes its purchases.`));
+    works.append(el("h3", "", "Rail yards and passenger stations"),
+      el("p", "", `Each 7×9 site costs ${money(KNOBS.COST.railYard)}. Rail yard and Commercial rail yard offer the same fleet controls. Passenger station adds a central stop where riders can board and alight. Give them a clear walk to a road within ${KNOBS.ROAD_REACH} tiles of any edge.`),
+      el("p", "", "Build on open ground or over straight track. The site aligns with nearby rails. For through service, connect the middle of both short ends."),
+      el("p", "", "At a Commercial rail yard, lay plain road beside tiles 3 and 7 on the highlighted long side. Keep bridges, crossings and tunnels clear of both gates. Trucks need a route from a high-density shop of tier 2 or higher to the entry and back from the exit. Inspect the yard for gate coordinates. Truck visits do not change cargo handling."),
+      el("p", "", `Inspect any tile of the site to buy a locomotive with one passenger car for ${money(KNOBS.COST.train)} or add a car to a train for ${money(KNOBS.COST.railCar)}. A longer line has room for more trains. If you shorten it, the yard stores the extras until they fit again. Demolishing a yard removes its purchases.`));
     body.append(works);
     body.append(el("p", "note", "Expand a topic for the rules and this month’s figures."));
     const groups = new Map();

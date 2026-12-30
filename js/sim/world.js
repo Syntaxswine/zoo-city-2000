@@ -15,7 +15,7 @@ export const ROAD = Object.freeze({ NONE: 0, ROAD: 1, BRIDGE: 2 });
 export const ZONE = Object.freeze({ NONE: 0, R: 1, C: 2, I: 3, M: 4 });
 // 9–12 are the knowledge-and-culture buildings (SPEC §9e, 2026-09-05): appended after the Zoo, never renumbered,
 // and never inferred from a footprint's size — a 2×2 Library and a legacy 2×2 Large Park share a side and nothing else.
-export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK_PART: 3, FIRE: 4, POLICE: 5, CENTRE: 6, PART: 7, ZOO: 8, LIBRARY: 9, UNIVERSITY: 10, GALLERY: 11, AMPHITHEATER: 12, FARM: 13, CEMETERY: 14, SANITATION: 15, GARBAGE: 16, DOCTOR: 17, HOSPITAL: 18, GOVERNOR: 19, MARKET: 20, RAIL_YARD: 21 });
+export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK_PART: 3, FIRE: 4, POLICE: 5, CENTRE: 6, PART: 7, ZOO: 8, LIBRARY: 9, UNIVERSITY: 10, GALLERY: 11, AMPHITHEATER: 12, FARM: 13, CEMETERY: 14, SANITATION: 15, GARBAGE: 16, DOCTOR: 17, HOSPITAL: 18, GOVERNOR: 19, MARKET: 20, RAIL_YARD: 21, FREIGHT_YARD: 22, PASSENGER_STATION: 23 });
 /**
  * THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): a placed 3×3 that grows. Its anchor carries the STAGE
  * in `tier` and the FORM in `maxTier` (1 Light, 3 Heavy). It is deliberately NOT a civic employer: a civic's jobs
@@ -59,8 +59,8 @@ export const isKnowledgeCivic = (c) => c === CIVIC.LIBRARY || c === CIVIC.UNIVER
 export const isCultureCivic = (c) => c === CIVIC.GALLERY || c === CIVIC.AMPHITHEATER; // the culture field
 export const isCivicEmployer = (c) => c === CIVIC.GOVERNOR || c === CIVIC.DOCTOR || c === CIVIC.HOSPITAL || c === CIVIC.FARM || c === CIVIC.SANITATION || c === CIVIC.GARBAGE || isStation(c) || c === CIVIC.CENTRE || c === CIVIC.ZOO || isKnowledgeCivic(c) || isCultureCivic(c); // jobs
 /** The footprint side a kind is BUILT at (ops.js): the small services 2×2, the campuses 3×3, the park 1×1. Legacy saves carry their own side in civicSize. */
-export const CIVIC_SIDE = Object.freeze({ railYard: 7, governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
-export const CIVIC_OF_KIND = Object.freeze({ railYard: CIVIC.RAIL_YARD, governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
+export const CIVIC_SIDE = Object.freeze({ railYard: 7, freightYard: 7, passengerStation: 7, governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
+export const CIVIC_OF_KIND = Object.freeze({ railYard: CIVIC.RAIL_YARD, freightYard: CIVIC.FREIGHT_YARD, passengerStation: CIVIC.PASSENGER_STATION, governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
 export const KIND_OF_CIVIC = Object.freeze(Object.fromEntries(Object.entries(CIVIC_OF_KIND).map(([k, v]) => [v, k])));
 /**
  * The jobs a civic anchor offers — EXPLICIT per kind. The knowledge-and-culture
@@ -494,11 +494,14 @@ export function civicSideOf(world, i) {
 }
 
 export const YARD_LENGTH = 9;
+export function isRailYard(code) {
+  return code === CIVIC.RAIL_YARD || code === CIVIC.FREIGHT_YARD || code === CIVIC.PASSENGER_STATION;
+}
 
 // Square civics store their side on the anchor. A rail yard stores its
 // width (7 or 9), so the perpendicular size survives a disconnected line.
 export function civicHeight(world,anchor,width) {
-  return world.civic[anchor]===CIVIC.RAIL_YARD
+  return isRailYard(world.civic[anchor])
     ? (width===YARD_LENGTH ? CIVIC_SIDE.railYard : YARD_LENGTH) : width;
 }
 

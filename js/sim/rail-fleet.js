@@ -1,6 +1,6 @@
 // Rolling stock belongs to a yard. A line can split, flood or reconnect
 // without losing a purchase. Only the roster is saved, never the animation.
-import { CIVIC, CIVIC_SIDE, YARD_LENGTH, civicAnchorOf, civicTiles } from "./world.js";
+import { CIVIC, ROAD, isRailYard, CIVIC_SIDE, YARD_LENGTH, civicAnchorOf, civicTiles } from "./world.js";
 import { KNOBS } from "./rules.js";
 
 export const GAP = .81, PAD = .17;
@@ -28,6 +28,27 @@ export function yardLayout(w,site,width) {
   if (width) return layout(width===YARD_LENGTH);
   const vertical=layout(false), horizontal=layout(true);
   return horizontal.score>vertical.score ? horizontal : vertical;
+}
+
+// The hauling lane is private. Only its two mouths join public roads.
+// Rotate the driveway with the building, independently of the camera.
+// A supplied width means this is a preview on a still-empty site.
+export function freightDrive(w,site,width) {
+  const preview=width!=null;
+  if (!preview && w.civic[site]!==CIVIC.FREIGHT_YARD) return null;
+  const across=(width ?? w.civicSize[site])===YARD_LENGTH;
+  function at(u,v) {
+    const x=site%w.w+(across ? YARD_LENGTH-1-v : u);
+    const y=Math.floor(site/w.w)+(across ? u : v);
+    return x<0 || x>=w.w || y<0 || y>=w.h ? -1 : x+y*w.w;
+  }
+  const entry=at(-1,2), exit=at(-1,6);
+  const lane=[at(0,2),at(1,2),at(1,3),at(1,4),at(1,5),at(1,6),at(0,6)];
+  const closed=i=>w.flooded[i] || w.burning[i] || w.rubble[i];
+  const clear=i=>i>=0 && w.road[i]===ROAD.ROAD && !w.rail[i] && !w.wall[i] && !closed(i);
+  const entryOpen=clear(entry), exitOpen=clear(exit);
+  const open=entryOpen && exitOpen && (preview || !civicTiles(w,site).some(closed));
+  return {entry,exit,lane,entryOpen,exitOpen,open};
 }
 
 // A simple ring runs continuously. On other layouts keep only those
@@ -142,7 +163,7 @@ export function railNetwork(w) {
     net.line=++number;
     net.limit=clearance(net.paths,net.loop);
   }
-  for (let i=0;i<n;i++) if (w.civic[i]===CIVIC.RAIL_YARD) {
+  for (let i=0;i<n;i++) if (isRailYard(w.civic[i])) {
     const layout=yardLayout(w,i,w.civicSize[i]);
     const track=layout.rails[YARD_LENGTH>>1], net=links[track];
     for (const t of layout.rails) yardRails.set(t,i);
@@ -192,7 +213,7 @@ export function formation(net,fleet) {
 export function yardInfo(w,i,graph) {
   if (!Number.isInteger(i) || i<0 || i>=w.civic.length) return null;
   const site=civicAnchorOf(w,i);
-  if (w.civic[site]!==CIVIC.RAIL_YARD) return null;
+  if (!isRailYard(w.civic[site])) return null;
   const yard=(graph || railNetwork(w)).yards.get(site);
   if (!yard) return null;
   const { net, track, closed }=yard;

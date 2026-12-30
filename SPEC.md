@@ -12,7 +12,19 @@ to the depot after unloading. No wall-clock measurement enters the simulation or
 Each connected rail network with two or more stations starts with a steam engine and one
 passenger car. A 7×9 rail yard (§1,200) provides nine tiles of through track. Its two sidings
 converge on a single exit in the middle of each short end. The preview aligns with existing
-rails and can span a gap. A road is optional. Inspect the yard to buy another train
+rails and can span a gap. All three designs use the same footprint and fleet controls.
+The commercial yard has a private U-shaped truck drive. Its two marked gates
+accept plain road at positions 3 and 7 on the same long edge. A staffed high-density
+business at tier 2 or higher can send a loaded truck to the yard if the exit
+also connects back to its door. After the stop at the crane the truck returns
+empty. These trips use the normal traffic controller. The drive never extends
+the public road graph. No inventory or income changes hands.
+
+The passenger station places a
+working stop on the fifth rail tile. A road is optional for construction. Riders need
+a walkable approach within three tiles of the perimeter. Each step inside the
+concourse counts toward travel time. Removing the station leaves nine plain rails.
+Inspect the yard to buy another train
 including its first car (§600) or add a
 passenger car to a particular train (§150). Each line can run six trains of up to six cars
 each, subject to track length and clearance at junctions. The build account pays for purchases.
@@ -1658,7 +1670,7 @@ stands whenever such a file exists.
 
 ## 11. Zoning UX (`js/tools.js`, `js/palette.js`, `js/input.js`, `js/ui.js`)
 
-The left toolbox groups the 30 tools from `js/tools.js` by task. Inspect
+The left toolbox groups the 32 tools from `js/tools.js` by task. Inspect
 and Bulldoze are always at the top. Opening a category reveals its illustrated
 rows, costs, keys and any chapter locks. A shortcut reveals its row. The tool
 registry supplies the keyboard reference (`?`) and the input bindings.

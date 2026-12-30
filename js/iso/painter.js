@@ -158,6 +158,11 @@ export function keyOf(item, tips = null) {
   // never the individual coordinates: two walkers passing each other
   // across a tile seam must retain fractional order.
   const feet = (item.tx + .5) + (item.ty + .5);
+  // A rectangular site's longer rear pavement extends beyond the
+  // diagonal used to sort its shorter edge. Keep pedestrians on those
+  // final tiles behind the building, in continuous order along the kerb.
+  const rear = tips?.get("rear:" + Math.floor(item.tx + .5) + "," + Math.floor(item.ty + .5));
+  if (rear) return Math.min(key, rear.key - 1 - (rear.end - feet) * 64);
   const diagonal = Math.floor(feet);
   // With a whole scene available, only guard the nearest actual lot tip.
   // Project the foot back along the view ray to the diagonal. In this
@@ -176,6 +181,13 @@ export function pavementTips(items) {
     if (item.kind !== "building" || item.keyAt || item.z !== undefined) continue;
     const [w, h] = item.footprint || item.sprite?.footprint || [1, 1];
     const key = keyOf(item);
+    if (w !== h) {
+      const rear = { key, end: item.tx + item.ty + Math.max(w,h) };
+      for (let t = Math.min(w,h); t < Math.max(w,h); t++) {
+        const x = item.tx + (w > h ? t : -1), y = item.ty + (h > w ? t : -1);
+        tips.set("rear:" + x + "," + y, rear);
+      }
+    }
     for (const id of [(item.tx + w) + "," + item.ty, item.tx + "," + (item.ty + h)]) {
       if (!tips.has(id) || tips.get(id) < key) tips.set(id, key);
     }

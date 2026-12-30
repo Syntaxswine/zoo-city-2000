@@ -5,6 +5,8 @@ import { RECIPES } from "../js/art/solid.js";
 import { residentSprite } from "../js/art/residents.js";
 import { keyOf, pavementTips, sortKey, walkerZ } from "../js/iso/painter.js";
 import { createRenderer } from "../js/render.js";
+import { apply } from "../js/sim/ops.js";
+import { viewTile } from "../js/iso/rotation.js";
 import { createWorld, CIVIC, ROAD, TERRAIN } from "../js/sim/world.js";
 import { auditDepth, probeSolid } from "./depthaudit.mjs";
 import { createCanvas, installCanvas } from "./headless-canvas.mjs";
@@ -106,5 +108,39 @@ for (const zoom of [3,4]) for (const back of [false,true]) for (const vertical o
   }
   assert(shared>0,"empty overlap at "+JSON.stringify({zoom,back,vertical}));
   overlap+=shared;
+}
+// The long rear kerb of a 7×9 building continues two tiles past the
+// diagonal of the short side. Its near and far pavements stay distinct.
+for (const [width,height] of [[7,9],[9,7]]) {
+  const lot={tx:6,ty:6,kind:"building",footprint:[width,height]};
+  const tips=pavementTips([lot]), block=keyOf(lot);
+  for (let d=0;d<9;d+=1/32) {
+    const key=s=>width===7 ? footKey(s,6+d,tips) : footKey(6+d,s,tips);
+    assert(key(5.945)<block && key(13.055)>block);
+  }
+}
+
+// A commuter is indoors from the marquee to the platform. Neither
+// the roof nor the clock should acquire a figure or a click target.
+for (const across of [false,true]) {
+  const city=createWorld({seed:"Station roof",w:24,h:24});
+  city.terrain.fill(TERRAIN.GRASS);
+  city.road.fill(0);
+  const cx=8+(across?4:3), cy=8+(across?3:4);
+  city.rail[cy*city.w+cx+(across?1:city.w)]=1;
+  assert(apply(city,{kind:"passengerStation",tx:8,ty:8}).ok);
+  const draw=createRenderer(screen,city,art);
+  const indoors=[-3,-2,-1,0,1,2,3].map(k=>({...person,tx:cx+.5+(across?0:k),ty:cy+.5+(across?k:0)}));
+  for (const turns of [0,1,2,3]) {
+    const [x,y]=viewTile(city,cx,cy,turns);
+    const camera={x:(x-y)*32,y:(x+y)*16,zoom:2,turns};
+    const frame=list=>{
+      draw.draw(camera,null,{list:()=>list},"off",0);
+      return screen.getContext("2d").getImageData(0,0,screen.width,screen.height).data;
+    };
+    assert.deepEqual(frame(indoors),frame([]));
+    const point=draw.tileToScreen(cx,cy);
+    assert.equal(draw.pickWalker(...point,indoors),null);
+  }
 }
 console.log("Pavement depth passed for "+solids.length+" solids, "+pixels+" ray samples and "+overlap+" close-up pixels.");

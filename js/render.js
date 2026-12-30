@@ -61,8 +61,9 @@ import { weatherRoad } from "./art/asphalt.js";
 import { hornSprite } from "./art/horns.js";
 import { honk } from "./horns.js";
 import { createRailLife } from "./rail-life.js";
+import { freightDrive } from "./sim/rail-fleet.js";
 import { yardFront } from "./art/rail-yard.js";
-import { civicHeight, CIVIC_SIDE } from "./sim/world.js";
+import { civicHeight, CIVIC_SIDE, KIND_OF_CIVIC } from "./sim/world.js";
 import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
 import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
 import { windpump } from "./art/farm.js";
@@ -103,6 +104,8 @@ const ACCESS_BAND = ["rgba(246,232,200,0.60)", "rgba(186,130,200,0.60)", "rgba(9
 const ACCESS_RED = "rgba(190,70,60,0.60)";
 const BG = "#d6d1bf"; // beyond the map: the plate's ground, as in the sibling field guides
 const RED_TINT = { "=": "0", "(": "0" };
+const GATE_OPEN = { "=": "5", "(": "v" };
+const GATE_PENDING = { "=": "9", "(": "v" };
 // R chalk (terrain.js chalkKey) is drawn in grass keys because the R accent
 // '5' sits two luminance points off the grass mid: a 1-px 'p' (≈156) / 1-px
 // 'm' (≈68) staircase. At ×1 a 4-tile R strip still vanished into grass-0 in
@@ -163,7 +166,19 @@ export function createRenderer(canvas, initialWorld, art) {
     railDirty = false;
     return rail;
   }
-  const onTrain = w => showTrains && w.riding && rail?.info(Math.floor(w.tx) + Math.floor(w.ty) * world.w)?.active;
+  // The walking route continues beneath the marquee and through the
+  // concourse. The opaque roof also hides the resident from hit testing.
+  function insideStation(w) {
+    const i=Math.floor(w.tx)+Math.floor(w.ty)*world.w;
+    if (showTrains && w.riding && rail?.info(i)?.active) return true;
+    if (!world.civic[i]) return false;
+    const site=civicAnchorOf(world,i);
+    if (world.civic[site]!==CIVIC.PASSENGER_STATION) return false;
+    const u=(w.tx-site%world.w)*16, v=(w.ty-Math.floor(site/world.w))*16;
+    const across=world.civicSize[site]===9;
+    const x=across ? v : u, y=across ? 144-u : v;
+    return (y>=60 && y<=84) || (x>=8 && x<=104 && y>=32 && y<=112);
+  }
   const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   let view = { left: 0, top: 0, w: 1, h: 1, zoom: 1, turns: 0 };
   const waterTints = [0, 1, 2, 3, 4, 5].map((f) => art.waterTint(f)); // reused objects: one cache entry each
@@ -443,7 +458,8 @@ export function createRenderer(canvas, initialWorld, art) {
 
   const road = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.road[ty * world.w + tx] !== ROAD.NONE;
   const waterAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.terrain[ty * world.w + tx] === TERRAIN.WATER;
-  const roadMask = (tx, ty) => (road(tx, ty - 1) ? 1 : 0) | (road(tx + 1, ty) ? 2 : 0) | (road(tx, ty + 1) ? 4 : 0) | (road(tx - 1, ty) ? 8 : 0);
+  const gateMasks=new Map();
+  const roadMask = (tx, ty) => (road(tx, ty - 1) ? 1 : 0) | (road(tx + 1, ty) ? 2 : 0) | (road(tx, ty + 1) ? 4 : 0) | (road(tx - 1, ty) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
   const wallAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.wall[ty * world.w + tx] === 1;
   const wallMask = (tx, ty) => (wallAt(tx, ty - 1) ? 1 : 0) | (wallAt(tx + 1, ty) ? 2 : 0) | (wallAt(tx, ty + 1) ? 4 : 0) | (wallAt(tx - 1, ty) ? 8 : 0);
   const railAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.rail[ty * world.w + tx] > 0;
@@ -482,6 +498,17 @@ export function createRenderer(canvas, initialWorld, art) {
     const flood = art.overlay("flood");
     // The grass is keyed off its corners, and the corners off the world (js/meadow.js): read afresh on every rebuild, as the roads' masks are.
     const meadow = meadowField(world);
+    // Paint the junctions on the street side without admitting through
+    // traffic to the private loading lane, or adding roads to the save.
+    gateMasks.clear();
+    for (const [site,{facing}] of railway().yards()) {
+      const drive=freightDrive(world,site);
+      if (!drive) continue;
+      for (const i of [drive.entry,drive.exit]) {
+        if (i>=0 && world.road[i]===ROAD.ROAD && !world.wall[i] && !world.rail[i])
+          gateMasks.set(i,(gateMasks.get(i)||0) | (facing ? 4 : 2));
+      }
+    }
     const walked = wornPaths(world); // and the paths worn into it where a commute crosses grass: a station's forecourt
     for (let ty = range.y0; ty <= range.y1; ty++) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
@@ -1028,11 +1055,15 @@ export function createRenderer(canvas, initialWorld, art) {
     for (const [a,{facing,width,height}] of railway().yards()) {
       const tx=a%world.w, ty=Math.floor(a/world.w);
       if (tx+width<=range.x0 || ty+height<=range.y0 || tx>range.x1 || ty>range.y1) continue;
-      const sprite=art.civic("railYard",CIVIC_SIDE.railYard);
+      const sprite=art.civic(KIND_OF_CIVIC[world.civic[a]],CIVIC_SIDE.railYard);
       items.push({sprite:buildingView(sprite,turns+facing),tx,ty,kind:"building"});
       if (showTrains && rail.passing(a)) {
         const wing=yardFront(sprite,turns+facing);
         if (wing) items.push({sprite:wing,tx,ty,kind:"building",alpha:1,z:Z_BUILDING+3});
+      }
+      if (streetVisible && street.passing(a)) {
+        const crane=yardFront(sprite,turns+facing,true);
+        if (crane) items.push({sprite:crane,tx,ty,kind:"building",alpha:1,z:Z_BUILDING+6});
       }
     }
     const fireFrame = Math.floor(clock * 4) & 1;
@@ -1087,7 +1118,7 @@ export function createRenderer(canvas, initialWorld, art) {
             ? art.tunnel(alongB !== !!(turns & 1) ? "ns" : "ew")
             : art.wall(viewMask(wallMask(tx,ty), turns));
         }
-        else if (world.rail[i] === 2) standing = art.station(railAxis(tx, ty), world.variant[i]); // the platform and shelter stand over the track
+        else if (world.rail[i] === 2 && !world.civic[i]) standing = art.station(railAxis(tx, ty), world.variant[i]); // the platform and shelter stand over the track
         if (standing) {
           // Let the service colour show through occupied blocks. Keep the
           // yard and depots opaque as landmarks while choosing a site.
@@ -1138,6 +1169,16 @@ export function createRenderer(canvas, initialWorld, art) {
             items.push({sprite:art.rail(viewMask(mask,turns)),tx,ty,kind:"ground",z:2});
           items.push({sprite:g,tx,ty,kind:"ground",z:3});
         }
+        if (gh.ok && gh.yard && gh.sprite?.tags.includes("freightYard")) {
+          const drive=freightDrive(world,gh.tx+gh.ty*world.w,gh.w);
+          for (const [i,connected] of [[drive.entry,drive.entryOpen],[drive.exit,drive.exitOpen]]) {
+            if (i<0) continue;
+            const tx=i%world.w, ty=Math.floor(i/world.w);
+            const mask=roadMask(tx,ty) | (facing ? 4 : 2);
+            if (connected) items.push({sprite:art.road(viewMask(mask,turns),false),tx,ty,kind:"ground",z:2});
+            items.push({sprite:art.overlay("cursor"),tx,ty,kind:"ground",z:3,tint:connected ? GATE_OPEN : GATE_PENDING});
+          }
+        }
         if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns+facing), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
       }
       if (hover.tx != null && hover.tx >= 0 && hover.tx < world.w && hover.ty >= 0 && hover.ty < world.h) {
@@ -1151,7 +1192,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Walkers, tents, meeting glyphs.
     const winter = world.events.active.some((e) => e.id === "bearWinter");
-    const list = showTrains ? people.filter(w => !onTrain(w)) : people;
+    const list = people.filter(w => !insideStation(w));
     const tent = art.overlay("tent");
     for (const cp of world.campers) if (cp.kind !== "scout" && cp.tile >= 0) items.push({sprite:tent, tx:cp.tile % world.w, ty:Math.floor(cp.tile / world.w), kind:"building"});
     const meet = art.overlay("meeting");
@@ -1319,7 +1360,7 @@ export function createRenderer(canvas, initialWorld, art) {
     let best = null;
     let bd = Infinity;
     for (const w of list || []) {
-      if (w.tent || onTrain(w)) continue;
+      if (w.tent || insideStation(w)) continue;
       const { tx,ty,dy } = walkerGround(w);
       const [nx, ny] = projectTile(tx,ty);
       const fx = nx, fy = ny + HALF_H + dy;

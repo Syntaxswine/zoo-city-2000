@@ -3,7 +3,7 @@
 // A tool describes intent, not a particular drag. input.js adds coordinates,
 // density and the selected Use value when it turns `op` into a real sim op.
 
-import { ZONE, CIVIC_SIDE } from "./sim/world.js";
+import { ZONE, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 
 const row = (order, id, key, label, op, sprite, hint) => Object.freeze({
@@ -44,13 +44,16 @@ export const TOOLS = Object.freeze([
   row(28, "hospital", "]", "Hospital", { kind: "hospital" }, { kind: "civic", args: ["hospital", 3] }, "3×3 beside a road; stronger preventive care over the nearest half of the map; Chapter 4"),
   row(29, "governor", ";", "Governor’s Mansion", { kind: "governor" }, { kind: "civic", args: ["governor", 3] }, "unique 3×3 estate beside a road; §3,000, §360/year, 12 jobs; unlocks policy changes in Governance"),
   row(30, "railYard", "'", "Rail yard", { kind: "railYard" }, { kind: "civic", args: ["railYard", CIVIC_SIDE.railYard] }, "Centre the 7×9 yard over straight rail or connect its two ends. Inspect the yard to buy trains and add passenger cars."),
+  row(31, "freightYard", "\\", "Commercial rail yard", { kind: "freightYard" }, { kind: "civic", args: ["freightYard", CIVIC_SIDE.freightYard] }, "7×9 rail yard with separate truck entry and exit. Lay plain road beside tiles 3 and 7 on the marked long side."),
+  row(32, "passengerStation", "`", "Passenger station", { kind: "passengerStation" }, { kind: "civic", args: ["passengerStation", CIVIC_SIDE.passengerStation] }, `7×9 rail yard with a central passenger stop. Riders need a road within ${KNOBS.ROAD_REACH} tiles of any edge.`),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".
 
 export const TOOL_BY_ID = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.id, tool])));
 export const TOOL_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.key.toUpperCase(), tool])));
-export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => ["railYard", "market", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "station", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
+export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
+  ["market", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "station", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
  * Tools that get a GHOST under the cursor — the ground diamond
  * (`art.overlay("ghost")`), green where the tile will take the thing and red

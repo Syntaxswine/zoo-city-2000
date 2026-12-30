@@ -43,10 +43,9 @@ function plan(kind, side) {
   }
   return shapes;
 }
-export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["railYard", 7], ["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side]) => {
-  const height=kind==="railYard" ? 9 : side;
+export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["railYard", 7, 9], ["freightYard", 7, 9], ["passengerStation", 7, 9], ["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side, height=side]) => {
   const n = side * 16;
-  const boxes = kind === "railYard" ? railYardBoxes() : kind === "farm" ? farmBoxes(0) : refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
+  const boxes = height !== side ? railYardBoxes(kind) : kind === "farm" ? farmBoxes(0) : refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
   const sprite = solidSprite(`civic-${kind}-${side}x${height}`, boxes, {
     hub: height===side ? n/2 : [n/2,height*8], footprint: [side,height], tags: ["civic", kind],
     extent: [box(0, n, 0, height*16, 0, 20, {})],

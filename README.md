@@ -96,7 +96,8 @@ toggles disasters for the current city.
 ## Controls
 
 Use the toolbox or press `1` for Residential, `2` Commercial,
-`3` Industrial, `4` Meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `'` Rail yard, `9`
+`3` Industrial, `4` Meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `'` Rail yard,
+<kbd>\</kbd> Commercial rail yard, <kbd>&#96;</kbd> Passenger station, `9`
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
 `B` Bulldoze, the four public buildings — `K` Library, `Y` University, `M` Gallery, `T` Amphitheater (knowledge
 raises the town's capacity; culture lifts mood and land value; a University reaches half the map's tiles, an Amphitheater an eighth).
@@ -404,7 +405,22 @@ riders pass straight through it without stopping, and the city maintains a
 road and a line there and breathes the smoke of both. The bulldozer takes
 the line first and leaves the road.
 
-**Rail yard.** Choose **Public works → Rail yard**. Place it on a 7×9 patch of
+**Rail yards and stations.** Under **Public works**, choose a design.
+
+- **Rail yard** houses the locomotive workshops and water tower.
+- **Commercial rail yard** has a gantry crane, delivery trucks and freight cars.
+  Connect plain roads to both arrowed gates on the same long side, at tiles
+  three and seven. The preview marks the two road tiles. A staffed high-density
+  commercial building at tier 2 or higher can send a truck in, pause at the
+  loading bay and return empty through the other gate. Both gates need a route
+  back to the shop. Inspect the yard for gate coordinates and the active trip.
+  Cargo transfers are visual for now.
+- **Passenger station** adds a working stop under a glass vault. Animals
+  can board and alight at the central platform. Provide a clear walk to a
+  road within three tiles of any edge and connect another accessible station.
+  Inspect the building to check access.
+
+Place any of the three on a 7×9 patch of
 open ground, over a straight railway or in a gap between two pieces of track.
 The preview aligns with existing rails and marks both entrances. Connect the
 middle of each short end for through service. The sidings merge into one track
@@ -419,6 +435,7 @@ A line can run up to six trains with six cars each if they fit. Short lines
 and tight junctions take fewer. Yards on one line share the fleet. If you cut
 or shorten the track, extra trains and cars wait in storage until they fit
 again. Bulldozing a yard removes its rolling stock and leaves the railway open.
+Removing a passenger station also converts its central stop back to plain track.
 
 **Crime and punishment.** Any adult may kill a neighbour — carnivores
 likely, the unemployed twenty times likelier ("no jobs means hungry

@@ -1,7 +1,9 @@
 // The roster and the track use the same train sprites, paint and prices.
-import { quoteOrder, yardInfo } from "./sim/rail-fleet.js";
+import { freightDrive, quoteOrder, yardInfo } from "./sim/rail-fleet.js";
 import { canSpend } from "./sim/budget.js";
 import { KNOBS } from "./sim/rules.js";
+import { CIVIC } from "./sim/world.js";
+import { siteRoadDist } from "./sim/fields.js";
 import { trainSprite, trainTint } from "./art/trains.js";
 import { rasterize } from "./art/format.js";
 
@@ -32,19 +34,52 @@ function silhouette(index,cars) {
   return canvas;
 }
 
-export function yardPanel(app,i,pinned,el,money,plural,refresh) {
+// A yard can dispatch trains while the truck lane is closed and vice versa.
+// Keep each direction visible even when only one of the two roads is usable.
+function truckGates(w,drive,delivery,el) {
+  const {entry,exit,entryOpen,exitOpen,open}=drive;
+  const box=el("div","service-state"+(open ? "" : " warn"));
+  const gate=(label,i,connected)=>{
+    if (i<0) return el("div","",label+" · Outside map");
+    const at=`(${i%w.w}, ${Math.floor(i/w.w)})`;
+    const status=connected ? "Connected" : w.flooded[i] || w.burning[i] || w.rubble[i] ? "Blocked" : "Needs plain road";
+    return el("div","",`${label} · ${status} ${at}`);
+  };
+  box.append(el("b","",open ? "Truck lane open" : "Truck lane closed"),
+    gate("Entry",entry,entryOpen),gate("Exit",exit,exitOpen));
+  if (open && delivery?.drive) {
+    const i=delivery.origin;
+    box.append(el("div","",`Truck from (${i%w.w}, ${Math.floor(i/w.w)}) · ${delivery.route.length} steps round trip`));
+  } else if (open) box.append(el("div","","Link both roads to the same high-density shop (tier 2+)."));
+  else if (entryOpen && exitOpen) box.append(el("div","","Reopen the yard after damage clears."));
+  return box;
+}
+
+export function yardPanel(app,i,pinned,el,money,plural,refresh,drive,delivery) {
   const w=app.world;
   const info=app.renderer?.rail?.yard?.(i) || yardInfo(w,i);
   const {site,net,reason,fleet,running}=info;
+  const passenger=w.civic[site]===CIVIC.PASSENGER_STATION;
   const panel=el("div","rail-panel");
   const total=running.reduce((a,n)=>a+n,0);
   const banner=el("div","service-state"+(reason?" warn":""));
   banner.append(el("b","",reason ? "No departures" : `Line ${net.line} · ${plural(net.stations.length,"station")}`),
     el("div","",reason || `${plural(running.length,"train")} in service · ${plural(total,"passenger car")}`));
   if (!reason) banner.append(el("div","",info.connections===2 ? "Through track · Both ends connected" : "One end connected · Extend track from the other end for through service."));
+  if (passenger) {
+    const distance=siteRoadDist(w,info.track);
+    const needsRoad=distance>KNOBS.ROAD_REACH;
+    const needsStop=!reason && !needsRoad && (net.served != null ? net.served<2
+      : !net.stations.some(j=>j!==info.track && siteRoadDist(w,j)<=KNOBS.ROAD_REACH));
+    const status=needsRoad ? `Boarding unavailable. Give riders a clear walk to a road within ${KNOBS.ROAD_REACH} tiles of any edge.`
+      : needsStop ? "Platform connected. A second stop needs road access for passenger trips."
+      : `${reason ? "Central platform" : "Board and alight here"} · Road ${plural(distance,"tile")} away`;
+    banner.append(el("div",needsRoad || needsStop ? "warn" : "",status));
+  }
   panel.append(banner);
+  if (w.civic[site]===CIVIC.FREIGHT_YARD) panel.append(truckGates(w,drive ?? freightDrive(w,site),delivery,el));
   if (!pinned) {
-    panel.append(el("div","dim","Select this yard to buy trains and add cars."));
+    panel.append(el("div","dim",`Select this ${passenger ? "station" : "yard"} to buy trains and add cars.`));
     return panel;
   }
   const notes=new Set();

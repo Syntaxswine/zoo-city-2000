@@ -12,10 +12,11 @@
 // release. Every mutation goes through `app.doOp(op)`, which is the one
 // place that calls apply() + renderer.invalidate() + walkers.notify().
 
-import { idx, CIVIC_SIDE, TERRAIN } from "./sim/world.js";
+import { idx, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, TERRAIN } from "./sim/world.js";
+import { KNOBS } from "./sim/rules.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
-import { yardLayout } from "./sim/rail-fleet.js";
+import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { previewDepot } from "./sim/refuse.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { pinTarget } from "./follow.js";
@@ -169,7 +170,23 @@ export function createInput(canvas, app) {
       const reach = size ? `+${bonus} land value within ${radius} tiles` : `+${bonus} land value per adjacent tree`;
       return `${name}: ${count}§${plan.cost.toLocaleString()} · ${reach}${cleared ? ` · clears ${cleared} tree${cleared === 1 ? "" : "s"}` : ""}`;
     }
-    if (op.kind === "railYard") return `Rail yard · 7×9 · §${plan.cost.toLocaleString()} · ${plan.yard.links.length===2 ? "Through line" : plan.yard.links.length ? "One end connected" : "Connect track at either end"}`;
+    if (isRailYard(CIVIC_OF_KIND[op.kind])) {
+      const {width, height, links} = plan.yard;
+      const track = links.length === 2 ? "Through line" : links.length ? "One end connected" : "Connect track at either end";
+      const price = `${name}: ${width}×${height} · §${plan.cost.toLocaleString()}`;
+      if (op.kind === "freightYard") {
+        const w = world();
+        const gates = freightDrive(w, idx(w, op.tx, op.ty), width);
+        const road = gates.entry < 0 || gates.exit < 0 ? "Gates off map · Move inland"
+          : gates.entryOpen && gates.exitOpen ? "Both truck gates connected"
+          : gates.entryOpen ? "Road to marked exit on long side"
+          : gates.exitOpen ? "Road to marked entry on long side"
+          : "Road to both marks on long side";
+        return `${price} · ${road} · ${track}`;
+      }
+      const access = op.kind === "passengerStation" ? ` · Road within ${KNOBS.ROAD_REACH} tiles for riders` : "";
+      return `${price} · ${track}${access}`;
+    }
     if (op.kind === "sanitation" || op.kind === "garbage") {
       // The plan contains every tile of a single building.
       const side = CIVIC_SIDE[op.kind];
@@ -252,10 +269,10 @@ export function createInput(canvas, app) {
     const op = clickOp(tx, ty);
     if (op) {
       const plan = costOf(world(), op);
-      if (plan.reason) { app.ui.flash(`${state.tool}: ${plan.reason}`); return; }
+      if (plan.reason) { app.ui.flash(`${labelForOp(op)}: ${plan.reason}`); return; }
       if (!affordable(plan.cost)) { app.ui.flash(world().flags.receivership ? "Receivership: building is frozen" : `§${plan.cost.toLocaleString()} — cannot afford`); return; }
       const built = app.doOp(op);
-      if (built?.ok && op.kind === "railYard") {
+      if (built?.ok && isRailYard(CIVIC_OF_KIND[op.kind])) {
         setTool("inspect");
         state.pinnedCitizen = null;
         state.pinned = idx(world(), tx, ty);
@@ -523,7 +540,7 @@ export function createInput(canvas, app) {
         : state.tool === "tree" ? app.art.tree("round")
         : state.tool === "station" ? app.art.station("ns")
         : app.art.civic(state.tool, size);
-      const yard = state.tool==="railYard" ? yardLayout(w,idx(w,tx,ty)) : null;
+      const yard = isRailYard(CIVIC_OF_KIND[state.tool]) ? yardLayout(w,idx(w,tx,ty)) : null;
       h.ghost = { tx, ty, w: yard?.width || size, h: yard?.height || size, ok, sprite, yard };
     }
     const greenery = greeneryForHover(w, h);

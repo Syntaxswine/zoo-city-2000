@@ -7,7 +7,7 @@ import { POLICIES } from './governance.js';
 // id maps. Paths are re-derived BEFORE the first tick so a loaded city and
 // the straight run see the same traffic — the save/load hash invariant.
 
-import { createWorld, jobsOf, LARGE_SIDE, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
+import { createWorld, jobsOf, LARGE_SIDE, isRailYard, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
 import { computeFields, recountRosters, commutePath, doorsOf } from "./fields.js";
@@ -150,7 +150,7 @@ export function fromPlain(o) {
   if (o.railYards!=null) {
     if (typeof o.railYards!=="object" || Array.isArray(o.railYards)) throw Error("Invalid rail yard data");
     for (const [i,cars] of Object.entries(o.railYards)) {
-      if (world.civic[i]!==CIVIC.RAIL_YARD || ![CIVIC_SIDE.railYard,YARD_LENGTH].includes(world.civicSize[i]) ||
+      if (!isRailYard(world.civic[i]) || ![CIVIC_SIDE.railYard,YARD_LENGTH].includes(world.civicSize[i]) ||
           !Array.isArray(cars) || !cars.length || cars.length>KNOBS.MAX_TRAINS ||
           cars.some((n,k)=>!Number.isInteger(n) || n<(k?1:0) || n>KNOBS.MAX_COACHES-(k?0:1))) throw Error("Invalid rail yard fleet");
       world.railYards[i]=cars.slice();

@@ -1,7 +1,7 @@
 // Stock lives at the yards. Only movement, steam and signal phases live
 // here. The timetable stays independent of commute costs and the sim RNG.
 import { railNetwork, yardInfo, GAP, PAD, R, LEAD, ARC, HEADWAY } from "./sim/rail-fleet.js";
-import { TERRAIN, CIVIC, civicTiles } from "./sim/world.js";
+import { TERRAIN, isRailYard, civicTiles } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 import { siteRoadDist } from "./sim/fields.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -210,7 +210,7 @@ export function createRailLife(world) {
       if (world.rail[i]===2) count++;
       const value=world.burning[i] || world.flooded[i] ? 0 : world.rail[i];
       if (rail[i]!==value) { changed=true; rail[i]=value; }
-      if (world.civic[i]===CIVIC.RAIL_YARD) {
+      if (isRailYard(world.civic[i])) {
         const shut=civicTiles(world,i).some(t=>world.flooded[t] || world.burning[t] || world.rubble[t]);
         stamp+=i+":"+shut+":"+(world.railYards[i]||[])+"/";
       }

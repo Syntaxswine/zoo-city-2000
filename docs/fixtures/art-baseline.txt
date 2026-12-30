@@ -3153,6 +3153,7 @@ civic-fire-1x1-layout-2	67x66	33,48	1475	c06aa83c
 civic-fire-3x3	195x151	97,101	11764	49889df3
 civic-fire-3x3-layout-1	195x151	97,101	11644	19fc5249
 civic-fire-3x3-layout-2	195x151	97,101	11112	fd219096
+civic-freightYard-7x9	515x287	257,157	68447	682f395d
 civic-gallery-2x2	131x119	65,85	5338	7d0b2ad7
 civic-gallery-2x2-layout-1	131x110	65,76	5105	887cbe92
 civic-gallery-2x2-layout-2	131x110	65,76	4974	975e97ec
@@ -3172,6 +3173,7 @@ civic-library-2x2-layout-1	131x110	65,76	5397	18085066
 civic-library-2x2-layout-2	131x110	65,76	4910	edd8c162
 civic-park-1x1-layout-1	67x66	33,48	1275	db52f504
 civic-park-1x1-layout-2	67x66	33,48	1294	1bb0771f
+civic-passengerStation-7x9	515x279	257,149	67110	110a953d
 civic-police-1x1-layout-1	67x66	33,48	1510	3aee2007
 civic-police-1x1-layout-2	67x66	33,48	1327	443abe61
 civic-police-3x3	195x151	97,101	11234	eda0f379
@@ -4053,4 +4055,4 @@ zot-nodemand	13x14	6,12	143	f5788835
 zot-nojob	13x14	6,12	143	439ab5fc
 zot-noroad	13x14	6,12	143	75554088
 zot-smog	13x14	6,12	143	42795e03
-TOTAL	3964	17067058
+TOTAL	3966	10f5a805

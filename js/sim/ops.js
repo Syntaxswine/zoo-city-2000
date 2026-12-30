@@ -13,7 +13,7 @@ import { buildingSnapshot, syncBuildingAge } from "./building-age.js";
 import { lockedReason, floodplain, computeInfrastructure } from "./progression.js";
 import { KNOBS } from "./rules.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
-import { setTerrain, TERRAIN, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
+import { setTerrain, TERRAIN, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
 import { post, canSpend, exitReceivership } from "./budget.js";
 import { clearLot, invalidatePaths, releaseJob, replanStale, compact } from "./citizens.js";
 import { policeAction } from "./police-actions.js";
@@ -166,11 +166,11 @@ function refuseCrossings(world, lay, laying) {
 export function costOf(world, op) {
   const locked = lockedReason(world, op);
   if (locked) return { cost: 0, tiles: [], reason: locked };
-  const yard=op.kind==="railYard" ? yardLayout(world,idx(world,op.tx,op.ty)) : null;
+  const yard=isRailYard(CIVIC_OF_KIND[op.kind]) ? yardLayout(world,idx(world,op.tx,op.ty)) : null;
   const tiles = [];
   // Every footprint a tile op writes — the four knowledge-and-culture kinds included: until session 18 the list stopped at
   // the centre, so a Library could be dropped on an occupied tent (found while building the wealth arc; fixed as seen).
-  if (["zone", "road", "rail", "station", "railYard", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "market"].includes(op.kind)) {
+  if (["zone", "road", "rail", "station", "railYard", "freightYard", "passengerStation", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "market"].includes(op.kind)) {
     const side = yard?.width || CIVIC_SIDE[op.kind] || 1;
     const requested = op.tiles || (op.x0 != null ? rect(world, op) : Array.from({ length: side * (yard?.height || side) }, (_, k) => idx(world, op.tx + k % side, op.ty + Math.floor(k / side))));
     if (requested.some(i => campAt(world, i))) return { cost: 0, tiles, reason: "someone is camping here — provide housing before building" };
@@ -254,7 +254,7 @@ export function costOf(world, op) {
       }
       break;
     }
-    case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
+    case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
       if (op.kind === "governor" && world.civic.includes(CIVIC.GOVERNOR)) return { cost: 0, tiles: [], reason: "Only one Governor’s Mansion is allowed per city" };
       if (op.kind === "sanitation" && world.civic.includes(CIVIC.SANITATION)) return { cost: 0, tiles: [], reason: "One dump serves the whole city. Add garbage depots for more pickups." };
       if (op.kind === "cemetery" && world.civic.includes(CIVIC.CEMETERY)) return { cost: 0, tiles: [], reason: "Only one cemetery is allowed per city" };
@@ -271,7 +271,7 @@ export function costOf(world, op) {
         const fertile = floodplain(world);
         if (!tiles.some(t => fertile[t.i])) return { cost: 0, tiles: [], reason: "farms need floodplain within 3 tiles of the river (isolated ponds do not count)" };
       }
-      if (op.kind === "railYard") {
+      if (yard) {
         if (refuseCrossings(world,new Set(yard.rails.filter(i=>!world.rail[i])),"rail").length)
           return {cost:0,tiles:[],reason:CROSS_REASON};
         return {cost,tiles,replaced,evicts,yard};
@@ -525,7 +525,12 @@ function applyOperation(world, op, { log = true } = {}) {
         else if (what === "road") { world.road[i] = ROAD.NONE; world.cam[i] = 0; roads = true; }
         else if (what === "wall") { world.wall[i] = 0; walls = true; }
         else if (what === "rail" || what === "station") { world.rail[i] = 0; rails = true; }
-        else if (what === "civic") { removeCivic(world, i); civics = true; }
+        else if (what === "civic") {
+          // Removing a terminal releases its platform back to the through line.
+          if (world.rail[i] === 2) { world.rail[i] = 1; rails = true; }
+          removeCivic(world, i);
+          civics = true;
+        }
         else if (what === "building") {
           // Unzone FIRST: clearLot rehomes the family by bestHome(), which
           // would otherwise see this very lot as a freshly vacated R lot and
@@ -543,11 +548,14 @@ function applyOperation(world, op, { log = true } = {}) {
       case "tree":
         setTerrain(world, i, TERRAIN.TREE);
         break;
-      case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
+      case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
         setTerrain(world, i, TERRAIN.GRASS);
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : CIVIC.PART;
-        if (plan.yard?.rails.includes(i)) { world.rail[i]=1; rails=true; }
+        if (plan.yard?.rails.includes(i)) {
+          world.rail[i] = op.kind === "passengerStation" && i === plan.yard.rails[plan.yard.rails.length >> 1] ? 2 : 1;
+          rails = true;
+        }
         const side = plan.yard?.width || CIVIC_SIDE[op.kind];
         // Both orientations fit the same nine-wide part encoding as a dump.
         world.civicSize[i] = i === a ? side : (plan.yard || side === 9) ? dy * 9 + dx

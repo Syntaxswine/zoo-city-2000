@@ -1,6 +1,6 @@
 // Road animation follows real addresses without changing commute counts
 // or save data. Positions are in painter coordinates (integer = centre).
-import { ROAD } from "./sim/world.js";
+import { ROAD, YARD_LENGTH, civicHeight } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { collectionRound, truckBody } from "./collection.js";
@@ -19,7 +19,7 @@ const RIGHT = .18; // enough separation for opposing bumpers through a bend
 const QUARTER = Math.PI / 2;
 const RETURN = .34; // straight approach to the hairpin on a road stub
 const reverse = d => (d + 2) % 4;
-const junction = ways => ways.length !== 2 || ways[0] !== reverse(ways[1]);
+const junction = ways => !ways || ways.length !== 2 || ways[0] !== reverse(ways[1]);
 const HONK_TIME = .86;
 // hash01's final XOR is signed. Keep the old sim's random sequence intact
 // and wrap its negative half before indexing any street art or road list.
@@ -81,6 +81,7 @@ export function createStreetLife(world, crossing = () => false) {
   const exits = new Map(), bins = new Map(), cleared = new Map();
   let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
   const departed = new Map();
+  const passing = new Set(), delivered = new Set();
   let refill = 0, elapsed = 0, requests;
 
   // Trucks and ordinary traffic share the turn geometry, right-hand
@@ -120,7 +121,8 @@ export function createStreetLife(world, crossing = () => false) {
     const { queue, plan } = requests;
     // A busy doorstep can miss several openings. Give the longest-waiting
     // address first choice on the next pass, even across monthly refreshes.
-    queue.sort((a, b) => (departed.get(a.i) ?? -1) - (departed.get(b.i) ?? -1));
+    queue.sort((a, b) => (departed.get(a.i) ?? -1) - (departed.get(b.i) ?? -1)
+      || Number(!!b.delivery) - Number(!!a.delivery));
     // On a busy network, callers rotate when they get back. On quieter
     // roads the same neighbours can keep driving, so allow a closer merge
     // after the initial dispatch. Both clearances exceed the longest truck.
@@ -128,14 +130,16 @@ export function createStreetLife(world, crossing = () => false) {
     for (const source of queue) {
       if (cars.length >= limit) break;
       if (active.has(source.i) || source.stranded) continue;
-      const run = plan(source, busy);
+      const run = plan(source, busy, delivered.has(source.i));
       if (!run) { source.stranded = true; continue; }
       const incoming = direction(run.route.at(-1).i, run.gate);
       const road = leg(run, 0, incoming), t = .73, pose = position(road, t, w);
       if (cars.some(c => Math.hypot(pose.tx - c.pose.tx, pose.ty - c.pose.ty) < gap)) continue;
       const id = serial++;
       departed.set(source.i, id);
-      const model = run.freight ? (++freight % 3 ? "lorry" : "van") : (++passengers % 5 ? "saloon" : "taxi");
+      if (run.drive) delivered.add(source.i);
+      else delivered.delete(source.i);
+      const model = run.drive ? "lorry" : run.freight ? (++freight % 3 ? "lorry" : "van") : (++passengers % 5 ? "saloon" : "taxi");
       const speed = (run.freight ? 1.24 : 1.5) + .36 * roll(id, 53, seedNum);
       const paint = model === "taxi" ? 2 : id + world.variant[run.origin];
       cars.push({ id, road, t, pose, model, speed, arrived: elapsed, trip: 0, wait: 0, drive: 0, paint,
@@ -172,18 +176,20 @@ export function createStreetLife(world, crossing = () => false) {
       const ew = ways.includes(0);
       bins.set(i, [i % w + (ew ? .23 : side), Math.floor(i / w) + (ew ? side : .23)]);
     }
-    const legal = r => exits.get(r.i)?.includes(reverse(r.incoming)) && exits.get(r.i).includes(r.outgoing);
+    // Only the assigned lorry can use the one-way legs through the dock.
+    const edge = (run, i, j) => run?.privateWay?.get(i) === j || exits.get(i)?.includes(direction(i, j));
+    const legal = (r, run) => edge(run, r.i-step[r.incoming], r.i) && edge(run, r.i, r.i+step[r.outgoing]);
     cars = cars.filter(car => {
       const { road: r, round, depot } = car;
       car.path = car.pending = car.blocked = null;
-      if (car.last && (!legal(car.last.road) || car.last.round !== round)) car.last = null;
+      if (car.last && (!legal(car.last.road, car.run) || car.last.round !== round)) car.last = null;
       if (car.last) car.last.pending = null;
-      if (!legal(r)) return false;
+      if (!legal(r, car.run)) return false;
       if (round) {
         const site = depots?.get(depot);
         if (!site?.connected || site.gate !== round.gate || site.tip !== round.tip) return false;
       } else if (!requests.current(car.run)) return false;
-      return (round || car.run).route.every(({ i }, k, path) => exits.get(i)?.includes(direction(i, path[(k+1)%path.length].i)));
+      return (round || car.run).route.every(({ i }, k, path) => edge(car.run, i, path[(k+1)%path.length].i));
     });
     fleet = depots ? [...depots.values()].filter(d => d.connected && exits.has(d.gate)).length : 0;
     target = fleet + Math.min(48, Math.max(1, Math.floor((exits.size + 2) / 7)), requests.queue.length);
@@ -344,7 +350,7 @@ export function createStreetLife(world, crossing = () => false) {
     if (crossing(next) && toEdge(car) > .34 && (1 - t) * r.length <= .5) return false;
     let round = car.round, index = car.index, stop;
     // Crossing the same curb a second time after reversing is not a new stop.
-    const curb = round ? .5 : .24; // pause on the approach, before turning back
+    const curb = round || car.run?.drive && index ? .5 : .24; // align the lorry with the loading bay
     if ((car.served ?? -1) < car.trip && car.t < curb && t >= curb) {
       const here = (round || car.run).route[index];
       if (here.pickup || here.unload || here.visit || here.home) {
@@ -446,6 +452,7 @@ export function createStreetLife(world, crossing = () => false) {
     return h;
   }
   function append(items, range, scale, night, shadows, trucksOnly = false, turns = 0) {
+    passing.clear();
     // Cull, route and lift in world space. Only the painted items change
     // with the camera, including the bins on their original pavement.
     for (const [i, [x, y]] of bins) {
@@ -463,6 +470,20 @@ export function createStreetLife(world, crossing = () => false) {
       const sprite = motorcar(model, heading, scale);
       const liftY = lift(car);
       const item = { tx, ty, sprite, kind: "walker", ambientScale: scale, liftY, tint: carPaint(car.paint, night) };
+      const drive = car.run?.drive;
+      if (drive) {
+        const { entry, exit, lane } = drive, i = car.road.i;
+        const entering = i === entry && nextTile(car.road) === lane[0] && car.t > .5;
+        const leaving = i === exit && i-step[car.road.incoming] === lane.at(-1) && car.t < .5;
+        if (entering || leaving || lane.includes(i)) {
+          const site = car.run.destination, width = world.civicSize[site], height = civicHeight(world,site,width);
+          const near = ((turns + (width === YARD_LENGTH ? 1 : 0)) & 3) >= 2;
+          item.keyAt = viewTile(world,site%w,Math.floor(site/w),turns,width,height);
+          item.footprint = turns&1 ? [height,width] : [width,height];
+          item.z = Z_BUILDING + (near ? 4 : 1) + (tx+ty-item.keyAt[0]-item.keyAt[1])*.08;
+          passing.add(site);
+        }
+      }
       if (shadows) items.push({ ...item, sprite: roadPatch(heading, scale), alpha: .45, tint: null });
       if (night && !car.road.turn && !world.wall[car.road.i]) {
         const approach = junction(exits.get(nextTile(car.road)));
@@ -506,12 +527,13 @@ export function createStreetLife(world, crossing = () => false) {
   function tripsAt(i) {
     const trips = [];
     for (const { run } of cars) {
-      if (run && (run.origin === i || (world.road[i] && run.route.some(p => p.i === i)))) trips.push(run);
+      if (run && (run.origin === i || (run.drive && run.destination === i) ||
+        ((world.road[i] || run.drive) && run.route.some(p => p.i === i)))) trips.push(run);
     }
     return trips;
   }
   refresh();
-  return { refresh, update, append, signals, steam, tripsAt, list: () => cars };
+  return { refresh, update, append, signals, steam, tripsAt, passing: site => passing.has(site), list: () => cars };
 }
 
 // Look up the tallest exposed narrow stack in the actual industrial plan.

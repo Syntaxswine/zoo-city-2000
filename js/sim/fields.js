@@ -7,7 +7,7 @@ import { policy } from './governance.js';
 
 import { computeInfrastructure } from "./progression.js";
 import { KNOBS } from "./rules.js";
-import { TERRAIN, ROAD, ZONE, CIVIC, idx, inBounds, N4, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
+import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
 import { SPECIES_BY_ID, DIET_OF, admits } from "./species.js";
 import { forEachWithin, forEachWithinAll, floodBudget, computeOcclusion, isBarrier, crossable } from "./reach.js";
 
@@ -49,6 +49,14 @@ export function computeRoadDist(world) {
   world.roadsDirty = false;
 }
 
+// A passenger hall has a single platform and one shared set of entrances.
+// The central rail and all 62 other tiles must answer the same access query.
+function passengerHall(world, i) {
+  if (!world.civic[i]) return -1;
+  const a = civicAnchorOf(world, i);
+  return world.civic[a] === CIVIC.PASSENGER_STATION ? a : -1;
+}
+
 /**
  * The road distance of the SITE at i: the NEAREST of its footprint's tiles
  * (world.js siteTiles - a block's tiles, a zoo's four, or the tile itself).
@@ -67,14 +75,21 @@ export function siteRoadDist(world, i, seen = null) {
   // answer is a table lookup and needs no buffer, so a caller that does not
   // know what it is pointing at (the access overlay, per visible tile) may
   // hand one over regardless.
-  if (world.rail[i] === 2) return doorSearch(world, i, seen || doorScratch(world), { passable }).d;
+  const hall = passengerHall(world, i);
+  if (hall >= 0) {
+    // The access overlay asks once per visible tile. Reuse the platform's
+    // search from the last graph rebuild instead of flooding 63 times.
+    const access = world._hallAccess?.get(hall);
+    if (access && access.reach === KNOBS.ROAD_REACH && !world.roadsDirty && !world.wallsDirty) return access.d;
+  }
+  if (world.rail[i] === 2 || hall >= 0) return doorSearch(world, i, seen || doorScratch(world), { passable }).d;
   let d = KNOBS.ROAD_REACH + 1;
   for (const j of siteTiles(world, i)) if (world.roadDist[j] < d) d = world.roadDist[j];
   return d;
 }
 
 /** The search options for the thing at i - the one place that knows a platform is asked differently. */
-const accessOpts = (world, i) => (world.rail[i] === 2 ? { passable } : {});
+const accessOpts = (world, i) => (world.rail[i] === 2 || passengerHall(world, i) >= 0 ? { passable } : {});
 
 /**
  * WALKABLE ground, for the one place the gap between a site and its road is
@@ -93,7 +108,7 @@ export function passable(world, j) {
   if (world.terrain[j] === TERRAIN.WATER && world.road[j] === ROAD.NONE) return false; // open water; a bridge is a road, and roads are doors
   if (world.tier[j] > 0) return false;                                              // a building stands here, burning or not
   const c = world.civic[j];
-  if (c && c !== CIVIC.PARK) return false;                                          // a zoo, a station house, the centre - buildings all
+  if (c && c !== CIVIC.PARK && passengerHall(world, j) < 0) return false;           // a passenger concourse is public walking space
   return true;
 }
 // RULINGS, so they are decisions and not omissions. RUBBLE is walkable: a
@@ -139,7 +154,7 @@ export function asksAccess(world, i) {
   if (world.rail[i] === 2) return true;
   const a = civicAnchorOf(world, i);
   const c = world.civic[a];
-  return isCivicEmployer(c) || isMarket(c); // a market is not a civic employer (its jobs are Jm), but it asks for a road all the same
+  return c === CIVIC.PASSENGER_STATION || isCivicEmployer(c) || isMarket(c);
 }
 
 /**
@@ -812,6 +827,30 @@ export function nearestRoad(world, i, reach = null, seen = null) {
   return doorSearch(world, i, seen || doorScratch(world), { reach: reach ?? nearReach(), ...accessOpts(world, i) });
 }
 
+// The exterior BFS stops at the footprint edge. Continue from that entrance
+// to the central aisle, then to the platform. Only the exterior gap counts
+// against road reach, but Dial and the stored walk both pay for every tile.
+function concourse(chain, door, platform, w, across) {
+  let at = chain.at(-1);
+  const along = across ? 1 : w, cross = across ? w : 1;
+  const dx = at % w - platform % w, dy = Math.floor(at/w) - Math.floor(platform/w);
+  // Side entrances line up with the central cross-aisle. From a short
+  // end, follow an island platform alongside the track to that aisle.
+  const fromEnd = Math.abs(at - (chain.at(-2) ?? door)) === along;
+  const offset = across ? dy : dx;
+  const lane = fromEnd ? Math.sign(offset) || 1 : offset;
+  function walkTo(goal, stride) {
+    const step = Math.sign(goal - at) * stride;
+    while (at !== goal) {
+      at += step;
+      if (at !== platform) chain.push(at);
+    }
+  }
+  walkTo(at + (lane - offset) * cross, cross);
+  walkTo(platform + lane * cross, along);
+  walkTo(platform, cross);
+}
+
 /**
  * Platform-to-door edges. A station is served like anything else: its doors
  * are doorSearch's, and the walk layer crosses the forecourt between them one
@@ -830,6 +869,7 @@ export function computeStationDoors(world) {
   const n = world.w * world.h;
   const links = world._stationDoors && world._stationDoors.length === n ? world._stationDoors : (world._stationDoors = new Array(n));
   links.fill(undefined);
+  world._hallAccess?.clear();
   world._hasStationDoors = false;
   const sig = [];
   let any = false;
@@ -848,11 +888,14 @@ export function computeStationDoors(world) {
     // cannot disagree: a station the card calls served is one a citizen can
     // walk to, and the tiles it walks are tiles it can stand on.
     const { d, doors } = doorSearch(world, i, seen, { prev, passable });
+    const hall = passengerHall(world, i);
+    if (hall >= 0) (world._hallAccess ??= new Map()).set(hall, { d, reach: KNOBS.ROAD_REACH });
     if (d < 1 || !doors.length) continue; // d === 0 cannot happen: ops.js refuses a station on a road
     const shape = [];
     for (const j of doors) {
       const chain = [];
       for (let k = prev[j]; k !== -1 && k !== i; k = prev[k]) chain.push(k);
+      if (hall >= 0 && chain.length) concourse(chain, j, i, world.w, world.civicSize[hall] === YARD_LENGTH);
       chain.reverse(); // platform-first
       add(i, j, chain);
       add(j, i, chain.slice().reverse());
@@ -1046,8 +1089,8 @@ export function nodePath(world, prev, toNode) {
     const tile = node >= n ? node - n : node;
     const isRide = node >= n;
     if (tile === lastTile) { allRide = allRide && isRide; out[out.length - 1] = tile | (allRide ? RIDE : 0); continue; }
-    // A station link is one graph EDGE across a forecourt of one to three
-    // tiles; the path lays those tiles out, so every consecutive pair of
+    // A station link is one graph edge across a forecourt and any interior
+    // concourse. The path lays those tiles out, so every consecutive pair of
     // entries stays orthogonally adjacent and commuteTime, the traffic count
     // and the walker all price the gap for what it is - a walk.
     if (lastTile >= 0 && !ortho(world, lastTile, tile)) for (const t of approachBetween(world, lastTile, tile)) out.push(t);
