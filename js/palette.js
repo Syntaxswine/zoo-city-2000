@@ -37,7 +37,8 @@ function toolButton(id, label) {
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.", market: "Meat supply and jobs; grows from a bare site as trade allows; spreads dread and attracts crime.",
-  road: "Connects homes, jobs and public services.", wall: "Blocks passage and service coverage except through road or rail tunnels.",
+  road: "Widen at the usual price per tile. Drag to bend or hold Shift for a straight road. Span water for a bridge or cross rail at right angles.",
+  wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
   railYard: fleetPrices,
   freightYard: `For truck trips, connect both gates to the same high-density shop (tier 2+). Trains pass through. ${fleetPrices}`,

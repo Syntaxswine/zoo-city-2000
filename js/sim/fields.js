@@ -15,6 +15,9 @@ const NO_ROAD = 255;
 
 /** Multi-source BFS from every road tile, through any tile, capped at 4. */
 export function computeRoadDist(world) {
+  // Road, wall and rail edits (including undo) invalidate derived
+  // carriageway geometry. This counter never enters a save.
+  world._roadRevision = (world._roadRevision || 0) + 1;
   const { w, h, road, roadDist } = world;
   const n = w * h;
   roadDist.fill(NO_ROAD);

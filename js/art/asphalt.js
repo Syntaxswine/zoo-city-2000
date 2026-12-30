@@ -65,6 +65,7 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
   const match=/^(road|crossing|bridge)-(\d+)/.exec(originalSprite.name);
   if (!match) return img;
   const mask=Number(match[2]), bridge=match[1]==="bridge";
+  const pair=Number(/-boulevard-(\d+)-/.exec(originalSprite.name)?.[1]) || 0;
   const sprite=scale===1 ? originalSprite : hires(originalSprite,scale);
   const {data,w,h}=img;
   if (!sprite || w!==sprite.w || h!==sprite.h) return img;
@@ -90,11 +91,12 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
       const ew=abs(a)>abs(b) ? !!(mask&(a<0?W:E)) : !(mask&(b<0?N:S));
       const across=abs(ew?b:a), along=ew?a:b;
       const u=vertical ? b : a, v=vertical ? a : b;
+      const inside=pair && (pair===1 || pair===8 ? v<0 : v>0);
       const j=((Math.floor(v*8)+64)&127)*samples+((Math.floor(u*8)+64)&127);
       const r=data[i], g=data[i+1], blue=data[i+2];
 
       const stripe=k==="[" || k==="]";
-      const stop=(k==="S" || k==="R") && across<4.1 && arms>=3;
+      const stop=(k==="S" || k==="R") && (pair ? inside || across<5 : across<4.1 && arms>=3);
       if (stripe || stop) {
         // Scuffed edges retain an unbroken readable core, especially
         // where busy avenues use the shorter interval between dashes.
@@ -108,7 +110,7 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
       }
       // A folded newspaper pinned in the gutter, and a torn corner. It
       // stays on the stone or asphalt, clear of crossings and drains.
-      if(issue && scale>=2 && abs(v)>4.2) {
+      if(issue && !inside && scale>=2 && abs(v)>4.2) {
         const dx=u-(vertical?3.55:-2.3), dy=v-(vertical?-5.76:5.41);
         const s=dx+dy*.25, t=dy-dx*.25;
         const paper=abs(s)<.91 && abs(t)<.62 && s+t<1.29;
@@ -148,13 +150,13 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
       const marks=arms>=3 ? clamp((abs(along)-2)/3) : arms ? 1 : 0;
       const wheel=abs(abs(lane-2.25)-1);
       const tyre=marks*clamp(1-wheel*1.86);
-      const grime=clamp((across-3.5)*.95);
-      const curb=across>=4.5 && k==="1";
+      const grime=inside ? 0 : clamp((across-3.5)*.95);
+      const curb=!inside && across>=4.5 && k==="1";
       const fleck=grit[j];
       // Bits of sky between the wheel ruts, brightest along the edge
       // of shallow pools where the coal dust has been washed away.
       const sheen=wet[j]*(13+night*17)+night*tyre*5;
-      const puddle=street ? clamp((.73-abs(across-4.36))*2.9)*
+      const puddle=street && !inside ? clamp((.73-abs(across-4.36))*2.9)*
         clamp((stone[j]-1.7)*.17)*clamp(6.6-abs(along)) : 0;
       const shift=tar[j]*(.92-.18*night)-tyre*(8+fleck*.44)-grime*12+sheen;
       // Warm dust in the sun. At dusk wet tar picks up the blue sky,

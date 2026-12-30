@@ -17,7 +17,7 @@ export const TOOLS = Object.freeze([
   // THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): placed, not zoned, since 2026-09-26 — a 3×3 that grows
   // from a bare site a stage at a time; H picks Light (3–27 jobs) or Heavy (27–180, from Chapter 5). Its id is its op kind.
   row(4, "market", "4", "Meat market", { kind: "market" }, { kind: "civic", args: ["market", 3, 4] }, "place a 3×3 meat market beside a road; H: Light or Heavy — grey, off the books"),
-  row(5, "road", "5", "Road", { kind: "road" }, { kind: "road", args: [5, false] }, "L-drag; Shift = straight; water makes a bridge; a square rail makes a crossing"),
+  row(5, "road", "5", "Road", { kind: "road" }, { kind: "road", args: [5, false] }, "Drag beside a road for 3+ tiles to make a 4-lane boulevard."),
   row(6, "wall", "6", "Wall", { kind: "wall" }, { kind: "wall", args: [5] }, "L-drag; Shift = straight; a road or rail through it is a tunnel"),
   row(7, "rail", "7", "Rail", { kind: "rail" }, { kind: "rail", args: [5] }, "Drag track between two stations to start a steam train. Hold Shift for a straight line."),
   row(8, "station", "8", "Station", { kind: "station" }, { kind: "station", args: ["ns"] }, `Place on plain track. Passengers need a clear path to a road within ${KNOBS.ROAD_REACH} tiles.`),

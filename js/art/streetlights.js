@@ -86,7 +86,19 @@ export function streetMarker(type, tx, ty, scale, lit = false) {
 // Level crossings, bridges and open stretches have no furniture. On
 // straights the sidewalk centreline is 6.3 units out. Corners use both
 // offsets to clear the actual intersection.
-export function streetFitting(tx,ty,mask,scale,evening) {
+export function streetFitting(tx,ty,mask,scale,evening,pair=0,branch=0) {
+  if (pair) {
+    const across=!!(pair&5);
+    const outer=pair===1 || pair===8 ? .395 : -.395;
+    const corner=mask & (pair===1 ? 4 : pair===2 ? 8 : pair===4 ? 1 : 2);
+    // Stagger the two rows of lanterns. Only a real turn needs a
+    // corner fitting. The centre line always stays clear.
+    if (!corner && (across ? tx : ty)%4 !== (outer>0 ? 1 : 3)) return null;
+    const along=corner ? (branch ? (branch===2 || branch===4 ? -.395 : .395) : -outer) : 0;
+    const twin=corner || hash(tx,ty,142)<.35;
+    return { ...streetMarker(twin ? "twin" : "lamp",tx+(across ? along : outer),
+      ty+(across ? outer : along),scale,evening),lights:twin ? 2 : 1 };
+  }
   const side = hash(tx,ty,519)<0.5 ? -0.395 : 0.395;
   const corner = mask===15 || mask===14 || mask===13 || mask===11 || mask===7;
   const straight = mask===5 || mask===10;

@@ -5,6 +5,7 @@ import { CLASS } from "./sim/wealth.js";
 import { doorsOf, rides } from "./sim/fields.js";
 import { hash01 } from "./sim/rng.js";
 import { freightDrive } from "./sim/rail-fleet.js";
+import { partner } from "./boulevards.js";
 
 const outings = new Set([CIVIC.PARK, CIVIC.LARGE_PARK, CIVIC.LIBRARY, CIVIC.UNIVERSITY,
   CIVIC.GALLERY, CIVIC.AMPHITHEATER, CIVIC.DOCTOR, CIVIC.HOSPITAL]);
@@ -35,7 +36,7 @@ function purpose(source, dest) {
   }
 }
 
-export function motorTrips(w, exits, step) {
+export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   const n = w.w * w.h, seen = new Uint8Array(n);
   const sites = new Map(), stops = new Map(), sources = new Map();
   const yards = new Map();
@@ -107,6 +108,74 @@ export function motorTrips(w, exits, step) {
     while (prev[path.at(-1)] !== path.at(-1)) path.push(prev[path.at(-1)]);
     return path;
   }
+  // Retain both ends of each straight, including the exact curb chosen by
+  // the public route search. Both lanes run in the same direction on
+  // the right-hand half of the boulevard, including on the return leg.
+  // A move between halves is a real edge with two turns, never a diagonal.
+  function lanes(path) {
+    const out = [];
+    for (let a=0; a<path.length;) {
+      const first = path[a], side = wide[first];
+      if (!side) { out.push(first); a++; continue; }
+      let b = a;
+      while (b+1 < path.length) {
+        const i = path[b], j = path[b+1];
+        if (!wide[j] || (wide[i] !== wide[j] && partner(w,i,wide[i]) !== j)) break;
+        b++;
+      }
+      const last = path[b], eastWest = side & 5;
+      const span = eastWest ? last%w.w - first%w.w : Math.floor(last/w.w) - Math.floor(first/w.w);
+      if (!span) {
+        for (let k=a;k<=b;k++) out.push(path[k]);
+      } else {
+        const d = (eastWest ? 0 : 1) + (span < 0 ? 2 : 0);
+        const preferred = 1 << d;
+        let i = side === preferred ? first : partner(w,first,side);
+        if (i !== first) out.push(first);
+        out.push(i);
+        for (let k=0;k<Math.abs(span);k++) { i += step[d]; out.push(i); }
+        if (i !== last) out.push(last);
+      }
+      a = b + 1;
+    }
+    return out;
+  }
+  const visitTile = i => wide[i] ? {i, side:wide[i]} : {i};
+
+  // Cars use the inside lane on a long straight. Keep two tiles at each
+  // end to merge progressively and always reach a corner in the outer lane.
+  function innerLane(route) {
+    let start = 1;
+    while (start < route.length-1) {
+      const delta = route[start].i - route[start-1].i, side = 1 << step.indexOf(delta);
+      let end = start;
+      while (end < route.length-1 && route[end].side === side && !route[end].visit &&
+             route[end+1].i - route[end].i === delta) end++;
+      // Leave a full straight tile clear beside each turn. A short
+      // doorstep run can stay outside instead of merging twice.
+      if (end-start >= 7) for (let k=start+1;k<end-1;k++)
+        route[k].inner = {from:k-start-1, to:end-2-k};
+      start = end+1;
+    }
+  }
+
+  // Keep every collection stop and the patrol turnaround. Route only
+  // the stretches of public road between them, just like a shop run.
+  function collection(round) {
+    if (!round || !round.route.some(p=>wide[p.i])) return round;
+    const path = round.route, route = [path[0]];
+    let leg = [path[0].i];
+    for (let k=1;k<=path.length;k++) {
+      const stop = path[k%path.length];
+      leg.push(stop.i);
+      if (k < path.length && !stop.pickup && !stop.unload && path[k-1].i !== path[(k+1)%path.length].i) continue;
+      const road = lanes(leg);
+      for (let j=1;j<road.length-1;j++) route.push({i:road[j]});
+      if (k < path.length) route.push(stop);
+      leg = [stop.i];
+    }
+    return {...round, route};
+  }
   // Reserve one nearby shop per yard. Both public legs must reach the
   // SAME doorstep. Never connect the two road networks via a private lane.
   let available = shops.length;
@@ -120,12 +189,12 @@ export function motorTrips(w, exits, step) {
       }
     });
     if (!pick) continue;
-    const { source, gate } = pick, outward = trace(gate);
+    const { source, gate } = pick, outward = lanes(trace(gate));
     if (!search([exit], i => i === gate)) continue;
     available--;
-    const home = trace(gate).reverse();
+    const home = lanes(trace(gate).reverse());
     // Omit the final doorstep. The motion controller wraps to route[0].
-    const route = outward.concat(lane, home.slice(0,-1)).map(i => ({ i }));
+    const route = outward.concat(lane, home.slice(0,-1)).map(visitTile);
     const dock = outward.length + (lane.length >> 1);
     route[0].home = true;
     route[dock].visit = true;
@@ -153,10 +222,12 @@ export function motorTrips(w, exits, step) {
     });
     if (!best) return null;
     const { i:stop, dest, label, priority } = best;
-    const path = trace(stop).reverse();
-    const route = path.concat(path.slice(1,-1).reverse()).map(i => ({ i }));
+    const back = trace(stop);
+    const path = lanes(back.slice().reverse());
+    const route = path.concat(lanes(back).slice(1,-1)).map(visitTile);
     route[0].home = true;
     route[path.length - 1].visit = true;
+    if (!source.freight) innerLane(route);
     return { origin:source.i, destination:dest.i, freight:source.freight, purpose:label, priority,
       collect:source.freight && (dest.type === "supplier" || dest.type === "edge"),
       gate:path[0], stop, route };
@@ -186,8 +257,10 @@ export function motorTrips(w, exits, step) {
   // errand. Finish the old trip before accepting the better one.
   function upgrade(run) {
     const source = sources.get(run.origin);
+    // Finish any trip already under way before changing its lane plan.
+    if (run.route.some(p => (p.side || 0) !== wide[p.i])) return true;
     if (run.drive) return !!source.delivery && ordinary(source, new Set())?.purpose === "Stock pickup";
     return !!source.delivery || (run.priority > 0 && plan(source)?.priority < run.priority);
   }
-  return { queue, plan, current, upgrade };
+  return { queue, plan, current, upgrade, collection };
 }

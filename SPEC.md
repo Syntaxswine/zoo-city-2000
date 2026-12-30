@@ -1,5 +1,20 @@
 # ZOO CITY 2000 — the specification
 
+**Four-lane boulevards** (2026-12-30)
+
+Two adjacent, parallel runs of ordinary road widen automatically over
+an overlap of three or more tiles. Bridges, wall tunnels and level
+crossings interrupt the run. Longer runs take precedence where they meet.
+The city still prices and saves each road tile individually. The preview
+counts paired sections, and Inspect sums commuter traffic across both tiles.
+
+Traffic keeps right. On long runs passenger cars merge into the inside
+lane, leaving the outside lane for local turns, deliveries and collections.
+Unobstructed through segments allow up to 14% higher cruising speed, capped
+at two tiles per second. Trips retain their addresses and service stops.
+The change affects street traffic only. Walking times, rail journeys,
+monthly simulation rules and the save format stay the same.
+
 **City services and steam rail** (2026-12-29)
 
 The [waste service rules](docs/CAMPAIGN.md#sanitation-and-garbage) apply in both modes.

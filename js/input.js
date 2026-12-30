@@ -18,6 +18,7 @@ import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { previewDepot } from "./sim/refuse.js";
+import { previewBoulevards } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp } from "./tools.js";
@@ -156,7 +157,7 @@ export function createInput(canvas, app) {
     return cost <= w.cash;
   }
 
-  function costLabel(op, plan) {
+  function costLabel(op, plan, boulevards) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
@@ -209,7 +210,9 @@ export function createInput(canvas, app) {
     const ev = plan.evicts ? ` · turns out ${plan.evicts} lot${plan.evicts === 1 ? "" : "s"} (no undo)` : "";
     const fleet = op.kind === "bulldoze" && plan.tiles.some(t => world().railYards[t.i])
       ? " · removes the yard’s purchased trains and cars" : "";
-    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${repl}${ev}${fleet}`;
+    const sections = boulevards ? boulevards.size / 2 : 0;
+    const widened = sections ? ` · ${sections} new 4-lane boulevard section${sections === 1 ? "" : "s"}` : "";
+    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${widened}${repl}${ev}${fleet}`;
   }
 
   function refreshCost() {
@@ -219,7 +222,9 @@ export function createInput(canvas, app) {
     const plan = costOf(world(), op);
     const refused = !!plan.reason || (plan.tiles.length > 0 && !affordable(plan.cost));
     state.cost = { op, cost: plan.cost, tiles: plan.tiles.map((t) => t.i), refused, reason: plan.reason };
-    const label = costLabel(op, plan);
+    // The price and the painted ghost share one preview of the buildable tiles.
+    if (op.kind === "road") state.cost.boulevards = previewBoulevards(world(), plan.tiles);
+    const label = costLabel(op, plan, state.cost.boulevards);
     app.ui.setCost(refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label, refused);
   }
 
@@ -233,7 +238,8 @@ export function createInput(canvas, app) {
     const plan = costOf(world(), op);
     const refused = !!plan.reason || (plan.tiles.length > 0 && !affordable(plan.cost));
     const label = costLabel(op, plan);
-    const text = refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label;
+    const text = refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}`
+      : id === "road" && !refused ? `${label} · ${tool.hint}` : label;
     return { text, refused };
   }
 
@@ -304,6 +310,10 @@ export function createInput(canvas, app) {
     if (tile) state.lastHover = tile;
     syncThoughts(tile);
     if (state.drag) {
+      // The pointer can move many times inside a single tile. A road preview
+      // changes only at a tile boundary, on Shift, or when the city refreshes.
+      if (state.tool === "road" && tile && state.drag.bx === tile[0] && state.drag.by === tile[1] &&
+          state.drag.shift === e.shiftKey) return;
       state.drag.shift = e.shiftKey;
       if (tile) { state.drag.bx = tile[0]; state.drag.by = tile[1]; }
       else {
@@ -526,7 +536,10 @@ export function createInput(canvas, app) {
     const h = { tx: -1, ty: -1, pinned: false, pinnedCitizen: state.pinnedCitizen, drag: null, ghost: null };
     if (state.pinned != null) { h.tx = state.pinned % w.w; h.ty = (state.pinned / w.w) | 0; h.pinned = true; }
     else if (state.hover) { h.tx = state.hover[0]; h.ty = state.hover[1]; }
-    if (state.drag && state.cost) h.drag = { tiles: state.cost.tiles, refused: state.cost.refused };
+    if (state.drag && state.cost) {
+      h.drag = { tiles: state.cost.tiles, refused: state.cost.refused };
+      if (state.cost.boulevards) h.drag.boulevards = state.cost.boulevards;
+    }
     if (!state.drag && state.hover && GHOST_TOOLS.includes(state.tool) && state.mouse.inside) {
       const [tx, ty] = state.hover;
       // The footprint the ghost paints is the ONE table ops.js builds by (CIVIC_SIDE): a list here that stopped at the centre

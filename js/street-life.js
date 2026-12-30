@@ -5,6 +5,7 @@ import { hash01 } from "./sim/rng.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { collectionRound, truckBody } from "./collection.js";
 import { motorTrips } from "./motor-trips.js";
+import { boulevardMap, partner } from "./boulevards.js";
 import { dumpFlues } from "./art/refuse.js";
 import { streetMarker } from "./art/streetlights.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -41,6 +42,14 @@ function position(road, t, width) {
   if (!turn) {
     ahead = t - .5;
     right = RIGHT;
+    if (road.inner) {
+      // Smoothstep over two tiles, with the tangent of the same curve
+      // for sprite heading, swept-body collision checks and reversing.
+      const a = road.inner.from+t, b = road.inner.to+1-t;
+      const u = Math.min(1, a/2, b/2);
+      right -= 2 * RIGHT * u*u*(3-2*u);
+      angle += Math.atan((a<b ? -1 : 1) * 6*RIGHT*u*(1-u));
+    }
   } else if (turn === 2) {
     const distance = t * length;
     const a = Math.min(Math.PI, Math.max(0, (distance - RETURN) / RIGHT));
@@ -79,6 +88,15 @@ export function createStreetLife(world, crossing = () => false) {
   const { w, h, seedNum } = world;
   const step = [1, w, -1, -w];
   const exits = new Map(), bins = new Map(), cleared = new Map();
+  const wide = new Uint8Array(w*h);
+  // The link to the parallel tile is lane access, not a junction.
+  function through(i) {
+    const side = wide[i];
+    if (!side || exits.get(i).length !== 3 || exits.get(partner(world,i,side)).length !== 3) return false;
+    const stride = side & 5 ? 1 : w;
+    if (stride === 1 && (i%w === 0 || i%w === w-1)) return false;
+    return wide[i-stride] === side && wide[i+stride] === side;
+  }
   let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
   const departed = new Map();
   const passing = new Set(), delivered = new Set();
@@ -90,7 +108,13 @@ export function createStreetLife(world, crossing = () => false) {
   function leg(round, index, incoming) {
     const { route } = round, i = route[index].i;
     const outgoing = direction(i, route[(index + 1) % route.length].i);
-    return segment(i, incoming, outgoing);
+    const road = segment(i, incoming, outgoing);
+    const inner = route[index].inner;
+    if (inner && !road.turn) {
+      road.inner = inner;
+      if (inner.from < 2 || inner.to < 2) road.length = 1.04; // allow for lateral movement
+    }
+    return road;
   }
   function dispatch() {
     const depots = world.infrastructure?.refuse?.depots;
@@ -98,7 +122,7 @@ export function createStreetLife(world, crossing = () => false) {
     const out = new Set(cars.map(c => c.depot));
     for (const [a, depot] of depots) {
       if (!depot.connected || out.has(a) || !exits.has(depot.gate)) continue;
-      const round = collectionRound(world, depot);
+      const round = requests.collection(collectionRound(world, depot));
       if (!round) continue;
       const incoming = direction(round.route.at(-1).i, depot.gate);
       const road = leg(round, 0, incoming), t = .4, pose = position(road, t, w);
@@ -118,6 +142,17 @@ export function createStreetLife(world, crossing = () => false) {
       active.add(run.origin);
       busy.add(run.stop);
     }
+    // A two-way street may have widened while these drivers were out.
+    // Their old return lane can now be an oncoming inside lane. Keep it
+    // clear until the last of those trips ends at its original door.
+    const returning = new Set();
+    for (const car of cars) {
+      const path = (car.round || car.run).route;
+      for (let k=0;k<path.length;k++) {
+        const i = path[k].i;
+        if (wide[i] && wide[i] === 1 << direction(path[(k+1)%path.length].i,i)) returning.add(i);
+      }
+    }
     const { queue, plan } = requests;
     // A busy doorstep can miss several openings. Give the longest-waiting
     // address first choice on the next pass, even across monthly refreshes.
@@ -132,6 +167,7 @@ export function createStreetLife(world, crossing = () => false) {
       if (active.has(source.i) || source.stranded) continue;
       const run = plan(source, busy, delivered.has(source.i));
       if (!run) { source.stranded = true; continue; }
+      if (returning.size && run.route.some(p => p.inner && returning.has(p.i))) continue;
       const incoming = direction(run.route.at(-1).i, run.gate);
       const road = leg(run, 0, incoming), t = .73, pose = position(road, t, w);
       if (cars.some(c => Math.hypot(pose.tx - c.pose.tx, pose.ty - c.pose.ty) < gap)) continue;
@@ -164,16 +200,25 @@ export function createStreetLife(world, crossing = () => false) {
       }
       if (ways.length) exits.set(i, ways);
     }
+    // Both halves must be live public road. A flood or a burning tile
+    // removes the pair from the lane planner without closing its dry half.
+    const map = boulevardMap(world);
+    wide.fill(0);
+    for (const [i, ways] of exits) if (map[i]) {
+      const j = partner(world,i,map[i]);
+      if (ways.includes(direction(i,j)) && !world.rail[i] && !world.rail[j] &&
+          world.road[i] === ROAD.ROAD && world.road[j] === ROAD.ROAD && !world.wall[i] && !world.wall[j]) wide[i] = map[i];
+    }
     // Keep valid trips in flight through a monthly refresh or a distant edit.
-    requests = motorTrips(world, exits, step);
+    requests = motorTrips(world, exits, step, wide);
     const depots = world.infrastructure?.refuse?.depots;
     bins.clear();
     if (depots) for (const depot of depots.values()) for (const i of depot.pickups) {
       const ways = exits.get(i);
-      if (!ways || ways.length !== 2 || junction(ways) || world.wall[i] || world.rail[i] || world.road[i] === ROAD.BRIDGE) continue;
+      if (!ways || (!through(i) && junction(ways)) || world.wall[i] || world.rail[i] || world.road[i] === ROAD.BRIDGE) continue;
       // Keep away from the lamp at the pavement midpoint.
-      const side = i % 2 ? .39 : -.39;
-      const ew = ways.includes(0);
+      const side = wide[i] ? (wide[i] === 1 || wide[i] === 8 ? .39 : -.39) : i % 2 ? .39 : -.39;
+      const ew = wide[i] ? wide[i] & 5 : ways.includes(0);
       bins.set(i, [i % w + (ew ? .23 : side), Math.floor(i / w) + (ew ? side : .23)]);
     }
     // Only the assigned lorry can use the one-way legs through the dock.
@@ -204,7 +249,7 @@ export function createStreetLife(world, crossing = () => false) {
     index = (index + 1) % (round || car.run).route.length;
     if (round && !index) {
       const depot = world.infrastructure.refuse.depots.get(car.depot);
-      round = car.pending ??= collectionRound(world, depot, round.next) || round;
+      round = car.pending ??= requests.collection(collectionRound(world, depot, round.next)) || round;
     }
     return { road: leg(round || car.run, index, r.outgoing), round, index };
   }
@@ -343,7 +388,8 @@ export function createStreetLife(world, crossing = () => false) {
     let r = car.road;
     const next = nextTile(r);
     car.drive = Math.min(1, car.drive + seconds * 2.7);
-    const speed = car.speed * car.drive * [1, .56, .5, .8][r.turn];
+    const cruise = !r.turn && through(r.i) && wide[next] === wide[r.i];
+    const speed = (cruise ? Math.min(2, car.speed * 1.14) : car.speed) * car.drive * [1, .56, .5, .8][r.turn];
     let t = car.t + seconds * speed / r.length;
     // A train rings the crossing in advance. Traffic already committed
     // can finish clearing the rails. Nobody waits on the track.
@@ -486,8 +532,9 @@ export function createStreetLife(world, crossing = () => false) {
       }
       if (shadows) items.push({ ...item, sprite: roadPatch(heading, scale), alpha: .45, tint: null });
       if (night && !car.road.turn && !world.wall[car.road.i]) {
-        const approach = junction(exits.get(nextTile(car.road)));
-        const leaving = junction(exits.get(car.road.i - step[car.road.incoming]));
+        const next = nextTile(car.road), prev = car.road.i - step[car.road.incoming];
+        const approach = !through(next) && junction(exits.get(next));
+        const leaving = !through(prev) && junction(exits.get(prev));
         const glow = Math.min(1, approach ? (1 - car.t) * 3 : 1, leaving ? car.t * 3 : 1);
         items.push({ ...item, sprite: roadPatch(heading, scale, true), alpha: .26 * glow, tint: null });
       }
@@ -526,9 +573,13 @@ export function createStreetLife(world, crossing = () => false) {
   }
   function tripsAt(i) {
     const trips = [];
+    // Inspect either half of a boulevard as one street. A round trip
+    // that uses both halves still represents a single active driver.
+    const side=world.road[i] && boulevardMap(world)[i];
+    const other=side ? partner(world,i,side) : -1;
     for (const { run } of cars) {
       if (run && (run.origin === i || (run.drive && run.destination === i) ||
-        ((world.road[i] || run.drive) && run.route.some(p => p.i === i)))) trips.push(run);
+        ((world.road[i] || run.drive) && run.route.some(p => p.i === i || p.i === other)))) trips.push(run);
     }
     return trips;
   }

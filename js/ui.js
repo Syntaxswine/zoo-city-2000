@@ -27,6 +27,7 @@ import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
+import { boulevardMap, partner } from "./boulevards.js";
 import { parkCapacity, parkMood, parkRoster, activeVisit, visitStage, parkRoutes } from "./sim/parks.js";
 import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
@@ -813,6 +814,7 @@ export function createUI(app) {
     const w = world();
     const rep = lotReport(w, i);
     const railSite = isRailYard(rep.civic);
+    const boulevard = w.road[i] === ROAD.ROAD && boulevardMap(w)[i];
     const tx = rep.tx, ty = rep.ty;
     const camp = w.campers.find(cp => cp.kind !== "scout" && cp.tile === i);
     if (camp) {
@@ -824,7 +826,8 @@ export function createUI(app) {
     const lines = [];
     const head = el("div", "head");
     let what;
-    if (w.cam[i]) what = "Camera";
+    if (boulevard) what = w.cam[i] ? "Boulevard · Camera" : "Boulevard";
+    else if (w.cam[i]) what = "Camera";
     else if (w.wall[i]) what = w.road[i] !== ROAD.NONE || w.rail[i] ? "Tunnel" : "Wall";
     else if (railSite) what = TOOL_BY_ID[KIND_OF_CIVIC[rep.civic]].label;
     else if (w.rail[i] === 2) what = "Station";
@@ -861,6 +864,11 @@ export function createUI(app) {
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
+    if (boulevard) {
+      const traffic = w.traffic[i] + w.traffic[partner(w, i, boulevard)];
+      lines.push(serviceStatus("4 lanes · Two each way",
+        `Commuter traffic ${traffic.toLocaleString()} across both tiles. Cars and trucks travel faster on clear stretches.`));
+    }
     if (w.road[i] && w.treeCover[i]) {
       lines.push(serviceStatus(`${plural(w.treeCover[i], "tree")} beside this road`,
         `Walking here refills Seen a tree for up to +${KNOBS.TREE_MOOD} mood.`));
@@ -874,10 +882,12 @@ export function createUI(app) {
       const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
       const title = run.freight ? "Commercial truck" : "Household car";
       const line = w.road[i] ? `${xy(run.origin)} ↔ ${xy(run.destination)}`
-        : run.drive ? `Yard ${xy(run.destination)} · ${plural(run.route.length, "step")} round trip`
-        : `To ${xy(run.destination)} · ${plural(run.route.length / 2, "road step")} each way`;
-      const more = trips.length > 1 ? ` · +${plural(trips.length - 1, "other route")}` : "";
-      lines.push(serviceStatus(`${title} · ${run.purpose}`, line + more));
+        : `${run.drive ? "Yard" : "To"} ${xy(run.destination)} · ${plural(run.route.length, "step")} round trip`;
+      if (w.road[i] && trips.length > 1) {
+        const trucks=trips.filter(t=>t.freight).length;
+        const counts=[trucks && plural(trucks,"truck"),trips.length>trucks && plural(trips.length-trucks,"car")];
+        lines.push(serviceStatus(`Active routes · ${counts.filter(Boolean).join(" · ")}`,`${run.purpose} · ${line}`));
+      } else lines.push(serviceStatus(`${title} · ${run.purpose}`,line));
     }
     const loss = s?.refuse?.penalty[site];
     if (loss && !waste) lines.push(el("div", "warn", `Nearby dump · −${loss} land value here`));
@@ -1066,7 +1076,7 @@ export function createUI(app) {
       env.append(measure);
     }
     lines.push(env);
-    const local = [w.road[i] && `Commuter traffic ${rep.traffic}`, rep.dread && `Dread ${rep.dread}`, rep.fireCov && "Fire cover", rep.policeCov && `Police cover −${rep.policeCov}`].filter(Boolean);
+    const local = [w.road[i] && !boulevard && `Commuter traffic ${rep.traffic}`, rep.dread && `Dread ${rep.dread}`, rep.fireCov && "Fire cover", rep.policeCov && `Police cover −${rep.policeCov}`].filter(Boolean);
     if (local.length) lines.push(el("div", "dim", local.join(" · ")));
     if (w.use[i] && (rep.zone !== ZONE.NONE || w.road[i] !== ROAD.NONE || w.rail[i])) {
       const code = w.use[i];
@@ -1510,7 +1520,10 @@ export function createUI(app) {
       el("p", "", `Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
     body.append(greenery);
     const works = el("details", "guide");
-    works.append(el("summary", "", "Public works · waste & rail"),
+    works.append(el("summary", "", "Public works · roads, waste & rail"),
+      el("h3", "", "Roads and boulevards (5)"),
+      el("p", "", `Drag a second road directly alongside a straight road for at least 3 tiles. Each pair of ordinary road tiles becomes one section of a 4-lane boulevard. You pay the usual ${money(KNOBS.COST.road)} per new tile plus any clearing. Upkeep per tile stays the same.`),
+      el("p", "", "On long stretches, cars can pass on the inside while trucks keep to the outside. Vehicles travel faster on clear stretches. Walking times stay the same. Inspect either side to see combined commuter traffic and active routes."),
       el("h3", "", "Dump (J)"),
       el("p", "", `One 9×9 dump handles disposal for the whole city. Place it against a road away from homes. The red area shows where land value falls, by up to ${KNOBS.LV_DUMP} points over ${KNOBS.DUMP_RADIUS} tiles. The loss continues while the dump is closed.`),
       el("p", "dim", `${money(KNOBS.COST.sanitation)} to build · ${money(KNOBS.UPKEEP_SANITATION)}/year · 8 jobs`),
@@ -1814,8 +1827,9 @@ export function createUI(app) {
     refreshBars();
     refreshStats();
     refreshNews();
-    // A flood or a repair can change the route beneath a stationary preview.
-    if ((brush === "garbage" || GREENERY[brush]) && app.input?.state?.mouse?.inside) app.input.refreshCost();
+    // Roads, buildings and routes can change beneath a stationary preview.
+    const pointer = app.input?.state;
+    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || (brush === "road" && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

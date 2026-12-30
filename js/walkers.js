@@ -33,6 +33,7 @@ import { doorsOf, edgeRoads } from "./sim/fields.js";
 import { KNOBS } from "./sim/rules.js";
 import { activeVisit, parkRoster } from "./sim/parks.js";
 import { placeVisitor } from "./park-walkers.js";
+import { boulevardMap } from "./boulevards.js";
 import { art } from "./art/index.js";
 import { BUBBLES_MAX, NEED_REACH, needOf, needsContext } from "./sim/needs.js";
 
@@ -770,8 +771,11 @@ export function createWalkers(initialWorld) {
     const prev = path[index-1], next = path[index+1];
     const dx = Math.sign(next % world.w - prev % world.w);
     const dy = Math.sign(Math.floor(next / world.w) - Math.floor(prev / world.w));
-    pos[0] -= dy * lane;
-    pos[1] += dx * lane;
+    // There is no pavement between the two halves of a boulevard.
+    // Keep the along-street offset when turning to cross the lanes.
+    const pair=lane && boulevardMap(world)[tile];
+    pos[0] += (pair===2 ? -1 : pair===8 ? 1 : -dy) * lane;
+    pos[1] += (pair===4 ? -1 : pair===1 ? 1 : dx) * lane;
     return pos;
   }
 

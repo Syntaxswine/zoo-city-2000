@@ -35,7 +35,7 @@ import { residentPose } from "./art/resident-motion.js";
 import { lightLevel } from "./art/building-character.js";
 import { buildingAge, wearLevel } from "./sim/building-age.js";
 import { toScreen, toWorld, pickTile, mapBounds, HALF_H, HALF_W, TILE_W, TILE_H } from "./iso/iso.js";
-import { viewTile, worldTile, viewMask, viewFacing } from "./iso/rotation.js";
+import { viewTile, worldTile, viewMask, viewFacing, viewVector } from "./iso/rotation.js";
 import { buildingView } from "./art/building-view.js";
 import { drawGreenery } from "./greenery.js";
 import { paintScene, Z_BUILDING } from "./iso/painter.js";
@@ -66,6 +66,8 @@ import { yardFront } from "./art/rail-yard.js";
 import { civicHeight, CIVIC_SIDE, KIND_OF_CIVIC } from "./sim/world.js";
 import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
 import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
+import { boulevardMap, boulevardShape, branchPair, partner, previewLayout } from "./boulevards.js";
+import { boulevardSprite, boulevardRim } from "./art/boulevard.js";
 import { windpump } from "./art/farm.js";
 import { meadowField, wornPaths } from "./meadow.js";
 import { line as needLine } from "./sim/voice.js";
@@ -456,10 +458,17 @@ export function createRenderer(canvas, initialWorld, art) {
     return { x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 };
   }
 
-  const road = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.road[ty * world.w + tx] !== ROAD.NONE;
+  const road = (tx, ty, roads) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && roads[ty * world.w + tx] !== ROAD.NONE;
   const waterAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.terrain[ty * world.w + tx] === TERRAIN.WATER;
   const gateMasks=new Map();
-  const roadMask = (tx, ty) => (road(tx, ty - 1) ? 1 : 0) | (road(tx + 1, ty) ? 2 : 0) | (road(tx, ty + 1) ? 4 : 0) | (road(tx - 1, ty) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
+  const roadMask = (tx, ty, roads=world.road) => (road(tx, ty - 1,roads) ? 1 : 0) | (road(tx + 1, ty,roads) ? 2 : 0) | (road(tx, ty + 1,roads) ? 4 : 0) | (road(tx - 1, ty,roads) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
+  function wideSprite(i,mask,turns,{wide,roads}) {
+    const j=partner(world,i,wide[i]);
+    const other=roadMask(j%world.w,Math.floor(j/world.w),roads);
+    const {side,through,cross,branch}=boulevardShape(world,wide,i,mask,other);
+    return boulevardSprite(viewMask(side,turns),viewMask(mask,turns),viewMask(through,turns),
+      cross, world.traffic[i]+world.traffic[j] > BUSY*2, viewMask(branch,turns));
+  }
   const wallAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.wall[ty * world.w + tx] === 1;
   const wallMask = (tx, ty) => (wallAt(tx, ty - 1) ? 1 : 0) | (wallAt(tx + 1, ty) ? 2 : 0) | (wallAt(tx, ty + 1) ? 4 : 0) | (wallAt(tx - 1, ty) ? 8 : 0);
   const railAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.rail[ty * world.w + tx] > 0;
@@ -491,7 +500,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const w = view.fit ? bounds.width : Math.ceil((view.w + 2 * MARGIN) / unit) * unit;
     const h = view.fit ? bounds.height : Math.ceil((view.h + 2 * MARGIN) / unit) * unit;
     const { turns } = view;
-    G = { left, top, w, h, S, fit:view.fit, turns, weathered, plates:new Map() };
+    G = { left, top, w, h, S, fit:view.fit, turns, weathered, plates:new Map(), wide:boulevardMap(world) };
     water = [];
     const range = tileRange(G);
     const items = [];
@@ -517,7 +526,8 @@ export function createRenderer(canvas, initialWorld, art) {
         const i = ty * world.w + tx;
         const isWater = world.terrain[i] === TERRAIN.WATER;
         const hasRoad = world.road[i] !== ROAD.NONE;
-        const roads = hasRoad ? viewMask(roadMask(tx, ty), turns) : 0;
+        const mask = hasRoad ? roadMask(tx, ty) : 0;
+        const roads = viewMask(mask, turns);
         const tracks = world.rail[i] ? viewMask(railMask(tx, ty), turns) : 0;
         if (isWater) {
           water.push([sx, sy]);
@@ -528,6 +538,7 @@ export function createRenderer(canvas, initialWorld, art) {
           let tint = null;
           // A level crossing is BOTH (SPEC §7.9): one sprite from the two live masks, so it agrees with the road beside it and the track beside it.
           if (hasRoad && world.rail[i] === 1) sprite = art.crossing(roads, tracks, world.traffic[i] > BUSY);
+          else if (G.wide[i]) sprite = wideSprite(i,mask,turns,G);
           else if (hasRoad) sprite = art.road(roads, world.traffic[i] > BUSY);
           else if (world.rail[i]) sprite = art.rail(tracks);
           else if (world.rubble[i] && world.tier[i] === 0) sprite = art.ground("rubble");
@@ -1069,13 +1080,17 @@ export function createRenderer(canvas, initialWorld, art) {
     const fireFrame = Math.floor(clock * 4) & 1;
     const fire = art.overlay("fire", fireFrame);
     const blink = Math.floor(clock * 1.5) & 1;
+    const changes=hover?.drag?.boulevards;
+    const plan=changes?.size ? previewLayout(changes) : null;
+    const pavement=plan?.wide || G.wide;
     for (let ty = range.y0; ty <= range.y1; ty++) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
         const [sx, sy] = projectTile(tx, ty);
         const i = ty * world.w + tx;
         if (!range.inside(sx, sy) && !world.big[i] && !world.civic[i]) continue;
-        if (streetVisible && world.road[i] === ROAD.ROAD && !world.wall[i] && !world.rail[i] && !world.flooded[i] && !world.cam[i]) {
-          const post = streetFitting(tx,ty,roadMask(tx,ty),art.hires ? S : 1,duskAmount > .35);
+        if (streetVisible && (world.road[i] === ROAD.ROAD || pavement[i]) && !world.wall[i] && !world.rail[i] && !world.flooded[i] && !world.cam[i]) {
+          const post = streetFitting(tx,ty,roadMask(tx,ty,plan?.roads),art.hires ? S : 1,duskAmount > .35,
+            pavement[i],pavement[i] && branchPair(world,pavement,i));
           if (post) { items.push(post); fittings.push(post); }
         }
         if (streetVisible && world.road[i] && world.rail[i] && !world.flooded[i]) {
@@ -1141,7 +1156,13 @@ export function createRenderer(canvas, initialWorld, art) {
         // `z` — an explicit z would lift it over every walker unconditionally
         // and throw away the depth result the east-corner mast was designed
         // for. Equal keys fall to paintScene's stable insertion order.
-        if (world.cam[i]) items.push({ sprite: art.camera(world.variant[i] & 1), tx, ty, kind: "building" });
+        if (world.cam[i]) {
+          // The camera sprite already stands at the screen-right corner.
+          // Shift its mast across the tile when that corner faces the median.
+          const pair=viewMask(pavement[i],turns);
+          const [dx,dy]=viewVector(pair===2 ? -.765 : 0,pair===1 ? .765 : 0,-turns);
+          items.push({ sprite: art.camera(world.variant[i] & 1), tx:tx+dx, ty:ty+dy, kind: "building" });
+        }
         if (world.burning[i]) items.push({ sprite: fire, tx, ty, kind: "building", z: Z_BUILDING + 1, dy: -6 });
         if (i === plazaTile) items.push({ sprite: art.overlay("plaza"), tx, ty, kind: "ground", z: 3, dy: -2 });
         const zk = zots.get(i);
@@ -1153,7 +1174,19 @@ export function createRenderer(canvas, initialWorld, art) {
       if (hover.drag && hover.drag.tiles) {
         const g = art.overlay("ghost");
         const tint = hover.drag.refused ? RED_TINT : null;
-        for (const i of hover.drag.tiles) items.push({ sprite: g, tx: i % world.w, ty: (i / world.w) | 0, kind: "ground", z: 3, tint });
+        if (plan) for (const i of plan.patches) {
+          const tx=i%world.w, ty=Math.floor(i/world.w);
+          const mask=roadMask(tx,ty,plan.roads);
+          const sprite=pavement[i] ? wideSprite(i,mask,turns,plan) : art.road(viewMask(mask,turns),false);
+          items.push({sprite,tx,ty,kind:"ground",z:2,alpha:.92});
+          if (changes.has(i)) {
+            const edges=(ty && changes.has(i-world.w) ? 0 : 1) | (tx+1<world.w && changes.has(i+1) ? 0 : 2)
+              | (changes.has(i+world.w) ? 0 : 4) | (tx && changes.has(i-1) ? 0 : 8);
+            if (edges) items.push({sprite:boulevardRim(viewMask(edges,turns)),tx,ty,kind:"ground",z:3,tint:tint || GATE_OPEN});
+          }
+        }
+        for (const i of hover.drag.tiles) if (!changes?.has(i))
+          items.push({ sprite: g, tx: i % world.w, ty: (i / world.w) | 0, kind: "ground", z: 3, tint });
       }
       if (hover.ghost) {
         const gh = hover.ghost;
@@ -1175,7 +1208,7 @@ export function createRenderer(canvas, initialWorld, art) {
             if (i<0) continue;
             const tx=i%world.w, ty=Math.floor(i/world.w);
             const mask=roadMask(tx,ty) | (facing ? 4 : 2);
-            if (connected) items.push({sprite:art.road(viewMask(mask,turns),false),tx,ty,kind:"ground",z:2});
+            if (connected) items.push({sprite:G.wide[i] ? wideSprite(i,mask,turns,G) : art.road(viewMask(mask,turns),false),tx,ty,kind:"ground",z:2});
             items.push({sprite:art.overlay("cursor"),tx,ty,kind:"ground",z:3,tint:connected ? GATE_OPEN : GATE_PENDING});
           }
         }

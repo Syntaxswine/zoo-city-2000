@@ -213,6 +213,17 @@ stock. Watch a truck load crates at a factory and drop them at the store.
 Without a supplier, businesses can import from an edge road or deliver
 an order to another shop or a home.
 
+**Widen a road** with the regular **Road** tool (**5**). Drag a second
+road directly beside the first for at least three straight tiles. The
+preview outlines the new four-lane boulevard. You pay the usual §10 per
+new road tile plus any clearing. Existing cities pick up the change too.
+
+On long stretches, cars can move into the inside lanes while delivery
+trucks and garbage trucks keep to the outside. Inspect either half to see
+combined commuter traffic. Side streets still connect. Bridges, tunnels
+and level crossings keep their own designs. Bulldoze one side to narrow
+the street again.
+
 **Inspect** a dispatching building or a road to see the purpose and
 destination of an active trip. Both ends need accessible streets. Vehicles
 share limited road space and take turns leaving crowded blocks. A trip
