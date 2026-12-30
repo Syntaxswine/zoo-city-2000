@@ -113,6 +113,26 @@ arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
 
+## Water & power
+
+Open **Build → Water & power**. A well and a wind turbine cost §450 together on clear ground. Place them anywhere on open land. They work immediately, even without road access, power lines or pipes.
+
+**Overview** shows supply first. **64 of 100 tiles** means 36 tiles need service. **120 of 100 tiles** leaves 20 spare. Click either meter to see the map. Teal shows water, gold shows power and red shows shortages. Select a facility to preview its effect on nearby land. Inspect a site to see how much capacity it uses.
+
+| Facility | Size | Build | Yearly | Tiles supplied | Land value from the edge |
+| --- | --- | ---: | ---: | ---: | --- |
+| Well | 1×1 | §90 | §12 | 36 water | Neutral |
+| Water pump | 3×3 | §900 | §108 | 480 water | Neutral |
+| Coal plant | 5×5 | §1,150 | §300 | 640 power | −50 over 10 tiles |
+| Oil plant | 4×4 | §1,250 | §240 | 440 power | −32 over 8 tiles |
+| Wind turbine | 2×2 | §360 | §36 | 64 power | +3 over 3 tiles |
+| Nuclear plant | 7×7 | §6,800 | §804 | 2,400 power | −12 over 5 tiles |
+| Solar farm | 4×4 | §1,640 | §96 | 288 power | +3 over 3 tiles |
+
+Each developed tile needs one of each service. Empty zones, roads, tracks, parks and the utilities themselves use none. Facing a shortage, plants supply nearby tiles first. A building can receive partial service. Its main tile controls its night lights.
+
+The city pays §2 per tile missing water and §4 per tile missing power each year for emergency provision. Essential services stay open. Older cities start with their existing buildings and no utility sites, so check the meters before resuming. Fire, flooding and rubble take an affected facility offline.
+
 ## Supplying your shops
 
 Inspect a shop to see its shelves, monthly sales, incoming deliveries and

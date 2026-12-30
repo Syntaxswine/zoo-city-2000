@@ -12,6 +12,63 @@ const line = (d, stroke = ink) => `<path stroke="${stroke}" d="${d}"/>`;
 const disk = (fill, x, y, r) => `<circle fill="${fill}" cx="${x}" cy="${y}" r="${r}"/>`;
 
 const icons = Object.freeze({
+  waterService: [
+    shape(blue,"M12 1.5C10 6 4 11 4 15a8 7.5 0 0 0 16 0c0-4-6-9-8-13.5Z"),
+    flat(glass,"M12 3.5C10 8 6 11 6 15a5 5 0 0 0 4 5C7 16 12 12 12 3.5Z"),
+    line("M14 19q3-1 3-4",ivory),
+  ],
+  powerService: [
+    shape(gold,"M12 2h8l-6 8h6L7 22l3-9H4Z"),
+    flat(ochre,"m9 19 4-7H7l-1 .5h5Z"),
+  ],
+  well: [
+    shape(wood,"M5 6h2v11H5zm12 0h2v11h-2Z"),
+    shape(brick,"M2 8 8 2h8l6 6Z"),
+    flat(copper,"m4 7 5-4h4L9 7Z"),
+    line("M12 8v3"),
+    shape(gold,"M10 11h4l-.5 4h-3Z"),
+    shape("#ceab71","M4 15h16v6H4Z"),line("M4 18h16m-10-2v2m5 0v3"),
+    shape(ivory,"M3 14h18v2H3Z"),flat(blue,"M7 14.5h10v1H7Z"),
+  ],
+  pump: [
+    shape(teal,"M4 19h10l2 3H2Z"),
+    shape(blue,"M6 6h6v14H6Zm6 2h6l3 3v2h-3v-1l-2-1h-4Z"),
+    flat(glass,"M7 7h1.5v12H7Z"),
+    shape(gold,"M4 5 8 2l12 3v2L9 5l-4 3Z"),
+    disk(ivory,8,5,1.6),
+    shape(glass,"M19 15q6 7 0 7-5 0 0-7Z"),
+  ],
+  coal: [
+    shape(brick,"M4 2h4l1 15H3Zm8 2h4l1 13h-6Z"),
+    flat(ivory,"M4.5 4h3v2h-3zm8 2h3v2h-3Z"),
+    shape(copper,"M2 21v-8l6-4v4l6-4v4h7v8Z"),
+    flat(ink,"M4 15h2v3H4zm4 0h2v3H8Z"),
+    shape(slate,"m10 21 2-5 4-2 3 1 4 6Z"),line("m13 17 3 1 1 2"),
+  ],
+  oil: [
+    shape(steel,"M3 8q5-7 12 0v13H3Z"),flat(ivory,"M5 8h2v12H5Z"),
+    line("M3 9h12M3 16h9"),shape(copper,"M2 10h14v4H2Z"),
+    shape(slate,"M17 6c-1 4-5 7-5 11a5 5 0 0 0 10 0c0-4-4-7-5-11Z"),
+    line("M14.5 17q0 2 2 2.5",glass),
+  ],
+  wind: [
+    shape(steel,"M11 9h1.5L14 22h-4Z"),line("M7 22h10"),
+    shape(ivory,"M12 10 8 5V1l3 1Zm0 0 6-3 5 2-2 2Zm0 0-3 7-6 2 1-3Z"),
+    disk(gold,12,10,2.3),
+  ],
+  nuclear: [
+    shape(steel,"M5 3h12q-4 12 3 18H2q7-6 3-18Z"),
+    flat(ivory,"M6 4h4q1 10-2 16H4q5-6 2-16Z"),
+    shape(wine,"M4 3h14v2H4Z"),
+    disk(gold,16,15,6.5),disk(ink,16,15,1),
+    flat(ink,"M15 13l-1-2h4l-1 2Zm-1 2h-3l2 3 2-2Zm4 0h3l-2 3-2-2Z"),
+  ],
+  solar: [
+    disk(gold,16,7,4),line("M16 1v1m6 5h1M9 7h1m10-4 1-1M11 3l-1-1",ochre),
+    shape(steel,"M10 16h3v5h4v1H6v-1h4Z"),
+    shape(blue,"M5 9h17l-3 9H2Z"),
+    line("m10 10-2 7m8-7-2 7M5 13.5h15",glass),
+  ],
   R: [
     shape(copper, "M16 3h3v7h-3Z"),
     shape("#d3df98", "M4 11l8-7 8 7v10H4Z"),

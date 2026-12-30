@@ -49,7 +49,9 @@ for (const [kind,size,cost,upkeep,jobs] of [["delivery",3,400,120,3],["warehouse
   assert.ok(!apply(w,{kind,tx:12,ty:21-size}).ok);
   const i=build(kind,12,20-size);
   assert.equal(cash-w.cash,cost);
-  assert.equal(yearlyFigures(w).upkeepYr-bill,upkeep);
+  const relief=size*size*(KNOBS.OUTAGE_COST.power+KNOBS.OUTAGE_COST.water);
+  assert.equal(yearlyFigures(w).outagesYr,relief);
+  assert.equal(yearlyFigures(w).upkeepYr-bill,upkeep+relief);
   assert.equal(jobsOf(w,i),jobs);
   assert.equal(civicTiles(w,i).length,size*size);
   for (const j of civicTiles(w,i)) assert.equal(civicAnchorOf(w,j),i);

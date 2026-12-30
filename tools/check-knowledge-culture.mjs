@@ -58,9 +58,10 @@ export function checkKnowledgeCulture(check) {
     check(`${kind}: any corner razes the whole building and undo restores it`,
       demo.ok && tiles.every((i) => w.civic[i] === 0 && w.civicSize[i] === 0) && undo(w).ok && stateHash(w) === built);
     const bare = yearlyFigures(empty()).upkeepYr;
-    const withRoad = yearlyFigures(w).upkeepYr - bare;
+    const relief = side*side*(KNOBS.OUTAGE_COST.power+KNOBS.OUTAGE_COST.water);
+    const withRoad = yearlyFigures(w).upkeepYr - bare - relief;
     const q = empty(); road(q, 10 + side, 10); apply(q, { kind, tx: 10, ty: 10 }); apply(q, { kind: 'bulldoze', x0: 10 + side, y0: 10, x1: 10 + side, y1: 10 });
-    const noRoad = yearlyFigures(q).upkeepYr - bare;
+    const noRoad = yearlyFigures(q).upkeepYr - bare - relief;
     check(`${kind}: the year's upkeep is exactly its line, billed with or without a road`, withRoad === upkeep + KNOBS.UPKEEP_ROAD && noRoad === upkeep && !served(q, at(q, 10, 10)), `with road Δ${withRoad} vs ${upkeep + KNOBS.UPKEEP_ROAD} · without Δ${noRoad}`);
   }
 

@@ -107,6 +107,10 @@ export function yearlyFigures(world) {
   upkeepYr += doctors * KNOBS.UPKEEP_DOCTOR + hospitals * KNOBS.UPKEEP_HOSPITAL;
   upkeepYr += farms * KNOBS.UPKEEP_FARM + cemeteries * KNOBS.UPKEEP_CEMETERY + sanitationWorks * KNOBS.UPKEEP_SANITATION + garbageDepots * KNOBS.UPKEEP_GARBAGE;
   upkeepYr += deliveryDepots * KNOBS.UPKEEP_DELIVERY + warehouses * KNOBS.UPKEEP_WAREHOUSE;
+  const utilitiesYr = world.utilities?.upkeep || 0;
+  const outagesYr = world.utilities ? KNOBS.OUTAGE_COST.water * world.utilities.water.shortage +
+    KNOBS.OUTAGE_COST.power * world.utilities.power.shortage : 0;
+  upkeepYr += utilitiesYr + outagesYr;
   const governance = governanceCosts(world);
   upkeepYr += Object.values(governance).reduce((a,b)=>a+b,0);
   const winter = world.events.active.find((e) => e.id === "bearWinter");
@@ -116,7 +120,7 @@ export function yearlyFigures(world) {
   const project = world.greatWork;
   const greatWorkYr = !project || project.stage === 6 ? 0 : 12 * (project.paused ? 1 : project.wages + project.supplies);
   upkeepYr += greatWorkYr;
-  return { greatWorkYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
+  return { greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
 }
 
 /** The monthly slice: post tax and upkeep, apply receivership rules. */

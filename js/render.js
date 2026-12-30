@@ -83,6 +83,10 @@ import { boulevardMap, boulevardShape, branchPair, section, isMiddle, viewSide, 
   taperMap, viewTaper, followKerb } from "./boulevards.js";
 import { boulevardSprite, boulevardRim } from "./art/boulevard.js";
 import { windpump } from "./art/farm.js";
+import { windGenerator } from "./art/utilities.js";
+import { drawUtilities } from "./utility-overlay.js";
+
+const UNLIT_GLASS = Object.freeze({"-":":"});
 import { meadowField, wornPaths } from "./meadow.js";
 import { line as needLine } from "./sim/voice.js";
 
@@ -259,7 +263,7 @@ export function createRenderer(canvas, initialWorld, art) {
     return paint;
   }
   const tintKeys = new Map(); // tint object → its key string (tints are reused objects or tiny)
-  function raster(sprite, tint = null, paintScale = 0, road = null, variant = 0, light = duskAmount) {
+  function raster(sprite, tint = null, paintScale = 0, road = null, variant = 0, light = duskAmount, powered = true) {
     let slot = cache.get(sprite);
     if (!slot) { slot = new Map(); cache.set(sprite, slot); }
     let key = "";
@@ -267,12 +271,12 @@ export function createRenderer(canvas, initialWorld, art) {
       key = tintKeys.get(tint);
       if (key == null) { key = Object.entries(tint).map(([k, v]) => k + v).join(""); tintKeys.set(tint, key); }
     }
-    if (paintScale) key = "paint/" + paintScale + "/" + light + "/" + key;
+    if (paintScale) key = "paint/" + paintScale + "/" + light + "/" + (powered ? "" : "off/") + key;
     if (road) key = "road/" + variant + "/" + light + "/" + key;
     let c = slot.get(key);
     const market = paintScale && (sprite.tags.includes("market") || sprite.tags.includes("great-work"));
     if (c) return market ? keepMarket(c, slot, key) : c;
-    const img = paintScale ? paintArchitecture(sprite, paintScale, tint, light) : rasterize(sprite.rows, tint);
+    const img = paintScale ? paintArchitecture(sprite, paintScale, tint, light, powered) : rasterize(sprite.rows, tint);
     if (road) weatherRoad(img, road, sprite.scale || 1, light, variant);
     c = document.createElement("canvas");
     c.width = img.w;
@@ -314,7 +318,7 @@ export function createRenderer(canvas, initialWorld, art) {
    * placeAt returns. A twin is drawn at base.z / S, positioned so its anchor
    * sits on the same projection point.
    */
-  function blitScaled(c, base, S, sprite, sx, sy, tint, flat = false, variant = null) {
+  function blitScaled(c, base, S, sprite, sx, sy, tint, flat = false, variant = null, powered = true) {
     // THE EVENING RIDES ON THE ITEM'S OWN TINT, and it is applied HERE rather
     // than in `raster` on purpose: this is the world. The speech bubbles go
     // through `raster` directly and stay in daylight, because a bubble is
@@ -331,7 +335,7 @@ export function createRenderer(canvas, initialWorld, art) {
       const span=Math.max(...sprite.footprint);
       if (outside(x-32*span,y-REACH_UP-16*span,64*span,REACH_UP+32*span)) return;
       const s = art.hires ? S : 1;
-      const p = raster(sprite, tint, s);
+      const p = raster(sprite, tint, s, null, 0, duskAmount, powered);
       // Spread the next horizon's expensive building paintings over the
       // preceding 50 seconds. Never prime a cursor tint or offscreen lot.
       if (prepare && !nextBuilding && tint===dusk && !prepare.done.has(sprite)) {
@@ -1018,7 +1022,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
-    const coverage = ["farm", "sanitation", "garbage", "delivery", "warehouse", "fire", "police", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
+    const coverage = !!KNOBS.UTILITIES[tool] || ["farm", "sanitation", "garbage", "delivery", "warehouse", "fire", "police", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
     const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
     // Surface wear is part of the street view. Static maps and analytical
     // layers retain the exact road and crossing colours from the legend.
@@ -1128,7 +1132,10 @@ export function createRenderer(canvas, initialWorld, art) {
     const range = tileRange(view);
     const service=tool==="fire" || tool==="police";
     const cargo=tool==="delivery" || tool==="warehouse";
-    if (overlays === "health") drawOverlay("health", range);
+    const network=KNOBS.UTILITIES[tool]?.service ||
+      (!coverage && (overlays==="water" || overlays==="power") && overlays);
+    if (network) drawUtilities(ctx,world,network,range,projectTile,diamond,z,tool,hover?.ghost);
+    else if (overlays === "health") drawOverlay("health", range);
     else if (cargo || hover?.goods) {
       drawGoods(ctx,world,hover?.goods,cargo ? tool : null,base,projectTile);
     }
@@ -1181,6 +1188,23 @@ export function createRenderer(canvas, initialWorld, art) {
         if (streetVisible && view.zoom>=1) appendCrew(items,world,art,
           (person,at,pose)=>figure(person,at,S,pose),drift,reducedMotion?.matches);
       }
+    }
+    // A large facility can still be on screen after its anchor leaves
+    // the tile scan. Draw from the same site list used by the meters.
+    if (world.utilities) for (const site of world.utilities.sites.values()) {
+      const {anchor,side,kind,active}=site;
+      const tx=anchor%world.w, ty=Math.floor(anchor/world.w);
+      if (tx+side<=range.x0 || ty+side<=range.y0 || tx>range.x1 || ty>range.y1) continue;
+      const standing=art.civic(kind,side,world.variant[anchor]);
+      const at={tx,ty,kind:"building",source:site};
+      if (streetVisible && active && kind==="wind" && !reducedMotion?.matches) {
+        const {tower,rotor,behind}=windGenerator(standing,drift+world.variant[anchor]*.31,turns);
+        const mast={...at,sprite:tower}, fan={...at,sprite:rotor,alpha:1};
+        if (behind) items.push(fan,mast);
+        else items.push(mast,fan);
+      } else items.push({...at,sprite:buildingView(standing,turns)});
+      if (active && streetVisible && KNOBS.UTILITIES[kind].pollution && !reducedMotion?.matches)
+        street.steam(smoke,standing,anchor,tx,ty,art.hires ? S : 1,turns);
     }
     const dumps = world.infrastructure?.refuse?.dumps;
     if (dumps) for (const a of dumps.keys()) {
@@ -1360,6 +1384,21 @@ export function createRenderer(canvas, initialWorld, art) {
         if (i === plazaTile) items.push({ sprite: art.overlay("plaza"), tx, ty, kind: "ground", z: 3, dy: -2 });
         const zk = zots.get(i);
         if (zk && blink) items.push({ sprite: art.zot(zk), tx, ty, kind: "building", z: Z_BUILDING + 2, dy: -(standing ? standing.h - standing.anchor[1] + 14 : 18) });
+      }
+    }
+    // Measure each façade at its anchor in world coordinates, before
+    // rotation. The utility layers themselves resolve every tile of a lot.
+    const u=world.utilities;
+    if (u && (network || (duskAmount && u.power.shortage))) {
+      for (let n=fixedStart;n<items.length;n++) {
+        const item=items[n];
+        if (item.kind!=="building") continue;
+        const i=item.ty*world.w+item.tx;
+        if (duskAmount && u.need[i] && !u.power.served[i]) item.blackout=true;
+        if (network && !item.preview) {
+          if (item.source?.service===network) continue;
+          item.alpha=(item.alpha ?? 1)*(u.need[i] ? .23 : .46);
+        }
       }
     }
     // Cursor, drag ghosts, placement ghost.
@@ -1566,7 +1605,9 @@ export function createRenderer(canvas, initialWorld, art) {
         // A drawing that spans nine tiles stays translucent while siting.
         // Resolve full façade detail only for the built yard.
         const detail = (item.preview && sprite.footprint[0] >= 9) || item.monument ? Math.min(2, S) : S;
-        blitScaled(ctx, base, detail, sprite, sx, sy + (item.dy || 0), item.tint || null);
+        const blackout=item.blackout || (duskAmount && item.source?.active===false);
+        blitScaled(ctx, base, detail, sprite, sx, sy + (item.dy || 0),
+          blackout ? UNLIT_GLASS : item.tint || null, false, null, !blackout);
         if (item.monument && streetVisible && z>=.75 && !reducedMotion?.matches) {
           ctx.setTransform(z,0,0,z,base.tx+(sx+sprite.anchor[0])*z,base.ty+(sy+sprite.anchor[1])*z);
           animateCascade(ctx,sprite,world.greatWork.stage,drift,turns,duskAmount);

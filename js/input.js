@@ -193,6 +193,12 @@ export function createInput(canvas, app) {
       const form = op.kind === "largeMarket" ? `Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space` : op.density === 1 ? "Light (H)" : "Heavy (H)";
       return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${form}`;
     }
+    const utility = KNOBS.UTILITIES[op.kind];
+    if (utility) {
+      const { service, capacity, side } = utility;
+      const { supply = 0, demand = 0 } = world().utilities?.[service] || {};
+      return `${name} · ${side}×${side} · §${plan.cost.toLocaleString()} · ${service === "water" ? "Water" : "Power"} after building  ${(capacity + supply).toLocaleString()} of ${demand.toLocaleString()}`;
+    }
     if (HUBS[op.kind]) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       const { roads, sourceCount, shopCount, railExit, road } = goodsScope(w, idx(w, op.tx, op.ty), op.kind);

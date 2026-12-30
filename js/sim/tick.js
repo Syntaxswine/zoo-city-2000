@@ -8,6 +8,7 @@ import { computeFields, recountRosters, computeStationDoors } from "./fields.js"
 import { census, needCensus, notables } from "./census.js";
 import { updateDemand, peekDemand, neutralRate } from "./demand.js";
 import { yearlyFigures } from "./budget.js";
+import { computeUtilities } from "./utilities.js";
 import { lotsTick } from "./lots.js";
 import { citizensTick, compact, invalidatePaths, replanStale } from "./citizens.js";
 import { budgetTick } from "./budget.js";
@@ -202,6 +203,19 @@ export function tick(world) {
   // pass over a list of clean citizens is what that insurance costs.
   replanStale(world);
   syncBuildingAge(world,buildingsBefore);
+  // Opening service determined this month's emergency provision.
+  // Show the new loads, fires and flooded plants as soon as they change.
+  const previous=world.utilities, current=computeUtilities(world);
+  // Rebuild neighbourhood fields when a generator shuts down or reopens,
+  // even if a different plant with the same output changed in the other direction.
+  for (const site of current.sites.values()) {
+    if (site.service==="power" && previous.sites.get(site.anchor)?.active!==site.active) {
+      computeFields(world);
+      break;
+    }
+  }
+  if (previous.water.shortage!==current.water.shortage || previous.power.shortage!==current.power.shortage ||
+      previous.upkeep!==current.upkeep) world.last.budget=yearlyFigures(world);
   world.tick++;
   planWalks(world);
   world.last.needs = needCensus(world); // cards and walkers now read this same tick

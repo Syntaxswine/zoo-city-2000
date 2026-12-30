@@ -6,6 +6,7 @@ import { policy } from './governance.js';
 // radius²)); 4,096 tiles is microseconds.
 
 import { computeInfrastructure } from "./progression.js";
+import { computeUtilities } from "./utilities.js";
 import { platformTiles, railNeighbour } from "./elevated.js";
 import { KNOBS } from "./rules.js";
 import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isRoad, isWalkway, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
@@ -259,11 +260,19 @@ export function computePollution(world) {
     if (world.burning[i]) spread(world, e, i, KNOBS.EMIT_FIRE, KNOBS.EMIT_FIRE_RADIUS);
     if (world.civic[i] === CIVIC.PARK) spread(world, e, i, KNOBS.EMIT_PARK, KNOBS.EMIT_PARK_RADIUS);
   }
+  // Plants affect the real pollution field, including its sinks and cap.
+  // Keep only the increase they caused so land value can count their
+  // published total impact once, even over an already polluted district.
+  const emissions = world.utilities?.pollution;
+  const extra = world._plantPol || (world._plantPol = new Uint8Array(n));
   for (let i = 0; i < n; i++) {
     const campaign = world.flags.campaign;
     const waste = campaign && campaign.chapter >= 3 && world.zone[i] === ZONE.R
       ? Math.min(40, 8 * (campaign.waste + campaign.sewage) / Math.max(1, world.infrastructure.population)) : 0;
-    world.pol[i] = Math.max(0, Math.min(100, Math.round(e[i] + smog + waste)));
+    const raw = e[i] + smog + waste;
+    const base = Math.max(0, Math.min(100, Math.round(raw)));
+    world.pol[i] = emissions?.[i] ? Math.max(0, Math.min(100, Math.round(raw + emissions[i]))) : base;
+    extra[i] = world.pol[i] - base;
   }
 }
 
@@ -375,7 +384,8 @@ export function computeLandValue(world) {
     if (nearPark[i]) v += KNOBS.LV_PARK;
     if (nearZoo[i]) v += KNOBS.LV_LARGE_PARK;
     v += KNOBS.LV_CULTURE[world.culture[i]]; // culture (SPEC §9e): the owner's "property desirability" — +4 under a Gallery, +8 under an Amphitheater
-    v -= KNOBS.LV_POL * world.pol[i];
+    v -= KNOBS.LV_POL * (world.pol[i] - (world._plantPol?.[i] || 0));
+    v += world.utilities?.impact[i] || 0;
     v -= KNOBS.LV_DREAD * world.dread[i]; // a meat hall: twice a works' shadow
     if (nearVan[i]) v -= KNOBS.LV_VAN; // the pacification centre's van
     v -= world.infrastructure?.refuse?.penalty[i] || 0;
@@ -666,6 +676,7 @@ export function computeFields(world) {
   computeKnowledgeCulture(world); // before land value, which reads culture
   computeTraffic(world);
   computeInfrastructure(world);
+  computeUtilities(world);
   computePollution(world);
   computeDread(world);
   computeLandValue(world);

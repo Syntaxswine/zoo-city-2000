@@ -11,6 +11,13 @@ const row = (order, id, key, label, op, sprite, hint) => Object.freeze({
   id, key, label, op: Object.freeze(op), sprite: Object.freeze({ ...sprite, args: Object.freeze([...sprite.args]) }), order, hint,
 });
 
+function utility(order, kind, key) {
+  const u = KNOBS.UTILITIES[kind];
+  const effect = !u.value ? "" : ` · ${u.value > 0 ? "+" : ""}${u.value} nearby land value`;
+  return row(order, kind, key, u.label, { kind }, { kind: "civic", args: [kind, u.side] },
+    `${u.side}×${u.side} · ${u.capacity.toLocaleString()} tiles of ${u.service} · §${u.upkeep}/year${effect}. Place on clear ground.`);
+}
+
 export const TOOLS = Object.freeze([
   row(1, "R", "1", "Residential", { kind: "zone", zone: ZONE.R }, { kind: "building", args: [ZONE.R, 1, 0] }, "zone residential (drag)"),
   row(2, "C", "2", "Commercial", { kind: "zone", zone: ZONE.C }, { kind: "building", args: [ZONE.C, 1, 0] }, "zone commercial (drag)"),
@@ -54,13 +61,20 @@ export const TOOLS = Object.freeze([
   row(37, "elevatedRail", "^", "Elevated rail", { kind: "elevatedRail" }, { kind: "elevatedTrack", args: [5] }, "Drag above roads or rail. Meet a ground track end to end in a straight line for a ramp."),
   row(38, "elevatedStation", "*", "Elevated station", { kind: "elevatedStation" }, { kind: "elevatedStation", args: ["ns"] }, "Centre the 3×3 platform on three straight elevated tracks. Leave the two opposite corner stairs clear."),
   row(39, "greatWork", "!", "The Great Work", { kind: "greatWork" }, { kind: "civic", args: ["greatWork", 13, 6] }, "One 13×13 monument per city. Place any edge against a road. Fund crews and deliver goods to open six sections."),
+  utility(40, "well", "@"),
+  utility(41, "pump", "#"),
+  utility(42, "coal", "$"),
+  utility(43, "oil", "("),
+  utility(44, "wind", ")"),
+  utility(45, "nuclear", ":"),
+  utility(46, "solar", "\""),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".
 
 export const TOOL_BY_ID = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.id, tool])));
 export const TOOL_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.key.toUpperCase(), tool])));
-export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
+export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
   ["market", "largeMarket", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
  * Tools that get a GHOST under the cursor — the ground diamond

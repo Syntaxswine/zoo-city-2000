@@ -11,6 +11,7 @@ import { isRiskTaker } from "./sim/risk.js";
 import { collectionRound, truckBody } from "./collection.js";
 import { motorTrips, motorGrid, RIGHT } from "./motor-trips.js";
 import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
+import { utilityFlues } from "./art/utilities.js";
 import { dumpFlues } from "./art/refuse.js";
 import { streetMarker } from "./art/streetlights.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -20,6 +21,7 @@ import { blank, defineSprite, toRows } from "./art/format.js";
 import { Z_BUILDING } from "./iso/painter.js";
 import { viewTile, viewVector } from "./iso/rotation.js";
 
+const soot = Object.freeze({Z:"3","(":"2","*":"1"});
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1]; // east, south, west, north
 const QUARTER = Math.PI / 2;
 const RETURN = .34; // straight approach to the hairpin on a road stub
@@ -781,6 +783,19 @@ export function createStreetLife(world, crossing = () => false) {
     }
   }
   function steam(items, standing, i, tx, ty, scale, turns = 0) {
+    if (standing.tags.includes("utility")) {
+      const site=world.utilities?.sites.get(i);
+      if (site?.active) for (const [a,b,h] of utilityFlues(site.kind)) {
+        // Each cooling tower has a broad mouth with several overlapping
+        // streams. A furnace emits a single, darker column from its flue.
+        const cooling=site.kind==="nuclear";
+        for (let tap=cooling ? -1 : 0;tap<=(cooling ? 1 : 0);tap++) {
+          const stack={x:(a+tap*4)/A_STEP-.5,y:b/A_STEP-.5,h,size:cooling ? 3.7 : 1.75};
+          plume(items,standing,tx,ty,scale,roll(i,a+tap,seedNum),stack,turns,cooling ? null : soot);
+        }
+      }
+      return;
+    }
     if (standing.tags.includes("sanitation")) {
       if (standing.footprint[0] === 9 && world.infrastructure?.refuse?.dumps.get(i)?.residents) {
         for (const [a, b, h] of dumpFlues(world.variant[i])) {
@@ -796,18 +811,19 @@ export function createStreetLife(world, crossing = () => false) {
     if (!stack) return;
     plume(items, standing, tx, ty, scale, phase, stack, turns);
   }
-  function plume(items, standing, tx, ty, scale, phase, stack, turns) {
+  function plume(items, standing, tx, ty, scale, phase, stack, turns, tint=null) {
     // The building sorts by the corner of its rotated lot. Each curl
     // follows its own flue and the breeze as a point in the same world.
     const keyAt = viewTile(world, tx, ty, turns, standing.footprint[0]);
-    for (let p = 0; p < 4; p++) {
-      const age = (elapsed * (.31 + phase * .17) + phase * 2 + p * .25) % 1;
+    const size=stack.size || 1, curls=size>1 ? 6 : 4;
+    for (let p = 0; p < curls; p++) {
+      const age = (elapsed * (.31 + phase * .17) + phase * 2 + p / curls) % 1;
       const drift = (age * age * 14 + 1.4 * age * Math.sin(phase * 30 + elapsed * 1.8 + age * 3)) / 64;
       const fade = Math.min(1, age * 12) * (1 - age);
       const [x, y] = viewTile(world, tx + stack.x + drift, ty + stack.y - drift, turns);
-      items.push({ sprite: vapour(Math.floor(age * 7), scale), ambientScale: scale,
-        tx: x, ty: y, liftY: stack.h + age * 22,
-        alpha: .43 * fade, keyAt, footprint: standing.footprint, z: Z_BUILDING + .5 });
+      items.push({ sprite: vapour(Math.floor(age * 7), scale, size), ambientScale: scale,
+        tx: x, ty: y, liftY: stack.h + age * 22 * Math.sqrt(size),
+        alpha: (tint ? .68 : size>1 ? .31 : .43) * fade, tint, keyAt, footprint: standing.footprint, z: Z_BUILDING + .5 });
     }
   }
   function tripsAt(i) {
@@ -845,10 +861,10 @@ function chimney(sprite) {
 }
 
 const curls = new Map();
-function vapour(age, scale) {
-  const key = age * 8 + scale;
+function vapour(age, scale, width=1) {
+  const key = width===1 ? age * 8 + scale : `${age}-${scale}-${width}`;
   if (curls.has(key)) return curls.get(key);
-  const size = (1.7 + age * .56) * scale, r = Math.ceil(size * 1.6);
+  const size = (1.7 + age * .56) * scale * width, r = Math.ceil(size * 1.6);
   const g = blank(2 * r + 1, 2 * r + 1);
   for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
     const u = x / size, v = y / size;

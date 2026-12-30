@@ -7,6 +7,18 @@
 import { USE_SPECIES } from "./use.js";
 
 export const KNOBS = {
+  // Citywide networks. Capacities count developed tiles. Value and
+  // pollution are measured at the first tile outside the site.
+  UTILITIES: {
+    well: { label: "Well", side: 1, service: "water", capacity: 36, upkeep: 12, pollution: 0, value: 0, radius: 0 },
+    pump: { label: "Water pump", side: 3, service: "water", capacity: 480, upkeep: 108, pollution: 0, value: 0, radius: 0 },
+    coal: { label: "Coal plant", side: 5, service: "power", capacity: 640, upkeep: 300, pollution: 60, value: -50, radius: 10 },
+    oil: { label: "Oil plant", side: 4, service: "power", capacity: 440, upkeep: 240, pollution: 35, value: -32, radius: 8 },
+    wind: { label: "Wind turbine", side: 2, service: "power", capacity: 64, upkeep: 36, pollution: 0, value: 3, radius: 3 },
+    nuclear: { label: "Nuclear plant", side: 7, service: "power", capacity: 2400, upkeep: 804, pollution: 10, value: -12, radius: 5 },
+    solar: { label: "Solar farm", side: 4, service: "power", capacity: 288, upkeep: 96, pollution: 0, value: 3, radius: 3 },
+  },
+  OUTAGE_COST: { water: 2, power: 4 }, // cost per unserved tile per year
   // Narrative campaign and public infrastructure.
   FARM_CAPACITY: [25, 50, 100, 200, 400],
   FARM_JOBS: 12,
@@ -222,7 +234,7 @@ export const KNOBS = {
   NO_MEDICAL_PENALTY: 0.03, // citywide, while no medical facility operates
   MAX_TRAINS: 6,
   MAX_COACHES: 6,
-  COST: { greatWork: 2500, railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, largeMarket: 600, road: 10, footpath: 5, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, elevatedRail: 60, elevatedStation: 900, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
+  COST: { well: 90, pump: 900, coal: 1150, oil: 1250, wind: 360, nuclear: 6800, solar: 1640, greatWork: 2500, railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, largeMarket: 600, road: 10, footpath: 5, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, elevatedRail: 60, elevatedStation: 900, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
   // ---- knowledge and culture (the owner, 2026-09-05; docs/PROPOSAL-KNOWLEDGE-CULTURE-2026-09-05.md, its review and the owner's ruling) ----
   // Four public buildings: Library 2×2 and University 3×3 give KNOWLEDGE, Gallery 2×2 and Amphitheater 3×3 give CULTURE.
   // C-type jobs, a road touching to build, served to operate. The owner ruled the reach: five tiles for the small
@@ -535,7 +547,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "F2", title: "Land value",
-    formula: `LV = 35 + 40·(1 − dCentre/24) + 3·nature8 + 12·[park within 4] + 6·[large park within 5] − 0.6·Pol − dump impact (${KNOBS.LV_DUMP} next door, fading by ${KNOBS.LV_DUMP/KNOBS.DUMP_RADIUS} per tile)`,
+    formula: `LV = 35 + 40·(1 − dCentre/24) + 3·nature8 + 12·[park within 4] + 6·[large park within 5] − 0.6·non-plant pollution + local utility effect − dump impact (${KNOBS.LV_DUMP} next door, fading by ${KNOBS.LV_DUMP/KNOBS.DUMP_RADIUS} per tile). Coal −50, oil −32, nuclear −12, wind or solar +3 next door. Plant effects include their pollution.`,
     live: (w) => `mean LV ${f1(w.last.census.meanLV)}`,
   },
   {

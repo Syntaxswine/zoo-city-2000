@@ -7,11 +7,13 @@ import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
 import { hasPolice } from "./sim/police-actions.js";
 
 import { remoteIcon } from "./remote-icons.js";
+import { UTILITY_TOOLS, impactText } from "./utility-panel.js";
 
 // Keep the name, key, operation and shortcut order in tools.js. Here we only
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
   ["land", "Land & zoning", "Zones, roads & footpaths", ["R", "C", "I", "road", "footpath", "farm", "market", "largeMarket"]],
+  ["utilities", "Water & power", "Wells, pumps & generation", UTILITY_TOOLS],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
@@ -83,6 +85,8 @@ export function toolTooltip(world, tool) {
   else if (price !== "Free" && tool.id !== "tree") price += "; clearing costs extra where needed";
   const needs = tool.op.kind === "zone" ? ` Needs a ${tool.id === "I" ? "road" : "road or footpath"} within ${KNOBS.ROAD_REACH} tiles. Buildings grow when demand permits.` : "";
   const locked = lockedReason(world, { ...tool.op, density: 1 });
+  const spec = KNOBS.UTILITIES[tool.id];
+  if (spec) price += `\n${impactText(spec)}${spec.radius ? " within "+spec.radius+" tiles" : ""}. No roads, pipes or wires needed.`;
   return `${tool.label} · Hotkey ${tool.key}\n${price}\n${tool.hint}${needs}${PURPOSE[tool.id] ? `\n${PURPOSE[tool.id]}` : ""}${locked ? `\n🔒 ${locked}` : ""}`;
 }
 
@@ -92,7 +96,11 @@ export function createPalette(app) {
   host.innerHTML = "";
   const quick = el("div", "palette-quick");
   const groups = el("div", "palette-groups");
-  host.append(el("h2", "palette-heading", "Toolbox"), quick, groups);
+  // On phones the open toolbox covers the map status bar.
+  const supply = el("div","palette-utilities");
+  const water = el("b"), power = el("b");
+  supply.append(water,power);
+  host.append(el("h2", "palette-heading", "Toolbox"), quick, supply, groups);
   const picked = () => host.dispatchEvent?.(new CustomEvent("tool-picked", { bubbles: true }));
 
   const buttons = new Map();
@@ -113,6 +121,13 @@ export function createPalette(app) {
     const price = el("span", "palette-price", basePrice(tool));
     prices.set(tool.id, price);
     button.append(price, el("kbd", "palette-key", tool.key));
+    const spec = KNOBS.UTILITIES[tool.id];
+    if (spec) {
+      const comparison = el("span","utility-spec");
+      comparison.append(el("span","",`${spec.capacity.toLocaleString("en-US")} ${spec.service} tiles · §${spec.upkeep}/yr`),
+        el("span","",impactText(spec)));
+      button.append(comparison);
+    }
 
     button.addEventListener("click", () => {
       if (tool.id === "greatWork" && app.world.greatWork) {
@@ -168,6 +183,36 @@ export function createPalette(app) {
       toggle.classList.toggle("has-tool", active);
       note.textContent = active ? `Using ${TOOL_BY_ID[selected].label}` : summary;
     }
+    utilitySummary();
+  }
+
+  function utilitySummary() {
+    const { toggle,note,summary } = sections.get("utilities");
+    const u = app.world.utilities;
+    supply.hidden = !u;
+    if (!u) return;
+    for (const [meter,label,network] of [[water,"Water",u.water],[power,"Power",u.power]]) {
+      meter.textContent = `${label} ${network.supply} of ${network.demand}`;
+      meter.classList.toggle("bad",!!network.shortage);
+    }
+    if (toggle.classList.contains("has-tool")) {
+      note.classList.remove("shortage");
+      return;
+    }
+    const short = [u.water.shortage && "Water", u.power.shortage && "Power"].filter(Boolean);
+    note.textContent = short.length ? short.join(" & ") + " shortage" : summary;
+    note.classList.toggle("shortage", !!short.length);
+  }
+
+  function openUtilities(service) {
+    open = "utilities";
+    updateGroups();
+    const id = UTILITY_TOOLS.find(kind => KNOBS.UTILITIES[kind].service === service &&
+      !buttons.get(kind).classList.contains("locked"));
+    const first = buttons.get(id);
+    if (!first) return;
+    first.scrollIntoView?.({block:"nearest"});
+    first.focus({preventScroll:true});
   }
 
   const police = el("div", "police-actions");
@@ -198,6 +243,7 @@ export function createPalette(app) {
   let previousChapter, previousWork;
   const refresh = () => {
     police.hidden = !hasPolice(app.world);
+    utilitySummary();
     const chapter = chapterOf(app.world);
     const founded = !!app.world.greatWork;
     if (chapter === previousChapter && previousWork === founded) return;
@@ -212,7 +258,9 @@ export function createPalette(app) {
       button.title = toolTooltip(app.world, tool);
       button.setAttribute("aria-label", button.title);
       const unlock = reason.match(/Chapter \d+/);
-      prices.get(tool.id).textContent = tool.id === "greatWork" && founded ? "Visit site" : unlock ? unlock[0] : basePrice(tool);
+      const spec = KNOBS.UTILITIES[tool.id];
+      const size = spec ? ` · ${spec.side}×${spec.side}` : "";
+      prices.get(tool.id).textContent = tool.id === "greatWork" && founded ? "Visit site" : unlock ? unlock[0] : basePrice(tool) + size;
     }
     // A saved game can replace a free-play city with a locked tool selected.
     if ((chapter < 2 && app.input.density > 1) || buttons.get(app.input.tool)?.classList.contains("locked")) app.input.setTool("R");
@@ -232,5 +280,5 @@ export function createPalette(app) {
 
   setTool(app.input.tool);
   refresh();
-  return { setTool, buttons, refresh };
+  return { setTool, buttons, refresh, openUtilities };
 }

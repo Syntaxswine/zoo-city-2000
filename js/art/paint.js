@@ -89,7 +89,7 @@ export function workHeight(sprite,x,y) {
   return a<0 || b<0 || a>=map.w || b>=map.h ? 0 : map.data[a+b*map.w];
 }
 
-export function paintArchitecture(sprite, scale, tint, dusk = 0) {
+export function paintArchitecture(sprite, scale, tint, dusk = 0, powered = true) {
   const source = RECIPES.get(sprite);
   const plan = paintedPlan(source, scale);
   const {grid, surface, zbuf, anchor, ox, oy} = renderRecipe(plan, scale, true);
@@ -106,11 +106,11 @@ export function paintArchitecture(sprite, scale, tint, dusk = 0) {
     reliefMaps.set(sprite,{w:width,h:height,data,ox:Math.round(anchor[0]/scale),oy:Math.round(anchor[1]/scale)});
   }
   // Farms have no shopfront uplights. Only the barn glass emits light.
-  const uplight = !sprite.tags.includes("farm");
-  const windows = dusk ? new Uint8Array(w*h) : null;
+  const uplight = powered && !sprite.tags.includes("farm");
+  const windows = powered && dusk ? new Uint8Array(w*h) : null;
   const toned = {};
   for (const k of KEYS) {
-    const p = pigment[k], v = colourOf(tint?.[k] ?? k);
+    const p = pigment[!powered && k==="-" ? ":" : k], v = colourOf(tint?.[k] ?? k);
     toned[k] = [mix(p[0],v[0],dusk*.48),mix(p[1],v[1],dusk*.48),mix(p[2],v[2],dusk*.48)];
   }
   for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
@@ -168,7 +168,7 @@ export function paintArchitecture(sprite, scale, tint, dusk = 0) {
     }
     if (!material) {
       const highlight=frac(u*.32+c*.095+phase);
-      const lit=key==="-";
+      const lit=powered && key==="-";
       if(lit){
         // Most daylight windows reflect the street. The shade and the
         // occupants' warm lamps become visible as the sun falls.
@@ -216,13 +216,13 @@ export function paintArchitecture(sprite, scale, tint, dusk = 0) {
         warmth+=4*weather;
         if (height>3 && !roof) relief-=weather*5*clamp(2-bottom);
       }
-      if (dusk && c>82 && (material===3 || material===5)) {
+      if (powered && dusk && c>82 && (material===3 || material===5)) {
         const crown=stage===6 && c>=162 && material===3 && box.faces.trace;
         beacon=dusk*(crown ? .49+.45*dir+.11*clamp((196-c)/20) :
           (.035+.24*clamp((c-86)/58))*(roof?.42:1));
       }
     }
-    const emit=key==="-" && dusk>.1;
+    const emit=powered && key==="-" && dusk>.1;
     const r=rgb[0]*factor+relief+warmth;
     const g=rgb[1]*factor+relief+warmth*.52+cool*.42;
     const blue=rgb[2]*factor+relief*.92+cool-warmth*.08;

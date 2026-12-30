@@ -49,6 +49,7 @@ import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
 import { yardPanel } from "./rail-panel.js";
+import { createUtilityBoard, utilityState, utilityLegend, utilityGuide } from "./utility-panel.js";
 import { greatWorkPanel, greatWorkCredit, workNotice, duration } from "./great-work-panel.js";
 import { DEFAULT_BUDGET, WORK_STAGES, WORK_BUDGETS, capacityAt, greatWorkInfo } from "./sim/great-work.js";
 import { freightDrive } from "./sim/rail-fleet.js";
@@ -121,6 +122,14 @@ export function createUI(app) {
   };
   const overview = $("#overview");
   const atlas = $("#mini") && createAtlas(app);
+  const utilities = createUtilityBoard(app, service => {
+    drawers?.dismiss();
+    if ($("#palette")?.hidden) $("#btnBuild").click();
+    app.palette?.openUtilities(service);
+  });
+  if (overview) overview.insertBefore(utilities.overview,$("#atlas",overview));
+  const status = $("#status");
+  if (status) status.insertBefore(utilities.compact,$("#btnHelp",status));
   const dispatch = overview && aidPanel(true);
   if (dispatch) overview.insertBefore(dispatch.box, $("#atlas", overview));
   let project;
@@ -146,10 +155,11 @@ export function createUI(app) {
   const layerLabels = {
     off: "Layers", lv: "Land value", pol: "Pollution", crime: "Crime", dread: "Dread",
     use: "Land use", access: "Roads & paths", score: "Lot score", watch: "Cameras",
-    knowledge: "Knowledge", culture: "Culture", health: "Health"
+    knowledge: "Knowledge", culture: "Culture", health: "Health", water: "Water", power: "Power"
   };
   const governanceDraft=new Map();
   let flashTimer = 0;
+  let layerHint = false;
   let flashQ = [];      // the rest of this month's headlines, waiting their turn
   let newsStick = true; // the News tab follows the newest line unless you scroll up
   let newsJump = true;
@@ -182,6 +192,7 @@ export function createUI(app) {
       ["farms", KNOBS.UPKEEP_FARM * fig.farms], ["cemeteries", KNOBS.UPKEEP_CEMETERY * fig.cemeteries],
       ["dumps", KNOBS.UPKEEP_SANITATION * fig.sanitationWorks], ["garbage depots", KNOBS.UPKEEP_GARBAGE * fig.garbageDepots],
       ["delivery depots", KNOBS.UPKEEP_DELIVERY * fig.deliveryDepots], ["warehouses", KNOBS.UPKEEP_WAREHOUSE * fig.warehouses],
+      ["water & power upkeep", fig.utilitiesYr], ["emergency water & power", fig.outagesYr],
       ["animals", KNOBS.UPKEEP_CITIZEN * w.citizens.length], ["roads", KNOBS.UPKEEP_ROAD * fig.roads], ["bridges", KNOBS.UPKEEP_BRIDGE * fig.bridges],
       ["buildings", KNOBS.UPKEEP_TIER * tiers], ["parks", KNOBS.UPKEEP_PARK * fig.parks], ["large parks", KNOBS.UPKEEP_LARGE_PARK * fig.largeParks], ["zoos", KNOBS.UPKEEP_ZOO * fig.zoos],
       ["fire stations", KNOBS.UPKEEP_STATION * (fig.fireStations || 0)], ["police stations", KNOBS.UPKEEP_STATION * (fig.policeStations || 0)],
@@ -365,6 +376,7 @@ export function createUI(app) {
   function setTool(id, density) {
     if (brush !== id) automaticCoverage = true;
     brush = id;
+    if (KNOBS.UTILITIES[id]) flashLayer();
     if (app.palette) app.palette.setTool(id);
     const d = $("#density");
     const fixed = id === "largeMarket";
@@ -414,7 +426,9 @@ export function createUI(app) {
     // The status bar already names the active brush. Keep the name on
     // previews of other tools, and let the price or instruction stand alone.
     const label = TOOL_BY_ID[brush]?.label || "Use";
-    const prefix = label + ": ";
+    const facility = KNOBS.UTILITIES[brush];
+    if (facility) hint[brush] = `${money(KNOBS.COST[brush])} · ${facility.side}×${facility.side} · +${facility.capacity.toLocaleString()} ${facility.service} tiles · §${facility.upkeep}/yr`;
+    const prefix = label + (facility && text?.startsWith(label + " · ") ? " · " : ": ");
     const detail = text?.startsWith(prefix) ? text.slice(prefix.length) : text;
     const message = detail && detail !== "point at the map for its cost"
       ? detail : hint[brush] || TOOL_BY_ID[brush]?.hint || "";
@@ -429,6 +443,7 @@ export function createUI(app) {
   const FLASH_ONE = 2600, FLASH_RUN = 1500, FLASH_MAX = 5;
 
   function show(msg, ms) {
+    layerHint = false;
     if (app.title && app.title.isOpen()) { app.title.say(msg); flashQ = []; return; } // the painting covers #flash; the title re-flashes it on close
     dom.flash.textContent = msg;
     dom.flash.classList.add("on");
@@ -441,6 +456,18 @@ export function createUI(app) {
   }
 
   function flash(msg) { flashQ = []; show(msg, FLASH_ONE); }
+  // A new utility legend replaces only layer hints. Leave reports of
+  // failed purchases, saved games and queued monthly headlines in place.
+  function flashLayer(message) {
+    if (message) {
+      flash(message);
+      layerHint=true;
+    } else if (layerHint) {
+      clearTimeout(flashTimer);
+      dom.flash.classList.remove("on");
+      layerHint=false;
+    }
+  }
 
   /** A month's headlines, in order. Before this they overwrote each other. */
   function flashRun(list, overflow = "R opens the news") {
@@ -460,8 +487,10 @@ export function createUI(app) {
     const green = GREENERY[scope], station = STATIONS[scope];
     const routes = HUBS[scope]?.label || (brush === "inspect" &&
       (scope === "freightYard" ? "Export route" : scope === "shipment" ? "Deliveries" : null));
-    const label = green?.label || station?.label || routes || coverage[brush];
+    const service = KNOBS.UTILITIES[brush]?.service;
+    const label = green?.label || station?.label || routes || coverage[brush] || (service && cap(service) + " sites");
     const automatic = label && automaticCoverage && app.overlays !== "health" && (brush !== "inspect" || app.overlays === "off");
+    utilities.update(automatic ? service : app.overlays);
     const auto = select.lastElementChild;
     auto.hidden = !label;
     auto.textContent = label || "Tool coverage";
@@ -639,7 +668,12 @@ export function createUI(app) {
     const focusGoods = brush === "inspect" && app.overlays === "off" ? inspectedGoods : null;
     const hub = HUBS[focusGoods?.kind || brush];
     const showGoods = !app.camera.fit && (hub || focusGoods?.rail || focusGoods?.runs.length);
-    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage" || !!green || !!station || !!showGoods);
+    const auto = automaticCoverage && app.overlays !== "health";
+    const works = auto && KNOBS.UTILITIES[brush];
+    const otherKey = auto && (brush === "sanitation" || brush === "garbage" || !!green || !!station || !!showGoods);
+    const service = works?.service || (!otherKey && !(auto && coverage[brush]) &&
+      ["power","water"].includes(app.overlays) && app.overlays);
+    const showKey = otherKey || !!service;
     if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
       const P = w.last?.census?.P ?? w.citizens.length;
@@ -649,7 +683,8 @@ export function createUI(app) {
     dom.banner.textContent = alerts.join(" · ");
     if (showKey) {
       const key = el("div", "service-key");
-      if (showGoods) {
+      if (service) utilityLegend(key,service,works);
+      else if (showGoods) {
         if (hub) {
           if (!focusGoods && goodsReport(w).hubs.size) key.append(el("span", "reach", "Existing"));
           if (focusGoods && !focusGoods.roads.size) key.append(el("b", "", "No open road"));
@@ -1309,6 +1344,7 @@ export function createUI(app) {
   function cardForTile(i, pinned, trips, station, crossing, traffic) {
     const w = world();
     const rep = lotReport(w, i);
+    const utility = KNOBS.UTILITIES[KIND_OF_CIVIC[rep.civic]];
     const railSite = isRailYard(rep.civic);
     const boulevard = w.road[i] === ROAD.ROAD && boulevardMap(w)[i];
     const tx = rep.tx, ty = rep.ty;
@@ -1331,6 +1367,7 @@ export function createUI(app) {
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
     else if (w.road[i] === ROAD.ROAD) what = "Road";
     else if (w.footpath[i]) what = "Dirt footpath";
+    else if (utility) what = utility.label;
     else if (rep.civic === CIVIC.PARK) what = "Park";
     else if (rep.civic === CIVIC.LARGE_PARK || rep.civic === CIVIC.LARGE_PARK_PART) what = "Large park";
     else if (rep.civic === CIVIC.ZOO) what = "Zoo (prison)";
@@ -1374,6 +1411,8 @@ export function createUI(app) {
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
+    const service = utilityState(w,i);
+    if (service) lines.push(service);
     if (greenery) greeneryStatus(greenery, lines);
     if (station) stationStatus(w, station, rep, head, lines, pinned);
     else if (traffic) lines.push(trafficPanel(w,traffic,"road",pinned,i));
@@ -1555,7 +1594,7 @@ export function createUI(app) {
     // Road access, in the words the rule uses (SPEC 6c). Shown for anything
     // the rule is ASKED about - a lot, a zoo, the centre, a station, a
     // platform - and never for plain ground, where the question is idle.
-    if (!waste && !railSite && asksAccess(w, i)) {
+    if (!utility && !waste && !railSite && asksAccess(w, i)) {
       const xy = (t) => `(${t % w.w},${(t / w.w) | 0})`;
       if (rep.served) {
         const doors = rep.doors.slice(0, 4).map(xy).join(" ");
@@ -1597,7 +1636,8 @@ export function createUI(app) {
     const env = el("div", "environment");
     // Passenger hall entrances and truck gates may be far from the anchor.
     const roadDist = railSite || station ? rep.siteDist : rep.roadDist;
-    const access = waste ? ["Gate", gate?.active ? "Open" : "Closed"]
+    const access = utility ? ["Size", `${utility.side}×${utility.side}`]
+      : waste ? ["Gate", gate?.active ? "Open" : "Closed"]
       : drive ? ["Gates", `${Number(drive.entryOpen)+Number(drive.exitOpen)}/2`]
       : pathDoor && !w.footpath[i] ? ["walk", rep.siteDist]
       : ["road", roadDist > KNOBS.ROAD_REACH ? "—" : roadDist];
@@ -1976,6 +2016,10 @@ export function createUI(app) {
         updateHover(app.input.hoverInfo());
       });
       project.refresh(pinned);
+      const site = $(".work-site",project.root);
+      $(".utility-state",site)?.remove();
+      const service = utilityState(w,tile);
+      if (service) site.append(service);
       if (dom.card.firstElementChild !== project.root) dom.card.replaceChildren(project.root);
       dom.card.scrollTop=scroll;
       return;
@@ -2103,7 +2147,7 @@ export function createUI(app) {
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
       guide.append(chapter);
     }
-    body.append(guide);
+    body.append(guide,utilityGuide());
     const risk = el("details", "guide");
     risk.append(el("summary", "", "Risk-takers · Streets & public safety"),
       el("p", "", `Each resident has a ${pct(RISK_SHARE)} chance of being a risk-taker, independent of temperament. Look for the gold tag on resident cards and in the starred list in Census.`),
@@ -2538,7 +2582,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }
@@ -2808,12 +2852,15 @@ export function createUI(app) {
   closeModals();
 
   return {
-    refresh, refreshLighting, onTick, setTool, setCost, flash, updateHover, showChoice, hideChoice, openNewCity,
+    refresh, refreshLighting, onTick, setTool, setCost, flash, flashLayer, updateHover, showChoice, hideChoice, openNewCity,
     closeModals, modalOpen, setWorld, foundForm, savesPanel, savesList, portBox, openHelp,
     inspectGreatWork, dismissTransient, dismissDrawers: () => drawers?.dismiss(),
     positionAtlas: () => atlas?.position(),
     overrideCoverage() { automaticCoverage = false; },
-    get coverageTool() { return automaticCoverage && !(app.camera.fit && (GREENERY[brush] || STATIONS[brush] || HUBS[brush])) ? brush : null; },
+    get coverageTool() {
+      if (!automaticCoverage || (app.overlays === "health" && KNOBS.UTILITIES[brush])) return null;
+      return app.camera.fit && (GREENERY[brush] || STATIONS[brush] || HUBS[brush]) ? null : brush;
+    },
     get tab() { return tab; },
   };
 }

@@ -820,6 +820,16 @@ the road is on (art, §12.2). `ROAD_REACH` stays 3.
 
 ---
 
+### 6d. Water and power (`js/sim/utilities.js`)
+
+Each developed R, C or I tile and each tile of a civic building, including farms, markets and yards, requests one unit of water and one of power. Parks, utility sites, transport surfaces, empty zones and vacant land have no demand. The utility footprint is part of the saved civic grid. Supply, assignments and effects are derived on load, during edits and each month. Old cities keep their existing sites and treasury.
+
+- The seven designs use `KNOBS.UTILITIES` and `KNOBS.COST`. Free play offers all seven. The campaign opens wells and wind in chapter 1, pumps and coal in 2, oil and solar in 3, and nuclear in 5.
+- A site works at full capacity day and night anywhere on clear land, independently of roads, staffing and other utilities. Fire, flooding or rubble anywhere on its footprint suspends its output and local effects. Its annual upkeep continues.
+- Allocate each network in expanding square rings from every active footprint. Ties go by source index and then consumer index in row order. Skip served tiles and retire full sources. There is no maximum range. Spare capacity is always available to the rest of the city. The meters read total operating capacity **of** requesting tiles. The map shows actual assignments, and a building's anchor controls its electric lights.
+- Operating coal, oil and nuclear plants emit 60, 35 and 10 pollution next door and reduce land value by 50, 32 and 12. Their effects fade over 10, 8 and 5 tiles respectively. Coal follows the dump's exact land loss. Wind and solar add 3 next door, fading over 3 tiles. Only the strongest local loss, strongest gain and highest plant pollution apply. Plant emissions count in the pollution field and housing checks. The land penalty already includes that pollution, so the ordinary pollution deduction uses the non-plant share.
+- Budget the annual upkeep of all facilities plus emergency provision of §2 per uncovered water tile and §4 per uncovered power tile. Charge these through ordinary monthly upkeep using the service at the opening of the month. Refresh the forecast after construction, growth or a change in outages. Emergency provision keeps essential services operating.
+
 ## 7. Citizens (`js/sim/citizens.js`, `js/sim/species.js`)
 
 ### 7.1 The individual

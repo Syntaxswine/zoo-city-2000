@@ -44,7 +44,7 @@ const TICK_SECONDS = KNOBS.MONTH_SECONDS;
 const SPEEDS = [1, 3, 10];
 const MAX_CATCHUP = 3;
 const AUTOSAVE_EVERY = 12;
-const OVERLAYS = ["off", "lv", "pol", "crime", "dread", "use", "access", "score", "watch", "knowledge", "culture", "health"];
+const OVERLAYS = ["off", "lv", "pol", "crime", "dread", "use", "access", "score", "watch", "knowledge", "culture", "health", "water", "power"];
 const META = (name) => `zoo.meta:${name}`;
 const LAST = "zoo.last";
 const PREF = "zoo.pref"; // UI preferences (the cheat switch, the news read marks) — this browser's, never the city's
@@ -296,7 +296,8 @@ app.setOverlay = (id) => {
   app.overlays = id;
   app.ui.overrideCoverage();
   app.ui.refresh();
-  app.ui.flash({
+  // The two utility layers have a persistent key in place of a flash.
+  app.ui.flashLayer({
     off: "Map layers off",
     lv: "Land value rises from pale to deep green.",
     pol: "Darker brown marks heavier pollution.",
