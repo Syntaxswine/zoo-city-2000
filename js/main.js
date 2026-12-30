@@ -40,7 +40,7 @@ import { installPeople } from "./people.js";
 import { KNOBS } from "./sim/rules.js";
 import { listSlots, listAllSlots, writeSlot, readSlot, deleteSlot, bytesUsed, migrate } from "./slots.js";
 
-const TICK_SECONDS = 1.5;
+const TICK_SECONDS = KNOBS.MONTH_SECONDS;
 const SPEEDS = [1, 3, 10];
 const MAX_CATCHUP = 3;
 const AUTOSAVE_EVERY = 12;
@@ -278,8 +278,10 @@ app.importText = (text) => {
 // game stays paused until Space / the pause button — the clock says so).
 app.setSpeed = (dir) => {
   const i = SPEEDS.indexOf(app.speed);
+  const progress = app.acc * app.speed;
   app.speed = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + dir))];
   app.ui.refresh();
+  app.acc = progress / app.speed;
   if (app.paused) app.ui.flash(`Speed ×${app.speed} — still paused; Space resumes.`);
 };
 app.togglePause = () => {
@@ -432,7 +434,7 @@ function frameBody(now) {
   app.input.syncCamera(); // a clamp/zoom can move the world tile under a still Inspect cursor
   if (!app.title.isOpen()) { // the painting covers the map; nothing to draw under it
     const wdt = app.paused || app.ui.modalOpen() ? 0 : dt * Math.min(app.speed, 3);
-    app.walkers.update(wdt, app.renderer.viewportTiles());
+    app.walkers.update(wdt, app.renderer.viewportTiles(), app.acc * app.speed);
     app.updateFollowing(!app.paused && !app.ui.modalOpen() ? dt : 0);
     clampCamera();
     app.input.syncCamera();

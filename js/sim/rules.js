@@ -128,6 +128,9 @@ export const KNOBS = {
   LV_CENTRE: 40,
   LV_CENTRE_RADIUS: 24,
   LV_NATURE: 3,
+  TREE_MONTHS: 6,           // personal memory, refreshed by walking past a tree
+  TREE_MOOD: 3,
+  MONTH_SECONDS: 1.5,       // at normal speed, shared by the clock and walkers
   LV_PARK: 12,
   LV_PARK_RADIUS: 4,
   LV_LARGE_PARK: 6,

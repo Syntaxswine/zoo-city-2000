@@ -9,7 +9,7 @@ import { policy, governanceUnlocked } from './governance.js';
 // citizens.js (birthMult, friendMult, moodBoost) and budget.js (bear winter).
 
 import { KNOBS } from "./rules.js";
-import { ZONE, CIVIC, TERRAIN, ROAD, idx, inBounds, capacityOf, anchorOf, isMarket } from "./world.js";
+import { ZONE, CIVIC, TERRAIN, ROAD, idx, inBounds, capacityOf, anchorOf, isMarket, setTerrain } from "./world.js";
 import { marketStepDown } from "./lots.js";
 import { closeHall } from "./meat.js";
 import { post } from "./budget.js";
@@ -142,7 +142,7 @@ export const ROSTER = [
         const ty = vertical ? start + k : line;
         const i = idx(w, tx, ty);
         if (w.tier[i] > 0) { toRubble(w, i); hit++; }
-        if (w.terrain[i] === TERRAIN.TREE) w.terrain[i] = TERRAIN.GRASS;
+        if (w.terrain[i] === TERRAIN.TREE) setTerrain(w, i, TERRAIN.GRASS);
       }
       return `TORNADO — a 12-tile path, ${hit} buildings to rubble. Roads survived.`;
     },
@@ -179,7 +179,7 @@ export const ROSTER = [
       const [ax, ay] = w.rng.pick(near.length ? near : cands);
       for (let yy = ay; yy <= ay + 1; yy++) for (let xx = ax; xx <= ax + 1; xx++) {
         const j = yy * W + xx;
-        w.terrain[j] = TERRAIN.WATER;
+        setTerrain(w, j, TERRAIN.WATER);
         w.zone[j] = ZONE.NONE;
       }
       for (let yy = ay - 1; yy <= ay + 2; yy++) for (let xx = ax - 1; xx <= ax + 2; xx++) {

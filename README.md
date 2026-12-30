@@ -111,7 +111,18 @@ arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
 
-## Trees, parks and land value
+## Trees, walks and parks
+
+**Plant along a walking route to lift people's mood.** Select a resident
+with **Inspect** to see their **Seen a tree** bar. Walking through any of
+the eight tiles beside a tree refills all six segments, even far from home.
+This gives up to **+3 mood**. One segment fades each game month without a
+sighting, and another sighting refreshes the bar. Mood updates monthly.
+
+Residents see trees on their usual walks to work, shops and parks. The
+walking parts of a train journey count, including the platforms. The ride
+itself gives no bonus. Residents outside the camera view take the same walks.
+Inspect a road to check whether it has any trees beside it.
 
 Choose a tree or park in **Parks & culture** to preview its reach. Gold
 marks the site and teal marks the lots in range. **Inspect** a planted
@@ -124,7 +135,8 @@ tiles it reaches. Select **Layers off** to hide the outline.
 | Park | +12 | Up to 4 steps from the park |
 | Large park | +6 | Up to 5 steps from the nearest tile of the park |
 
-Diagonal steps count. Trees and water share a maximum bonus of +24.
+These land-value effects are separate from the walking bonus. Diagonal
+steps count. Trees and water share a maximum land-value bonus of +24.
 Each park size counts once per lot, so a small and a large park can
 combine for +18. Park reach follows gaps and tunnels around walls.
 While paused, measured land values can take until the next month to update.

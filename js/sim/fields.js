@@ -314,7 +314,7 @@ export function computeLandValue(world) {
     const tx = i % w;
     const ty = (i / w) | 0;
     const dC = Math.max(Math.abs(tx - cx), Math.abs(ty - cy));
-    let nature = 0;
+    let trees = 0, water = 0;
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
@@ -322,9 +322,14 @@ export function computeLandValue(world) {
         const yy = ty + dy;
         if (!inBounds(world, xx, yy)) continue;
         const t = world.terrain[yy * w + xx];
-        if (t === TERRAIN.WATER || t === TERRAIN.TREE) nature++;
+        if (t === TERRAIN.TREE) trees++;
+        else if (t === TERRAIN.WATER) water++;
       }
     }
+    // The existing nature pass also reconciles bulk terrain replacements
+    // (loaded cities and scenarios). A walk gets only the tree part.
+    world.treeCover[i] = trees;
+    const nature = trees + water;
     let v = KNOBS.LV_BASE + KNOBS.LV_CENTRE * Math.max(0, 1 - dC / KNOBS.LV_CENTRE_RADIUS) + KNOBS.LV_NATURE * nature;
     if (nearPark[i]) v += KNOBS.LV_PARK;
     if (nearZoo[i]) v += KNOBS.LV_LARGE_PARK;

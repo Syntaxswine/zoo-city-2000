@@ -27,6 +27,7 @@ import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
+import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
@@ -345,7 +346,7 @@ export function createUI(app) {
 
   function setCost(text, refused = false) {
     const hint = {
-      tree: "Drag on grass. Each tree raises land value 1 tile away.",
+      tree: "Drag on grass beside a walking route to lift residents’ mood.",
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. No road needed.`,
       largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. No road needed.`,
       R: "Drag beside a road to zone homes.", C: "Drag near a road to zone shops.",
@@ -582,7 +583,8 @@ export function createUI(app) {
       const key = el("div", "service-key");
       if (green) {
         const reach = brush === "tree" ? "1 tile, including diagonals" : `${green.radius} tiles from the park`;
-        key.append(el("span", "proposed", `Land value +${green.bonus} · ${reach}`), el("span", "delivery", "Site"));
+        const benefit = brush === "tree" ? `Walkers +${KNOBS.TREE_MOOD} mood · Land +${green.bonus}` : `Land value +${green.bonus}`;
+        key.append(el("span", "proposed", `${benefit} · ${reach}`), el("span", "delivery", "Site"));
       } else if (brush === "sanitation") {
         key.append(el("span", "loss", `Red · land value falls up to ${KNOBS.LV_DUMP} points within ${KNOBS.DUMP_RADIUS} tiles`));
       } else {
@@ -721,6 +723,8 @@ export function createUI(app) {
   function greeneryStatus(scope, lines) {
     const { kind, bonus, radius, values, sources } = scope;
     if (kind === "tree") {
+      lines.push(serviceStatus(`Passersby · +${KNOBS.TREE_MOOD} mood`,
+        `Walking on a teal tile refills Seen a tree. The bonus fades over ${KNOBS.TREE_MONTHS} months.`));
       lines.push(serviceStatus(`Land value bonus +${bonus} · 1 tile away`,
         `Reaches ${plural(values.size, "tile")}, including diagonals. Nearby trees and water add up to +${8 * bonus} per tile.`));
       lines.push(el("div", "dim", `Reduces emissions on this tile by ${-KNOBS.EMIT_TREE}. Zoning here clears the tree for §${KNOBS.COST.bulldozeTree}.`));
@@ -835,6 +839,10 @@ export function createUI(app) {
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
+    if (w.road[i] && w.treeCover[i]) {
+      lines.push(serviceStatus(`${plural(w.treeCover[i], "tree")} beside this road`,
+        `Walking here refills Seen a tree for up to +${KNOBS.TREE_MOOD} mood.`));
+    }
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
     if (w.rail[i]) railStatus(w, i, lines);
     if (trips?.length) {
@@ -1153,7 +1161,27 @@ export function createUI(app) {
     return canvas;
   }
 
-  function cardForCitizen(id, wk, pinned, target) {
+  function treeMeter(months, justSeen) {
+    const box = el("div", "tree-meter"), full = KNOBS.TREE_MONTHS;
+    const text = el("div", "tree-caption");
+    const age = full - months;
+    const when = justSeen ? "Just now" : age === 0 ? "This month" : plural(age,"month") + " ago";
+    text.append(icon("tree"), el("b", "", "Seen a tree"),
+      el("span", "", months ? `${when} · +${treeMood(months)} mood` : "No recent sighting"));
+    const meter = el("div", "tree-track");
+    meter.setAttribute("role", "meter");
+    meter.setAttribute("aria-label", "Seen a tree");
+    meter.setAttribute("aria-valuemin", "0");
+    meter.setAttribute("aria-valuemax", full);
+    meter.setAttribute("aria-valuenow", months);
+    meter.setAttribute("aria-valuetext", months ? `${when}, plus ${treeMood(months)} mood` : "No recent sighting");
+    for (let m = 0; m < full; m++) meter.append(el("span", m < months ? "filled" : ""));
+    box.title = `Walking beside a tree refills all ${full} segments. One fades each month. Mood updates at month's end.`;
+    box.append(text, meter);
+    return box;
+  }
+
+  function cardForCitizen(id, wk, pinned, target, justSeen) {
     const w = world();
     const lines = [];
     const c = w.byId?.get(id);
@@ -1172,6 +1200,7 @@ export function createUI(app) {
       if (app.starIds) title.append(personActions(id));
       head.append(residentPortrait(w, c, y), title);
       lines.push(head);
+      lines.push(treeMeter(justSeen ? KNOBS.TREE_MONTHS : c.treeMonths || 0, justSeen));
       const need = needOf(w, c);
       const want = el("div", "want");
       const quote = el("div", "resident-quote");
@@ -1269,7 +1298,11 @@ export function createUI(app) {
     // A delivery can depart or park between ticks, including on a pinned road.
     const trips = info?.tile != null ? app.renderer?.tripsAt?.(anchorOf(w, info.tile)) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length].join("/")).join(",");
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}`;
+    // Show the exact crossing in the inspected walk before the next
+    // monthly settlement. Reading the inspector never changes the city.
+    const person = info?.citizen != null && w.byId.get(info.citizen);
+    const justSeen = !!person && passesTree(w, person, (app.acc || 0) * app.speed);
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;
@@ -1293,7 +1326,7 @@ export function createUI(app) {
       dom.card.append(el("div", "dim", "Hover for details. Use Inspect (I) to pin a lot or citizen."));
       return;
     }
-    const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target)
+    const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target, justSeen)
       : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
@@ -1410,7 +1443,8 @@ export function createUI(app) {
     }
     body.append(guide);
     const greenery = el("details", "guide");
-    greenery.append(el("summary", "", "Trees, parks & land value"),
+    greenery.append(el("summary", "", "Trees, walks & park benefits"),
+      el("p", "", `Pin a resident to see their Seen a tree bar. Walking past a tree on a commute or a stroll refills it, even on a diagonal. The bonus starts at +${KNOBS.TREE_MOOD} mood and fades over ${KNOBS.TREE_MONTHS} months. Another sighting refreshes it. Train rides do not count.`),
       el("p", "", "Choose Tree, Park or Large park to preview the teal boundary. Inspect any tree or park to see its reach. Gold outlines the site. Choose Layers off to hide the boundary."),
       el("p", "", "The outline shows where the direct bonus applies. Total land value also depends on other local conditions. While paused, totals may take until next month to update."),
       el("p", "", `Each of the eight neighboring trees or water tiles adds +${KNOBS.LV_NATURE} land value, up to +${8 * KNOBS.LV_NATURE}. Trees also remove up to ${-KNOBS.EMIT_TREE} pollution on their own tiles.`),

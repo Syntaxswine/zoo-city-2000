@@ -24,7 +24,8 @@
 // cued by `world.predations`, which justice.kill publishes before the victim
 // is scrubbed; the figure in the sack is a record, not a citizen).
 
-import { ROAD, CIVIC, civicAnchorOf, ZONE, TERRAIN, inBounds, anchorOf, absent } from "./sim/world.js";
+import { ROAD, TERRAIN, inBounds, anchorOf, absent } from "./sim/world.js";
+import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, phaseAt } from "./sim/walks.js";
 import { ageYears } from "./sim/census.js";
 import { SPECIES_BY_ID } from "./sim/species.js";
 import { hash01 } from "./sim/rng.js";
@@ -36,9 +37,6 @@ import { BUBBLES_MAX, NEED_REACH, needOf, needsContext } from "./sim/needs.js";
 export const MAX_WALKERS = 150;
 const SPAWN_PER_UPDATE = 3;
 const MEET_STAND = 4; // seconds
-const JOB_STAND = 1.5;
-const HOME_STAND = 1.0;
-const STROLL_STAND = 3.0;
 const BAG_STAND = 2.4; // seconds at the neighbour's door: the sack falls, then it is tied
 export const BAG_FALL = 0.45; // the fraction of that stand the sack is in the air (the renderer reads it)
 const PREY_STEP = 0.32; // tiles past the door the neighbour stands, along the killer's last step
@@ -136,23 +134,6 @@ export function createWalkers(initialWorld) {
     return doors.length ? doors[0] : -1;
   }
 
-  /** Does road tile j touch a tile satisfying pred? */
-  function touches(j, pred) {
-    const { w } = world;
-    const tx = j % w;
-    const ty = (j / w) | 0;
-    for (const [dx, dy] of N4) {
-      const nx = tx + dx;
-      const ny = ty + dy;
-      if (!inBounds(world, nx, ny)) continue;
-      if (pred(ny * w + nx)) return true;
-    }
-    return false;
-  }
-  const isPark = (i) => world.civic[i] === CIVIC.PARK;
-  const isZoo = (i) => world.civic[civicAnchorOf(world, i)] === CIVIC.LARGE_PARK;
-  const isShop = (i) => world.zone[i] === ZONE.C && world.tier[i] > 0;
-
   /** The edge road nearest the city centroid (the world's door), or -1. */
   function edgeDoor() {
     const edges = edgeRoads(world);
@@ -169,14 +150,6 @@ export function createWalkers(initialWorld) {
 
   // ---- walkers ----------------------------------------------------------------
   const centre = (i) => [(i % world.w) + 0.5, ((i / world.w) | 0) + 0.5];
-
-  function speedOf(species, age) {
-    let s = 1;
-    if (species === "tortoise") s *= 0.5;
-    if (age === "elder") s *= 0.7;
-    if (age === "cub") s *= 0.9;
-    return s;
-  }
 
   function ageOf(c) {
     const y = ageYears(world, c);
@@ -207,7 +180,7 @@ export function createWalkers(initialWorld) {
       dist: 0,
       standUntil: opts.standFirst || 0,
       idle: 0, // seconds continuously standing; >1 selects Part D's fourth pose
-      speed: speedOf(species, age),
+      speed: walkSpeed(species, age),
       // Pavement occupies 5/16 to 7.5/16 of a tile from the centre.
       // Lateral variation separates neighbouring walkers on the same side.
       lane: .355 + walkerRoll(id | 0, 7, 0x1a2b) * .09,
@@ -250,6 +223,19 @@ export function createWalkers(initialWorld) {
   }
 
   // ---- spawners ---------------------------------------------------------------
+  // The game supplies the elapsed fraction of a month. Start a newly
+  // visible routine walk where this resident actually is, even off camera.
+  // Standalone animation clients can still play a route from its start.
+  let elapsed = null, lastClock = null;
+  function beginWalk(w, path) {
+    w.routine = path;
+    if (elapsed != null) {
+      const { period } = walkClock(path,w.speed,w.legs[0].stand);
+      step(w,(phaseAt(world.tick,w.id,period) + elapsed) % period);
+    }
+    return add(w);
+  }
+
   function spawnCommuter(c) {
     if (!c.path || c.path.length < 2) return null;
     // The path carries the ride bit (fields.RIDE) on the tiles the citizen rode onto; the walker keeps a parallel flag per tile.
@@ -257,18 +243,13 @@ export function createWalkers(initialWorld) {
     const ride = Array.from(c.path, (p) => (p & 0x8000) !== 0);
     const back = out.slice().reverse();
     const rideBack = ride.slice().reverse();
-    return add(make("commuter", c, [{ path: out, ride, stand: JOB_STAND }, { path: back, ride: rideBack, stand: HOME_STAND }]));
+    return beginWalk(make("commuter", c, [{ path: out, ride, stand: JOB_STAND }, { path: back, ride: rideBack, stand: HOME_STAND }]), c.path);
   }
 
   function spawnStroll(c, kind) {
-    const from = door(c.home);
-    if (from < 0) return null;
-    const goal = kind === "cub"
-      ? (j) => touches(j, isPark) || touches(j, isZoo)
-      : (j) => touches(j, isPark) || touches(j, isZoo) || touches(j, isShop);
-    const there = roadSearch(from, goal, 40);
-    if (!there || there.length < 2) return null;
-    return add(make(kind, c, [{ path: there, stand: STROLL_STAND }, { path: there.slice().reverse(), stand: HOME_STAND }]));
+    const there = strollPath(world,c.home,kind === "cub");
+    if (!there) return null;
+    return beginWalk(make(kind, c, [{ path: there, stand: STROLL_STAND }, { path: there.slice().reverse(), stand: HOME_STAND }]), there);
   }
 
   function spawnArrival(c) {
@@ -521,7 +502,15 @@ export function createWalkers(initialWorld) {
       if (pitch != null && w.kind !== "seller") { remove(k); continue; }
       if (w.kind === "seller" && pitch !== w.pitch0) { remove(k); continue; }
       const changed = !c || c.home !== w.home0 || (w.kind === "penned" && (!c.pen || c.heldAt !== w.heldAt0)) || (w.kind === "commuter" && c.job !== w.job0) || (w.kind === "commuter" && !c.path);
-      if (changed) {
+      if (w.routine && !changed && !w.release) {
+        const cub = ageOf(c) === "cub";
+        const path = !cub && !c.stale && c.path?.length > 1 ? c.path : strollPath(world,c.home,cub);
+        if (absent(world,c) || c.onLeave || w.age !== ageOf(c) || !path ||
+            (path !== w.routine && (path.length !== w.routine.length || path.some((p,i)=>p !== w.routine[i])))) {
+          w.release = true;
+        } else w.routine = path;
+      }
+      if (changed || w.release) {
         w.release = true;
         if (w.standUntil > 0 || !w.legs.length) remove(k);
       }
@@ -608,7 +597,7 @@ export function createWalkers(initialWorld) {
         if(spare>=0)remove(spare);
       }
       if(active.length<MAX_WALKERS) {
-        if(chosen.path?.length>=2&&!chosen.stale)spawnCommuter(chosen);
+        if(ageYears(world,chosen)>=ADULT&&chosen.path?.length>=2&&!chosen.stale)spawnCommuter(chosen);
         else spawnStroll(chosen,ageYears(world,chosen)<ADULT?"cub":"stroller");
       }
     }
@@ -621,7 +610,7 @@ export function createWalkers(initialWorld) {
       cursor = (cursor + 1) % cs.length;
       const c = cs[cursor];
       if (c.dead || c.home < 0 || activeIds.has(c.id)) continue;
-      if (absent(world, c)) continue; // in the cells, centre, or a hall pen
+      if (c.onLeave || absent(world, c)) continue; // in the cells, centre, or a hall pen
       if (winter && c.species === "bear") continue;
       if (!inView(c.home, vp)) continue;
       const r = walkerRoll(world.tick, c.id, 0x77);
@@ -631,8 +620,7 @@ export function createWalkers(initialWorld) {
         continue;
       }
       if (c.path && c.path.length >= 2 && !c.stale) {
-        if (r < 0.78) { if (spawnCommuter(c)) spawned++; }
-        else if (r < 0.9) { if (spawnStroll(c, "stroller")) spawned++; }
+        if (r < 0.9 && spawnCommuter(c)) spawned++;
       } else if (r < 0.3 && spawnStroll(c, "stroller")) spawned++;
     }
   }
@@ -739,12 +727,16 @@ export function createWalkers(initialWorld) {
     return pos;
   }
 
-  function update(dt, viewport) {
+  function update(dt, viewport, monthElapsed = null) {
     if (!(dt > 0)) dt = 0;
+    elapsed = monthElapsed;
+    const clock = elapsed == null ? null : world.tick * KNOBS.MONTH_SECONDS + elapsed;
+    const walked = clock == null || lastClock == null ? dt : Math.max(0,clock-lastClock);
+    lastClock = clock;
     const vp = viewport || { x0: 0, y0: 0, x1: world.w, y1: world.h };
     for (const w of active) {
       if (w.kind === "camper" || w.kind === "penned" || w.kind === "seller") { w.idle += dt; w.frame = w.idle > 1 ? 3 : 0; continue; }
-      step(w, dt);
+      step(w, w.routine ? walked : dt);
     }
     for (let k = active.length - 1; k >= 0; k--) if (active[k].done) remove(k);
     flushPending(); // before the sampler, so a freed killer is the sack's and not a commuter's
@@ -799,6 +791,7 @@ export function createWalkers(initialWorld) {
   function setWorld(nw) {
     attended = null;
     world = nw;
+    elapsed = lastClock = null;
     active = [];
     activeIds.clear();
     pending = [];

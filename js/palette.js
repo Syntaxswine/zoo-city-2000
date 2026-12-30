@@ -39,7 +39,7 @@ const PURPOSE = {
   road: "Connects homes, jobs and public services.", wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
   station: "A steam train runs automatically when two stations share a rail line. Riders walk across the forecourt.",
-  tree: `+${KNOBS.LV_NATURE} land value one tile away, including diagonals. Reduces emissions on its own tile by ${-KNOBS.EMIT_TREE}.`,
+  tree: `Plant beside a walk. Passersby gain up to +${KNOBS.TREE_MOOD} mood. All eight neighbors get +${KNOBS.LV_NATURE} land value. Emissions fall by ${-KNOBS.EMIT_TREE} here.`,
   park: `+${KNOBS.LV_PARK} land value within ${KNOBS.LV_PARK_RADIUS} tiles. No road needed.`,
   largePark: `+${KNOBS.LV_LARGE_PARK} land value within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of its edge. No road needed.`,
   zoo: "Holds sentenced citizens in prison.", centre: "Treats sentenced citizens, permanently preventing their reproduction and killings.",

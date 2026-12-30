@@ -118,6 +118,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     cash: KNOBS.START_CASH,
     rates: { R: 8, C: 8, I: 8 },
     terrain: new Uint8Array(n),
+    treeCover: new Uint8Array(n), // adjacent trees, derived and never saved
     road: new Uint8Array(n),
     zone: new Uint8Array(n),
     maxTier: new Uint8Array(n).fill(3),
@@ -190,7 +191,36 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
   generateTerrain(world, extendFrom);
   if (!extendFrom) placeStartingRoad(world);
   else world.start = { ...extendFrom.start };
+  rebuildTreeCover(world);
   return world;
+}
+
+// One byte per tile, including the diagonals. The count survives overlaps,
+// and a lone tree never shades its own square. Bulk terrain generation and
+// loading rebuild once. All subsequent edits touch only the neighbours.
+function adjustTreeCover({ w, h, treeCover }, i, delta) {
+  const x = i % w, y = Math.floor(i / w);
+  for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) {
+    for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) {
+      const j = b * w + a;
+      if (i !== j) treeCover[j] += delta;
+    }
+  }
+}
+
+export function rebuildTreeCover(world) {
+  world.treeCover.fill(0);
+  for (let i = 0; i < world.terrain.length; i++) {
+    if (world.terrain[i] === TERRAIN.TREE) adjustTreeCover(world, i, 1);
+  }
+}
+
+export function setTerrain(world, i, next) {
+  const before = world.terrain[i];
+  if (before === next) return;
+  world.terrain[i] = next;
+  if (before === TERRAIN.TREE) adjustTreeCover(world, i, -1);
+  if (next === TERRAIN.TREE) adjustTreeCover(world, i, 1);
 }
 
 // ---------------------------------------------------------------------------

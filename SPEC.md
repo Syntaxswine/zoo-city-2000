@@ -711,11 +711,19 @@ HOMELESS (the no-ghosts pass): a home that is rubble, a road or gone → rehome 
   their homes and stand together for ~4 s with a small glyph. Cheap, visible,
   cosmetic (walker stream).
 - Mood = 50 + 15·[has job] − 20·[unemployed adult] − 0.5·max(0, Pol_home −
-  tolerance) + 5·friends + 10·[commute ≤ pref] + 10·[Park or Large Park footprint within 4 of home], clamped.
-  Recreation uses the existing square home-radius test, not the current walker
-  position. Any tile of a 3×3 Large Park (or legacy 2×2 park) counts; Zoo prisons
-  do not. NO_PARK wishes explicitly name home, and their remedy names both parks.
+  tolerance) + 5·friends + 10·[commute ≤ pref] + 10·[Park or Large Park footprint within 4 of home]
+  + treeMood(treeMonths), clamped.
+  Park recreation uses the square home-radius test. Any tile of a 3×3
+  Large Park (or legacy 2×2 park) counts. Zoo prisons give no park bonus.
+  NO_PARK wishes explicitly name home, and their remedy names both parks.
   Approval = mean mood.
+- **Seen a tree.** Each citizen remembers up to six months of tree sightings.
+  A walked tile with at least one tree among its eight neighbors refills
+  the bar. Each month without a sighting removes one segment, down to zero.
+  TREE_SIGHT adds ceil(3 × remaining / 6) to mood. Multiple trees refresh
+  the same bar. Water contributes to land value separately. Owls, wolves and skunks
+  retain their separate preference for homes within three tiles of trees.
+  Saves omit an empty bar and older saves begin with zero segments.
 
 ### 7.6 The roster (weights, never gates; two soft home preferences that fall back in the same arrival pass)
 | species | life (y) | litter | fertile | retire | job pref C:I | Pol tol | home pref | commute | arrival weight reads… | signature event |
@@ -1731,6 +1739,10 @@ painted on the GROUND, so a building hides its own tile's band.
   wall and tunnel traversal as the simulation, seeded by every footprint
   tile. The teal outline and gold site follow the map orientation.
   Choosing a manual map layer suppresses the automatic preview.
+  For trees the same eight neighbors also mark sighting tiles. A byte per
+  tile records the number of adjacent trees. Play edits update neighboring
+  counts immediately, including undo and disaster damage. Bulk terrain
+  changes reconcile during the existing nature calculation for land value.
 
 ---
 
@@ -2433,11 +2445,17 @@ scaled ×2 beside their twins.
 
 ## 14. Walkers (`js/walkers.js`, DOM-free, its own RNG stream)
 
-- ≤ 150 active walkers, sampled round-robin from citizens whose commute path
-  intersects the viewport; each carries a real citizen id (click → the card).
-  70% commuters (home→job in the morning half of the tick, back in the
-  evening half), 20% strollers to the nearest park/zoo/C lot, 10% cubs to a
-  park.
+- Up to 150 visible walkers are sampled from nearby residents. A followed
+  resident gets priority. Regular trips use the stored commute, or a walk
+  from the home door to the nearest reachable park or shop within 40 road
+  steps. Cubs walk to parks. Homes share the same destination distances.
+- The display and the monthly tree check use the same clock in
+  `sim/walks.js`. A citizen's id staggers their trip. The simulation tests
+  the steps passed this month, including return trips and walked platforms.
+  Ridden tiles and standing time give no sightings. A pinned card can
+  show a crossing during the month. Only a simulation tick updates the
+  saved bar, regardless of viewport, animation settings or frame rate.
+  Special scenes such as a meeting or an arrival are cosmetic.
 - Real walkers use tile-centre coordinates plus a per-person pavement
   offset of 0.355–0.445 tile on their right. The two edges meet at turns.
   Platforms and path endpoints use the centre. The painter accounts for

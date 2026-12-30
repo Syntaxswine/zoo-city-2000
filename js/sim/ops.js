@@ -12,7 +12,7 @@ import { campAt } from "./camps.js";
 import { buildingSnapshot, syncBuildingAge } from "./building-age.js";
 import { lockedReason, floodplain, computeInfrastructure } from "./progression.js";
 import { KNOBS } from "./rules.js";
-import { TERRAIN, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
+import { setTerrain, TERRAIN, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
 import { post, canSpend, exitReceivership } from "./budget.js";
 import { clearLot, invalidatePaths, releaseJob, replanStale, compact } from "./citizens.js";
 import { policeAction } from "./police-actions.js";
@@ -483,13 +483,13 @@ function applyOperation(world, op, { log = true } = {}) {
   for (const { i, what } of plan.tiles) {
     switch (op.kind) {
       case "zone":
-        if (world.terrain[i] === TERRAIN.TREE) world.terrain[i] = TERRAIN.GRASS;
+        if (world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
         world.zone[i] = op.zone;
         world.maxTier[i] = op.density === 1 ? 1 : 3;
         world.tier[i] = 0;
         break;
       case "road":
-        if (world.terrain[i] === TERRAIN.TREE) world.terrain[i] = TERRAIN.GRASS;
+        if (world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
         world.road[i] = what === "bridge" ? ROAD.BRIDGE : ROAD.ROAD;
         world.zone[i] = ZONE.NONE;
         world.maxTier[i] = 3;
@@ -517,13 +517,13 @@ function applyOperation(world, op, { log = true } = {}) {
           clearLot(world, a);
         }
         else if (what === "unzone") { world.zone[i] = ZONE.NONE; world.maxTier[i] = 3; }
-        else if (what === "tree") world.terrain[i] = TERRAIN.GRASS;
+        else if (what === "tree") setTerrain(world, i, TERRAIN.GRASS);
         break;
       case "tree":
-        world.terrain[i] = TERRAIN.TREE;
+        setTerrain(world, i, TERRAIN.TREE);
         break;
       case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
-        world.terrain[i] = TERRAIN.GRASS;
+        setTerrain(world, i, TERRAIN.GRASS);
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : CIVIC.PART;
         const side = CIVIC_SIDE[op.kind];
@@ -536,7 +536,7 @@ function applyOperation(world, op, { log = true } = {}) {
         break;
       }
       case "wall":
-        if (world.terrain[i] === TERRAIN.TREE) world.terrain[i] = TERRAIN.GRASS;
+        if (world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
         world.wall[i] = 1;
         walls = true;
         break;
@@ -545,7 +545,7 @@ function applyOperation(world, op, { log = true } = {}) {
         lines = true;
         break;
       case "rail":
-        if (world.terrain[i] === TERRAIN.TREE) world.terrain[i] = TERRAIN.GRASS;
+        if (world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
         world.rail[i] = 1;
         rails = true;
         break;
@@ -635,7 +635,7 @@ export function undo(world) {
   for (const s of u.snap) {
     if (world.tier[s.i] > 0 && s.tier === 0) continue; // something grew here since; leave it
     world.since[s.i] = s.since || 0;
-    world.terrain[s.i] = s.terrain; world.road[s.i] = s.road; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
+    setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
     world.tier[s.i] = s.tier; world.civic[s.i] = s.civic; world.civicSize[s.i] = s.civicSize; world.rubble[s.i] = s.rubble; world.wall[s.i] = s.wall; world.use[s.i] = s.use; world.rail[s.i] = s.rail; world.big[s.i] = s.big; world.theme[s.i] = s.theme; world.cam[s.i] = s.cam; world.mansion[s.i] = s.mansion;
   }
   if (u.roads) { world.roadsDirty = true; invalidatePaths(world); computeOcclusion(world); computeRoadDist(world); computeStationDoors(world); } // live, as apply does

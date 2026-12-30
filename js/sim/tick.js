@@ -2,6 +2,7 @@
 
 import { sanitationTick, progressionTick, chapterOf } from "./progression.js";
 import { KNOBS } from "./rules.js";
+import { treeMonth } from "./walks.js";
 import { computeFields, recountRosters, computeStationDoors } from "./fields.js";
 import { census, needCensus, notables } from "./census.js";
 import { updateDemand, peekDemand, neutralRate } from "./demand.js";
@@ -56,6 +57,9 @@ export function tick(world) {
   if (streetLine) { meatNotices.push(streetLine); notices.push(streetLine); } // logged by streetNews itself: meatNotices keeps the log from taking it twice
   // 1. fields
   computeFields(world);
+  // Resolve the interval just walked before growth, moves and new jobs
+  // change the routes. Includes residents outside the visible streets.
+  treeMonth(world);
   recountRosters(world);
   computeClass(world); // wealth (SPEC §9f): the class every address attains this month — the census, the budget, the lots and justice read it
   // 2. census

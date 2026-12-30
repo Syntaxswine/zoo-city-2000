@@ -22,7 +22,7 @@ export const ACT = Object.freeze({
   CRIME: "build a police station",
   VAN: "use a pacification centre",
   WATER: "zone homes within 6 of water",
-  TREES: "plant trees within 3 tiles",
+  TREES: "plant a tree within 3 tiles of home",
   HIGH: "zone High and let it grow",
   LOW: "zone Low-density homes",
   PASTURE: "zone Low beside a park",

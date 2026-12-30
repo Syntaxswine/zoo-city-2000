@@ -9,6 +9,7 @@ import { policy, foodRecipient, communityFactor } from './governance.js';
 
 import { addCamp } from "./camps.js";
 import { KNOBS } from "./rules.js";
+import { treeMood } from "./walks.js";
 import { SPECIES, SPECIES_BY_ID, NAME_PARTS, affinity, ARRIVING, PREY_OF, DIET_OF, isPredatorOf, isPredPrey, admits } from "./species.js";
 import { temperOf, compat } from "./temper.js";
 import { computeInfrastructure, medicalLifespanModifier } from "./progression.js";
@@ -65,6 +66,7 @@ export function citizenDefaults() {
     friends: [],
     life: [],
     mood: 50,
+    treeMonths: 0,
     jobless: 0,
     path: null,
     native: false,
@@ -1298,6 +1300,7 @@ export function moodTerms(world, c, context = moodContext(world)) {
     if (van && diet === "carn") terms.push({ code: "VAN", value: -KNOBS.VAN_MOOD });
   }
   terms.push({ code: "FRIENDS", value: 5 * c.friends.length });
+  if (c.treeMonths) terms.push({ code: "TREE_SIGHT", value: treeMood(c.treeMonths) });
   if(foodRecipient(world,c))terms.push({code:"FOOD_AID",value:3});
   if(policy(world,'community'))terms.push({code:"COMMUNITY",value:2});
   terms.push({ code: "FLIGHT", arg: flightSpecies, value: -Math.min(20, flight) });

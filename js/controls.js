@@ -1,5 +1,6 @@
 // Interface line art, shared by the clock, map controls and city reports.
 const paths = {
+  tree: "M12 22v-9m0 4-4-4m4 2 4-4M8 22h8M8 18a5 5 0 0 1-2-9 6 6 0 0 1 12 0 5 5 0 0 1-2 9",
   menu: "M4 6h16M4 12h16M4 18h16",
   save: "M4 3h13l4 4v14H3V3h1M7 3v6h9V3M7 21v-8h10v8",
   news: "M5 19V4h16v15q0 2-2 2H5q-3 0-3-3V8h3M9 8h8M9 12h3v5H9zM15 12h2m-2 4h2",
