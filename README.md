@@ -472,6 +472,25 @@ load any distance to the dump. Preview a depot to see pickup streets in
 teal and the haul to the dump in gold. Amber marks missed homes. Inspect
 any depot for its route, stops and workload. [Campaign details](docs/CAMPAIGN.md#sanitation-and-garbage).
 
+**The Great Work.** In Free Play or Chapter 5, choose **Parks & culture →
+The Great Work** or press `!`. Reserve a 13×13 site with one edge against a
+road. The §2,500 foundation includes 60 crates. Clearing trees costs extra.
+Once the site exists, the same shortcut takes you back to it.
+
+Inspect the site to set a monthly spending limit or pause construction.
+People who can reach the site take building jobs after regular hiring.
+Supply it with nearby workshops, a delivery depot or a warehouse. Shops
+get first call on goods. At the standard §46 limit, 30 builders can open
+the plaza in four years and finish the monument in a century. At §136,
+90 builders can finish in 33 years and four months. A shortage of labour,
+cash or deliveries slows the work. Pausing preserves progress for §1 a
+month and leaves completed sections open.
+
+Each opening welcomes five more visitors. The dedication roll records
+their neighbours’ names, months on the crew and contributions to each
+section. The finished limestone boar overlooks room for 30 visitors,
+with +8 mood and +1,800 population capacity across the city.
+
 **Rail.** Lay tracks with `7` and add two stations with `8`. Each connected
 network runs a steam locomotive and coach automatically. Look for the
 clock and ticket window at the platform. Inspect the station to check

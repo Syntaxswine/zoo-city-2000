@@ -106,6 +106,8 @@ export function needOf(world, c, context = null) {
   choices.sort((a, b) => b.points - a.points || b.tie - a.tie || a.code.localeCompare(b.code));
   const best = choices[0];
   if (!best || best.points < NEED_MIN) return { code: "CONTENT", arg: null, act: ACT.CONTENT };
+  if (best.code==="NO_JOB" && world.greatWork?.paused)
+    return { code:best.code, arg:best.arg, act:"resume the Great Work or open jobs near this home" };
   // A capped town whose knowledge is not yet full (K < 1) has a second remedy; the code and its voice are CAPPED's.
   const act = best.code === "CAPPED" && (world.last?.census?.K ?? 1) < 1 ? `${ACT.CAPPED}, or bring a Library or University's reach to more homes` : ACT[best.code];
   return { code: best.code, arg: best.arg, act: best.code === "NO_JOB" && chapterOf(world) === 0 ? "build a riverbank farm beside a road; each offers 12 jobs" : act };

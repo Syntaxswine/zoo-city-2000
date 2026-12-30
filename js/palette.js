@@ -13,7 +13,7 @@ import { remoteIcon } from "./remote-icons.js";
 const GROUPS = [
   ["land", "Land & zoning", "Zones, roads & footpaths", ["R", "C", "I", "road", "footpath", "farm", "market", "largeMarket"]],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
-  ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater"]],
+  ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
   ["safety", "Public safety", "Fire, police & justice", ["fire", "police", "camera", "zoo", "centre"]],
 ];
@@ -55,6 +55,7 @@ const PURPOSE = {
   tree: `Plant beside a walk. Passersby gain up to +${KNOBS.TREE_MOOD} mood. All eight neighbors get +${KNOBS.LV_NATURE} land value. Emissions fall by ${-KNOBS.EMIT_TREE} here.`,
   park: `Room for one visitor. A stay earns +${KNOBS.PARK_MOOD} mood. Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles.`,
   largePark: `Room for ${KNOBS.LARGE_PARK_GUESTS} visitors. A stay earns +${KNOBS.PARK_MOOD} mood. Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of its edge.`,
+  greatWork: "Hires residents looking for work. Open sections welcome visitors and improve mood and population capacity across the city. Inspect to manage monthly funding.",
   zoo: "Holds sentenced citizens in prison.", centre: "Treats sentenced citizens, permanently preventing their reproduction and killings.",
   police: "Reduces nearby crime and enables citywide investigations.", fire: "Reduces fire risk, limits spread and can save burning buildings.",
   farm: "Must lie within three tiles of edge-connected river water; ponds do not qualify. Flooding or lost road access stops food production.",
@@ -72,6 +73,8 @@ function basePrice(tool) {
 }
 
 export function toolTooltip(world, tool) {
+  if (tool.id === "greatWork" && world.greatWork)
+    return "The Great Work · Hotkey !\nVisit the monument to see progress, funding and dedications.";
   let price = basePrice(tool);
   if (tool.id === "road") price += ` · Bridges §${KNOBS.COST.bridge}/tile`;
   if (tool.id === "rail") price += `; rail bridges §${KNOBS.COST.railBridge}/tile`;
@@ -112,6 +115,11 @@ export function createPalette(app) {
     button.append(price, el("kbd", "palette-key", tool.key));
 
     button.addEventListener("click", () => {
+      if (tool.id === "greatWork" && app.world.greatWork) {
+        picked();
+        app.ui.inspectGreatWork();
+        return;
+      }
       // A locked button SAYS why (the keyboard path always did; the click was silent — hostile review 2026-09-13).
       const reason = lockedReason(app.world, { ...tool.op, density: app.input.density ?? 1 });
       if (reason) { app.ui.flash(reason); return; }
@@ -187,12 +195,14 @@ export function createPalette(app) {
   }
   police.append(el("h3", "palette-name", "Police actions"), actions, el("p", "note", "Inspect a citizen first. Collect cannot be undone."));
   sections.get("safety").list.append(police);
-  let previousChapter;
+  let previousChapter, previousWork;
   const refresh = () => {
     police.hidden = !hasPolice(app.world);
     const chapter = chapterOf(app.world);
-    if (chapter === previousChapter) return;
+    const founded = !!app.world.greatWork;
+    if (chapter === previousChapter && previousWork === founded) return;
     previousChapter = chapter;
+    previousWork = founded;
     for (const tool of TOOLS) {
       const button = buttons.get(tool.id);
       const reason = lockedReason(app.world, { ...tool.op, density: 1 });
@@ -202,7 +212,7 @@ export function createPalette(app) {
       button.title = toolTooltip(app.world, tool);
       button.setAttribute("aria-label", button.title);
       const unlock = reason.match(/Chapter \d+/);
-      prices.get(tool.id).textContent = unlock ? unlock[0] : basePrice(tool);
+      prices.get(tool.id).textContent = tool.id === "greatWork" && founded ? "Visit site" : unlock ? unlock[0] : basePrice(tool);
     }
     // A saved game can replace a free-play city with a locked tool selected.
     if ((chapter < 2 && app.input.density > 1) || buttons.get(app.input.tool)?.classList.contains("locked")) app.input.setTool("R");

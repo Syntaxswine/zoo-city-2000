@@ -100,6 +100,7 @@ export function tick(world) {
   cit.funerals+=streetLosses.funerals;
   cit.meetings.push(...streetLosses.meetings);
   notices.push(...cit.notices);
+  if (cit.workNotices) notices.push(...cit.workNotices);
   notices.push(...cit.zonedOutLines); // use-zoning: households that left under the player's line (SPEC §7.8)
   // 6. budget
   const bud = budgetTick(world);
@@ -172,6 +173,7 @@ export function tick(world) {
   // show its own history (rolled events already logged themselves).
   for (const line of notices) {
     if (streetLosses.notices.includes(line)) continue;
+    if (cit.workNotices?.includes(line)) continue;
     if (evNotices.includes(line) || jNotices.includes(line) || meatNotices.includes(line) || lots.landmarks.includes(line) || lots.mansions.includes(line) || storyNotices.includes(line)) continue;
     const report = /^REPORT /.test(line);
     const notable = cen.notables || {};

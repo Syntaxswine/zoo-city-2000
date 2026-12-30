@@ -1,5 +1,44 @@
 # ZOO CITY 2000 — the specification
 
+**The Great Work** (2026-12-30)
+
+A city can reserve one 13×13 site beside a road in Free Play or Chapter 5.
+The §2,500 foundation covers excavation and the first 60 crates. Construction
+takes 36,000 paid worker-months. Residents who can commute to the site take
+temporary jobs after ordinary hiring and continue looking for permanent work.
+The monthly limits of §18, §46, §90 and §136 support 12, 30, 60 and 90 workers.
+The default crew of 30 takes 100 years at full strength. At the highest limit
+a continuously supplied crew of 90 takes 400 months.
+
+Each worker earns §1 a month. A crate supplies four worker-months, carrying
+unused material forward. The city pays §2 when it opens a new crate beyond
+the first 60. The site holds up to 240 unopened crates. Local shops have
+priority, then the project can claim spare output before exports. Delivery
+depots and warehouses use ordinary freight routes. Producers within ten
+steps can send handcarts. Dispatched loads count against space before arrival.
+A pause releases the crew and stops new orders. Goods in transit can still
+arrive. Protection costs §1 per paused month when funds allow. Completed
+sections stay open and all construction spending ends at dedication.
+
+Opening dates below assume an uninterrupted standard crew. Bonuses and
+places are cumulative totals. Population capacity applies after the diversity
+multiplier. Visitors use the normal park journey and earn a separate stay bonus.
+
+| Section opened | Worker-months | Year | Visitors | City mood | Capacity |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Western Steps and plaza | 1,440 | 4 | 5 | +1 | +100 |
+| Terraced gardens | 5,040 | 14 | 10 | +2 | +250 |
+| Cascade and fountain | 10,800 | 30 | 15 | +3 | +450 |
+| Gallery of animals | 18,000 | 50 | 20 | +4 | +700 |
+| Observation terraces and towers | 26,280 | 73 | 25 | +5 | +1,000 |
+| Animal and crown | 36,000 | 100 | 30 | +8 | +1,800 |
+
+Each opening records its date and names the resident who set the last
+stone. The dedication roll keeps each builder’s name, dates, months worked
+and sections, including people who have since died or left. Selecting a
+current resident opens their biography. The site, opening history, crew,
+stockpile and incoming deliveries survive saving and map expansion.
+
 **Elevated railway and level crossings** (2026-12-30)
 
 An elevated track costs §60 per tile and a 3×3 elevated station costs §900.

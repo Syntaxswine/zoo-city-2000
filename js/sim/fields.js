@@ -180,7 +180,7 @@ export function asksAccess(world, i) {
   if (world.rail[i] === 2 || world.elevated[i]===2) return true;
   const a = civicAnchorOf(world, i);
   const c = world.civic[a];
-  return c === CIVIC.PASSENGER_STATION || isCivicEmployer(c) || isMarket(c);
+  return c === CIVIC.PASSENGER_STATION || c === CIVIC.GREAT_WORK || isCivicEmployer(c) || isMarket(c);
 }
 
 /**

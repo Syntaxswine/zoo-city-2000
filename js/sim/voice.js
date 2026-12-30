@@ -4,6 +4,7 @@
 
 import { hash01, seedFromString } from "./rng.js";
 import { DIET_OF } from "./species.js";
+import { greatWorkThought } from "./temper.js";
 
 export const ACT = Object.freeze({
   FOOD: "build another riverbank farm or restore its road access",
@@ -72,6 +73,11 @@ export const NEED_CODES = Object.freeze(Object.keys(ACT));
 /** Resolve the stable, short line for a citizen and a need record. */
 export function line(_world, c, need) {
   const code = need?.code || "CONTENT";
+  // Never bury a pressing personal need under idle conversation.
+  if (code==="CONTENT" && _world?.greatWork && c?.id%3===0) {
+    const aside=greatWorkThought(_world,c);
+    if (aside) return aside;
+  }
   if (code === "ROOMS" && (need?.arg?.camping || c?.home < 0 && _world?.campers?.some(cp => cp.householdId === c.household))) return "we need a home again";
   const table = LINES[code] || LINES.CONTENT;
   const diet = DIET_OF[c?.species];

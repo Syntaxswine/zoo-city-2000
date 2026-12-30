@@ -38,7 +38,7 @@ export function yearlyFigures(world) {
   let fi = 0;
   let fm = 0;
   for (const c of citizens) {
-    if (c.job < 0) continue;
+    if (c.job < 0 || c.job === world.greatWork?.site) continue;
     const z = world.zone[c.job];
     if (z === ZONE.I) fi++;
     else if (isMarket(world.civic[c.job])) { if(policy(world,'meatTrade')!=='prohibited')fm++; }
@@ -111,7 +111,12 @@ export function yearlyFigures(world) {
   upkeepYr += Object.values(governance).reduce((a,b)=>a+b,0);
   const winter = world.events.active.find((e) => e.id === "bearWinter");
   if (winter) upkeepYr *= 0.8;
-  return { governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
+  // The crew has already been paid this month. Include its annualised
+  // cost in the forecast, outside winter discounts and ordinary upkeep.
+  const project = world.greatWork;
+  const greatWorkYr = !project || project.stage === 6 ? 0 : 12 * (project.paused ? 1 : project.wages + project.supplies);
+  upkeepYr += greatWorkYr;
+  return { greatWorkYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
 }
 
 /** The monthly slice: post tax and upkeep, apply receivership rules. */
@@ -119,7 +124,7 @@ export function budgetTick(world) {
   const fig = yearlyFigures(world);
   post(world, "tax", fig.incomeYr / 12);
   if (fig.cutYr) post(world, "cut", fig.cutYr / 12);
-  post(world, "upkeep", -fig.upkeepYr / 12);
+  post(world, "upkeep", -(fig.upkeepYr - fig.greatWorkYr) / 12);
   const notices = [];
   if (!world.flags.receivership && world.cash < KNOBS.RECEIVERSHIP) {
     world.flags.receivership = true;

@@ -211,6 +211,15 @@ const icons = Object.freeze({
     disk(ivory, 15, 9, 1.5),
     shape(pine, "m5 15 5-5 4 5 3-2 2 2v3H5Z"),
   ],
+  greatWork: [
+    shape(teal,"M4 18v-6h3V9h10v3h3v6Z"),
+    shape(ochre,"M3 14h18v3H3Z"),
+    shape(ivory,"M4 17h16v2h2v3H2v-3h2Z"),
+    line("M6 19h12M8 14v3m8-3v3"),
+    shape(gold,"M7 4l3 1 2-4 2 4 3-1-1 5-4 4-4-4Z"),
+    flat(ink,"M9 6l2.5 1v2L9 8Zm6 0-2.5 1v2L15 8Z"),
+    line("M4 5l1 2m15-2-1 2M2 9l2 1m18-1-2 1",wood),
+  ],
   amphitheater: [
     shape("#d59e79", "M2 10c0-5 20-5 20 0v7q-10 8-20 0Z"),
     shape(wood, "M2 10c0-5 20-5 20 0S2 15 2 10Z"),

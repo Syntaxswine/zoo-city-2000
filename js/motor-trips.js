@@ -94,7 +94,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
         add({ i, type:"edge", doors:[i] });
       continue;
     }
-    if (isPart(w, i) || w.civic[i] === CIVIC.PART || w.civic[i] === CIVIC.LARGE_PARK_PART) continue;
+    if (isPart(w, i) || w.civic[i] === CIVIC.PART || w.civic[i] === CIVIC.GREAT_WORK_PART || w.civic[i] === CIVIC.LARGE_PARK_PART) continue;
     const type = address(w, i);
     if (!type || siteTiles(w, i).some(j => w.flooded[j] || w.burning[j] || w.rubble[j])) continue;
     const doors = motorDoorsOf(w, i, seen).filter(curb);

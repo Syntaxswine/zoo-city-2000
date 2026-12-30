@@ -37,6 +37,7 @@ import { buildingAge, wearLevel } from "./sim/building-age.js";
 import { toScreen, toWorld, pickTile, mapBounds, HALF_H, HALF_W, TILE_W, TILE_H } from "./iso/iso.js";
 import { viewTile, worldTile, viewMask, viewFacing, viewVector } from "./iso/rotation.js";
 import { buildingView } from "./art/building-view.js";
+import { appendCrew, workActorVisible, animateCascade } from "./great-work-display.js";
 import { appendMarkets } from "./market-display.js";
 import { drawGreenery } from "./greenery.js";
 import { paintScene, Z_BUILDING } from "./iso/painter.js";
@@ -237,7 +238,7 @@ export function createRenderer(canvas, initialWorld, art) {
 
   // ---- sprite cache -----------------------------------------------------------
   const cache = new WeakMap(); // let canvases go when a pose leaves the street cache
-  // The registry retains every market stage and stock level. One close
+  // Markets and the Great Work share this bounded cache across stages. One close
   // view of a Grand market takes ~12 MB, before night, turns or bars.
   // Keep at most 32 megapixels of recent market paintings, plus whatever
   // the current frame actually needs. Removing the slot allows repaint.
@@ -269,7 +270,7 @@ export function createRenderer(canvas, initialWorld, art) {
     if (paintScale) key = "paint/" + paintScale + "/" + light + "/" + key;
     if (road) key = "road/" + variant + "/" + light + "/" + key;
     let c = slot.get(key);
-    const market = paintScale && sprite.tags.includes("market");
+    const market = paintScale && (sprite.tags.includes("market") || sprite.tags.includes("great-work"));
     if (c) return market ? keepMarket(c, slot, key) : c;
     const img = paintScale ? paintArchitecture(sprite, paintScale, tint, light) : rasterize(sprite.rows, tint);
     if (road) weatherRoad(img, road, sprite.scale || 1, light, variant);
@@ -392,6 +393,7 @@ export function createRenderer(canvas, initialWorld, art) {
   /** Blit a shadow mask like blitScaled does a solid, but resolving the twin through art.shadow at scale S. */
   function blitMask(c, base, S, item, sx, sy) {
     const one = item.sprite;
+    if (item.monument) S=Math.min(2,S);
     if (outside(sx,sy,one.w,one.h)) return;
     // THE SHADOW FOLLOWS THE DETAIL SWITCH. `S > 1 && art.hires` is the same
     // condition blitScaled uses, and it is not a formality: check.mjs proves
@@ -436,13 +438,20 @@ export function createRenderer(canvas, initialWorld, art) {
   // a tree fills its own; an 'overlay', 'glyph' or 'zot' is not standing on
   // the ground at all and gets none.
   const BILLBOARD_SHADOW = { citizen: 0.3, tree: 0.4, extra: 0.35 };
+  // Keep the last painting's raised feet and occlusion for Inspect. This
+  // also lets a player select a builder standing high on the scaffold.
+  const workElevations=new Map(), visibleBuilders=[];
+  function clearWorkActors() {
+    workElevations.clear();
+    visibleBuilders.length=0;
+  }
   // Walkers track the centre as (tile + 0.5). The painter adds that
   // half-tile itself. Placed figures already have painter coordinates.
   function walkerGround(w) {
     const offset = w.legs ? .5 : 0;
     const i = Math.floor(w.ty) * world.w + Math.floor(w.tx);
     const deck = world.road[i] === ROAD.BRIDGE || (world.rail[i] && world.terrain[i] === TERRAIN.WATER);
-    return { tx:w.tx-offset, ty:w.ty-offset, dy:w.penSide ? -.8 : deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0 };
+    return { tx:w.tx-offset, ty:w.ty-offset, dy:workElevations.get(w) ?? (w.penSide ? -.8 : deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0) };
   }
 
   // A saloon spans ~27 projected pixels. A 12–14 pixel adult leaves
@@ -934,7 +943,7 @@ export function createRenderer(canvas, initialWorld, art) {
   function drawBubbles(list, pinnedCitizen = null) {
     const speaking = [];
     for (const w of list || []) {
-      if (!w.need || w.citizen == null || w.parkJoy != null) continue;
+      if (!w.need || w.citizen == null || w.parkJoy != null || workElevations.get(w)===null) continue;
       const c = world.byId?.get(w.citizen);
       if (!c) continue;
       const { tx,ty,dy } = walkerGround(w);
@@ -1160,6 +1169,19 @@ export function createRenderer(canvas, initialWorld, art) {
     const smoke = turns ? [] : items;
     // A 9×9 tip spans 576×288 projection pixels. Its back corner can
     // leave the normal culling window while most of the yard is on screen.
+    clearWorkActors();
+    let monument;
+    if (world.greatWork) {
+      const {site,stage}=world.greatWork;
+      const tx=site%world.w, ty=Math.floor(site/world.w), side=CIVIC_SIDE.greatWork;
+      if (tx+side>range.x0 && ty+side>range.y0 && tx<=range.x1 && ty<=range.y1) {
+        const sprite=buildingView(art.civic("greatWork",side,stage),turns);
+        monument=sprite;
+        items.push({sprite,tx,ty,kind:"building",monument:true});
+        if (streetVisible && view.zoom>=1) appendCrew(items,world,art,
+          (person,at,pose)=>figure(person,at,S,pose),drift,reducedMotion?.matches);
+      }
+    }
     const dumps = world.infrastructure?.refuse?.dumps;
     if (dumps) for (const a of dumps.keys()) {
       const side = civicSideOf(world, a), tx = a % world.w, ty = Math.floor(a / world.w);
@@ -1429,6 +1451,14 @@ export function createRenderer(canvas, initialWorld, art) {
         at.keyAt = [park%world.w, Math.floor(park/world.w)];
         at.footprint = [side,side];
         at.z = Z_BUILDING + 1 + slot;
+        if (monument && park===world.greatWork.site) {
+          const x=(w.tx-at.keyAt[0])*16,y=(w.ty-at.keyAt[1])*16;
+          // Raised treads intersect the path along the two entrances.
+          const lift=x>187 && Math.abs(y-104)<28 ? Math.max(0,207-x)*.6 :
+            y>185 && y<200 && Math.abs(x-45.5)<11.5 && world.greatWork.stage>=2 ? (200-y)*8/15 : 0;
+          at.dy=-1-lift;
+          at.workPosition=[x,y,-at.dy];
+        }
         if (w.parkJoy != null) {
           const lift = reducedMotion?.matches ? 0 : Math.round(w.parkJoy*7);
           items.push({ sprite:PARK_HEART, ...at, kind:"walker", z:1000, ambientScale:1.25, liftY:17+lift, alpha:1 });
@@ -1511,6 +1541,14 @@ export function createRenderer(canvas, initialWorld, art) {
 
     lightSidewalks(ctx,base,S,fittings,duskAmount);
     paintScene(items, (sprite, sx, sy, item) => {
+      if (item.workPosition) {
+        const visible=workActorVisible(monument,...item.workPosition,turns);
+        if (item.walker) {
+          workElevations.set(item.walker,visible ? item.dy : null);
+          if (visible && item.walker.kind==="builder") visibleBuilders.push(item.walker);
+        }
+        if (!visible) return;
+      }
       if (item.alpha != null) ctx.globalAlpha = item.alpha;
       if (item.ambientScale) {
         // Cars and walkers are rasterised at the detail scale. Snap each
@@ -1527,8 +1565,12 @@ export function createRenderer(canvas, initialWorld, art) {
       } else {
         // A drawing that spans nine tiles stays translucent while siting.
         // Resolve full façade detail only for the built yard.
-        const detail = item.preview && sprite.footprint[0] === 9 ? Math.min(2, S) : S;
+        const detail = (item.preview && sprite.footprint[0] >= 9) || item.monument ? Math.min(2, S) : S;
         blitScaled(ctx, base, detail, sprite, sx, sy + (item.dy || 0), item.tint || null);
+        if (item.monument && streetVisible && z>=.75 && !reducedMotion?.matches) {
+          ctx.setTransform(z,0,0,z,base.tx+(sx+sprite.anchor[0])*z,base.ty+(sy+sprite.anchor[1])*z);
+          animateCascade(ctx,sprite,world.greatWork.stage,drift,turns,duskAmount);
+        }
       }
       if (item.alpha != null) ctx.globalAlpha = 1;
     });
@@ -1577,8 +1619,9 @@ export function createRenderer(canvas, initialWorld, art) {
     const [px, py] = toProjection(sx, sy);
     let best = null;
     let bd = Infinity;
-    for (const w of list || []) {
-      if (w.tent || insideStation(w)) continue;
+    const walkers=list || [];
+    for (const w of visibleBuilders.length ? walkers.concat(visibleBuilders) : walkers) {
+      if (w.tent || insideStation(w) || workElevations.get(w)===null) continue;
       const { tx,ty,dy } = walkerGround(w);
       const [nx, ny] = projectTile(tx,ty);
       const fx = nx, fy = ny + HALF_H + dy;
@@ -1600,7 +1643,7 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   function invalidate() { dirty = railDirty = true; }
-  function setWorld(nw) { drift = 0; world = nw; invalidate(); G = null; street = rail = preview = null; showTrains = false; }
+  function setWorld(nw) { clearWorkActors(); drift = 0; world = nw; invalidate(); G = null; street = rail = preview = null; showTrains = false; }
 
   resize();
   /**

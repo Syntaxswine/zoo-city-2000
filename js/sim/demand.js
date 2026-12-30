@@ -8,6 +8,7 @@
 
 import { exportDemand } from "./goods.js";
 import { KNOBS } from "./rules.js";
+import { WORK_STAGES } from "./great-work.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -55,7 +56,8 @@ export function capacityLaw(world, c) {
   // knowledge/100 over housed, present animals — a MEAN, so a town that grows
   // past its catchment lowers its own ceiling (pre-registered for measuring
   // in the review; the number is CAP_KNOWLEDGE).
-  return (KNOBS.CAP_BASE + KNOBS.CAP_PARK * c.parks + KNOBS.CAP_LARGE_PARK * c.largeParks + world.festivalBonus + KNOBS.CAP_KNOWLEDGE * (c.K || 0) - KNOBS.CAM_CAP * (c.watchedShare || 0)) * (1 + KNOBS.CAP_H_GAIN * c.H);
+  const monument = world.greatWork ? WORK_STAGES[world.greatWork.stage].cap : 0;
+  return (KNOBS.CAP_BASE + KNOBS.CAP_PARK * c.parks + KNOBS.CAP_LARGE_PARK * c.largeParks + world.festivalBonus + KNOBS.CAP_KNOWLEDGE * (c.K || 0) - KNOBS.CAM_CAP * (c.watchedShare || 0)) * (1 + KNOBS.CAP_H_GAIN * c.H) + monument;
 }
 
 /** The breakdown for the current state WITHOUT advancing the valves (a loaded city, a rate change while paused). */

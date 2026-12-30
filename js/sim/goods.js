@@ -2,6 +2,7 @@
 // month's receipts survive a save. All routing and reports are derived.
 import { CIVIC, ZONE, isPart, sideOf, siteTiles, jobsOf, civicAnchorOf } from "./world.js";
 import { KNOBS } from "./rules.js";
+import { deliverMaterials, materialsWanted } from "./great-work.js";
 import { crossable } from "./reach.js";
 import { driveable } from "./refuse.js";
 import { freightDrive } from "./rail-fleet.js";
@@ -108,6 +109,22 @@ export function exportDemand(w,yards) {
   return boost;
 }
 
+// A waybill owns one consignment until it reaches the gate. The public
+// account charges for materials as the crew uses them. A returning truck
+// has already unloaded and must not appear among incoming consignments.
+export function worksDeliveryInfo(w) {
+  const info={incoming:0,trucks:0,porters:0,delayed:0};
+  if (!w.greatWork) return info;
+  for (const r of w.goods.runs) {
+    if (r.mode!=="works" || r.delivered || r.target!==w.greatWork.site) continue;
+    info.incoming+=r.amount;
+    if (r.kind==="walk") info.porters++;
+    else info.trucks++;
+    if (r.delay) info.delayed++;
+  }
+  return info;
+}
+
 // A truck has to use both public gates of a rail yard. Its seven
 // internal lane tiles belong to that yard, never to the public graph.
 export function goodsRouteOpen(w,r) {
@@ -119,6 +136,8 @@ export function goodsRouteOpen(w,r) {
       if (!outsideConnected(w,r.target) || !freightDrive(w,r.target)?.open) return false;
     } else if (r.mode==="road") {
       if (r.target!==roadExit(w)) return false;
+    } else if (r.mode==="works") {
+      if (w.greatWork?.site!==r.target || w.greatWork.stage>=6) return false;
     } else if (r.mode!=="collect" && !store(w,r.target)) return false;
   }
   for (let k=0;k<r.path.length;k++) {
@@ -250,6 +269,7 @@ function arrive(w,city,totals) {
           totals.railExports+=r.amount;
           totals.yards[r.target]=(totals.yards[r.target]||0)+r.amount;
         } else if (r.mode==="road") totals.roadExports+=r.amount;
+        else if (r.mode==="works") refund(r.amount-deliverMaterials(w,r.amount));
         else if (r.mode==="collect") {
           const hub=city.hubs.get(r.hub);
           const count=Math.min(r.amount,hub.capacity-hub.stock);
@@ -274,6 +294,9 @@ function shipments(w,city,runs) {
     reserve(r.target,r.amount);
     for (const s of r.stops||[]) if (!s.done) reserve(s.target,s.amount);
   }
+  const site=w.greatWork?.site;
+  const wanted=site!=null && siteOpen(w,site) ? materialsWanted(w) : 0;
+  const needed=()=>Math.max(0,wanted-(booked.get(site)||0));
   const room=(i,s)=>s.capacity-s.stock-(booked.get(i)||0);
   const months=(i,s)=>(s.stock+(booked.get(i)||0))/s.monthly;
   const ready=([i,s])=>s.open && months(i,s)<4;
@@ -311,7 +334,7 @@ function shipments(w,city,runs) {
     const {hub,h,map,load}=group;
     const origin=source===hub ? h : sources.get(source);
     const shop=shops.get(target);
-    const capacity=shop ? room(target,shop) : mode==="collect" ? room(hub,h) : load;
+    const capacity=shop ? room(target,shop) : mode==="collect" ? room(hub,h) : mode==="works" ? needed() : load;
     const quantity=Math.min(available(origin),load,capacity);
     if (!quantity) return false;
     const trip=goodsTrip(w,map,source,target);
@@ -333,7 +356,7 @@ function shipments(w,city,runs) {
       }
     }
     origin.stock-=quantity+stops.reduce((a,s)=>a+s.amount,0);
-    if (shop || mode==="collect") reserve(target,quantity);
+    if (shop || mode==="collect" || mode==="works") reserve(target,quantity);
     runs.push({kind:h.kind,hub,source,target,mode,amount:quantity,
       path:trip.path,pickup:trip.pickup,drop:trip.drop,progress:0,delivered:false,
       ...(stops.length ? {stops} : {})});
@@ -423,6 +446,41 @@ function shipments(w,city,runs) {
       path,pickup:0,drop:path.length-1,progress:0,delivered:false});
   }
 
+  // Supply the works after shop orders but before exporting the surplus.
+  // One turn per free haulier. Reserve the full load when it leaves the
+  // district and count it once against the shared site stockpile.
+  if (needed()) {
+    for (const g of routes) {
+      if (!needed()) break;
+      if (!g.free || !g.map.lots.has(site)) continue;
+      const suppliers=g.districts.get(g.district(site)) || [];
+      const orders=suppliers.filter(([,s])=>available(s))
+        .sort(([a,x],[b,y])=>Math.min(y.stock,g.load)-Math.min(x.stock,g.load) || g.map.lots.get(a)-g.map.lots.get(b));
+      if (g.h.stock) truck(g,g.hub,site,"works");
+      for (const [source] of orders) {
+        if (!g.free || !needed()) break;
+        truck(g,source,site,"works");
+      }
+    }
+    // Small nearby workshops can also send handcarts. Search once from
+    // all 169 tiles, and keep the same ten-step limit as retail orders.
+    if (needed() && porters.size<suppliers) {
+      const map=goodsMap(w,site,KNOBS.WALK_GOODS);
+      for (const source of map.lots.keys()) {
+        if (!needed()) break;
+        const producer=sources.get(source);
+        if (!available(producer) || porters.has(source)) continue;
+        const path=goodsPath(map,source)?.reverse();
+        if (!path || path.length-1+gap(source,path[0])+gap(site,path.at(-1))>KNOBS.WALK_GOODS) continue;
+        const amount=Math.min(3,needed(),producer.stock);
+        producer.stock-=amount;
+        reserve(site,amount);
+        runs.push({kind:"walk",hub:-1,source,target:site,mode:"works",amount,
+          path,pickup:0,drop:path.length-1,progress:0,delivered:false});
+      }
+    }
+  }
+
   // Local shops have first call on output. Keep a warehouse buffer
   // before offering excess at the rail dock or the outside road.
   const edge=roadExit(w);
@@ -489,8 +547,8 @@ export function readGoods(w,data) {
   for (const r of data.runs) {
     valid(record(r) && integer(r.source) && integer(r.target) &&
       ["delivery","warehouse","walk"].includes(r.kind) &&
-      (r.kind==="walk" ? r.hub===-1 && r.mode==="walk" :
-        integer(r.hub) && ["shop","supply","rail","road","collect"].includes(r.mode)) &&
+      (r.kind==="walk" ? r.hub===-1 && (r.mode==="walk" || r.mode==="works") :
+        integer(r.hub) && ["shop","supply","rail","road","collect","works"].includes(r.mode)) &&
       Array.isArray(r.path) && r.path.length && r.path.length<=3*n+8 &&
       integer(r.pickup,r.path.length) && integer(r.drop,r.path.length) && r.pickup<=r.drop &&
       typeof r.delivered==="boolean" && Number.isFinite(r.progress) && Number.isFinite(r.next) &&

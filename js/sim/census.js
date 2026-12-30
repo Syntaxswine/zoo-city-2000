@@ -153,6 +153,7 @@ export function census(world) {
   let Jc = 0;
   let Ji = 0;
   let Jm = 0;
+  let Jg = 0;
   let markets = 0;
   let centres = 0;
   let maxDread = 0;
@@ -208,7 +209,8 @@ export function census(world) {
     if (jobs) {
       J += jobs;
       const jz = jobZone(world, i);
-      if (jz === ZONE.C) Jc += jobs;
+      if (world.civic[i] === CIVIC.GREAT_WORK) Jg += jobs;
+      else if (jz === ZONE.C) Jc += jobs;
       else if (jz === ZONE.M) Jm += jobs;
       else Ji += jobs;
     }
@@ -292,7 +294,7 @@ export function census(world) {
   }
   const K = knowledgeN ? knowledgeSum / knowledgeN : 0;
   return {
-    P, W, J, Jc, Ji, Jm, F, U, Lab,
+    P, W, J, Jc, Ji, Jm, Jg, F, U, Lab,
     // knowledge and culture (SPEC §9e)
     libraries, universities, galleries, amphitheaters, knowledgeNoRoad, cultureNoRoad,
     K, knowledgeN, cultureServed, cultureShare: knowledgeN ? cultureServed / knowledgeN : 0, cultureMean: knowledgeN ? cultureSum / knowledgeN : 0,

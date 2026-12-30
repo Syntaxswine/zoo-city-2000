@@ -7,7 +7,8 @@ import { doorSearch, passable } from "./fields.js";
 import { crossable } from "./reach.js";
 
 export const parkCapacity = (world,i) => world.civic[i] === CIVIC.PARK ? KNOBS.PARK_GUESTS
-  : world.civic[i] === CIVIC.LARGE_PARK ? KNOBS.LARGE_PARK_GUESTS : 0;
+  : world.civic[i] === CIVIC.LARGE_PARK ? KNOBS.LARGE_PARK_GUESTS
+  : world.greatWork?.site===i ? KNOBS.LARGE_PARK_GUESTS*world.greatWork.stage : 0;
 export const parkMood = months => Math.ceil((months || 0) * KNOBS.PARK_MOOD / KNOBS.PARK_MONTHS);
 export const stayLength = () => KNOBS.PARK_STAY + 2; // walk in, linger, walk out
 
@@ -19,12 +20,13 @@ const CHOICES = 3;
 function network(world) {
   const { w, h, civic, terrain, rail, wall, tier } = world;
   let net = networks.get(world);
-  if (net && net.tick === world.tick && net.revision === world._roadRevision && net.edits === world.log.length && net.epoch === world._commercialEpoch) return net;
+  const sections=world.greatWork?.stage||0;
+  if (net && net.sections===sections && net.tick === world.tick && net.revision === world._roadRevision && net.edits === world.log.length && net.epoch === world._commercialEpoch) return net;
   const previous = net;
-  net = { tick: world.tick, revision: world._roadRevision, edits: world.log.length, epoch: world._commercialEpoch, homes:new Map(),
+  net = { sections, tick: world.tick, revision: world._roadRevision, edits: world.log.length, epoch: world._commercialEpoch, homes:new Map(),
     sellers:new Set((world.street?.sellers || []).map(s=>s.id)) };
   networks.set(world,net);
-  if (!civic.includes(CIVIC.PARK) && !civic.includes(CIVIC.LARGE_PARK)) return net;
+  if (!sections && !civic.includes(CIVIC.PARK) && !civic.includes(CIVIC.LARGE_PARK)) return net;
   const n = w*h;
   // Recycle the flood buffers. Every pointer read below was written by
   // this flood, so only the ownership sentinel needs clearing.

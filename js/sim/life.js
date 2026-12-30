@@ -5,6 +5,7 @@
 // departed ids through the permanent shorthand archive.
 
 import { legacyOf, personName } from "./legacy.js";
+import { WORK_STAGES } from "./great-work.js";
 
 export const LIFE_MAX = 12;
 export const DEATHS_MAX = 256;
@@ -29,6 +30,7 @@ export const KIND = Object.freeze({
   LOST_CHILD: 16,
   BURGLED: 17,
   WED: 18, // SPEC §7.2 (2026-09-07): the arg is the partner's id; one chapter on each
+  GREAT_WORK: 19, // lower six bits name the sections this resident built
 });
 
 const KIND_IDS = new Set(Object.values(KIND));
@@ -41,7 +43,15 @@ export function remember(world, c, kind, arg = null) {
   c.life.push([world.tick, id, arg]);
   // The origin and the first chapter stay; the other ten slots are a rolling
   // window. slice also normalises an overlong life loaded from a hand-edited save.
-  if (c.life.length > LIFE_MAX) c.life = [...c.life.slice(0, 2), ...c.life.slice(2).slice(-(LIFE_MAX - 2))];
+  if (c.life.length > LIFE_MAX) {
+    const tail = c.life.slice(2);
+    // Protect the dedication like the origin. One record grows with
+    // the worker, even after the monument is demolished.
+    const saved = tail.findLast(e => e[1] === KIND.GREAT_WORK);
+    const latest = tail.slice(-(LIFE_MAX - 2));
+    if (saved && !latest.includes(saved)) latest[0] = saved;
+    c.life = [...c.life.slice(0, 2), ...latest];
+  }
   if (!world.lifeEvents) world.lifeEvents = [];
   world.lifeEvents.push({ id: c.id, kind: id, arg });
 }
@@ -90,6 +100,12 @@ export function lifeLines(world, c) {
       case KIND.LOST_CHILD: lines.push(`Lost ${nameById(world, arg)} to the market in ${year}.`); break;
       case KIND.BURGLED: lines.push(`Burgled at ${lotNow(world, arg)} in ${year}.`); break;
       case KIND.WED: lines.push(`Married ${nameById(world, arg)} in ${year}.`); break;
+      case KIND.GREAT_WORK: {
+        const names = WORK_STAGES.slice(1).filter((_, k) => arg & (1 << k)).map(s => s.name === WORK_STAGES[1].name ? "Western Steps" : s.name.toLowerCase());
+        const sections = names.length > 2 ? names[0] + " and " + (names.length - 1) + " other sections" : names.join(" and the ");
+        lines.push(`Joined the Great Work in ${year} and helped build the ${sections || "monument"}.`);
+        break;
+      }
     }
   }
   return lines;

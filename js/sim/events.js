@@ -394,6 +394,7 @@ export const EVENT_TITLES = Object.freeze({
   killing: "Killing", fear: "Killing (the fear)", burglary: "Burglary", arrest: "Arrest", cold: "File closed cold", home: "Home from the centre", released: "Released from the cells",
   exonerated: "Exonerated", namedMood: "Exonerated (the town)", raid: "Raid", greensLeague: "The Greens' League", greensMood: "The Greens' League (the march)", licence: "The Butchers' licence",
   mansion: "A mansion rises", estate: "The estate",
+  greatWork: "The Great Work",
 });
 export const eventTitle = (id) => EVENT_TITLES[id] || id;
 
@@ -419,6 +420,7 @@ const NEWS_EXTRA = Object.freeze([
   ["cold", "COLD", "bad", true, "crime"], ["saved", "SAVED", "good", true], ["landmark", "LANDMARK", "good", true],
   ["identified", "IDENTIFIED", "good", true, "crime"],
   ["mansion", "MANSION", "good", true], ["estate", "THE ESTATE", "good", true], // wealth and class (SPEC §9f)
+  ["greatWork", "GREAT WORK", "good", true],
   ["emptyHooks", "EMPTY HOOKS", "bad", true], ["market", "THE MARKET", "good", false], ["street", "THE STREET", "bad", true, "crime"],
   ["bought", "BOUGHT", "bad", false], ["pen", "THE PEN", "bad", false], ["trespass", "TRESPASS", "bad", false, "crime"],
   ["cold-file", "The file", "bad", false, "crime"],

@@ -50,6 +50,34 @@ export function temperOf(c) {
   return Math.floor((u < 0 ? u + 1 : u) * TEMPER_COUNT) % TEMPER_COUNT;
 }
 export const temperName = (c) => TEMPERS[temperOf(c)].name;
+
+// Keep the same opinion on the card and in the street. These asides
+// reflect actual work, the budget and a resident's own temperament.
+export function greatWorkThought(world, c) {
+  const p=world?.greatWork;
+  if (!p || !c || c.dead) return null;
+  const veteran=p.roll[c.id];
+  if (c.job===p.site) {
+    if (!p.stage) return "I’m laying the Western Steps";
+    if (p.stage===5) return "I can see home from the crown";
+    return veteran?.months>=12 ? "A year of stone under my paws" : "The works pay my rent";
+  }
+  if (veteran) {
+    if (p.paused && c.job<0) return "I miss the sound of hammers";
+    if (veteran.parts&1) return "I helped lay the Western Steps";
+    if (veteran.parts&32) return "I put a stone in the crown";
+    return "I know which stones are mine";
+  }
+  const type=TEMPERS[temperOf(c)].id;
+  if (p.stage===6) {
+    if (type==="dreamer" || type==="joiner") return "Our skyline has a crown";
+    if (type==="grumbler") return "At last, a quiet morning";
+  } else if (type==="miser" && !p.paused) return "Those stones cost a fortune";
+  else if (type==="grumbler" && !p.paused) return "I’d sooner mend the roads";
+  else if (type==="dreamer") return "Will my cubs see it finished?";
+  else if (type==="tinkerer" && p.stage>=3) return "How do they lift the water?";
+  return null;
+}
 /** "a Grumbler", "an Idler" — the name with its article, for a line of prose. */
 export const withArticle = (name) => `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
 export const aTemper = (c) => withArticle(temperName(c));

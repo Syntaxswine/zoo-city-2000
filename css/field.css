@@ -311,6 +311,68 @@ button.tool .label:empty { display: none; }
 #card { padding: 0 3px 10px 0; }
 #card > div + div { margin-top: 6px; }
 #card .head b { font: bold 17px/1.25 var(--display); }
+
+/* The construction ledger stays attached to the map, with the current
+   section and funding controls above the longer lists and accounts. */
+#inspection.pinned.monument { flex-basis: min(72%, 540px); }
+.work-notice {
+  position: relative; display: grid; text-align: left; width: 100%; gap: 2px;
+  padding: 7px 22px 7px 10px; margin-top: 10px; color: var(--deep);
+  background: #fffaf0; border-left: 4px solid #b77b2f;
+}
+.work-notice::after { content: "›"; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font: bold 21px var(--display); }
+.work-notice span { font: 12px/1.35 var(--sans); }
+.work-panel { font-size: 13px; line-height: 1.35; }
+.work-panel button { padding: 5px 7px; font-size: 12px; min-height: 32px; }
+.work-line { display: flex; align-items: center; justify-content: space-between; gap: 4px 9px; }
+.work-line > :last-child { flex: none; }
+.work-hero {
+  padding: 9px 11px; background: var(--deep); color: #fffae8;
+  border-top: 3px double var(--gold); border-radius: 2px;
+}
+.work-hero strong { font: 700 17px/1.25 var(--display); }
+.work-hero .work-line:first-child { flex-wrap: wrap; padding-bottom: 5px; }
+.work-hero .work-line:first-child span { color: #ffdc8f; font-weight: 700; }
+.work-hero .work-line + .work-line { font-size: 12px; }
+.work-hero .work-total { font-size: 12px; color: #f6eacf; }
+.work-track { background: #44665e; height: 5px; margin: 6px 0; }
+.work-track > div { background: var(--gold); height: 100%; }
+#inspection:not(.pinned) .work-hero { padding: 4px 8px; }
+#inspection:not(.pinned) .work-hero .work-line:first-child { padding-bottom: 1px; }
+#inspection:not(.pinned) .work-track { height: 3px; margin: 3px 0 0; }
+#inspection:not(.pinned) .work-total { display: none; }
+.work-tabs, .work-budgets { display: grid; gap: 3px; margin: 6px 0; }
+.work-tabs { grid-template-columns: .7fr 1fr 1fr; }
+.work-budgets { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.work-panel button[aria-pressed=true] { background: var(--accent); color: #fff9df; border-color: var(--deep); }
+.work-panel button.work-pause { color: #75410f; border-color: #cc9d61; background: #fff2d1; }
+.work-panel .work-warning { border-left: 3px solid #b77b2f; background: #fff1d4; color: #723813; padding: 5px 8px; }
+.work-site > div + div { margin-top: 7px; }
+.work-facts { display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px 0; background: #fff9e8; border: 1px solid var(--border); }
+.work-facts > div { padding: 0 6px; display: grid; gap: 2px; text-align: center; }
+.work-facts > div + div { border-left: 1px solid var(--border); }
+.work-facts span { font-size: 12px; color: var(--dim); }
+.work-facts strong { font-size: 15px; color: var(--deep); }
+.work-pace { font-weight: 600; }
+.work-panel .dim, .work-account, .work-credit small, .work-name small { font-size: 12px; color: var(--dim); }
+.work-live { border-block: 1px solid var(--border); padding: 6px 0; color: var(--accent); font-weight: 700; }
+.work-stages { padding: 0; margin: 7px 0; list-style: none; }
+.work-stages li { position: relative; border-left: 2px solid var(--border); margin-left: 6px; padding: 4px 0 7px 14px; font-size: 12px; }
+.work-stages li::before {
+  content: ""; position: absolute; top: 9px; left: -5px; transform: rotate(45deg);
+  width: 8px; height: 8px; background: var(--panel); border: 1px solid #917f5f;
+}
+.work-stages .work-line b { font-size: 13px; }
+.work-stages li.open { border-color: var(--accent); color: var(--accent); }
+.work-stages li.open::before { background: var(--accent); border-color: var(--accent); }
+.work-stages li.building { color: var(--warn); }
+.work-stages li.building::before { background: var(--gold); border-color: var(--warn); }
+.work-name { padding-bottom: 5px; border-block-end: 1px dotted var(--border); }
+.work-name button.personlink { text-align: left; overflow-wrap: anywhere; }
+.work-credit { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 6px 8px; background: #fff9e8; border-left: 3px solid #b77b2f; }
+.work-credit button { justify-self: start; color: var(--accent); padding: 2px 0; border: 0; background: transparent; text-decoration: underline; }
+.work-credit div, .work-credit small { grid-column: 1/-1; }
+@media (pointer: coarse) { .work-panel button, .work-credit button { min-height: 40px; } }
 #card .market-stage { color: var(--dim); margin-top: 2px; }
 #card .market-stock {
   display: grid; grid-template-columns: 1fr 1fr;

@@ -40,7 +40,7 @@ export function goodsScope(w, tile, proposal = null, pinned = false) {
   const kind = proposal || KIND_OF_CIVIC[w.civic[site]];
   const hub = HUBS[kind], yard = kind === "freightYard";
   // Lots get a route when pinned, leaving ordinary inspection uncluttered.
-  if (!hub && !yard && !(pinned && (w.road[site] || kind === "farm" ||
+  if (!hub && !yard && !(pinned && (w.road[site] || kind === "farm" || kind === "greatWork" ||
       (w.tier[site] && (w.zone[site] === ZONE.C || w.zone[site] === ZONE.I))))) return null;
   const report = goodsReport(w);
   const slot = proposal ? "preview" : "inspection";
@@ -51,7 +51,7 @@ export function goodsScope(w, tile, proposal = null, pinned = false) {
   const runs = [];
   if (!proposal) {
     for (const r of w.goods.runs) {
-      if (r.kind === "walk") continue;
+      if (r.kind === "walk" && !(kind === "greatWork" && r.mode === "works")) continue;
       const matches = r.hub === site || r.source === site || r.target === site ||
         r.stops?.some(s => s.target === site) || (w.road[site] && r.path.includes(site));
       if (matches && goodsRouteOpen(w, r)) runs.push(r);

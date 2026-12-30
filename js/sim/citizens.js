@@ -11,6 +11,7 @@ import { addCamp } from "./camps.js";
 import { KNOBS } from "./rules.js";
 import { treeMood } from "./walks.js";
 import { parkMood } from "./parks.js";
+import { greatWorkMonth, WORK_STAGES } from "./great-work.js";
 import { SPECIES, SPECIES_BY_ID, NAME_PARTS, affinity, ARRIVING, PREY_OF, DIET_OF, isPredatorOf, isPredPrey, admits } from "./species.js";
 import { temperOf, compat } from "./temper.js";
 import { computeInfrastructure, medicalLifespanModifier } from "./progression.js";
@@ -158,7 +159,10 @@ export function releaseJob(world, c) {
   c.job = -1;
   c.path = null;
   c.hired = -1;
-  remember(world, c, KIND.LOST_JOB, lot);
+  // A temporary crew member can leave for a permanent job this month.
+  // Their biography keeps the section they built instead of repeated
+  // dismissal notices whenever the project changes pace.
+  if (world.civic[lot] !== CIVIC.GREAT_WORK) remember(world, c, KIND.LOST_JOB, lot);
 }
 
 // ---------------------------------------------------------------------------
@@ -971,6 +975,7 @@ export function citizensTick(world, cen, dem) {
 
   // 4. Job search (≤ 64 per tick, id order, rotating start). Stale paths first.
   jobSearch(world, out);
+  if (world.greatWork) out.workNotices = greatWorkMonth(world);
 
   // 5. Arrivals (or campers), the scout.
   const food = world.flags.campaign ? computeInfrastructure(world).food : Infinity;
@@ -1219,6 +1224,7 @@ export function moodTerms(world, c, context = moodContext(world)) {
   const sp = SPECIES_BY_ID[c.species];
   const diet = DIET_OF[c.species];
   const terms = [{ code: "BASE", value: 50 }];
+  if (world.greatWork?.stage) terms.push({ code: "GREAT_WORK", value: WORK_STAGES[world.greatWork.stage].mood });
   if (c.job >= 0) terms.push({ code: "JOB", value: 15 });
   if (isWorker(world, c) && c.job < 0) terms.push({ code: "NO_JOB", value: -20 });
 
@@ -1419,15 +1425,17 @@ function jobSearch(world, out) {
   for (let k = 0; k < N && searches < KNOBS.JOB_SEARCHES; k++) {
     const c = cs[(start + k) % N];
     looked = k + 1;
-    if (c.dead || c.home < 0 || c.job >= 0 || !isWorker(world, c)) continue;
+    const temporary = c.job === world.greatWork?.site;
+    if (c.dead || c.home < 0 || (c.job >= 0 && !temporary) || !isWorker(world, c)) continue;
     searches++;
     const doors = walkDoorsOf(world, c.home);
-    if (!doors.length) { c.jobless++; continue; }
+    if (!doors.length) { if (!temporary) c.jobless++; continue; }
     const sp = SPECIES_BY_ID[c.species];
     // Dial from EVERY door of the home, up to COMMUTE_MAX, scoring open jobs as
     // we reach them: the animal leaves by whichever side its work is on.
     const best = searchJob(world, doors, sp, openByDoor, world.rng);
     if (best) {
+      if (temporary) releaseJob(world, c);
       c.job = best.lot;
       c.hired = world.tick;
       c.path = best.path;
@@ -1443,7 +1451,7 @@ function jobSearch(world, out) {
           if (!l.length) openByDoor.delete(dd);
         }
       }
-    } else {
+    } else if (!temporary) {
       c.jobless++;
     }
   }

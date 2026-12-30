@@ -13,6 +13,14 @@ function shade(w, i) {
   if (w.footpath[i]) return 0xc68a49;
   if (w.rail[i] || w.wall[i]) return 0x3d433c;
   if (w.terrain[i] === TERRAIN.WATER || w.flooded[i]) return 0x4b929e;
+  if (w.civic[i] === CIVIC.GREAT_WORK || w.civic[i]===CIVIC.GREAT_WORK_PART) {
+    const p=w.civic[i]===CIVIC.GREAT_WORK ? 0 : w.civicSize[i];
+    const x=Math.abs(p%13-6), y=Math.abs(Math.floor(p/13)-6);
+    if (x===6 || y===6) return 0x593d29;
+    if (x<=1 && y<=1) return w.greatWork.stage===6 ? 0xffefbb : 0x654132;
+    if (x<=1 || y<=1) return 0xf1bd65;
+    return w.greatWork.stage>=2 ? 0x226b5c : 0xb07749;
+  }
   if (w.civic[i]) return w.civic[i] <= CIVIC.LARGE_PARK_PART ? 0x377658 : 0x864e43;
   if (w.zone[i] === ZONE.R) return 0x38624a;
   if (w.zone[i] === ZONE.C) return 0x335a86;

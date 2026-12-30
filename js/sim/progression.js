@@ -11,7 +11,7 @@ export const CHAPTERS = Object.freeze([
   { name: "The Town", target: 400, story: "The settlement earns its name. Shops, workshops, police and cemeteries open; better tools and storage double each farm's harvest." },
   { name: "The City", target: 800, story: "Survival becomes civic life. Doctors’ offices, libraries, galleries, parks, zoos, pacification centres and high density are available. Irrigation doubles farm capacity." },
   { name: "The Sanitation Crisis", target: 1200, story: "Set a city dump away from homes. Connect it by road to neighborhood garbage depots. Trucks have six months before the backlog starts. Hospitals open and farm capacity doubles." },
-  { name: "The Metropolis", target: null, story: "The river city has learned to care for itself. Every tool is available, and mechanized farms support 400 villagers each. Its future is yours." },
+  { name: "The Metropolis", target: null, story: "The river city has learned to care for itself. Mechanized farms support 400 villagers each. All tools are available, including the Great Work, a monument built by generations of residents." },
 ]);
 // Anything absent here waits for the Metropolis (chapter 5). Trees, walls and Use are land tools, not civic
 // progression, so they open with the road (hostile review 2026-09-13: the U key read "Unlocks in Chapter 5").

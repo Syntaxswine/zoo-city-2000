@@ -78,6 +78,17 @@ export function paintedPlan(source, scale) {
   return surfaceDetail(foundryDetail(avenue(detailed, scale), scale),scale);
 }
 
+// One byte per projection pixel is enough to tell a visiting animal on
+// the far path from the terrace or tower between it and the camera.
+// Retain one unscaled relief per direction and stage, shared by day/night.
+const reliefMaps=new WeakMap();
+export function workHeight(sprite,x,y) {
+  const map=reliefMaps.get(sprite);
+  if (!map) return 0;
+  const a=Math.round(x)+map.ox, b=Math.round(y)+map.oy;
+  return a<0 || b<0 || a>=map.w || b>=map.h ? 0 : map.data[a+b*map.w];
+}
+
 export function paintArchitecture(sprite, scale, tint, dusk = 0) {
   const source = RECIPES.get(sprite);
   const plan = paintedPlan(source, scale);
@@ -86,6 +97,14 @@ export function paintArchitecture(sprite, scale, tint, dusk = 0) {
   const seed = source.name.split("-people-")[0].split("").reduce((s,k)=>Math.imul(s,31)+k.charCodeAt(0)|0,0);
   const phase = (seed>>>9) & 255;
   const sun = 1 - dusk*.72;
+  const work = sprite.tags.includes("great-work");
+  const stage=work ? Number(sprite.name.split("-")[2].split("@")[0]) : 0;
+  if (work && !reliefMaps.has(sprite)) {
+    const width=Math.ceil(w/scale), height=Math.ceil(h/scale), data=new Uint8ClampedArray(width*height);
+    for (let y=0;y<h;y+=scale) for (let x=0;x<w;x+=scale)
+      data[(y/scale)*width+x/scale]=(zbuf[y*w+x]-(y-oy)/scale)/3;
+    reliefMaps.set(sprite,{w:width,h:height,data,ox:Math.round(anchor[0]/scale),oy:Math.round(anchor[1]/scale)});
+  }
   // Farms have no shopfront uplights. Only the barn glass emits light.
   const uplight = !sprite.tags.includes("farm");
   const windows = dusk ? new Uint8Array(w*h) : null;
@@ -187,15 +206,31 @@ export function paintArchitecture(sprite, scale, tint, dusk = 0) {
     warmth+=(exposure*13+dir*12)*sun;
     cool+=(!left && !roof ? 7:0)+under*24+dusk*8;
     relief+=(chalk*(material?1.12:.23)+fleck(x,y)*5)*(.8+.2*sun);
+    // Lower limestone has seen many more winters than the newest work.
+    // The highest stone figures and lanterns catch amber floodlights.
+    let beacon=0;
+    if (work) {
+      const weather=clamp((stage-1-c/33)*.22);
+      if (material===3) {
+        factor*=1-weather*(.09+.0025*chalk);
+        warmth+=4*weather;
+        if (height>3 && !roof) relief-=weather*5*clamp(2-bottom);
+      }
+      if (dusk && c>82 && (material===3 || material===5)) {
+        const crown=stage===6 && c>=162 && material===3 && box.faces.trace;
+        beacon=dusk*(crown ? .49+.45*dir+.11*clamp((196-c)/20) :
+          (.035+.24*clamp((c-86)/58))*(roof?.42:1));
+      }
+    }
     const emit=key==="-" && dusk>.1;
     const r=rgb[0]*factor+relief+warmth;
     const g=rgb[1]*factor+relief+warmth*.52+cool*.42;
     const blue=rgb[2]*factor+relief*.92+cool-warmth*.08;
     // Shops spill amber light onto their own piers. Setback towers have
     // separate uplights around their bases, fading up the shaft.
-    const lamp = uplight && dusk && !emit && !roof ?
+    const lamp = beacon + (uplight && dusk && !emit && !roof ?
       dusk * (left?1:.57) * (clamp(1-c/14)*.76 + (box.faces.uplit ?
-        clamp(1-bottom/24) * (.62 + .38*Math.cos(2.8*local)) : 0)) : 0;
+        clamp(1-bottom/24) * (.62 + .38*Math.cos(2.8*local)) : 0)) : 0);
     data[j]=r*(emit?1:1-.55*dusk)+lamp*121;
     data[j+1]=g*(emit?.87:1-.54*dusk)+lamp*62;
     data[j+2]=blue*(emit?.8:1-.46*dusk)+lamp*23;

@@ -46,6 +46,8 @@ import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
 import { yardPanel } from "./rail-panel.js";
+import { greatWorkPanel, greatWorkCredit, workNotice, duration } from "./great-work-panel.js";
+import { DEFAULT_BUDGET, WORK_STAGES, WORK_BUDGETS, capacityAt, greatWorkInfo } from "./sim/great-work.js";
 import { freightDrive } from "./sim/rail-fleet.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
 // Each species' census bar is drawn in its COAT — the art's table, not the sim's.
@@ -61,7 +63,7 @@ import { hallAnchor, hallStock, hallYear, hallCapacity, penCapacity } from "./si
 import { needOf } from "./sim/needs.js";
 import { ACT, line as needLine } from "./sim/voice.js";
 import { lifeLines, memorial } from "./sim/life.js";
-import { temperOf, describeTemper } from "./sim/temper.js";
+import { temperOf, describeTemper, greatWorkThought } from "./sim/temper.js";
 import { legacyOf, decodeLegacy } from "./sim/legacy.js";
 import { starredNotices } from "./people.js";
 import { buildingAge } from "./sim/building-age.js";
@@ -112,6 +114,13 @@ export function createUI(app) {
   const atlas = $("#mini") && createAtlas(app);
   const dispatch = overview && aidPanel(true);
   if (dispatch) overview.insertBefore(dispatch.box, $("#atlas", overview));
+  let project;
+  const projectLink = el("button","work-notice");
+  projectLink.type = "button";
+  projectLink.title = "Visit The Great Work (!)";
+  projectLink.append(el("b"),el("span"));
+  projectLink.addEventListener("click",inspectGreatWork);
+  if (overview) overview.insertBefore(projectLink,$("#goal",overview));
   let incidentClocks = [];
   const expansion = $("#expansion");
   $("#expandMap")?.addEventListener("click", () => {
@@ -179,12 +188,14 @@ export function createUI(app) {
       ["camera network", fig.cams > 0 ? KNOBS.UPKEEP_CAM_NET : 0],
     ];
     const lines = raw.filter(([, v]) => v > 0).map(([name, v]) => [name, Math.round(v * k)]);
-    const sum = lines.reduce((s, l) => s + l[1], 0);
+    const sum = lines.reduce((s, l) => s + l[1], fig.greatWorkYr || 0);
     if (lines.length && sum !== fig.upkeepYr) {
       let big = lines[0];
       for (const l of lines) if (l[1] > big[1]) big = l;
       big[1] += fig.upkeepYr - sum;
     }
+    // The winter discount and its rounding apply only to ordinary upkeep.
+    if (fig.greatWorkYr) lines.push(["The Great Work · annual estimate",fig.greatWorkYr]);
     return { fig, winter, lines, net: fig.incomeYr + (fig.cutYr || 0) - fig.upkeepYr };
   }
 
@@ -377,6 +388,7 @@ export function createUI(app) {
       market: `3×3 beside a road · ${money(KNOBS.COST.market)} · H for Light or Heavy growth`,
       largeMarket: `9×9 beside a road · ${money(KNOBS.COST.largeMarket)} · Always Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space`,
       police: "Place a 3×3 station beside a road. Each station has one police car.",
+      greatWork: `13×13 beside a road · ${money(KNOBS.COST.greatWork)} · Up to ${money(DEFAULT_BUDGET)} a month`,
       elevatedRail: `${money(KNOBS.COST.elevatedRail)}/tile · Drag over roads · Align ends with ground rail for a ramp`,
       elevatedStation: `${money(KNOBS.COST.elevatedStation)} · Centre on three straight elevated tracks · Keep stairs clear`,
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
@@ -693,6 +705,16 @@ export function createUI(app) {
     updateHover(input.hoverInfo());
   }
 
+  function inspectGreatWork() {
+    const w=world();
+    if (!w.greatWork) return;
+    const mid=CIVIC_SIDE.greatWork >> 1;
+    inspectAt(w,w.greatWork.site+mid*(w.w+1));
+    drawers?.reports();
+    dom.card.scrollTop=0;
+    project?.focus();
+  }
+
   function aidPanel(summary) {
     const box = el("div", "aid");
     const title = el("div", "aid-title");
@@ -799,6 +821,7 @@ export function createUI(app) {
 
   function refreshOverview(w, c, population) {
     refreshAccidents(w);
+    workNotice(w,projectLink);
     const campaign = w.flags.campaign;
     const name = $("#cityName");
     name.textContent = app.cityName;
@@ -1117,7 +1140,7 @@ export function createUI(app) {
     const { runs } = scope;
     const queued = runs.filter(r => r.lag === 1).length;
     const delayed = runs.filter(r => r.delay > 0 && r.lag !== 1).length;
-    const purpose = { supply: "Shop", shop: "Shop", collect: "Warehouse", rail: "Rail export", road: "Road export" };
+    const purpose = { supply: "Shop", shop: "Shop", collect: "Warehouse", rail: "Rail export", road: "Road export", works:"Building materials" };
     const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
     const first = runs[0], stop = first.stops?.find(s => s.target === site);
     const route = first.delivered ? "Returning to " + xy(first.hub)
@@ -1658,6 +1681,7 @@ export function createUI(app) {
     const lines = [];
     const c = w.byId?.get(id);
     const kept = c ? null : legacyOf(w, id);
+    const credit = greatWorkCredit(w,id,el,inspectGreatWork);
     const head = el("div", "head");
     head.classList.add("personhead");
     if (c) {
@@ -1675,6 +1699,11 @@ export function createUI(app) {
       if (w.patients?.has(id)) {
         const call = aidReport(w).calls.find(c => c.id === id);
         if (call) lines.push(incidentPanel(w, call, null, pinned));
+      }
+      const thought = greatWorkThought(w,c);
+      if (credit) {
+        if (thought) credit.append(el("div","doing",`“${thought}.”`));
+        lines.push(credit);
       }
       lines.push(treeMeter(justSeen ? KNOBS.TREE_MONTHS : c.treeMonths || 0, justSeen));
       lines.push(parkMeter(w,c));
@@ -1711,6 +1740,7 @@ export function createUI(app) {
       if (c.centenary) activity.push("wears the centenary hat");
       lines.push(el("div", "doing", activity.join(" · ")));
       lines.push(el("div", "", cap(describeTemper(temperOf(c)))));
+      if (!credit && thought) lines.push(el("div","doing",`“${thought}.”`));
       const x = exposure(w, c);
       if (x.e) lines.push(el("div", "warn", `trespass: ${x.e} forbidden tile${x.e === 1 ? "" : "s"} on the commute — ${x.p ? `${Math.round(x.p * 100)}% a month under this cover` : "no police cover, no stop"}`));
       const friends = c.friends.map((f) => w.byId.get(f)).filter(Boolean);
@@ -1739,6 +1769,7 @@ export function createUI(app) {
       lines.push(head);
       if (app.starIds) lines.push(personActions(id, false));
       lines.push(el("div", "epitaph", target?.line || "This citizen has left the living city."));
+      if (credit) lines.push(credit);
       const bornYear = 2000 + Math.floor(kept.born / 12), endYear = 2000 + Math.floor(kept.end / 12);
       lines.push(el("div", "dim", `born ${bornYear} · record ended ${endYear} · origin ${kept.origin >= 0 ? `(${kept.origin % w.w},${(kept.origin / w.w) | 0})` : "unknown"} · last home ${kept.home >= 0 ? `(${kept.home % w.w},${(kept.home / w.w) | 0})` : "unknown"} · household ${kept.household}`));
       const distinctions = [[kept.native, "native"], [kept.fixed, "fixed"], [kept.centenary, "centenarian"], [kept.recorded, "recorded offence"], [kept.wrongful, "wrongfully arrested"], [kept.exonerated, "exonerated"]].filter(([yes]) => yes).map(([, text]) => text);
@@ -1806,6 +1837,7 @@ export function createUI(app) {
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
     // Keep focus on the pinned action through monthly updates.
     const actionSelector = document.activeElement?.classList?.contains("aid-jump") ? ".aid-jump"
+      : document.activeElement?.classList?.contains("work-return") ? ".work-return"
       : document.activeElement?.classList?.contains("rail-manage") ? ".rail-manage"
       : document.activeElement?.parentElement?.classList?.contains("market-pen") ? "summary"
       : info?.citizen != null ? ".btnrow button" : ".rail-panel button";
@@ -1813,13 +1845,26 @@ export function createUI(app) {
       ? Array.from(dom.card.querySelectorAll(actionSelector)).indexOf(document.activeElement) : -1;
     const expanded = samePin && $("details", dom.card)?.open;
     dom.card.dataset.pin = pinned ? key : "";
+    const monument = tile != null && w.greatWork && civicAnchorOf(w,tile)===w.greatWork.site;
     const inspection = $("#inspection");
     if (inspection) {
       inspection.classList.toggle("pinned", pinned);
+      inspection.classList.toggle("monument",!!monument);
       $("h3", inspection).textContent = pinned ? "Pinned" : "Inspector";
       $("#clearPin").hidden = !pinned;
     }
     incidentClocks = [];
+    if (monument) {
+      if (!project?.valid()) project = greatWorkPanel(app,el,personLink,()=>{
+        lastHoverKey="";
+        updateHover(app.input.hoverInfo());
+      });
+      project.refresh(pinned);
+      if (dom.card.firstElementChild !== project.root) dom.card.replaceChildren(project.root);
+      dom.card.scrollTop=scroll;
+      return;
+    }
+    if (!w.greatWork) project=null;
     dom.card.innerHTML = "";
     if (!info) {
       dom.card.append(el("div", "dim", "Hover for details. Use Inspect (I) to pin a lot or citizen."));
@@ -1953,6 +1998,15 @@ export function createUI(app) {
       el("p", "", `After ${KNOBS.PARK_STAY} months of rest, the visitor gains +${KNOBS.PARK_MOOD} mood. The bonus fades over ${KNOBS.PARK_MONTHS} months. Inspect a resident to see their visit.`),
       el("p", "", `Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
     body.append(greenery);
+    const work = el("details","guide");
+    const finish = WORK_STAGES.at(-1), high = WORK_BUDGETS.at(-1);
+    work.append(el("summary","","The Great Work (! or Shift+1)"),
+      el("p","",`Reserve a 13×13 site against a road in Parks & culture. One per city, available in Chapter 5 and free play. The ${money(KNOBS.COST.greatWork)} foundation includes 60 crates.`),
+      el("p","",`Residents still looking for work after ordinary hiring can join the crew. Each paid month adds one worker-month of progress. Each worker costs §1 per month. A crate covers four worker-months. After the starting stock, crates cost §2 when opened.`),
+      el("p","",`A full crew with steady supplies can finish in about ${duration(finish.threshold,capacityAt(DEFAULT_BUDGET))} at the ${money(DEFAULT_BUDGET)} monthly limit, or ${duration(finish.threshold,capacityAt(high))} at ${money(high)}. Inspect to change the limit. Pausing releases the crew and protects all progress for §1 a month.`),
+      el("p","",`Link a depot or warehouse by road. Producers within ${KNOBS.WALK_GOODS} steps can also send goods on foot. Shops get priority. Pin the site to follow active deliveries.`),
+      el("p","",`Each opening adds room for ${KNOBS.LARGE_PARK_GUESTS} visitors. The finished monument grants +${finish.mood} citywide mood and +${finish.cap.toLocaleString()} population capacity. Visit Milestones for opening dates and Dedications for the builders’ stories.`));
+    body.append(work);
     const works = el("details", "guide");
     works.append(el("summary", "", "Public works · roads, paths, waste & rail"),
       el("h3", "", "Roads and boulevards (5)"),
@@ -2097,14 +2151,19 @@ export function createUI(app) {
     if (fig.fm || fig.markets) tr(fig.licence ? `M (licensed): ${w.rates.C}% × 1.5 × ${fig.fm} jobs` : `M cut (grey, untaxed): §${KNOBS.CUT_PER_JOB} × ${fig.fm} jobs`, money(fig.licence ? mInc : fig.cutYr || 0));
     tr(`Upkeep / year${winter ? " (bear winter −20%)" : ""}`, money(fig.upkeepYr), "h");
     for (const [k, v] of lines) tr(k, money(v));
-    costs.append(table, el("p", "note", "Each month the city books one twelfth of the annual figures at that month’s rates."));
+    costs.append(table, el("p", "note", "Each month the city books one twelfth of ordinary annual costs and income at that month’s rates."));
+    if (w.greatWork) {
+      const project = greatWorkInfo(w);
+      const detail = project.next == null ? "Completed" : project.paused ? "Site protection · §1/month" : `Limit ${money(project.budget)}/month`;
+      costs.append(el("p","note",`The Great Work · ${detail}. Last month ${money(project.monthly)}. The annual estimate includes construction at its current pace. Only actual monthly costs are charged.`));
+    }
     body.append(costs);
     const history = el("details", "guide");
     history.append(el("summary", "", "Ledger since founding"));
     const led = el("table", "ledger");
     const lr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); led.append(r); };
     const hr = el("tr", "h"); hr.append(el("td", "", "Treasury"), el("td", "num", money(w.cash))); led.append(hr);
-    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "train crash clearance" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
+    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "train crash clearance" : k === "greatWork" ? "The Great Work" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
     history.append(led);
     body.append(history);
     if (w.ledger.cheat) history.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));
@@ -2163,6 +2222,15 @@ export function createUI(app) {
       tr("class at home (poverty · modest · affluent)", `${c.byClass[0]} · ${c.byClass[1]} · ${c.byClass[2]}`);
       if (c.byClass[1] || c.byClass[2]) tr(`R tax share by class (×${KNOBS.TAX_CLASS.join(" / ")})`, c.taxShareByClass.map((s) => `${Math.round(100 * s)}%`).join(" · "));
       if (c.affluentLots || c.mansions) tr("affluent addresses · mansions", `${c.affluentLots || 0} · ${c.mansions || 0}`);
+    }
+    if (w.greatWork) {
+      const info=greatWorkInfo(w);
+      heading("The Great Work");
+      tr("sections open",`${info.stage} / ${WORK_STAGES.length-1}`);
+      if (info.next != null) tr("crew / funded places",`${info.workers} / ${info.capacity}`);
+      tr("worker-months",`${info.progress.toLocaleString()} / ${info.total.toLocaleString()}`);
+      tr("builders credited",Object.keys(info.roll).length.toLocaleString());
+      if (info.stage) tr("mood · city capacity",`+${info.mood} · +${info.cap.toLocaleString()}`);
     }
     if (c.walls) tr("walls · tunnels", `${c.walls} · ${c.tunnels}`);
     if (c.railTiles || c.stations) {
@@ -2325,7 +2393,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "garbage" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }
@@ -2561,6 +2629,7 @@ export function createUI(app) {
   const modalOpen = () => !!(shortcuts && !shortcuts.hidden) || !dom.newcity.hidden || !dom.choice.hidden || !!(app.title && app.title.isOpen()) || !!(app.news && app.news.isOpen());
 
   function setWorld() {
+    project = null;
     inspectedScope = null;
     inspectedStation = null;
     incidentClocks = [];
@@ -2596,7 +2665,7 @@ export function createUI(app) {
   return {
     refresh, refreshLighting, onTick, setTool, setCost, flash, updateHover, showChoice, hideChoice, openNewCity,
     closeModals, modalOpen, setWorld, foundForm, savesPanel, savesList, portBox, openHelp,
-    dismissTransient, dismissDrawers: () => drawers?.dismiss(),
+    inspectGreatWork, dismissTransient, dismissDrawers: () => drawers?.dismiss(),
     positionAtlas: () => atlas?.position(),
     overrideCoverage() { automaticCoverage = false; },
     get coverageTool() { return automaticCoverage && !(app.camera.fit && (GREENERY[brush] || STATIONS[brush] || HUBS[brush])) ? brush : null; },

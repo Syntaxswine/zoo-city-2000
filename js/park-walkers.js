@@ -18,8 +18,6 @@ const facing = (dx,dy) => Math.abs(dx) > Math.abs(dy) ? dx>0 ? "se" : "nw" : dy>
 // segments on the actor, in world space, for both directions.
 function gardenWalk(world,w,v) {
   const ax = v.park%world.w, ay = Math.floor(v.park/world.w), scale = v.side/48;
-  const style = world.variant[v.park]%3;
-  const [x,y] = v.side===1 ? (style ? [33,35] : [24,24]) : places[style][v.slot];
   let tx = w.tx, ty = w.ty, length = 0;
   const parts = [];
   function via(a,b) {
@@ -30,6 +28,31 @@ function gardenWalk(world,w,v) {
     tx = nx; ty = ny;
     length += len;
   }
+  if (v.side===13) {
+    // Stay on the perimeter walk as construction moves up the hill.
+    // One slot maps to one resting place. The stroll follows the shorter
+    // arc, taking each corner in order instead of cutting through stone.
+    const inset=9.6/16, edge=v.side-2*inset, rim=v.side-inset;
+    const span=t=>Math.min(edge,Math.max(0,t-inset));
+    const ex=w.tx-ax, ey=w.ty-ay;
+    const entry=ey<inset ? span(ex) : ex>rim ? edge+span(ey) :
+      ey>rim ? 3*edge-span(ex) : 4*edge-span(ey);
+    const destination=((7*v.slot)%30+.5)*4*edge/30;
+    const delta=(destination-entry+6*edge)%(4*edge)-2*edge;
+    const go=t=>{
+      const s=(t+4*edge)%(4*edge);
+      const [dx,dy]=s<edge ? [s,0] : s<2*edge ? [edge,s-edge] : s<3*edge ? [3*edge-s,edge] : [0,4*edge-s];
+      via((dx+inset)/scale,(dy+inset)/scale);
+    };
+    go(entry);
+    const sign=delta>0 ? 1 : -1;
+    const next=delta>0 ? Math.floor(entry/edge)+1 : Math.ceil(entry/edge)-1;
+    for (let t=next*edge;sign*(entry+delta-t)>1e-6;t+=sign*edge) go(t);
+    go(destination);
+    return {parts,length};
+  }
+  const style = world.variant[v.park]%3;
+  const [x,y] = v.side===1 ? (style ? [33,35] : [24,24]) : places[style][v.slot];
   if (v.side>1) {
     const [cx,cy] = crossings[style];
     const fromSide = v.path.at(-2)%world.w !== v.entry%world.w;

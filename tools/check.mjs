@@ -4331,11 +4331,11 @@ function cameraJusticeWorld(){
     // nothing with it. Any other read is a rule growing a second copy.
     const ALLOWED = /roadDist: world\.roadDist\[i\], \/\/ this TILE's distance/;
     const offenders = [];
-    const served5 = [];
+    const servedModules = [];
     for (const f of readdirSync(simDir)) {
       if (!/\.js$/.test(f)) continue;
       const src = readFileSync(path.join(simDir, f), "utf8");
-      if (f !== "fields.js" && /import \{[^}]*\bserved\b[^}]*\} from "\.\/fields\.js"/.test(src)) served5.push(f);
+      if (f !== "fields.js" && /import \{[^}]*\bserved\b[^}]*\} from "\.\/fields\.js"/.test(src)) servedModules.push(f);
       if (f === "fields.js") continue;
       src.split("\n").forEach((lineTxt, k) => {
         if (!/roadDist\s*\[/.test(lineTxt)) return;
@@ -4379,14 +4379,10 @@ function cameraJusticeWorld(){
     const anyHasAccess = readdirSync(path.join(ROOT, "js"), { recursive: true })
       .filter((f) => typeof f === "string" && /\.js$/.test(f))
       .some((f) => /hasAccess/.test(readFileSync(path.join(ROOT, "js", f), "utf8")));
-    // FIVE, and the five are NAMED. The name used to say six and the
-    // assertion said ">= 5", so the number in the sentence was untested by
-    // construction - and it was wrong. An exact list fails in both directions:
-    // a module that stops asking, and a module that starts. (wealth.js does
-    // not ask: a mansion rises through lotScore, which has already asked.)
-    check("access: the OLD predicate is gone — `hasAccess` is nowhere under js/, and eight sim modules import `served`: blocks, census, events, goods-routes, justice, lots, police-actions and progression; ops uses shared touchesRoad placement",
-      !anyHasAccess && served5.join(" ") === "blocks.js census.js events.js goods-routes.js justice.js lots.js police-actions.js progression.js" && /touchesRoad/.test(readFileSync(path.join(ROOT,"js/sim/ops.js"),"utf8")),
-      `${served5.length} sim modules import served: ${served5.join(" ")}`);
+    // Check both directions. A new client of shared street access belongs here.
+    check("access: all nine clients use the shared served predicate, and ops uses touchesRoad for placement",
+      !anyHasAccess && servedModules.join(" ") === "blocks.js census.js events.js goods-routes.js great-work.js justice.js lots.js police-actions.js progression.js" && /touchesRoad/.test(readFileSync(path.join(ROOT,"js/sim/ops.js"),"utf8")),
+      `${servedModules.length} sim modules import served: ${servedModules.join(" ")}`);
   }
 
   // ---- the card says it ------------------------------------------------------
@@ -4843,8 +4839,28 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     KNOBS.CENTRE_BEDS = bedsBefore;
     for (const event of Y.lifeEvents) seen.add(event.kind);
   }
+  // The balanced mayor does not build a monument. Give a second town a
+  // real construction hire and collect the builder's first entry.
+  {
+    const { createHousehold, placeHousehold } = await import("../js/sim/citizens.js");
+    const { greatWorkMonth } = await import("../js/sim/great-work.js");
+    const { apply, roadL } = await import("../js/sim/ops.js");
+    const town = createWorld({ seed: "Stonecutters" });
+    town.terrain.fill(0); town.rail.fill(0); town.road.fill(0);
+    town.cash = 10000;
+    const home = 23 + town.w * 30;
+    town.zone[home] = ZONE.R;
+    town.tier[home] = town.since[home] = 1;
+    apply(town, {kind:"road", tiles:roadL(town,5,29,55,29)});
+    apply(town, {kind:"greatWork",tx:20,ty:16});
+    const family = createHousehold(town,"tortoise",4);
+    placeHousehold(town,family,home);
+    for (const id of family.members) town.byId.get(id).born = -240;
+    greatWorkMonth(town);
+    for (const event of town.lifeEvents || []) seen.add(event.kind);
+  }
   const missingKinds = Object.entries(KIND).filter(([, id]) => !seen.has(id)).map(([name]) => name);
-  check("lives: the thirty-year forced run observes every KIND call site", missingKinds.length === 0, missingKinds.join(", "));
+  check("lives: the thirty-year run and first building crew observe every KIND call site", missingKinds.length === 0, missingKinds.join(", "));
 
   const dangling = [];
   for (const c of Y.citizens) for (const [, kind, arg] of c.life || []) {
@@ -5930,23 +5946,23 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const HC = await import("./headless-canvas.mjs");
   HC.installCanvas();
 
-  const ids = ["R", "C", "I", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation"];
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Z", "V", "P", "F", "I", "B", "G", "E", "K", "Y", "M", "T", "X", "C", "J", "Q", "[", "]", ";", "'", "\\", "`", "{", "}", "%", "&", "^", "*"];
+  const ids = ["R", "C", "I", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation", "greatWork"];
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Z", "V", "P", "F", "I", "B", "G", "E", "K", "Y", "M", "T", "X", "C", "J", "Q", "[", "]", ";", "'", "\\", "`", "{", "}", "%", "&", "^", "*", "!"];
   const orders = Array.from({ length: ids.length }, (_, i) => i + 1);
-  check("palette: the canonical registry has all 38 tools, order and unique keys",
+  check("palette: the canonical registry has all 39 tools, order and unique keys",
     JSON.stringify(TOOLS.map((t) => t.id)) === JSON.stringify(ids)
       && JSON.stringify(TOOLS.map((t) => t.key)) === JSON.stringify(keys)
       && JSON.stringify(TOOLS.map((t) => t.order)) === JSON.stringify(orders)
       && new Set(TOOLS.map((t) => t.key.toUpperCase())).size === ids.length
       && TOOLS.every((t) => TOOL_BY_ID[t.id] === t && TOOL_BY_KEY[t.key.toUpperCase()] === t));
-  const expectedKinds = ["zone", "zone", "zone", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation"];
+  const expectedKinds = ["zone", "zone", "zone", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation", "greatWork"];
   check("palette: every ordered row carries its exact operation and the three zones keep R/C/I identity — meat is placed since 2026-09-26",
     JSON.stringify(TOOLS.map((t) => t.op.kind)) === JSON.stringify(expectedKinds)
       && JSON.stringify(TOOLS.slice(0, 3).map((t) => t.op.zone)) === JSON.stringify([ZONE.R, ZONE.C, ZONE.I])
       && TOOLS.every((t) => labelForOp(t.op) === t.label));
   check("palette: no build binding is WASD and place-tool classification is derived from the registry",
     TOOLS.every((t) => !["W", "A", "S", "D"].includes(t.key.toUpperCase()))
-      && JSON.stringify(PLACE_TOOLS) === JSON.stringify(["market", "station", "park", "zoo", "centre", "police", "fire", "largePark", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "largeMarket", "elevatedStation"]));
+      && JSON.stringify(PLACE_TOOLS) === JSON.stringify(["market", "station", "park", "zoo", "centre", "police", "fire", "largePark", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "largeMarket", "elevatedStation", "greatWork"]));
 
   const opsSrc = readFileSync(path.join(ROOT, "js", "sim", "ops.js"), "utf8");
   const costBody = opsSrc.slice(opsSrc.indexOf("export function costOf"), opsSrc.indexOf("function snapshot"));
@@ -5956,9 +5972,9 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const extraKinds = [...surfacedKinds].filter((kind) => !costKinds.has(kind));
   check("palette: every tile op accepted by costOf is surfaced once by a build tool or top-strip Use",
     missingKinds.length === 0 && extraKinds.length === 0, `missing ${missingKinds.join(",")} · extra ${extraKinds.join(",")}`);
-  check("palette: non-tile railOrder/rate/toggle/choice/cheat ops are the explicit non-build allow-list",
-    ["railOrder", "rate", "toggle", "choice", "cheat"].every((kind) => new RegExp(`op\\.kind === "${kind}"`).test(opsSrc))
-      && TOOLS.every((t) => !["railOrder", "rate", "toggle", "choice", "cheat", "use"].includes(t.op.kind)));
+  check("palette: non-tile fundGreatWork/railOrder/rate/toggle/choice/cheat ops are the explicit non-build allow-list",
+    ["fundGreatWork", "railOrder", "rate", "toggle", "choice", "cheat"].every((kind) => new RegExp(`op\\.kind === "${kind}"`).test(opsSrc))
+      && TOOLS.every((t) => !["fundGreatWork", "railOrder", "rate", "toggle", "choice", "cheat", "use"].includes(t.op.kind)));
 
   const iconRows = [];
   let spriteFailures = 0;
@@ -5972,7 +5988,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       iconRows.push(`${tool.id}:${sprite.name}`);
     } catch (e) { spriteFailures++; iconRows.push(`${tool.id}:ERROR ${e.message}`); }
   }
-  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "station-ns", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9", "civic-delivery-3x3", "civic-warehouse-9x9", "pedestrian-path-5-0", "largeMarket-4", "elevated-track-5-0", "elevated-station-ns"];
+  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "station-ns", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9", "civic-delivery-3x3", "civic-warehouse-9x9", "pedestrian-path-5-0", "largeMarket-4", "elevated-track-5-0", "elevated-station-ns", "great-work-6"];
   const scaled = HC.createCanvas(1, 1);
   const scaledSprite = spriteForTool(art, "R");
   paintSprite(scaled, scaledSprite, 2);
@@ -5984,7 +6000,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       for (let c = 0; c < 4; c++) if (scaled._data[p + c] !== scaled._data[q + c]) nearest = false;
     }
   }
-  check("palette: all 38 representative sprites resolve, paint nonblank once, and scale nearest-neighbour",
+  check("palette: all 39 representative sprites resolve, paint nonblank once, and scale nearest-neighbour",
     spriteFailures === 0 && nearest && JSON.stringify(iconRows.map((row) => row.slice(row.indexOf(":") + 1))) === JSON.stringify(expectedSprites), iconRows.join(" · "));
 
   // A deliberately small DOM proves creation, click/focus parity and ARIA
@@ -6053,7 +6069,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     && palette.buttons.get("bulldoze").classList.contains("on")
     && [...palette.buttons].filter(([, b]) => b.attributes["aria-pressed"] === "true").length === 1;
   globalThis.document = priorDocument;
-  check("palette: 38 accessible pictogram buttons; pointer, click, cost preview and active state stay synchronized",
+  check("palette: 39 accessible pictogram buttons; pointer, click, cost preview and active state stay synchronized",
     clickParity && semanticActive && focusHoverStable && made.filter((e) => e.tagName === "CANVAS").length === 0
       && costs.some((x) => x === "cost:bulldoze:true") && costs.filter((x) => x === "restore").length === TOOLS.length + 2,
     JSON.stringify({ buttons: palette.buttons.size, canvases: made.filter((e) => e.tagName === "CANVAS").length, selected, costs: costs.length, semanticActive, focusHoverStable }));
@@ -6097,11 +6113,14 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       && labels && /overflow-y:\s*auto/.test(paletteCSS) && html.includes("css/palette.css"));
   const groups = made.filter(e => e.className === "palette-toggle");
   const openGroups = () => groups.filter(e => e.attributes["aria-expanded"] === "true").map(e => e.dataset.group);
+  palette.setTool("road"); // start from a known group regardless of registry order
   groups.find(g => g.dataset.group === "parks").events.click();
   const parksOpen = openGroups().join() === "parks";
   palette.setTool("rail");
+  const worksOpen = openGroups().join() === "works";
+  palette.setTool("greatWork");
   check("palette: shortcuts reveal their group and leave the permanent tools available",
-    groups.length === 5 && parksOpen && openGroups().join() === "works"
+    groups.length === 5 && parksOpen && worksOpen && openGroups().join() === "parks"
     && made.find(e => e.className === "palette-quick").children.map(b => b.dataset.tool).join() === "inspect,bulldoze");
   check("layout: the clock, map controls, live cost and reference have dedicated regions",
     html.includes('id="clock"') && html.includes('id="mapTools"') && html.includes('id="shortcuts"')

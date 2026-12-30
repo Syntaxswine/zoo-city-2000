@@ -14,6 +14,7 @@
 
 import { idx, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, TERRAIN } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
+import { DEFAULT_BUDGET } from "./sim/great-work.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
@@ -66,6 +67,10 @@ export function createInput(canvas, app) {
     syncThoughts();
   }
   function setTool(id) {
+    if (id === "greatWork" && app.world.greatWork) {
+      app.ui.inspectGreatWork();
+      return;
+    }
     if (chapterOf(app.world) < 2) state.density = 1;
     const reason = lockedReason(app.world, { ...(TOOL_BY_ID[id]?.op || { kind: id }), density: state.density });
     if (reason) { app.ui.flash(reason); return; }
@@ -162,12 +167,21 @@ export function createInput(canvas, app) {
     return ` · ${count} new ${six ? 6 : 4}-lane boulevard section${count === 1 ? "" : "s"}`;
   }
 
+  function removesGreatWork(op, plan) {
+    const work = world().greatWork;
+    return op.kind === "bulldoze" && work && plan.tiles.some(t => t.i === work.site);
+  }
+
   function costLabel(op, plan, boulevards) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (!n && op.kind === "tree") return `${name}: Drag over open grass to plant.`;
     if (!n) return `${name}: nothing to do`;
+    if (op.kind === "greatWork")
+      return `${name}: 13×13 · §${plan.cost.toLocaleString()} · Up to §${DEFAULT_BUDGET}/month · Six sections`;
+    if (removesGreatWork(op, plan))
+      return `${name}: Removes The Great Work and its dedications · §${plan.cost.toLocaleString()}`;
     if (op.kind === "elevatedStation")
       return `${name}: 3×3 · §${plan.cost.toLocaleString()} · Road or footpath within ${KNOBS.ROAD_REACH} tiles`;
     if (op.kind === "elevatedRail") {
@@ -272,9 +286,11 @@ export function createInput(canvas, app) {
   function previewTool(id) {
     const tool = TOOL_BY_ID[id];
     if (!tool) return { text: "", refused: false };
+    if (id === "greatWork" && world().greatWork)
+      return { text: "The Great Work: Visit the site to check progress, funding and dedications.", refused: false };
     if (tool.op.kind === "inspect") return { text: `${tool.label}: ${tool.hint}`, refused: false };
     const tile = state.hover || state.lastHover;
-    if (!tile && (id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail")) {
+    if (!tile && (id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
       return { text: `${tool.label}: ${reason || `${price} · ${tool.hint}`}`, refused: !!reason };
@@ -326,6 +342,10 @@ export function createInput(canvas, app) {
       if (plan.reason) { app.ui.flash(`${labelForOp(op)}: ${plan.reason}`); return; }
       if (!affordable(plan.cost)) { app.ui.flash(world().flags.receivership ? "Receivership: building is frozen" : `§${plan.cost.toLocaleString()} — cannot afford`); return; }
       const built = app.doOp(op);
+      if (built?.ok && op.kind === "greatWork") {
+        app.ui.inspectGreatWork();
+        return;
+      }
       if (built?.ok && isRailYard(CIVIC_OF_KIND[op.kind])) {
         setTool("inspect");
         state.pinnedCitizen = null;
@@ -371,7 +391,7 @@ export function createInput(canvas, app) {
         state.drag.by = Math.max(0, Math.min(w.h - 1, state.drag.by));
       }
       refreshCost();
-    } else if (changed || GHOST_TOOLS.includes(state.tool) && (state.tool !== "elevatedStation" || !state.cost)) refreshCost();
+    } else if (changed || GHOST_TOOLS.includes(state.tool) && (!state.cost || state.tool !== "elevatedStation" && state.tool !== "greatWork")) refreshCost();
   }
 
   function onUp(e) {
@@ -402,6 +422,12 @@ export function createInput(canvas, app) {
     if (plan.reason || !plan.tiles.length) { refreshCost(); return; }
     if (!affordable(plan.cost)) {
       app.ui.flash(world().flags.receivership ? "Receivership: building is frozen" : `§${plan.cost.toLocaleString()} — cannot afford`);
+      refreshCost();
+      return;
+    }
+    if (removesGreatWork(op, plan) && !confirm(
+      "Demolish The Great Work? The city will lose all construction progress, open sections, benefits and crew dedications.\n\nCancel to keep the monument. You can pause funding in its inspector instead."
+    )) {
       refreshCost();
       return;
     }
@@ -622,7 +648,7 @@ export function createInput(canvas, app) {
       const sprite = state.tool === "camera" ? null
         : state.tool === "tree" ? app.art.tree("round")
         : state.tool === "station" ? app.art.station("ns")
-        : state.tool === "market" || state.tool === "largeMarket" ? spriteForTool(app.art, state.tool)
+        : state.tool === "market" || state.tool === "largeMarket" || state.tool === "greatWork" ? spriteForTool(app.art, state.tool)
         : app.art.civic(state.tool, size);
       const yard = isRailYard(CIVIC_OF_KIND[state.tool]) ? yardLayout(w,idx(w,tx,ty)) : null;
       h.ghost = { tx, ty, w: yard?.width || size, h: yard?.height || size, ok, sprite, yard };

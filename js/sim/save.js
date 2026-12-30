@@ -1,4 +1,5 @@
 import { readGoods } from "./goods.js";
+import { validateGreatWork } from "./great-work.js";
 import { readSafety } from "./crossings.js";
 import { legacyOutside } from "./outside.js";
 import { readResponses } from "./responses.js";
@@ -13,7 +14,7 @@ import { POLICIES } from './governance.js';
 // the straight run see the same traffic — the save/load hash invariant.
 
 import { validateElevated } from "./elevated.js";
-import { createWorld, jobsOf, LARGE_SIDE, TERRAIN, isRailYard, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
+import { createWorld, jobsOf, LARGE_SIDE, TERRAIN, isRailYard, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
 import { computeFields, recountRosters, commutePath, walkDoorsOf } from "./fields.js";
@@ -102,6 +103,7 @@ export function toPlain(world) {
     o.safety={...safety,spots:{...safety.spots},trainSpots:{...safety.trainSpots},waits:{...safety.waits}};
   if (world.goods.runs.length || Object.keys(world.goods.inventory).length || world.goods.totals.railExports || world.goods.totals.roadExports)
     o.goods=JSON.parse(JSON.stringify(world.goods));
+  if (world.greatWork) o.greatWork=structuredClone(world.greatWork);
   const yards=Object.entries(world.railYards);
   if (yards.length) o.railYards=Object.fromEntries(yards.map(([i,cars])=>[i,cars.slice()]));
   for (const k of TILE_ARRAYS) if ((k !== "elevated" && k !== "footpath" && k !== "civicSize" && k !== "mansion") || world[k].some(Boolean)) o[k] = Array.from(world[k]); // an empty footpath, civicSize or mansion layer is left out: the save and the hash of a town without them are unchanged
@@ -152,6 +154,30 @@ export function exportSlot(json) {
   return json && json.includes('"tileEdits":') ? JSON.stringify(unpack(JSON.parse(json))) : json;
 }
 
+// The 13×13 site uses an independent part code with row-major offsets.
+// Validate the entire reservation before any route uses a saved address.
+function checkWorkSite(w,o) {
+  const anchor=w.civic.indexOf(CIVIC.GREAT_WORK), side=CIVIC_SIDE.greatWork;
+  const invalid=()=>{throw Error("Invalid Great Work footprint")};
+  if (anchor<0) {
+    if (o.greatWork!=null || w.civic.includes(CIVIC.GREAT_WORK_PART)) invalid();
+    return;
+  }
+  const x=anchor%w.w,y=Math.floor(anchor/w.w);
+  if (anchor!==o.greatWork?.site || x+side>w.w || y+side>w.h || !o.civicSize) invalid();
+  let count=0;
+  for (let i=0;i<w.civic.length;i++) {
+    const code=w.civic[i];
+    if (code!==CIVIC.GREAT_WORK && code!==CIVIC.GREAT_WORK_PART) continue;
+    const dx=i%w.w-x, dy=Math.floor(i/w.w)-y;
+    if (dx<0 || dy<0 || dx>=side || dy>=side || (i!==anchor && code!==CIVIC.GREAT_WORK_PART) ||
+        o.civic[i]!==code || o.civicSize[i]!== (i===anchor ? side : dy*side+dx) ||
+        w.terrain[i]!==TERRAIN.GRASS || w.road[i] || w.rail[i] || w.zone[i] || w.tier[i] || w.wall[i]) invalid();
+    count++;
+  }
+  if (count!==side*side) invalid();
+}
+
 export function fromPlain(o) {
   const world = createWorld({ seed: o.seed, w: o.w, h: o.h });
   world.tick = o.tick;
@@ -163,6 +189,7 @@ export function fromPlain(o) {
   for (const k of TILE_ARRAYS) if (o[k] && k !== "use") world[k].set(o[k]); // an old save without walls keeps its zeros
   if (!o.rail) world.rail.fill(0);
   validateElevated(world,o.elevated);
+  checkWorkSite(world,o);
   // An older save has no path layer. Validate new path tiles against
   // the same mutually exclusive land uses as the construction tool.
   if (o.footpath && (o.footpath.length !== world.footpath.length ||
@@ -197,6 +224,7 @@ export function fromPlain(o) {
     ...(o.citizenHomes===1&&!Object.hasOwn(c,"home")?{home:homes.get(c.household)??-1}:{}),
     friends: (c.friends || []).slice(), life: (c.life || []).map((e) => e.slice()), path: null, stale: false,
   }));
+  world.greatWork=validateGreatWork(world,o.greatWork);
   for (const c of world.citizens) if (!Number.isFinite(c.careBonus) || c.careBonus < 0 || c.careBonus > c.deathAge * KNOBS.HEALTH_BONUS_MAX) throw new Error("Invalid health bonus");
   for (const c of world.citizens) {
     if (!Number.isInteger(c.treeMonths) || c.treeMonths < 0 || c.treeMonths > KNOBS.TREE_MONTHS) throw new Error("Invalid tree sighting");
@@ -205,7 +233,7 @@ export function fromPlain(o) {
       const trip = c.parkTrip;
       if (!Array.isArray(trip) || trip.length !== 6 || !trip.every(k => Number.isSafeInteger(k) && k >= 0) ||
           trip.slice(0,3).some(k => k >= world.w * world.h) || trip[3] > world.tick ||
-          !trip[4] || trip[4] > 2 * KNOBS.PARK_WALK || trip[5] >= KNOBS.LARGE_PARK_GUESTS) throw new Error("Invalid park trip");
+          !trip[4] || trip[4] > 2 * KNOBS.PARK_WALK || trip[5] >= (trip[1]===world.greatWork?.site ? world.greatWork.stage : 1)*KNOBS.LARGE_PARK_GUESTS) throw new Error("Invalid park trip");
       c.parkTrip = trip.slice();
     }
   }
@@ -346,7 +374,9 @@ export function stateHashNoNews(world) {
 export function releaseOrphanJobs(world) {
   let released = 0;
   for (const c of world.citizens) {
-    if (c.dead || c.job < 0 || jobsOf(world, c.job) > 0) continue;
+    // The works roster is counted just below this pass. The assignment
+    // itself is the job, so its current staff count can still be zero.
+    if (c.dead || c.job < 0 || c.job===world.greatWork?.site || jobsOf(world, c.job) > 0) continue;
     c.job = -1;
     c.path = null;
     c.hired = -1;

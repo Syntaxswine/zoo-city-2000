@@ -1,3 +1,4 @@
+import { greatWork } from "./great-work.js";
 import { allGovernor } from './governor.js';
 import { allMarket, marketSprite } from './market.js';
 // index.js — the registry the renderer calls. SPEC §16.
@@ -144,7 +145,7 @@ export function look(id) {
 export const art = Object.freeze({
   building: buildingSprite,
   mansion,
-  civic: civicSprite,
+  civic: (kind,side,variant) => kind==="greatWork" ? greatWork(variant) : civicSprite(kind,side,variant),
   market: marketSprite,
   road: roadSprite,
   bridge: bridgeSprite,
