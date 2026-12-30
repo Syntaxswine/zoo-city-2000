@@ -1,6 +1,8 @@
 // Street trips read this month's lots and commuters. Neither route searches
 // nor vehicle movement write to the world or draw from its random stream.
-import { CIVIC, ROAD, ZONE, isPart, siteTiles } from "./sim/world.js";
+import { CIVIC, ROAD, ZONE, absent, isPart, siteTiles } from "./sim/world.js";
+import { ageYears } from "./sim/census.js";
+import { KNOBS } from "./sim/rules.js";
 import { CLASS } from "./sim/wealth.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { motorDoorsOf, rides } from "./sim/fields.js";
@@ -105,10 +107,27 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (freight || (type === "home" && w.klass[i] === CLASS.AFFLUENT))
       sources.set(i, { ...site, freight, jobs:new Set() });
   }
+  // Assign drivers while matching destinations, once per route refresh.
+  // A commute belongs to a resident with that job. Other outings use
+  // an adult at the address, and commercial vehicles use shop staff.
   for (const c of w.citizens) {
-    if (!c || c.dead || c.job < 0) continue;
-    const source = sources.get(c.home);
-    if (source && !rides(c.path)) source.jobs.add(c.job);
+    if (!c || c.dead) continue;
+    const home = sources.get(c.home), shop = sources.get(c.job);
+    if (!home && !shop?.freight) continue;
+    const commutes = home && c.job >= 0 && !rides(c.path);
+    if (commutes) home.jobs.add(c.job);
+    if (!c.id || c.onLeave || absent(w,c) || !(ageYears(w,c) >= KNOBS.ADULT_AGE)) continue;
+    if (home) {
+      home.driverId ??= c.id;
+      if (commutes) {
+        home.commuters ??= new Map();
+        if (!home.commuters.has(c.job)) home.commuters.set(c.job,c.id);
+      }
+    }
+    if (shop?.freight) shop.driverId ??= c.id;
+  }
+  function driver(source,destination) {
+    return source.commuters?.get(destination) ?? source.driverId ?? 0;
   }
 
   // Shuffle addresses once per layout, then alternate freight and passenger
@@ -402,7 +421,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     route[dock].visit = true;
     align(route);
     const privateWay = new Map([entry,...lane].map((i,k) => [i, lane[k] ?? exit]));
-    source.delivery = { origin:source.i, destination:site, gate, route, stop:route[dock].i,
+    source.delivery = { origin:source.i, destination:site, driverId:driver(source,site), gate, route, stop:route[dock].i,
       drive, privateWay, freight:true, collect:false, priority:0, purpose:"Rail delivery" };
   }
 
@@ -431,7 +450,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     route[0].home = true;
     route[path.length - 1].visit = true;
     align(route,!source.freight);
-    return { origin:source.i, destination:dest.i, freight:source.freight, purpose:label, priority,
+    return { origin:source.i, destination:dest.i, driverId:driver(source,dest.i), freight:source.freight, purpose:label, priority,
       collect:source.freight && (dest.type === "supplier" || dest.type === "edge"),
       gate:path[0], stop, route };
   }
@@ -448,6 +467,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   }
   function current(run) {
     const from = sources.get(run.origin), to = sites.get(run.destination);
+    if (from) run.driverId = driver(from,run.destination);
     if (run.drive) {
       const drive = yards.get(run.destination);
       return from?.freight && from.doors.includes(run.gate) && drive &&

@@ -1,6 +1,6 @@
 // node tools/check-ambulance.mjs
 import assert from "node:assert/strict";
-import {sample} from "./crossing-town.mjs";
+import {sample,legacyRailSample} from "./crossing-town.mjs";
 import {apply} from "../js/sim/ops.js";
 import {tick} from "../js/sim/tick.js";
 import {rebuildDerived, save, load, stateHash, fromPlain, toPlain} from "../js/sim/save.js";
@@ -13,7 +13,7 @@ import {aidReport,dispatchAid,advanceAid,aidPosition} from "../js/sim/aid.js";
 import {aidPose,responding,appendResponses} from "../js/emergency.js";
 import {pinTarget} from "../js/follow.js";
 function race(month=28,x=21,y=26) {
-  const town=sample(month);
+  const town=month===71 ? legacyRailSample(month) : sample(month);
   const {w,at}=town;
   const built=apply(w,{kind:"hospital",tx:x,ty:y});
   if (!built.ok) throw Error(built.reason);

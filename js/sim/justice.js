@@ -27,6 +27,7 @@ import { policy, foodRecipient, oversightFactor } from './governance.js';
 // Every line names the animals and uses no pronoun — the sim has no sex.
 
 import { KNOBS } from "./rules.js";
+import { isRiskTaker, RISK_CRIME_WEIGHT } from "./risk.js";
 import { ZONE, CIVIC, inBounds, absent, anchorOf, isMarket } from "./world.js";
 import { useName } from "./use.js";
 import { DIET_OF, isPredatorOf } from "./species.js";
@@ -91,6 +92,12 @@ function adultsWithin(world, tile, radius, skip = null) {
   return { cands, dists };
 }
 
+// Only weight the person who commits an offence. Victims and bystanders
+// in the wrongful-arrest pool use their own, independent rules.
+function offenderWeight(world, c, base) {
+  return base && isRiskTaker(world, c.id) ? base * RISK_CRIME_WEIGHT : base;
+}
+
 /** The thief for a heist or a burglary at `lot`: any adult within reach, weighted — never a species gate. */
 export function thiefPool(world, lot) {
   const { cands } = adultsWithin(world, lot, KNOBS.BURGLARY_RADIUS);
@@ -101,7 +108,7 @@ export function thiefPool(world, lot) {
     if (world.crime[c.home] > KNOBS.CRIME_HIGH) w *= KNOBS.THIEF_HOME_CRIME;
     w *= KNOBS.THIEF_SPECIES[c.species] || 1;
     w *= Math.pow(KNOBS.RECORD_WEIGHT, Math.min(3, c.record || 0));
-    return w;
+    return offenderWeight(world, c, w);
   });
   const chosen=weightedPick(world, cands, weights);
   return chosen && foodRecipient(world,chosen) && world.rng.chance(.5) ? null : chosen;
@@ -111,7 +118,7 @@ export function thiefPool(world, lot) {
 // The killing
 // ---------------------------------------------------------------------------
 
-export function killWeight(world, c) {
+function baseKillWeight(world, c) {
   if (c.dead || c.home < 0 || c.fixed || absent(world, c) || ageYears(world, c) < KNOBS.ADULT_AGE) return 0;
   let w = KNOBS.KILL_DIET[DIET_OF[c.species]] || 0;
   if (c.job < 0 && isWorker(world, c)) w *= KNOBS.KILL_HUNGRY * (foodRecipient(world,c)?.5:1);
@@ -125,6 +132,11 @@ export function killWeight(world, c) {
   if (c.job >= 0 && isMarket(world.civic[c.job])) w *= KNOBS.KILL_STAFF;
   w *= 0.5 + world.crime[c.home] / 100;
   return w;
+}
+
+/** Relative weight when choosing the offender for an attempted killing. */
+export function killWeight(world, c) {
+  return offenderWeight(world, c, baseKillWeight(world, c));
 }
 
 function kill(world, killer, victim, notices) {
@@ -175,10 +187,10 @@ function kill(world, killer, victim, notices) {
   notices.push(line);
 }
 
-/** Σ of this month's kill weights — the suite sets KILL_P = 1/Σ to force exactly one killing. */
+/** Base rate for this month. KILL_P = 1/killTotal forces one attempt. */
 export function killTotal(world) {
   let total = 0;
-  for (const c of world.citizens) total += killWeight(world, c);
+  for (const c of world.citizens) total += baseKillWeight(world, c);
   return total;
 }
 
@@ -186,10 +198,17 @@ export function killingTick(world, cen, notices) {
   const cs = world.citizens;
   if (!cs.length) return;
   const ws = new Float64Array(cs.length);
-  let total = 0;
-  for (let k = 0; k < cs.length; k++) { ws[k] = killWeight(world, cs[k]); total += ws[k]; }
-  if (total <= 0) return;
-  const k = Math.floor(KNOBS.KILL_P * total + world.rng.next());
+  // Preserve the attempt rate even if a whole district takes risks.
+  // Calculate expensive market access just once per eligible resident.
+  let rate = 0, total = 0;
+  for (let k = 0; k < cs.length; k++) {
+    const base = baseKillWeight(world, cs[k]);
+    rate += base;
+    ws[k] = offenderWeight(world, cs[k], base);
+    total += ws[k];
+  }
+  if (rate <= 0) return;
+  const k = Math.floor(KNOBS.KILL_P * rate + world.rng.next());
   for (let j = 0; j < k; j++) {
     let r = world.rng.next() * total;
     let killer = null;

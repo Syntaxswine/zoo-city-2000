@@ -186,23 +186,39 @@ visual and leaves the crossing schedule and accident checks unchanged.
 Persist waiting time across months and saves. Use the same walking clock
 for animation, exposure to trees and crossing decisions.
 
+Assign the Risk-taker trait to 15% of residents using the city seed and
+permanent citizen number. Derive it on demand, including for old saves.
+Use a weight of 4× when selecting an eligible thief or killer. Keep the
+base rate of attempts, victim selection and policing rules unchanged.
+
 Check routine adult commutes and shopping walks, skipping train riders,
-special trips and absent residents. Stable resident and tile decisions
-select potential jaywalkers at 14% of marked crossings, 10% of level
-crossings and 3.4% of unmarked street tiles. An accident requires a
-coinciding vehicle passage. Sample up to 64 motor origins per month from
-active trip plans and include moving delivery and warehouse waybills.
-Heavy traffic increases the chance a driver forces a light. At a level
-crossing, use the running train timetable to distinguish advance warning
-from a locomotive or carriage occupying the crossing. The camera, zoom
-level and animation frame rate have no influence on outcomes.
+special trips and absent residents. Use a stable decision per resident
+and tile. Risk-takers ignore 42% of pedestrian signals and 30% of railway
+warnings and cross midblock on 10.5% of unmarked street tiles. The
+corresponding rates for other residents are 10%, 7% and 2.4%.
+
+Assign household journeys to an available adult, preferring a commuter
+with the matching job. Use an available employee for a commercial truck.
+Keep a trip anonymous when no driver qualifies. Risk-takers may steer
+around a stopped vehicle on a clear straight with room to merge. Honk
+earlier and leave a brief trail of tyre dust when accelerating.
+
+An accident requires a coinciding vehicle passage. Sample up to 64
+motor origins per month from active trip plans and include moving
+delivery and warehouse waybills. Exclude the driver's own pedestrian
+record. Traffic pressure raises the chance of running a red from 35%
+to 88% for a risk-taker. Other drivers obey in light traffic and can
+reach 55% in a jam. Use the train timetable to separate the warning
+bell from an occupied crossing. The camera, zoom level and animation
+frame rate have no influence on outcomes.
 
 An injury costs 12 mood points for four months, or 18 for a train injury.
 Fatality odds are 25% on the road, 39% for a reckless driver and 79% on
 rail. Drivers flee in 55% of road accidents, rising to 84% for reckless
-drivers. File an offence when the fleeing driver can be identified. Respect
-the existing grief, funeral and death records. Record location totals and
-the citywide breakdown in saves. Preserve tile locations on map expansion.
+driving. The corresponding rates for risk-takers are 82% and 94%.
+File an offence against the named driver if they flee. Respect the existing
+grief, funeral and death records. Record location totals and the citywide
+breakdown in saves. Preserve tile locations on map expansion.
 
 ### Hospital dispatch
 

@@ -40,6 +40,19 @@ export function avenue() {
   return {w,at,hall};
 }
 
+// In the pre-trait build (4247e3b), resident 13 waited at the first
+// light. That left them at the railway when the train arrived. Restore
+// their recorded walking clock from those two Fox Street snapshots so
+// the cart and ambulance tests keep exercising those exact encounters.
+// All of the encounter, injury, rescue and market rolls still run live.
+export function legacyRailSample(month) {
+  const town=sample(month);
+  const held=new Map([[71,11.757126723066904],[127,22.757126723066904]]);
+  assert.ok(held.has(month));
+  town.w.safety.waits[13]=held.get(month);
+  return town;
+}
+
 // Hold the same rosters and routes for a clock trace. Carry forward only
 // signal delays so each test can resolve its own single encounter.
 export function sample(month) {

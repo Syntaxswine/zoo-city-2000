@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { avenue, sample } from "./crossing-town.mjs";
+import { avenue, sample, legacyRailSample } from "./crossing-town.mjs";
 import { tick } from "../js/sim/tick.js";
 import { rebuildDerived, save, load, stateHash, fromPlain, toPlain } from "../js/sim/save.js";
 import { crossingPlan, crossingInfo, crossingMonth } from "../js/sim/crossings.js";
@@ -132,7 +132,7 @@ import { purchaseAccident } from "../js/sim/meat.js";
 }
 
 {
-  const {w,at,hall}=sample(127);
+  const {w,at,hall}=legacyRailSample(127);
   const copy=load(save(w));
   const {notices}=tick(w);
   assert.ok(notices.some(line=>line.includes("LEVEL CROSSING") && line.includes("collected")));

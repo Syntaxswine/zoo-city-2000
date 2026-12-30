@@ -224,7 +224,11 @@ check("tick cost is not catastrophic (the printed number is the instrument; this
 // The first hit-and-run injures Wilie Nightingale in month 93. Four
 // fatalities in 15 years shift seed 7 from 299 to 265. The 11-seed
 // mean changes from 312.09 to 326.73. Keep the same 5% alarm.
-check("the scripted city is still a town", Math.abs(world.citizens.length-265) < 265*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 265)`);
+// Risk-takers change the first hit-and-run on seed 7. A collision
+// in month 21 now opens a file on driver 20. Across seeds 1–11, mean
+// population after 15 years moves from 326.73 to 309.27. Seed 7 moves
+// from 265 to 331. Keep the same ±5% alarm.
+check("the scripted city is still a town", Math.abs(world.citizens.length-331) < 331*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 331)`);
 
 // ledger
 let sum = 0;
@@ -558,7 +562,14 @@ function auditIds(w) {
       const hh = F.households.find((h) => h.id === c.household);
       if (!hh) { badBirth++; continue; }
       let ok = 0;
-      for (const id of hh.members) { const m = F.citizens.find((x) => x.id === id); if (!m || m === c || m.fixed || (m.held || 0) > F.tick - 1) continue; const y = ageYears(F, m); const sp = SPECIES_BY_ID[m.species]; if (y >= sp.fertile[0] && y <= sp.fertile[1] + 0) ok++; }
+      // tick() has already advanced the calendar. A parent at the top
+      // of its fertile age range may have a birthday the month after birth.
+      for (const id of hh.members) {
+        const m = F.byId.get(id);
+        if (!m || m === c || m.fixed || (m.held || 0) > c.born) continue;
+        const y = ageYears({tick:c.born},m), sp = SPECIES_BY_ID[m.species];
+        if (y >= sp.fertile[0] && y <= sp.fertile[1]) ok++;
+      }
       if (ok < 2) badBirth++;
     }
   }
@@ -1069,10 +1080,12 @@ function cameraJusticeWorld(){
   check("and one wrongful term", (justiceSrc.match(/KNOBS\.CAM_WRONGFUL/g) || []).length === 1, `${(justiceSrc.match(/KNOBS\.CAM_WRONGFUL/g) || []).length} uses`);
 
   // ---- what the term is worth, run through the real filesTick -------------
-  // Not a re-derivation of the formula: 120 real files in one world, half at
-  // covered scenes and half dark, rolled by the shipped code.
-  const trial = (cover, stations) => {
-    const W = cameraJusticeWorld();
+  // Compare paired trials from the same snapshot. A single batch of
+  // 39 cases is too small to distinguish clearance rates reliably.
+  const cameraStart = save(cameraJusticeWorld());
+  const trial = (cover, stations, round) => {
+    const W = load(cameraStart);
+    W.rng.state = (W.rng.state + Math.imul(round,0x9e3779b1)) >>> 0;
     const pool = W.citizens.filter((c) => !c.dead && c.home >= 0 && !c.fixed && (!c.held || c.held <= W.tick));
     const lots = [];
     for (let i = 0; i < W.w * W.h && lots.length < 60; i++) if (W.tier[i] > 0 && !W.rubble[i]) lots.push(i);
@@ -1090,14 +1103,23 @@ function cameraJusticeWorld(){
     JU.filesTick(W, cen, []);
     return { n: files.length, closed: files.filter((f) => f.closed).length, arrests: W.events.arrests.length - arrests0 };
   };
-  const dark = trial(0, 1);
-  const lit = trial(KNOBS.CAM_EFFECT, 1);
-  check("CLEARANCE rig: the same number of real files at built lots in both arms", dark.n === lit.n && dark.n >= 30, `${dark.n} vs ${lit.n}`);
+  function clearance(cover) {
+    const sum = {n:0,closed:0};
+    for (let round=0;round<20;round++) {
+      const result=trial(cover,1,round);
+      sum.n+=result.n;
+      sum.closed+=result.closed;
+    }
+    return sum;
+  }
+  const dark = clearance(0);
+  const lit = clearance(KNOBS.CAM_EFFECT);
+  check("CLEARANCE rig: the same number of real files at built lots in both arms", dark.n === lit.n && dark.n >= 600, `${dark.n} vs ${lit.n}`);
   check("a covered scene clears far more often than a dark one", lit.closed > dark.closed * 3 && dark.closed >= 0, `dark ${dark.closed}/${dark.n} · covered ${lit.closed}/${lit.n}`);
 
   // THE GATE THE OWNER ASKED FOR: no station, no roll, however much of the
   // town is watched. A network without a police force does exactly nothing.
-  const unpoliced = trial(KNOBS.CAM_EFFECT, 0);
+  const unpoliced = trial(KNOBS.CAM_EFFECT, 0, 0);
   check("with NO police station a blanket of cameras solves nothing at all", unpoliced.closed === 0 && unpoliced.arrests === 0, `${unpoliced.closed} closed, ${unpoliced.arrests} arrests`);
 
   // ---- the wrongful term ---------------------------------------------------

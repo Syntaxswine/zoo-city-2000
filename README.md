@@ -260,9 +260,19 @@ Pave it with **Road** for another §5 per tile when you need vehicle access.
 pedestrians every six seconds. It goes dark when their turn ends.
 Pedestrians queue on each sidewalk and step off in order. They also
 line up at closed rail crossings.
-Watch for jaywalkers crossing midblock or against the light. In heavy
-traffic a driver may push through even while the lamp is green.
-A train can strike someone who slips past the bell.
+Watch for jaywalkers crossing midblock or against the light. A train
+can strike someone who slips past the bell.
+
+**Risk-takers.** About 15% of residents have a gold **Risk-taker** tag.
+It stays with them through moves, saves and map expansions. Look for it
+on a resident’s card or in the starred list in **Census**. Pin a road
+and click the driver’s name on an active route to open their card.
+
+Risk-takers jaywalk more often. Behind the wheel they honk sooner, may
+pull around a stopped vehicle and can run a red even in light traffic.
+They’re also more likely to chance a railway crossing or flee a crash.
+When the game picks an offender, a risk-taker gets four times the weight
+of an otherwise equally eligible adult. The tag alone carries no penalty.
 
 Inspect a street or level crossing to see its risk and accident history.
 Open **Census** for totals or **News** for individual incidents. Survivors

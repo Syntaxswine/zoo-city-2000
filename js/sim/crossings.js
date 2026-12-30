@@ -2,6 +2,7 @@
 // Neither the camera nor the number of sampled walkers can decide an injury.
 import { absent, ROAD } from "./world.js";
 import { KNOBS } from "./rules.js";
+import { isRiskTaker } from "./risk.js";
 import { ageYears } from "./census.js";
 import { SPECIES_BY_ID } from "./species.js";
 import { removeCitizen, holdFuneral } from "./citizens.js";
@@ -80,7 +81,7 @@ function motorPasses(w,points) {
       const from=route[(pos+route.length-1)%route.length].i;
       const leg=route[pos];
       if (!points.has(leg.i)) continue;
-      const car={at:(s-begin)/speed,origin,from,model:freight?"lorry":"saloon"};
+      const car={at:(s-begin)/speed,origin,driverId:trip.driverId,from,model:freight?"lorry":"saloon"};
       if (w.rail[leg.i]) {
         // Only an ordinary through trip can run a railway gate. Private
         // drives and scheduled service vehicles keep their real itinerary.
@@ -107,8 +108,9 @@ function railEncounters(w,arrivals,passes,drivers,locations) {
       // across it. Keep the household and goods demand samples separate.
       if (car.scheduled || drivers.has(car.origin) || Math.abs(tile-car.from)===Math.abs(heading) ||
           Math.abs(car.at-at)*car.speed>.28) continue;
-      const pressure=driverRisk(w,tile), rush=impatient(w,tile,car.origin);
-      const risk=rush ? .06+.29*pressure : .005+.009*pressure;
+      const pressure=driverRisk(w,tile), rush=impatient(w,tile,car);
+      const risk=isRiskTaker(w,car.driverId) ? .12+.34*pressure :
+        rush ? .06+.29*pressure : .005+.009*pressure;
       if (chance(car.origin^w.seedNum,tile,w.tick^0x51a7)>=risk) continue;
       crashes.push({tile,at,heading,group,car});
       drivers.add(car.origin);
@@ -117,15 +119,6 @@ function railEncounters(w,arrivals,passes,drivers,locations) {
     }
   }
   return crashes;
-}
-
-function findDriver(w,car,victim) {
-  if (!car) return 0;
-  const privateCar=car.model==="saloon";
-  for (const c of w.citizens) if (c!==victim && !c.dead && !c.onLeave &&
-      (privateCar ? c.home : c.job)===car.origin &&
-      ageYears(w,c)>=KNOBS.ADULT_AGE && !absent(w,c)) return c.id;
-  return 0;
 }
 
 const plans=new WeakMap();
@@ -176,13 +169,16 @@ export function crossingPlan(w) {
   for (const {c,age,entry,at,rail=false,risky} of risks) {
     const {tile,from}=entry;
     if (people.has(c.id) || locations.has(tile)) continue;
-    const car=!rail && passes.get(tile)?.find(v=>!drivers.has(v.origin) &&
-      Math.abs(v.at-at)<.39 && (risky || impatient(w,tile,v.origin)));
+    const car=!rail && passes.get(tile)?.find(v=>v.driverId!==c.id && !drivers.has(v.origin) &&
+      Math.abs(v.at-at)<.39 && (risky || impatient(w,tile,v)));
     if (!rail && !car) continue;
-    const rash=!!car && impatient(w,tile,car.origin);
+    const rash=!!car && impatient(w,tile,car);
     const fatal=chance(c.id,tile,salt^0xac37)<(rail ? .79 : rash ? .39 : .25);
-    const fled=!rail && chance(c.id,tile,salt^0x9501)<(rash ? .84 : .55);
-    const driver=fled ? findDriver(w,car,c) : 0;
+    const flight=isRiskTaker(w,car?.driverId) ? (rash ? .94 : .82) : (rash ? .84 : .55);
+    const fled=!rail && chance(c.id,tile,salt^0x9501)<flight;
+    // Keep an anonymous trip anonymous. Never implicate an unrelated
+    // neighbour or co-worker after an incident.
+    const driver=fled ? car.driverId || 0 : 0;
     crashes.push({id:c.id,species:c.species,age,tile,from,at,rail,jay:rail || risky,
       fatal,fled,driver,rash,car:car||null});
     if (car) drivers.add(car.origin);

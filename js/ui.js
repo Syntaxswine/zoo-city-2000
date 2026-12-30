@@ -26,6 +26,7 @@ import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess } from "./sim/fields.js";
 import { crossingInfo, CLEARANCE_COST } from "./sim/crossings.js";
+import { isRiskTaker, RISK_SHARE, RISK_CRIME_WEIGHT } from "./sim/risk.js";
 import { elevatedAnchor, rampMask, groundApproach } from "./sim/elevated.js";
 import { aidReport, RISK_REDUCTION } from "./sim/aid.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
@@ -89,6 +90,12 @@ const coveragePct = (v) => `${Math.floor(v * 1000) / 10}%`;
 const PLURAL = { mouse: "mice", fox: "foxes", tortoise: "tortoises" };
 const plural = (n, s) => `${n} ${n === 1 ? s : PLURAL[s] || `${s}s`}`;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const riskNote = "Risk-takers are more likely to jaywalk, run red lights, try to pass stopped cars or ignore a railway warning bell. As adults, they’re also more likely to commit an offence.";
+function riskTag() {
+  const tag = el("span", "risk-tag", "Risk-taker");
+  tag.title = riskNote;
+  return tag;
+}
 
 export function createUI(app) {
   const world = () => app.world;
@@ -1309,16 +1316,30 @@ export function createUI(app) {
     if (railSite) lines.push(yardPanel(app,i,pinned,el,money,plural,()=>updateHover(app.input.hoverInfo()),drive,trips?.[0]));
     else if (w.rail[i]) railStatus(w, i, lines, pinned);
     if (!drive && trips?.length) {
-      const run = trips[0];
+      // tripsAt lists routes using this street. Show a single named route
+      // when possible, without implying the vehicle is on this tile now.
+      const onRoad = pinned && w.road[i];
+      const run = (onRoad && trips.find(t => t.driverId > 0 && w.byId.has(t.driverId))) || trips[0];
       const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
       const title = run.freight ? "Commercial truck" : "Household car";
       const line = w.road[i] ? `${xy(run.origin)} ↔ ${xy(run.destination)}`
         : `${run.drive ? "Yard" : "To"} ${xy(run.destination)} · ${plural(run.route.length, "step")} round trip`;
+      let route;
       if (w.road[i] && trips.length > 1) {
         const trucks=trips.filter(t=>t.freight).length;
         const counts=[trucks && plural(trucks,"truck"),trips.length>trucks && plural(trips.length-trucks,"car")];
-        lines.push(serviceStatus(`Active routes · ${counts.filter(Boolean).join(" · ")}`,`${run.purpose} · ${line}`));
-      } else lines.push(serviceStatus(`${title} · ${run.purpose}`,line));
+        route = serviceStatus(`Active routes · ${counts.filter(Boolean).join(" · ")}`,`${run.purpose} · ${line}`);
+      } else route = serviceStatus(`${title} · ${run.purpose}`,line);
+      const driver = onRoad && run.driverId > 0 && w.byId.get(run.driverId);
+      if (driver) {
+        const row = el("div", "route-driver"), link = personLink(driver);
+        link.classList.add("driver-link");
+        link.dataset.driver = String(driver.id);
+        row.append(el("span","dim","Driver"),link);
+        if (isRiskTaker(w,driver.id)) row.append(riskTag());
+        route.append(row);
+      }
+      lines.push(route);
     }
     const loss = s?.refuse?.penalty[site];
     if (loss && !waste) lines.push(el("div", "warn", `Nearby dump · −${loss} land value here`));
@@ -1681,6 +1702,7 @@ export function createUI(app) {
     const lines = [];
     const c = w.byId?.get(id);
     const kept = c ? null : legacyOf(w, id);
+    const risk = isRiskTaker(w,id);
     const credit = greatWorkCredit(w,id,el,inspectGreatWork);
     const head = el("div", "head");
     head.classList.add("personhead");
@@ -1690,7 +1712,10 @@ export function createUI(app) {
       const stage = y >= sp.retire ? " · Retired" : y < KNOBS.ADULT_AGE ? " · Cub" : "";
       head.classList.add("resident");
       const title = el("div", "personname");
-      title.append(el("div", "resident-species", cap(c.species) + stage),
+      const traits = el("div","resident-traits");
+      traits.append(el("span","resident-species",cap(c.species) + stage));
+      if (risk) traits.append(riskTag());
+      title.append(traits,
         el("b", "", `${c.name} ${c.surname}`),
         el("div", "resident-facts", `Age ${y} · Mood ${Math.round(c.mood)}/100`));
       if (app.starIds) title.append(personActions(id));
@@ -1740,6 +1765,7 @@ export function createUI(app) {
       if (c.centenary) activity.push("wears the centenary hat");
       lines.push(el("div", "doing", activity.join(" · ")));
       lines.push(el("div", "", cap(describeTemper(temperOf(c)))));
+      if (risk && pinned) lines.push(el("div","risk-note",riskNote));
       if (!credit && thought) lines.push(el("div","doing",`“${thought}.”`));
       const x = exposure(w, c);
       if (x.e) lines.push(el("div", "warn", `trespass: ${x.e} forbidden tile${x.e === 1 ? "" : "s"} on the commute — ${x.p ? `${Math.round(x.p * 100)}% a month under this cover` : "no police cover, no stop"}`));
@@ -1764,11 +1790,13 @@ export function createUI(app) {
       }
     } else if (kept) {
       const title = el("div", "personname");
+      if (risk) title.append(riskTag());
       title.append(el("b", "", kept.name), el("span", "dim", `  ${kept.species}, ${kept.age} · permanent civic record`));
       head.append(archivePortrait(kept), title);
       lines.push(head);
       if (app.starIds) lines.push(personActions(id, false));
       lines.push(el("div", "epitaph", target?.line || "This citizen has left the living city."));
+      if (risk && pinned) lines.push(el("div","risk-note",riskNote));
       if (credit) lines.push(credit);
       const bornYear = 2000 + Math.floor(kept.born / 12), endYear = 2000 + Math.floor(kept.end / 12);
       lines.push(el("div", "dim", `born ${bornYear} · record ended ${endYear} · origin ${kept.origin >= 0 ? `(${kept.origin % w.w},${(kept.origin / w.w) | 0})` : "unknown"} · last home ${kept.home >= 0 ? `(${kept.home % w.w},${(kept.home / w.w) | 0})` : "unknown"} · household ${kept.household}`));
@@ -1821,7 +1849,7 @@ export function createUI(app) {
     const crossing = tile != null && w.rail[tile] && w.road[tile]
       ? crossingInfo(w, tile, (app.acc || 0) * app.speed / KNOBS.MONTH_SECONDS) : null;
     const trips = tile != null ? app.renderer?.tripsAt?.(w.civic[tile] ? civicAnchorOf(w,tile) : anchorOf(w,tile)) : null;
-    const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length].join("/")).join(",");
+    const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length, t.driverId].join("/")).join(",");
     // Show the exact crossing in the inspected walk before the next
     // monthly settlement. Reading the inspector never changes the city.
     const person = info?.citizen != null && w.byId.get(info.citizen);
@@ -1843,6 +1871,7 @@ export function createUI(app) {
       : info?.citizen != null ? ".btnrow button" : ".rail-panel button";
     const activeAction = samePin
       ? Array.from(dom.card.querySelectorAll(actionSelector)).indexOf(document.activeElement) : -1;
+    const focusedDriver = samePin && document.activeElement?.dataset?.driver;
     const expanded = samePin && $("details", dom.card)?.open;
     dom.card.dataset.pin = pinned ? key : "";
     const monument = tile != null && w.greatWork && civicAnchorOf(w,tile)===w.greatWork.site;
@@ -1875,6 +1904,10 @@ export function createUI(app) {
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
+    if (focusedDriver) {
+      const link = $(".driver-link", dom.card);
+      if (link?.dataset.driver === focusedDriver) link.focus({ preventScroll: true });
+    }
     dom.card.scrollTop = scroll;
   }
 
@@ -1986,6 +2019,13 @@ export function createUI(app) {
       guide.append(chapter);
     }
     body.append(guide);
+    const risk = el("details", "guide");
+    risk.append(el("summary", "", "Risk-takers · Streets & public safety"),
+      el("p", "", `Each resident has a ${pct(RISK_SHARE)} chance of being a risk-taker, independent of temperament. Look for the gold tag on resident cards and in the starred list in Census.`),
+      el("p", "", riskNote),
+      el("p", "", `When choosing an offender from eligible adults, the game gives a risk-taker ${RISK_CRIME_WEIGHT}× their usual weight. It tracks actual offences separately.`),
+      el("p", "", "Pin a road to inspect a driver on an active route when a name is available."));
+    body.append(risk);
     const greenery = el("details", "guide");
     greenery.append(el("summary", "", "Trees, walks & park benefits"),
       el("p", "", `Pin a resident to see their Seen a tree bar. Walking past a tree on a commute or a stroll refills it, even on a diagonal. The bonus starts at +${KNOBS.TREE_MOOD} mood and fades over ${KNOBS.TREE_MONTHS} months. Another sighting refreshes it. Train rides do not count.`),
@@ -2179,6 +2219,7 @@ export function createUI(app) {
       for(const id of ids){
         const c=w.byId.get(id),kept=c?null:legacyOf(w,id),row=el("div","household");
         row.append(el("b","",c?`${c.name} ${c.surname}`:kept?.name||`Citizen ${id} — not in this save`));
+        if ((c || kept) && isRiskTaker(w,id)) row.append(riskTag());
         const find=el("button","","Find");find.disabled=!c&&!kept;
         find.addEventListener("click",()=>app.pinCitizen(id));row.append(find,personActions(id,!!c));body.append(row);
       }

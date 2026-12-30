@@ -4,6 +4,9 @@ import { ROAD, YARD_LENGTH, civicHeight } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
 import { marked, stopCars, impatient, streetTime, MONTH } from "./sim/signals.js";
 import { activeTrainCrashes } from "./sim/crossings.js";
+import { along, passingPose, tryPass } from "./overtaking.js";
+import { appendRiskWake } from "./art/risky-driving.js";
+import { isRiskTaker } from "./sim/risk.js";
 import { collectionRound, truckBody } from "./collection.js";
 import { motorTrips, motorGrid, RIGHT } from "./motor-trips.js";
 import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
@@ -362,7 +365,7 @@ export function createStreetLife(world, crossing = () => false) {
           run -= leg.road.length;
           leg = onward(car, leg.road, leg.round, leg.index);
         }
-        car.path.push(position(leg.road, run / leg.road.length, w));
+        car.path.push(passingPose(car.pass,position(leg.road, run / leg.road.length, w)));
       }
     }
     const skip = Math.floor((start - car.pathStart) / STRIDE);
@@ -376,6 +379,19 @@ export function createStreetLife(world, crossing = () => false) {
       // An impatient driver can close the courtesy gap when waved through.
       // The check on both cars' actual bodywork always comes first.
       if (overlaps(pose, b.pose)) return b;
+      if (car.run && !car.pass && (b.hold>0 || b.atLight || b.wait>.3)) {
+        const pass=tryPass(world,car,b,cars,step,wide,priority);
+        if (pass) {
+          pass.started=elapsed;
+          car.pass=pass;
+          car.path=null;
+          car.honked=car.accelerated=elapsed;
+          b.passedBy=car;
+        }
+      }
+      // The stopped driver yields until the rear bumper has cleared.
+      // Their normal turn prediction mustn't reserve the passing lane.
+      if (car.pass?.target===b.id) continue;
       if (car.force > 0 && (b.backing > 0 || b.yield > 0)) continue;
       if (inPath(car, b.pose, 6, .001)) return b;
       // Let cars already in the other lane finish clearing it.
@@ -393,7 +409,7 @@ export function createStreetLife(world, crossing = () => false) {
       road = at.road;
       run += road.length;
     }
-    const t = run / road.length, pose = position(road, t, w);
+    const t = run / road.length, pose = passingPose(car.pass,position(road,t,w));
     if (!cars.some(b => b !== car && overlaps(pose, b.pose))) return { road, t, pose };
   }
 
@@ -501,13 +517,23 @@ export function createStreetLife(world, crossing = () => false) {
       if (!car.hold) car.unloading = false;
       return true;
     }
+    if (car.passedBy) {
+      const other=car.passedBy;
+      if (other.pass?.target===car.id && elapsed-other.pass.started<3 &&
+          along(other.pass,other.pose)-along(other.pass,car.pose)<.85 && cars.includes(other)) {
+        car.drive=0;
+        return true;
+      }
+      car.passedBy=null;
+    }
     // Do not stop the driver already waved through to break a jam.
     if (priority.length && !(car.force>0) && giveWay(car)) { car.drive=0; return true; }
     let r = car.road;
     const next = nextTile(r);
     car.drive = Math.min(1, car.drive + seconds * 2.7);
     const cruise = !r.turn && through(r.i) && wide[next] === wide[r.i];
-    const speed = (cruise ? Math.min(2, car.speed * 1.14) : car.speed) * car.drive * [1, .56, .5, .8][r.turn];
+    // Reserve enough speed for the lateral part of a lane change.
+    const speed = (car.pass ? 1.62 : cruise ? Math.min(2, car.speed * 1.14) : car.speed) * car.drive * [1, .56, .5, .8][r.turn];
     let t = car.t + seconds * speed / r.length;
     // A train rings the crossing in advance. Traffic already committed
     // can finish clearing the rails. Nobody waits on the track.
@@ -523,8 +549,11 @@ export function createStreetLife(world, crossing = () => false) {
     if (world.byId.size && stopCars(signalTime) && toEdge(car)>.32 &&
         (1-t)*r.length<=.39 && !world.rail[r.i] &&
         marked(world,next) && !marked(world,r.i)) {
-      if (car.force>0 || car.run && impatient(world,next,car.run.origin)) {
-        if (!(car.rush>0)) car.honked=elapsed;
+      if (car.pass?.red===next || car.force>0 || impatient(world,next,car.run)) {
+        if (!(car.rush>0)) {
+          car.honked=elapsed;
+          if (isRiskTaker(world,car.run?.driverId)) car.accelerated=elapsed;
+        }
         car.rush=1.2;
       } else {
         car.atLight=true;
@@ -555,7 +584,7 @@ export function createStreetLife(world, crossing = () => false) {
       advanced++;
       t = remaining / r.length;
     }
-    const pose = position(r, t, w);
+    const pose = passingPose(car.pass,position(r,t,w));
     car.blocked = obstruction(car, pose);
     if (car.blocked) return false;
     if (r !== car.road) {
@@ -567,6 +596,10 @@ export function createStreetLife(world, crossing = () => false) {
         car.furthest = car.trip;
       }
       Object.assign(car, { round, index, pending: index ? car.pending : null });
+    }
+    if (car.pass && along(car.pass,pose)>=car.pass.end) {
+      car.pass=null;
+      car.path=null;
     }
     if (car.force > 0) car.force -= speed * seconds;
     if (stop) {
@@ -590,7 +623,8 @@ export function createStreetLife(world, crossing = () => false) {
     // Some drivers go straight for the horn. Others give a turning driver
     // time to clear. Suppress a chorus (and every car waiting for a train).
     if (world.wall[car.road.i] || elapsed - (car.honked ?? -10) < 6) return;
-    if (car.wait < .33 + .99 * roll(car.id, 58, seedNum)) return;
+    const patience=isRiskTaker(world,car.run?.driverId) ? .20 : .99;
+    if (car.wait < .33 + patience * roll(car.id, 58, seedNum)) return;
     let ahead = car;
     for (let k = 0; k < cars.length && ahead; k++, ahead = ahead.blocked) {
       if (ahead.atLight || closed(nextTile(ahead.road))) return;
@@ -660,7 +694,7 @@ export function createStreetLife(world, crossing = () => false) {
     for (const car of cars) {
       if (trucksOnly && !car.round) continue;
       let { tx:x, ty:y, angle } = car.pose;
-      if ((car.rush>0 || car.force>0) && !car.road.turn) {
+      if (!car.pass && (car.rush>0 || car.force>0) && !car.road.turn) {
         const shove=.09*Math.sin((car.rush>0 ? car.rush : car.force)*5);
         x-=car.pose.sin*shove;
         y+=car.pose.cos*shove;
@@ -706,6 +740,8 @@ export function createStreetLife(world, crossing = () => false) {
         const glow = Math.min(1, approach ? (1 - car.t) * 3 : 1, leaving ? car.t * 3 : 1);
         items.push({ ...item, sprite: roadPatch(heading, scale, true), alpha: .26 * glow, tint: null });
       }
+      if (car.accelerated!=null && elapsed-car.accelerated<.7 && car.drive>0)
+        appendRiskWake(items,item,heading,elapsed-car.accelerated,night);
       items.push(item);
     }
   }

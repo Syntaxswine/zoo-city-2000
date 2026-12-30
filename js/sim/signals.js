@@ -4,6 +4,7 @@
 import { KNOBS } from "./rules.js";
 import { ROAD } from "./world.js";
 import { hash01 } from "./rng.js";
+import { isRiskTaker } from "./risk.js";
 import { railNetwork } from "./rail-fleet.js";
 import { timetable } from "./train-clock.js";
 import { boulevardMap } from "../boulevards.js";
@@ -88,9 +89,15 @@ export function gateAt(w,i,at) {
 export function driverRisk(w,i) {
   return Math.min(1,(w.traffic[i]||0)/22);
 }
-export function impatient(w,i,driver,tick=w.tick) {
-  return driverRisk(w,i)>.22 &&
-    chance(driver^w.seedNum,i,0x4837+tick)<.12+.43*driverRisk(w,i);
+// Use the same trip and probability for a visible driver and for
+// off-screen encounters. Refreshing the camera never rerolls a light.
+export function impatient(w,i,trip,tick=w.tick) {
+  if (!trip || trip.scheduled) return false;
+  const pressure=driverRisk(w,i);
+  const bold=isRiskTaker(w,trip.driverId);
+  if (!bold && pressure<=.22) return false;
+  const threshold=bold ? .35+.53*pressure : .12+.43*pressure;
+  return chance(trip.origin^w.seedNum,i,0x4837+tick)<threshold;
 }
 
 // A resident makes one decision at the kerb. A law-abiding walker
@@ -98,11 +105,12 @@ export function impatient(w,i,driver,tick=w.tick) {
 export function crossingChoice(w,id,i) {
   if (w.road[i]!==ROAD.ROAD || w.wall[i] || w.burning[i] || w.flooded[i] || w.rubble[i]) return 0;
   const roll=chance(id^w.seedNum,i,0x42b1);
-  if (w.rail[i]) return roll<.10 ? 2 : 1;
-  if (marked(w,i)) return roll<.14 ? 2 : 1;
+  const bold=isRiskTaker(w,id);
+  if (w.rail[i]) return roll<(bold ? .30 : .07) ? 2 : 1;
+  if (marked(w,i)) return roll<(bold ? .42 : .10) ? 2 : 1;
   // A short cut across an unmarked block. Most pedestrians stay
   // on their pavement the entire length of this block.
-  return roll<.034 ? 2 : 0;
+  return roll<(bold ? .105 : .024) ? 2 : 0;
 }
 export function waitForPassage(w,i,at,speed) {
   if (!w.rail[i]) {
