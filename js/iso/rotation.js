@@ -11,12 +11,12 @@ export function viewVector(dx, dy, turns) {
   }
 }
 
-// The painter indexes a tile by its centre and a square lot by its
+// The painter indexes a tile by its centre and a rectangular lot by its
 // north corner tile. Use side=0 for continuous grid vertices.
-export function viewTile(world, x, y, turns, side = 1) {
+export function viewTile(world, x, y, turns, side = 1, height = side) {
   switch (turns & 3) {
-    case 1: return [world.h - side - y, x];
-    case 2: return [world.w - side - x, world.h - side - y];
+    case 1: return [world.h - height - y, x];
+    case 2: return [world.w - side - x, world.h - height - y];
     case 3: return [y, world.w - side - x];
     default: return [x, y];
   }

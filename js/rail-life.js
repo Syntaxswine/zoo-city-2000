@@ -1,6 +1,7 @@
-// A timetable for the map, independent of the simulation's RIDE edges,
-// trip costs and saved state. One push-pull local per connected network.
-import { TERRAIN } from "./sim/world.js";
+// Stock lives at the yards. Only movement, steam and signal phases live
+// here. The timetable stays independent of commute costs and the sim RNG.
+import { railNetwork, yardInfo, GAP, PAD, R, LEAD, ARC, HEADWAY } from "./sim/rail-fleet.js";
+import { TERRAIN, CIVIC, civicTiles } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 import { siteRoadDist } from "./sim/fields.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -8,65 +9,14 @@ import { trainSprite, trainTint, trainSteam, HEADINGS, STACK } from "./art/train
 import { viewTile, viewVector } from "./iso/rotation.js";
 import { Z_BUILDING } from "./iso/painter.js";
 
-const GAP = .81; // centre-to-centre along the rails, in tiles
-const PAD = .17; // stop with the end car just beyond the platform centre
-const R = .34, LEAD = .5 - R, ARC = R * Math.PI / 2;
 const TAU = 2 * Math.PI;
 const mod = (n, d) => (n % d + d) % d;
 const clamp = x => Math.max(0, Math.min(1, x));
 
-// A simple ring runs continuously. On other layouts keep only those
-// branches of a shortest-path tree which lead to platforms. A depth-first
-// circuit then covers each branch in both directions, reversing only at
-// terminals. Its length is bounded by twice the number of track tiles.
-function routes(stations, nodes, edges) {
-  const root = stations[0];
-  if (nodes.every(i => edges[i].length === 2)) {
-    const ring = [root];
-    let last = root, i = edges[root][0];
-    while (i !== root) {
-      ring.push(i);
-      [last, i] = [i, edges[i][0] === last ? edges[i][1] : edges[i][0]];
-    }
-    return { paths:[ring], loop:true };
-  }
-  const parent = new Map([[root, -1]]), q = [root];
-  for (const i of q) for (const j of edges[i]) if (!parent.has(j)) {
-    parent.set(j,i);
-    q.push(j);
-  }
-  const tree = new Map([[root, []]]);
-  for (let i of stations) {
-    if (tree.has(i)) continue;
-    tree.set(i, []);
-    while (i !== root) {
-      const p = parent.get(i), joined = tree.has(p);
-      if (!joined) tree.set(p, []);
-      tree.get(p).push(i);
-      tree.get(i).push(p);
-      if (joined) break;
-      i = p;
-    }
-  }
-  const start = stations.find(i => tree.get(i).length === 1);
-  const paths = [], stack = [start], seen = new Set([start]);
-  let path = [start];
-  while (stack.length) {
-    const i = stack.at(-1), next = tree.get(i).find(j => !seen.has(j));
-    if (next != null) { seen.add(next); stack.push(next); }
-    else stack.pop();
-    if (!stack.length) break;
-    const j = stack.at(-1);
-    path.push(j);
-    if (tree.get(j).length === 1) { paths.push(path); path = [j]; }
-  }
-  return { paths, loop:false };
-}
-
 // The centreline in each tile is either straight or tangent to a quarter
 // circle. Short straight ends guarantee that a reversing train at a fork
 // is in exactly the same place when it changes to the next branch.
-function track(path, world, loop) {
+function track(path, world, loop, span) {
   const w = world.w, pieces = [], stops = [];
   let length = 0;
   for (let j = 0; j < path.length; j++) {
@@ -75,13 +25,20 @@ function track(path, world, loop) {
     const a = prev == null ? next-i : i-prev, b = next == null ? a : next-i;
     const len = a === b ? 1 : 2*LEAD + ARC;
     pieces.push({i, start:length, ax:a%w, ay:Math.trunc(a/w), bx:b%w, by:Math.trunc(b/w), bend:a!==b});
-    if (world.rail[i] === 2) stops.push({ i, at:length + (len+GAP)/2 });
+    if (world.rail[i] === 2) stops.push({ i, at:length + (len+span)/2 });
     length += len;
   }
   if (loop) stops.push({i:path[0], at:length + stops[0].at});
   else {
-    stops[0].at = .5 - PAD + GAP;
-    stops.at(-1).at = length - .5 + PAD;
+    const first=.5-PAD+span, last=length-.5+PAD;
+    stops[0].at=first;
+    stops.at(-1).at=last;
+    // If a platform is closer to a terminal than half the fleet length,
+    // slide the stops together so no carriage rolls past the buffers.
+    for (let k=1;k<stops.length-1;k++) {
+      const t=(stops[k].at-span/2-.5)/(length-1);
+      stops[k].at=first+t*(last-first);
+    }
   }
   return { pieces, length, stops, loop };
 }
@@ -124,13 +81,33 @@ function point(world, path, s, reverse) {
   return { tx, ty, i, liftY, heading };
 }
 
-function service(world, stations, nodes, edges) {
-  const { paths, loop } = routes(stations, nodes, edges);
-  const runs = paths.map(p => track(p,world,loop));
+// On single track the trains run in sequence and reverse together, so
+// they can never meet head-on. A ring shares the open space evenly.
+// All engines on one line read the same curves and station timetable.
+function timetable(world,net) {
+  const {paths,loop,running,limit}=net;
+  const length=running.reduce((a,n)=>a+n*GAP,0);
+  // Leave over half the line for travel where possible, so the whole
+  // fleet can pass a central yard before the return trip. On short lines
+  // retain safe separation even when this reduces the distance travelled.
+  const gap=loop ? (limit-length)/running.length
+    : running.length===1 ? 0 : Math.max(HEADWAY,(.45*limit-length)/(running.length-1));
+  const span=loop ? GAP : length+gap*(running.length-1);
+  const runs=paths.map(p=>track(p,world,loop,span));
+  let offset=0;
+  return running.map((cars,index)=>{
+    const train=service(world,runs,loop,span,offset,cars,index);
+    offset+=cars*GAP+gap;
+    return train;
+  });
+}
+
+function service(world,runs,loop,span,offset,cars,index) {
   let leg = 0, path = runs[0], stop = 0, reverse = false;
   let dwell = 1.35, clock = 0, distance = path.stops[0].at, odometer = 0;
   let puff = 0, beat = 0, clouds = [];
-  const pose = coach => point(world,path,distance - (coach !== reverse ? GAP : 0),reverse);
+  const head = () => distance - (reverse ? span-offset-cars*GAP : offset);
+  const pose = k => point(world,path,head() - (reverse ? cars-Number(k) : Number(k))*GAP,reverse);
 
   function advance(dt) {
     while (dt > 1e-9) {
@@ -187,7 +164,8 @@ function service(world, stations, nodes, edges) {
 
   function reserve(closed) {
     // Let approaching cars clear the road before the train arrives.
-    const a = distance-GAP-.92, b = Math.min(path.stops[stop+1].at+.92, distance+(dwell>.7 ? .92 : 3.35));
+    const leading=head(), a=leading-cars*GAP-.92;
+    const b=leading+Math.min(path.stops[stop+1].at-distance+.92,dwell>.7 ? .92 : 3.35);
     const pieces = path.pieces;
     let k = locate(path,path.loop ? mod(a,path.length) : a);
     let cycle = path.loop ? Math.floor(a/path.length) : 0;
@@ -200,7 +178,7 @@ function service(world, stations, nodes, edges) {
   }
 
   return {
-    update, reserve, pose,
+    update, reserve, pose, cars, index,
     get steam() { return clouds; },
     get step() { return mod(Math.floor(odometer*16),8); },
     get at() { return dwell > 0 ? path.stops[stop].i : null; },
@@ -211,63 +189,52 @@ function service(world, stations, nodes, edges) {
 export function createRailLife(world) {
   const {w,h} = world, n = w*h;
   const rail = new Uint8Array(n), seen = new Uint8Array(n);
-  const links = new Array(n), accessible = new Set(), closed = new Set();
-  let networks = [], active = [], previous = new Map(), totals;
+  const accessible = new Set(), closed = new Set(), passing = new Set();
+  let graph, active=[], previous=new Map(), totals, yardStamp;
   function rebuild() {
-    links.fill(null);
-    networks = []; active = [];
-    const edges = new Array(n), keep = new Map();
-    for (let i=0; i<n; i++) if (rail[i]) {
-      const e = edges[i] = [];
-      if (rail[i-w]) e.push(i-w);
-      if (i%w !== w-1 && rail[i+1]) e.push(i+1);
-      if (rail[i+w]) e.push(i+w);
-      if (i%w && rail[i-1]) e.push(i-1);
+    graph=railNetwork(world);
+    const keep=new Map();
+    active=[];
+    for (const net of graph.lines) {
+      if (!net.line) continue;
+      const key=net.stations.join(",")+"/"+net.nodes.join(",")+"/"+net.running.join(",");
+      net.trains=previous.get(key) || timetable(world,net);
+      keep.set(key,net.trains);
+      active.push(...net.trains);
     }
-    for (let start=0; start<n; start++) if (edges[start] && !links[start]) {
-      const nodes = [start], stations = [];
-      const net = { stations, line:null, train:null };
-      links[start] = net;
-      for (const i of nodes) {
-        if (rail[i] === 2) stations.push(i);
-        for (const j of edges[i]) if (!links[j]) { links[j]=net; nodes.push(j); }
-      }
-      networks.push(net);
-      if (stations.length < 2) continue;
-      const key = stations.join(",")+"/"+nodes.join(",");
-      net.train = previous.get(key) || service(world,stations,nodes,edges);
-      keep.set(key,net.train);
-      net.line = active.push(net.train);
-    }
-    previous = keep;
+    previous=keep;
   }
   function refresh() {
-    let changed = false, count = 0;
-    for (let i=0; i<n; i++) {
-      if (world.rail[i] === 2) count++;
-      const value = world.burning[i] || world.flooded[i] ? 0 : world.rail[i];
-      if (rail[i] !== value) { changed = true; rail[i] = value; }
+    let changed=false, count=0, stamp="";
+    for (let i=0;i<n;i++) {
+      if (world.rail[i]===2) count++;
+      const value=world.burning[i] || world.flooded[i] ? 0 : world.rail[i];
+      if (rail[i]!==value) { changed=true; rail[i]=value; }
+      if (world.civic[i]===CIVIC.RAIL_YARD) {
+        const shut=civicTiles(world,i).some(t=>world.flooded[t] || world.burning[t] || world.rubble[t]);
+        stamp+=i+":"+shut+":"+(world.railYards[i]||[])+"/";
+      }
     }
-    if (changed) rebuild();
+    if (changed || stamp!==yardStamp) { yardStamp=stamp; rebuild(); }
     accessible.clear();
-    let activeStations = 0;
-    for (const net of networks) {
+    let activeStations = 0, lines = 0;
+    for (const net of graph.lines) {
       net.served = 0;
-      if (net.train) activeStations += net.stations.length;
+      if (net.line) { activeStations += net.stations.length; lines++; }
       for (const i of net.stations) if (siteRoadDist(world,i,seen) <= KNOBS.ROAD_REACH) {
         net.served++;
         accessible.add(i);
       }
     }
-    totals = { trains:active.length, lines:active.length, stations:count, served:accessible.size, activeStations };
+    totals = { trains:active.length, cars:active.reduce((sum,tr)=>sum+tr.cars,0), lines, stations:count, served:accessible.size, activeStations };
     update(0);
   }
   function info(i) {
     if (!world.rail[i]) return null;
-    const net = links[i], tr = net?.train;
+    const net = graph.links[i], tr = net?.trains?.[0];
     const status = !net ? "closed" : !tr ? net.stations.length ? "isolated" : "track"
       : tr.at == null ? "running" : "boarding";
-    return { line:net?.line ?? null, trains:tr ? 1 : 0, stations:net?.stations.length ?? 0,
+    return { line:net?.line ?? null, trains:net?.trains?.length || 0, cars:net?.running?.reduce((a,b)=>a+b,0) || 0, stations:net?.stations.length ?? 0,
       served:net?.served ?? 0, active:!!tr, station:world.rail[i]===2, accessible:accessible.has(i),
       status, at:tr?.at ?? null, next:tr?.next ?? null };
   }
@@ -280,6 +247,18 @@ export function createRailLife(world) {
   }
 
   function platformDepth(item, p, turns) {
+    // Pass between the two workshops. The rail tiles themselves stay in
+    // the normal graph for routing, crossing protection and smoke.
+    const site=graph.yardRails.get(p.i);
+    if (site!=null) {
+      const yard=graph.yards.get(site);
+      const {width,height}=yard;
+      item.keyAt=viewTile(world,site%w,Math.floor(site/w),turns,width,height);
+      item.footprint=turns&1 ? [height,width] : [width,height];
+      item.z=Z_BUILDING+1+(item.tx+item.ty-item.keyAt[0]-item.keyAt[1])*.08;
+      passing.add(site);
+      return;
+    }
     let x = p.i%w, y = Math.floor(p.i/w);
     if (world.wall[p.i]) {
       item.keyAt = viewTile(world, x, y, turns); // always inside the tunnel
@@ -305,10 +284,11 @@ export function createRailLife(world) {
   }
 
   function append(items, range, scale, night, shadows, turns = 0) {
+    passing.clear();
     const onScreen = ({tx,ty}) => tx >= range.x0-2 && tx <= range.x1+2 && ty >= range.y0-2 && ty <= range.y1+2;
     const offset = (turns & 3) * HEADINGS / 4;
     for (const tr of active) {
-      for (const coach of [true,false]) {
+      for (let coach=tr.cars;coach>=0;coach--) {
         const p = tr.pose(coach);
         if (!onScreen(p)) continue;
         const [tx, ty] = viewTile(world, p.tx, p.ty, turns);
@@ -317,18 +297,24 @@ export function createRailLife(world) {
         platformDepth(base, p, turns);
         if (shadows) items.push({ ...base, sprite:trainSprite("shadow",heading,scale), alpha:.46 });
         items.push({ ...base, sprite:trainSprite(coach ? "coach":"engine",heading,scale,tr.step),
-          tint:trainTint(night) });
+          tint:trainTint(night,tr.index) });
       }
       for (const c of tr.steam) {
         if (!onScreen(c)) continue;
         const t = c.age/1.04, breeze = t*t*.18, fade = clamp(t*9)*(1-t);
         // Existing puffs stay over the track where the stack emitted them.
         const [tx, ty] = viewTile(world, c.tx+breeze, c.ty-breeze, turns);
-        items.push({ tx, ty, ambientScale:scale, kind:"walker",
-          sprite:trainSteam(Math.floor(t*7),scale), liftY:c.height+t*c.rise, alpha:(c.idle ? .71 : .55)*fade });
+        const puff={ tx, ty, ambientScale:scale, kind:"walker",
+          sprite:trainSteam(Math.floor(t*7),scale), liftY:c.height+t*c.rise, alpha:(c.idle ? .71 : .55)*fade };
+        const i=Math.round(c.ty)*w+Math.round(c.tx);
+        if (graph.yardRails.has(i)) platformDepth(puff,{i},turns);
+        items.push(puff);
       }
     }
   }
   refresh();
-  return { refresh, update, append, info, summary:() => ({...totals}), crossing:i => closed.has(i), list:() => active };
+  return { refresh, update, append, info, yard:i=>yardInfo(world,i,graph),
+    yards:()=>graph.yards, passing:site=>passing.has(site),
+    summary:() => ({...totals}),
+    crossing:i => closed.has(i), list:() => active };
 }

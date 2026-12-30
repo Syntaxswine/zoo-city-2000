@@ -1,11 +1,7 @@
 // rail.js — the 16 rail tiles and the station. SPEC §12.4c.
 //
-// The same arm composition as roads.js (mask N=1 E=2 S=4 W=8, the arms
-// evaluated in world space, never pixel-flipped): a ballast bed 6 of the
-// tile's 16 units wide in dark earth, a sleeper every two units across each
-// arm, and two rails 1.2 units either side of the arm's centre line in the
-// asphalt ramp's lightest key. The margins are the same dithered grass as
-// the road's, so a rail tile never shows a different green.
+// The main line, points, depot and grade crossings share the same
+// timber, steel, stone and curved track geometry in track-bed.js.
 //
 // THE STATION is a standing solid over a rail tile: a platform slab along
 // one side of the track and a shelter with a lamp and a clock, so the
@@ -18,55 +14,13 @@
 import { defineSprite } from "./format.js";
 import { keysOf } from "./palette.js";
 import { box, render, flatSkin, A_STEP, RECIPES } from "./solid.js";
-import { groundSprite, grassKey, hash, TILE_ANCHOR } from "./terrain.js";
-import { onRoad, roadKey, tarmacKey, pavementKey, bridgeBoxes } from "./roads.js";
+import { groundSprite, grassKey, TILE_ANCHOR } from "./terrain.js";
+import { onRoad, roadKey, tarmacKey, pavementKey, bridgeBoxes, DECK_TOP } from "./roads.js";
 
-const EARTH = keysOf("earth"); // q r s t u
-const ASPH = keysOf("asphalt"); // 1 2 3 4
-const CONC = keysOf("concrete"); // % ^ & * (
+import { railKey, onRail, pavedRail } from "./track-bed.js";
+export { railKey, onRail };
+const CONC = keysOf("concrete");
 export const N = 1, E = 2, S = 4, W = 8;
-const HALF = 3; // half the bed's width, units
-const RAIL_AT = 1.2; // a rail's offset from the arm's centre line
-const RAIL_W = 0.45;
-
-/** Is world point (a, b) on the bed of `mask`? Points outside the tile continue the arm (roads.js's rule). */
-export function onRail(mask, a, b) {
-  const ca = a - 8, cb = b - 8;
-  const inA = Math.abs(ca) < HALF, inB = Math.abs(cb) < HALF;
-  if (inA && inB) return true;
-  if (inA && cb < 0 && mask & N) return true;
-  if (inA && cb > 0 && mask & S) return true;
-  if (inB && ca > 0 && mask & E) return true;
-  if (inB && ca < 0 && mask & W) return true;
-  return false;
-}
-
-/** Which arm axis a bed point belongs to: "ns" (along b), "ew" (along a), or "pad" at the centre. */
-function armOf(mask, a, b) {
-  const ca = a - 8, cb = b - 8;
-  const inA = Math.abs(ca) < HALF, inB = Math.abs(cb) < HALF;
-  if (inA && inB) {
-    // The pad: a junction shows sleepers of the arm the point leans toward.
-    if (Math.abs(cb) >= Math.abs(ca) && mask & (N | S)) return "ns";
-    if (mask & (E | W)) return "ew";
-    return mask & (N | S) ? "ns" : "pad";
-  }
-  if (inA) return "ns";
-  return "ew";
-}
-
-/** Rail surface key at (a, b, px, py) for mask; null off the bed. */
-export function railKey(mask, a, b, px, py) {
-  if (!onRail(mask, a, b)) return null;
-  const axis = armOf(mask, a, b);
-  const ca = a - 8, cb = b - 8;
-  if (axis === "pad") return EARTH[0];
-  const across = axis === "ns" ? ca : cb; // distance across the arm
-  const along = axis === "ns" ? b : a; // position along the arm
-  if (Math.abs(Math.abs(across) - RAIL_AT) < RAIL_W) return ASPH[3]; // the rails
-  if (Math.floor(along) % 2 === 0 && Math.abs(across) < HALF - 0.5) return EARTH[2]; // a sleeper
-  return hash(px, py, 83) < 0.15 ? EARTH[1] : EARTH[0]; // ballast
-}
 
 const railFn = (mask) => (a, b, px, py) => railKey(mask, a, b, px, py) || grassKey(px, py, 0);
 
@@ -221,16 +175,7 @@ export function crossingKey(roadMask, railMask, busy, a, b, px, py, scale = 1) {
   const onBed = onRail(railMask, a, b);
   const onTar = onRoad(roadMask, a, b);
   if (onBed && onTar) {
-    const axis = armOf(railMask, a, b);
-    // A line with no neighbour left is a bare bed pad and has no direction to
-    // lay rails along — `art.rail(0)` draws it as bare ballast, and so does
-    // this. Falling through to tarmac here made a crossing whose line had been
-    // bulldozed off BOTH sides pixel-identical to a plain road, while the city
-    // went on charging for the line, counting it, riding it and smoking it.
-    if (axis === "pad") return railKey(railMask, a, b, px, py);
-    const across = axis === "ns" ? a - 8 : b - 8;
-    if (Math.abs(Math.abs(across) - RAIL_AT) < RAIL_W) return ASPH[3]; // the rails, flush in the road
-    return tarmacKey(px, py); // no ballast, no sleeper, no dash where the line crosses
+    return pavedRail(railMask,a,b,px,py) || tarmacKey(px,py);
   }
   if (onBed) return railKey(railMask, a, b, px, py);
   if (onTar) return roadKey(roadMask, busy, a, b, px, py, scale);
@@ -271,7 +216,22 @@ export const squareOnCrossings = () => [0, 1].map((busy) => ({
 }));
 
 export const RAIL_BRIDGES = Array.from({length:16},(_,mask)=>{
-  const boxes=bridgeBoxes(mask,(a,b,x,y)=>railKey(mask,a,b,x,y));
+  // The railway keeps the road bridge's abutments. Timber inspection
+  // walks and riveted plate girders sit outside the wheels on each side.
+  const ns=mask===(N|S), ew=mask===(E|W);
+  const boxes=bridgeBoxes(mask,(a,b,x,y)=>{
+    const key=railKey(mask,a,b,x,y);
+    if (key) return key;
+    const u=ns ? b : a, v=ns ? a : b;
+    return u%1.6<.16 ? "L" : v%2<.2 ? "P" : Math.floor(u/1.6)%3 ? "M" : "N";
+  });
+  if (ns || ew) {
+    const plate=(u,h)=>u%4<.45 ? ":" : h<.45 || h>2.5 ? "_" : (u%2<.26 && h%1<.34) ? "/" : ";";
+    const girder={top:(a,b)=>(ns?b:a)%4<.48 ? "&" : "/",side:plate,end:plate};
+    for(const edge of [2.5,12.75])
+      boxes.push(ns ? box(edge,edge+.75,0,16,1,DECK_TOP+1.05,girder)
+        : box(0,16,edge,edge+.75,1,DECK_TOP+1.05,girder));
+  }
   const r=render(boxes,{hub:A_STEP/2});
   const s=defineSprite({name:`rail-bridge-${mask}`,anchor:r.anchor,rows:r.rows,tags:["ground","rail","bridge"]});
   RECIPES.set(s,{name:s.name,boxes,hub:A_STEP/2,footprint:[1,1],extent:[],stamps:[]});return s;

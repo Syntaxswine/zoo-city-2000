@@ -27,6 +27,8 @@ export function expandedCity(source) {
     data[key] = Array.from(layer);
   }
 
+  if (data.railYards) data.railYards=Object.fromEntries(
+    Object.entries(data.railYards).map(([i,cars])=>[tile(Number(i)),cars]));
   // Most residents inherit their household's address in storage. Avoid
   // creating an explicit home for those citizens or for children in care.
   for (const family of data.households) family.home = tile(family.home);

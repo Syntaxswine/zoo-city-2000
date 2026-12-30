@@ -56,6 +56,14 @@ const icons = Object.freeze({
     shape(copper, "M5 4h14v2H5ZM4 10h16v2.5H4ZM2 17h20v3H2Z"),
     shape(steel, "M8 2h1.5L6 22H3.5zM16 2h-1.5L18 22h2.5Z"),
   ],
+  railYard: [
+    shape(brick, "M2 19V8L8 4l4 3 4-3 6 4v11Z"),
+    shape(slate, "m1 8 7-5 4 3 4-3 7 5-1 2-6-4-4 3-4-3-6 4Z"),
+    shape(ink,"M5 19v-6a3 3 0 0 1 6 0v6Zm9 0v-6a3 3 0 0 1 6 0v6Z"),
+    flat(ochre,"M5.5 14h5v4h-5ZM14.5 13h5v2h-5Z"),
+    disk(ivory,8,15.7,.9),
+    line("m6 18-2 4m6-4 1 4m4-4-1 4m5-4 2 4"),
+  ],
   station: [
     shape(ivory, "M6 5C1 3 7 0 9 2c2-3 7 0 4 2Z"),
     shape(slate, "M3 5h5L7 9H4Z"),

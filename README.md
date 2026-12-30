@@ -96,7 +96,7 @@ toggles disasters for the current city.
 ## Controls
 
 Use the toolbox or press `1` for Residential, `2` Commercial,
-`3` Industrial, `4` Meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `9`
+`3` Industrial, `4` Meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `'` Rail yard, `9`
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
 `B` Bulldoze, the four public buildings — `K` Library, `Y` University, `M` Gallery, `T` Amphitheater (knowledge
 raises the town's capacity; culture lifts mood and land value; a University reaches half the map's tiles, an Amphitheater an eighth).
@@ -403,6 +403,22 @@ a straight road across a straight line. Animals walk over the crossing,
 riders pass straight through it without stopping, and the city maintains a
 road and a line there and breathes the smoke of both. The bulldozer takes
 the line first and leaves the road.
+
+**Rail yard.** Choose **Public works → Rail yard**. Place it on a 7×9 patch of
+open ground, over a straight railway or in a gap between two pieces of track.
+The preview aligns with existing rails and marks both entrances. Connect the
+middle of each short end for through service. The sidings merge into one track
+at each gate. The yard costs §1,200 plus any tree clearing and includes the
+nine tiles of main line. Its controls open when you build it.
+Use **Inspect** on any of its 63 tiles to
+return. With two connected stations, **Buy train** adds an engine and one
+passenger car for §600. Use **Add car** beside a train to attach one more
+for §150. Each train's colours match the picture in the inspector.
+
+A line can run up to six trains with six cars each if they fit. Short lines
+and tight junctions take fewer. Yards on one line share the fleet. If you cut
+or shorten the track, extra trains and cars wait in storage until they fit
+again. Bulldozing a yard removes its rolling stock and leaves the railway open.
 
 **Crime and punishment.** Any adult may kill a neighbour — carnivores
 likely, the unemployed twenty times likelier ("no jobs means hungry

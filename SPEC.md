@@ -9,11 +9,21 @@ to the dump. It serves up to 750 people within 16 road steps of the depot gate. 
 service register determines actual pickups. Its trucks animate a few stops at a time and return
 to the depot after unloading. No wall-clock measurement enters the simulation or the save.
 
-Each connected rail network with two or more stations runs one steam local. It calls at each
-platform and reverses at terminals. Floods, fire and track removals interrupt the visible service.
-Road traffic yields to the train at a crossing. The existing commuter and freight graphs determine
-individual journeys independently of this animation. The station inspector reports both the
-state of the line and pedestrian access.
+Each connected rail network with two or more stations starts with a steam engine and one
+passenger car. A 7×9 rail yard (§1,200) provides nine tiles of through track. Its two sidings
+converge on a single exit in the middle of each short end. The preview aligns with existing
+rails and can span a gap. A road is optional. Inspect the yard to buy another train
+including its first car (§600) or add a
+passenger car to a particular train (§150). Each line can run six trains of up to six cars
+each, subject to track length and clearance at junctions. The build account pays for purchases.
+
+Yards on one line share the fleet. Saves keep purchases by yard address. A disconnected or
+shortened line stores surplus rolling stock until service resumes or the stock fits again.
+Removing a yard leaves its through track and removes its purchases. A same-month undo restores them along with the yard.
+Trains circle loops and reverse together on single track. Road traffic yields through the
+last car at crossings. Commuters and freight can use the through route at normal rail cost.
+Buying more trains or cars does not change travel time. The station inspector
+reports the state of the line and pedestrian access.
 
 **Campaign update (2026-09-08; corrected 2026-09-13):** [Five-chapter campaign and infrastructure](docs/CAMPAIGN.md)
 defines the OPTIONAL Campaign mode — Free Play is the default new game — with riverbank farms, cemeteries,
@@ -1648,7 +1658,7 @@ stands whenever such a file exists.
 
 ## 11. Zoning UX (`js/tools.js`, `js/palette.js`, `js/input.js`, `js/ui.js`)
 
-The left toolbox groups the 29 tools from `js/tools.js` by task. Inspect
+The left toolbox groups the 30 tools from `js/tools.js` by task. Inspect
 and Bulldoze are always at the top. Opening a category reveals its illustrated
 rows, costs, keys and any chapter locks. A shortcut reveals its row. The tool
 registry supplies the keyboard reference (`?`) and the input bindings.

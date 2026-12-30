@@ -31,6 +31,7 @@ import { parkCapacity, parkMood, parkRoster, activeVisit, visitStage, parkRoutes
 import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
+import { yardPanel } from "./rail-panel.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
 // Each species' census bar is drawn in its COAT — the art's table, not the sim's.
 import { coatMap } from "./art/citizens.js";
@@ -348,6 +349,7 @@ export function createUI(app) {
   function setCost(text, refused = false) {
     const hint = {
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
+      railYard: "Place over straight track or connect either end of the 7×9 yard.",
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
       largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. Room for ${KNOBS.LARGE_PARK_GUESTS} visitors.`,
       R: "Drag beside a road to zone homes.", C: "Drag near a road to zone shops.",
@@ -800,6 +802,7 @@ export function createUI(app) {
         ? `This platform needs a clear path to a road within ${KNOBS.ROAD_REACH} tiles.`
         : `Road access at ${route.served} of ${plural(route.stations, "station")}.${route.served < 2 ? " Give passengers road access at both ends." : ""}`;
       lines.push(serviceStatus(`Steam service · Line ${route.line}`, access, route.served < 2 || (route.station && !route.accessible)));
+      lines.push(el("div","",`${plural(route.trains,"train")} · ${plural(route.cars,"passenger car")} · Inspect a rail yard to manage this line.`));
     }
   }
 
@@ -819,6 +822,7 @@ export function createUI(app) {
     let what;
     if (w.cam[i]) what = "Camera";
     else if (w.wall[i]) what = w.road[i] !== ROAD.NONE || w.rail[i] ? "Tunnel" : "Wall";
+    else if (rep.civic === CIVIC.RAIL_YARD) what = "Rail yard";
     else if (w.rail[i] === 2) what = "Station";
     else if (w.rail[i]) what = w.road[i] !== ROAD.NONE ? "Level crossing" : "Rail"; // the head names BOTH layers, the way a road under a wall reads "Tunnel"
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
@@ -858,7 +862,8 @@ export function createUI(app) {
         `Walking here refills Seen a tree for up to +${KNOBS.TREE_MOOD} mood.`));
     }
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
-    if (w.rail[i]) railStatus(w, i, lines);
+    if (rep.civic === CIVIC.RAIL_YARD) lines.push(yardPanel(app,i,pinned,el,money,plural,()=>updateHover(app.input.hoverInfo())));
+    if (w.rail[i] && rep.civic !== CIVIC.RAIL_YARD) railStatus(w, i, lines);
     if (trips?.length) {
       const run = trips[0];
       const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
@@ -1349,9 +1354,10 @@ export function createUI(app) {
     if (pinned && !samePin) drawers?.reports();
     const scroll = samePin ? dom.card.scrollTop : 0;
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
-    // Keep keyboard users on Star or Follow through monthly updates and toggles.
-    const activeAction = samePin && info.citizen != null
-      ? Array.from(dom.card.querySelectorAll(".btnrow button")).indexOf(document.activeElement) : -1;
+    // Retain focus on citizen and rail yard actions through monthly updates.
+    const actionSelector = info?.citizen != null ? ".btnrow button" : ".rail-panel button";
+    const activeAction = samePin
+      ? Array.from(dom.card.querySelectorAll(actionSelector)).indexOf(document.activeElement) : -1;
     const expanded = samePin && $("details", dom.card)?.open;
     dom.card.dataset.pin = pinned ? key : "";
     const inspection = $("#inspection");
@@ -1369,7 +1375,7 @@ export function createUI(app) {
       : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
-    if (activeAction >= 0) dom.card.querySelectorAll(".btnrow button")[activeAction]?.focus({ preventScroll: true });
+    if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
     dom.card.scrollTop = scroll;
   }
 
@@ -1509,6 +1515,8 @@ export function createUI(app) {
     }
     works.append(el("h3", "", "Steam trains (7 and 8)"),
       el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. For passengers, give each platform a clear walking route to a road within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check both the line and road access.`));
+    works.append(el("h3", "", "Rail yards"),
+      el("p", "", `Build a 7×9 yard on open ground or over straight track. It aligns with nearby rails. Trains can run through when you connect the middle of both short ends. Inspect any tile of the yard to buy a locomotive with one passenger car for ${money(KNOBS.COST.train)} or add a car to a train for ${money(KNOBS.COST.railCar)}. A longer line has room for more trains. If you shorten it, the yard stores the extras until they fit again. Demolishing a yard removes its purchases.`));
     body.append(works);
     body.append(el("p", "note", "Expand a topic for the rules and this month’s figures."));
     const groups = new Map();
@@ -1669,6 +1677,7 @@ export function createUI(app) {
       const rail = app.renderer?.rail?.summary();
       if (rail) {
         tr("steam trains", rail.trains);
+        tr("passenger cars", rail.cars);
         tr("stations with road access", `${rail.served} / ${rail.stations}`);
       }
     }

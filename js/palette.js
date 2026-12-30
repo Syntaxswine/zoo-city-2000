@@ -11,7 +11,7 @@ import { remoteIcon } from "./remote-icons.js";
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
   ["land", "Land & zoning", "Zones, roads, farms & markets", ["R", "C", "I", "road", "farm", "market"]],
-  ["works", "Public works", "Rail, walls, dump & depots", ["rail", "station", "wall", "sanitation", "garbage"]],
+  ["works", "Public works", "Rail, walls, dump & depots", ["rail", "station", "railYard", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
   ["safety", "Public safety", "Fire, police & justice", ["fire", "police", "camera", "zoo", "centre"]],
@@ -38,6 +38,7 @@ const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.", market: "Meat supply and jobs; grows from a bare site as trade allows; spreads dread and attracts crime.",
   road: "Connects homes, jobs and public services.", wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
+  railYard: `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`,
   station: "A steam train runs automatically when two stations share a rail line. Riders walk across the forecourt.",
   tree: `Plant beside a walk. Passersby gain up to +${KNOBS.TREE_MOOD} mood. All eight neighbors get +${KNOBS.LV_NATURE} land value. Emissions fall by ${-KNOBS.EMIT_TREE} here.`,
   park: `Room for one visitor. A stay earns +${KNOBS.PARK_MOOD} mood. Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles.`,

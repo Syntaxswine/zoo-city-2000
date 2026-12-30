@@ -12,6 +12,7 @@ import { campAt } from "./camps.js";
 import { buildingSnapshot, syncBuildingAge } from "./building-age.js";
 import { lockedReason, floodplain, computeInfrastructure } from "./progression.js";
 import { KNOBS } from "./rules.js";
+import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
 import { setTerrain, TERRAIN, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
 import { post, canSpend, exitReceivership } from "./budget.js";
 import { clearLot, invalidatePaths, releaseJob, replanStale, compact } from "./citizens.js";
@@ -165,12 +166,13 @@ function refuseCrossings(world, lay, laying) {
 export function costOf(world, op) {
   const locked = lockedReason(world, op);
   if (locked) return { cost: 0, tiles: [], reason: locked };
+  const yard=op.kind==="railYard" ? yardLayout(world,idx(world,op.tx,op.ty)) : null;
   const tiles = [];
   // Every footprint a tile op writes — the four knowledge-and-culture kinds included: until session 18 the list stopped at
   // the centre, so a Library could be dropped on an occupied tent (found while building the wealth arc; fixed as seen).
-  if (["zone", "road", "rail", "station", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "market"].includes(op.kind)) {
-    const side = CIVIC_SIDE[op.kind] || 1;
-    const requested = op.tiles || (op.x0 != null ? rect(world, op) : Array.from({ length: side * side }, (_, k) => idx(world, op.tx + k % side, op.ty + Math.floor(k / side))));
+  if (["zone", "road", "rail", "station", "railYard", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "market"].includes(op.kind)) {
+    const side = yard?.width || CIVIC_SIDE[op.kind] || 1;
+    const requested = op.tiles || (op.x0 != null ? rect(world, op) : Array.from({ length: side * (yard?.height || side) }, (_, k) => idx(world, op.tx + k % side, op.ty + Math.floor(k / side))));
     if (requested.some(i => campAt(world, i))) return { cost: 0, tiles, reason: "someone is camping here — provide housing before building" };
   }
   let cost = 0;
@@ -218,7 +220,7 @@ export function costOf(world, op) {
         if (world.terrain[i] === TERRAIN.WATER && !world.road[i] && !world.rail[i]) continue;
         if (world.cam[i]) { add(i, C.bulldoze, "camera"); continue; } // the camera comes off before the road it stands on
         if (world.wall[i]) { add(i, C.bulldoze, "wall"); continue; } // a tunnel's wall comes down first; the road stays
-        if (world.rail[i]) { add(i, C.bulldoze, world.rail[i] === 2 ? "station" : "rail"); continue; }
+        if (world.rail[i] && !world.civic[i]) { add(i, C.bulldoze, world.rail[i] === 2 ? "station" : "rail"); continue; }
         if (world.road[i]) { add(i, C.bulldoze, "road"); continue; }
         if (world.civic[i]) {
           const a = civicAnchorOf(world, i);
@@ -252,23 +254,28 @@ export function costOf(world, op) {
       }
       break;
     }
-    case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
+    case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
       if (op.kind === "governor" && world.civic.includes(CIVIC.GOVERNOR)) return { cost: 0, tiles: [], reason: "Only one Governor’s Mansion is allowed per city" };
       if (op.kind === "sanitation" && world.civic.includes(CIVIC.SANITATION)) return { cost: 0, tiles: [], reason: "One dump serves the whole city. Add garbage depots for more pickups." };
       if (op.kind === "cemetery" && world.civic.includes(CIVIC.CEMETERY)) return { cost: 0, tiles: [], reason: "Only one cemetery is allowed per city" };
-      const side = CIVIC_SIDE[op.kind]; // 1 the park · 2 the Library and the Gallery · 3 the campuses (world.js)
-      for (let dy = 0; dy < side; dy++) for (let dx = 0; dx < side; dx++) {
+      const side = yard?.width || CIVIC_SIDE[op.kind];
+      for (let dy = 0; dy < (yard?.height || side); dy++) for (let dx = 0; dx < side; dx++) {
         const tx = op.tx + dx, ty = op.ty + dy;
         if (!inBounds(world, tx, ty)) return { cost: 0, tiles: [], reason: "the whole footprint must fit on the map" };
         const i = idx(world, tx, ty);
-        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.rail[i] || isBuilt(world, i)) return { cost: 0, tiles: [], reason: "the whole footprint needs clear ground" };
+        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.zone[i] || world.civic[i] || world.wall[i] || (world.rail[i] && !(world.rail[i]===1 && yard?.rails.includes(i))) || isBuilt(world, i))
+          return {cost:0,tiles:[],reason:yard ? "Clear a 7×9 site or align its middle with straight track." : "the whole footprint needs clear ground"};
         add(i, (dx || dy ? 0 : C[op.kind]) + (world.terrain[i] === TERRAIN.TREE ? C.bulldozeTree : 0), dx || dy ? "civicPart" : op.kind);
       }
       if (op.kind === "farm") {
         const fertile = floodplain(world);
         if (!tiles.some(t => fertile[t.i])) return { cost: 0, tiles: [], reason: "farms need floodplain within 3 tiles of the river (isolated ponds do not count)" };
       }
-      if (op.kind !== "park" && op.kind !== "largePark" && op.kind !== "cemetery" && !touchesRoad(world, tiles.map(t => t.i))) return { cost: 0, tiles: [], reason: "the building must be adjacent to a road" };
+      if (op.kind === "railYard") {
+        if (refuseCrossings(world,new Set(yard.rails.filter(i=>!world.rail[i])),"rail").length)
+          return {cost:0,tiles:[],reason:CROSS_REASON};
+        return {cost,tiles,replaced,evicts,yard};
+      } else if (op.kind !== "park" && op.kind !== "largePark" && op.kind !== "cemetery" && !touchesRoad(world, tiles.map(t => t.i))) return { cost: 0, tiles: [], reason: "the building must be adjacent to a road" };
       break;
     }
     case "use": {
@@ -315,7 +322,7 @@ export function costOf(world, op) {
       // A station is a click on a plain rail tile; it becomes usable when a
       // road reaches it within ROAD_REACH across passable forecourt ground.
       const i = inBounds(world, op.tx, op.ty) ? idx(world, op.tx, op.ty) : -1;
-      if (i < 0 || world.terrain[i] === TERRAIN.WATER || world.rail[i] !== 1) return { cost: 0, tiles, reason: "blocked" };
+      if (i < 0 || world.terrain[i] === TERRAIN.WATER || world.civic[i] || world.rail[i] !== 1) return { cost: 0, tiles, reason: "blocked" };
       if (world.road[i]) return { cost: 0, tiles, reason: "a station cannot stand on a level crossing" }; // the platform would sit in the road
       // A PLATFORM IS THE EXCEPTION, and the owner ruled it so: a line is laid
       // ahead of the town, and a platform no road reaches yet wears the NO ROAD
@@ -371,6 +378,7 @@ export function costOf(world, op) {
 function snapshot(world, tiles) {
   return tiles.map(({ i }) => ({
     i,
+    stock: world.railYards[i]?.slice(),
     since: world.since[i],
     terrain: world.terrain[i], road: world.road[i], zone: world.zone[i], maxTier: world.maxTier[i],
     tier: world.tier[i], civic: world.civic[i], civicSize: world.civicSize[i], rubble: world.rubble[i], wall: world.wall[i], use: world.use[i], rail: world.rail[i], big: world.big[i], theme: world.theme[i], cam: world.cam[i], mansion: world.mansion[i],
@@ -395,10 +403,23 @@ export function apply(world,op,options) {
   if(result.ok) { syncBuildingAge(world,before); if(!NON_TILE_OPS.has(op.kind)) refreshServices(world); }
   return result;
 }
-const NON_TILE_OPS = new Set(["rate", "toggle", "cheat", "choice", "governance", "interview", "collect"]);
+const NON_TILE_OPS = new Set(["railOrder", "rate", "toggle", "cheat", "choice", "governance", "interview", "collect"]);
 function applyOperation(world, op, { log = true } = {}) {
   const locked = lockedReason(world, op);
   if (locked) return { ok: false, cost: 0, reason: locked };
+  if (op.kind === "railOrder") {
+    const info=yardInfo(world,op.yard);
+    const {cost,reason}=quoteOrder(info,op.train);
+    if (reason) return {ok:false,cost:0,reason};
+    const can=canSpend(world,cost);
+    if (!can.ok) return {ok:false,cost,reason:can.reason};
+    orderStock(world,info,op.train);
+    post(world,"build",-cost);
+    if (log) world.log.push({t:world.tick,op:{kind:"railOrder",yard:info.site,train:op.train}});
+    world.undoStack=[];
+    const message=op.train===-1 ? "Steam train and one car added" : "Car added to train "+(op.train+1);
+    return {ok:true,cost,notices:[message+" · Line "+info.net.line]};
+  }
   if (op.kind === "interview" || op.kind === "collect") {
     const result = policeAction(world, op);
     if (!result.ok) return result;
@@ -522,12 +543,14 @@ function applyOperation(world, op, { log = true } = {}) {
       case "tree":
         setTerrain(world, i, TERRAIN.TREE);
         break;
-      case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
+      case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "sanitation": case "garbage": case "doctor": case "hospital": case "governor": case "market": {
         setTerrain(world, i, TERRAIN.GRASS);
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : CIVIC.PART;
-        const side = CIVIC_SIDE[op.kind];
-        world.civicSize[i] = i === a ? side : side === 9 ? dy * side + dx
+        if (plan.yard?.rails.includes(i)) { world.rail[i]=1; rails=true; }
+        const side = plan.yard?.width || CIVIC_SIDE[op.kind];
+        // Both orientations fit the same nine-wide part encoding as a dump.
+        world.civicSize[i] = i === a ? side : (plan.yard || side === 9) ? dy * 9 + dx
           : side > 4 ? 192 | dx | dy << 3 : 128 | dx | dy << 2;
         // A MARKET opens as the bare site, in the form the H brush chose (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md A.1):
         // the stage on the anchor's tier, the form on its maxTier — 1 Light, 3 Heavy, as a zone's density is written.
@@ -616,6 +639,7 @@ function removeCivic(world, i) {
     if (c.job === a) releaseJob(world, c);
     if (c.heldAt === a) { c.held = 0; c.heldAt = -1; }
   }
+  delete world.railYards[a];
   world.staff[a] = 0;
   for (const j of civicTiles(world, a)) { world.civic[j] = CIVIC.NONE; world.civicSize[j] = 0; }
 }
@@ -634,6 +658,7 @@ export function undo(world) {
   if (u.snap.some(s => campAt(world, s.i))) return {ok:false, reason:"someone is camping here — cannot restore construction"};
   for (const s of u.snap) {
     if (world.tier[s.i] > 0 && s.tier === 0) continue; // something grew here since; leave it
+    if (s.stock) world.railYards[s.i] = s.stock.slice();
     world.since[s.i] = s.since || 0;
     setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
     world.tier[s.i] = s.tier; world.civic[s.i] = s.civic; world.civicSize[s.i] = s.civicSize; world.rubble[s.i] = s.rubble; world.wall[s.i] = s.wall; world.use[s.i] = s.use; world.rail[s.i] = s.rail; world.big[s.i] = s.big; world.theme[s.i] = s.theme; world.cam[s.i] = s.cam; world.mansion[s.i] = s.mansion;

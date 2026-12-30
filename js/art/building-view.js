@@ -1,7 +1,7 @@
 // A building turns in lot space, about its own ground centre. The camera,
 // sun and z buffer stay fixed. Work from the author's plan every time:
 // successive turns never resample pixels or round a world coordinate.
-import { RECIPES, box, flatSkin } from "./solid.js";
+import { RECIPES, box, flatSkin, hubPoint } from "./solid.js";
 import { renderRecipe } from "./buildings.js";
 import { defineSprite } from "./format.js";
 import { KEYS, rampOf, shift } from "./palette.js";
@@ -25,10 +25,10 @@ const normals = [
   [["end",false,true], ["side",true,false]],
 ];
 
-function bounds(p,n,t) {
+function bounds(p,n,t,m) {
   const {a0,a1,b0,b1} = p;
-  if (t===1) return {...p, a0:n-b1,a1:n-b0,b0:a0,b1:a1};
-  if (t===2) return {...p, a0:n-a1,a1:n-a0,b0:n-b1,b1:n-b0};
+  if (t===1) return {...p, a0:m-b1,a1:m-b0,b0:a0,b1:a1};
+  if (t===2) return {...p, a0:n-a1,a1:n-a0,b0:m-b1,b1:m-b0};
   return {...p, a0:b0,a1:b1,b0:n-a1,b1:n-a0};
 }
 
@@ -187,8 +187,8 @@ function fittings(p,out,style) {
   }
 }
 
-function turnBox(p,n,t,style) {
-  const q = bounds(p,n,t), f = p.faces;
+function turnBox(p,n,t,style,m) {
+  const q = bounds(p,n,t,m), f = p.faces;
   const faces = q.faces = {...f};
   if (f.trace) {
     faces.trace = traceView(p,q,t);
@@ -225,8 +225,11 @@ function turnBox(p,n,t,style) {
 
 export function turnRecipe(plan,t,scale=1,painted=false) {
   if (!t) return plan;
-  const n = 2*plan.hub;
-  const point = ([a,b,c]) => t===1 ? [n-b,a,c] : t===2 ? [n-a,n-b,c] : [b,n-a,c];
+  const [cx,cy] = hubPoint(plan.hub);
+  const n=2*cx, m=2*cy, swap=(t&1) && cx!==cy;
+  const hub=swap ? [cy,cx] : plan.hub;
+  const footprint=swap ? [plan.footprint[1],plan.footprint[0]] : plan.footprint;
+  const point = ([a,b,c]) => t===1 ? [m-b,a,c] : t===2 ? [n-a,m-b,c] : [b,n-a,c];
   const [name,occupancy] = plan.name.split("-people-");
   let seed = 23;
   for (const ch of name) seed = (Math.imul(seed,31)+ch.charCodeAt(0))>>>0;
@@ -234,13 +237,13 @@ export function turnRecipe(plan,t,scale=1,painted=false) {
   const lit = occupancy ? Number(occupancy.split(":")[0]) : name.startsWith("civic-") ? 1 : 0;
   const style = styled ? { seed, lit,
     detail:scale>1, signs:/^(?:C[123]|shop-)/.test(name) } : null;
-  const boxes = plan.boxes.map(p=>turnBox(p,n,t,style));
+  const boxes = plan.boxes.map(p=>turnBox(p,n,t,style,m));
   if (painted && style) {
     const alley = [];
     for (const part of plan.boxes) fittings(part,alley,style);
-    for (const part of alley) boxes.push(turnBox(part,n,t,null));
+    for (const part of alley) boxes.push(turnBox(part,n,t,null,m));
   }
-  const extent = plan.extent.map(p=>bounds(p,n,t));
+  const extent = plan.extent.map(p=>bounds(p,n,t,m));
   const stamps = plan.stamps.map(([s,a,b,c=0])=>[s,...point([a,b,c])]);
   // The old crop may omit the far edge of a tree after the trunk moves.
   // Keep an upright billboard around its new centre, including its full
@@ -249,9 +252,10 @@ export function turnRecipe(plan,t,scale=1,painted=false) {
     const r = Math.max(s.anchor[0],s.w-s.anchor[0])/4+.5;
     extent.push(box(a-r,a+r,b-r,b+r,c,c+s.anchor[1]+1,{}));
   }
-  extent.push(box(plan.hub,plan.hub,plan.hub,plan.hub,0,0,{}));
+  const [u,v]=hubPoint(hub);
+  extent.push(box(u,u,v,v,0,0,{}));
   const sockets = plan.sockets && {...plan.sockets, wall:point(plan.sockets.wall), roof:point(plan.sockets.roof)};
-  return {...plan, boxes,extent,stamps,sockets};
+  return {...plan, boxes,extent,stamps,sockets,hub,footprint};
 }
 
 /** A cached, independently renderable quarter view. The source stays in
@@ -274,7 +278,7 @@ export function buildingView(sprite,turns=0) {
   const plan = turnRecipe(source,t);
   const {rows,grid,anchor} = renderRecipe(plan);
   const view = defineSprite({name:sprite.name+"@view"+t, anchor, rows:plan.stamps.length ? grid.map(row=>row.join("")) : rows,
-    footprint:sprite.footprint, tags:sprite.tags});
+    footprint:plan.footprint || sprite.footprint, tags:sprite.tags});
   RECIPES.set(view,{...plan, original:source, turns:t});
   owners.set(view,{sprite,t});
   return views[t] = view;

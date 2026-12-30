@@ -12,7 +12,11 @@ import { defineSprite } from "../js/art/format.js";
 import { duskTable } from "../js/art/dusk.js";
 
 const point = ([a,b,c],side,t) => {
-  for (let j=0; j<t; j++) [a,b]=[side-b,a];
+  let [width,height]=Array.isArray(side) ? side : [side,side];
+  for (let j=0; j<t; j++) {
+    [a,b]=[height-b,a];
+    [width,height]=[height,width];
+  }
   return [a,b,c];
 };
 const near = (a,b,where) => assert.ok(Math.abs(a-b)<1e-6,where);
@@ -36,7 +40,7 @@ sources.push(art.mansion(1,occupied),art.building("R",2,0,2,0,occupied));
 let views = 0;
 for (const sprite of sources) {
   const original = RECIPES.get(sprite), before = original.boxes.slice();
-  const n = original.hub*2;
+  const n = Array.isArray(original.hub) ? original.hub.map(v=>2*v) : original.hub*2;
   assert.equal(buildingView(sprite,0),sprite);
   assert.equal(buildingView(sprite,4),sprite);
   for (const t of [1,2,3]) {
@@ -45,9 +49,9 @@ for (const sprite of sources) {
     assert.equal(buildingView(view,4-t),sprite);
     assert.equal(buildingView(view,1),buildingView(sprite,t+1));
     assert.equal(canPaint(view),true);
-    assert.deepEqual(view.footprint,sprite.footprint);
+    assert.deepEqual(view.footprint,t%2 ? [...sprite.footprint].reverse() : sprite.footprint);
     assert.deepEqual(view.tags,sprite.tags);
-    assert.equal(plan.hub,original.hub);
+    assert.deepEqual(plan.hub,t%2 && Array.isArray(original.hub) ? [...original.hub].reverse() : original.hub);
     assert.equal(plan.boxes.length,before.length);
     assert.ok(view.rows.some(row=>/[^.]/.test(row)),view.name);
     before.forEach((p,i)=>prism(p,plan.boxes[i],n,t,view.name));
@@ -61,8 +65,9 @@ for (const sprite of sources) {
     const base = paintedPlan(original,1);
     const painted = paintedPlan(plan,1);
     base.boxes.forEach((p,i)=>prism(p,painted.boxes[i],n,t,view.name));
+    const [width,height]=view.footprint.map(v=>16*v);
     for (const p of painted.boxes) {
-      assert.ok(p.a0>=-1e-6 && p.b0>=-1e-6 && p.a1<=n+1e-6 && p.b1<=n+1e-6 &&
+      assert.ok(p.a0>=-1e-6 && p.b0>=-1e-6 && p.a1<=width+1e-6 && p.b1<=height+1e-6 &&
         p.a0<=p.a1 && p.b0<=p.b1 && p.c0>=0 && p.c0<=p.c1,view.name);
     }
     views++;

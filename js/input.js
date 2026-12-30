@@ -15,6 +15,7 @@
 import { idx, CIVIC_SIDE, TERRAIN } from "./sim/world.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
+import { yardLayout } from "./sim/rail-fleet.js";
 import { previewDepot } from "./sim/refuse.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { pinTarget } from "./follow.js";
@@ -168,6 +169,7 @@ export function createInput(canvas, app) {
       const reach = size ? `+${bonus} land value within ${radius} tiles` : `+${bonus} land value per adjacent tree`;
       return `${name}: ${count}§${plan.cost.toLocaleString()} · ${reach}${cleared ? ` · clears ${cleared} tree${cleared === 1 ? "" : "s"}` : ""}`;
     }
+    if (op.kind === "railYard") return `Rail yard · 7×9 · §${plan.cost.toLocaleString()} · ${plan.yard.links.length===2 ? "Through line" : plan.yard.links.length ? "One end connected" : "Connect track at either end"}`;
     if (op.kind === "sanitation" || op.kind === "garbage") {
       // The plan contains every tile of a single building.
       const side = CIVIC_SIDE[op.kind];
@@ -188,7 +190,9 @@ export function createInput(canvas, app) {
     // refund) and the built lots a bulldoze empties of animals (`evicts`, not undoable).
     const repl = plan.replaced ? ` · replaces ${plan.replaced} zoned lot${plan.replaced === 1 ? "" : "s"}` : "";
     const ev = plan.evicts ? ` · turns out ${plan.evicts} lot${plan.evicts === 1 ? "" : "s"} (no undo)` : "";
-    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${repl}${ev}`;
+    const fleet = op.kind === "bulldoze" && plan.tiles.some(t => world().railYards[t.i])
+      ? " · removes the yard’s purchased trains and cars" : "";
+    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${repl}${ev}${fleet}`;
   }
 
   function refreshCost() {
@@ -250,7 +254,12 @@ export function createInput(canvas, app) {
       const plan = costOf(world(), op);
       if (plan.reason) { app.ui.flash(`${state.tool}: ${plan.reason}`); return; }
       if (!affordable(plan.cost)) { app.ui.flash(world().flags.receivership ? "Receivership: building is frozen" : `§${plan.cost.toLocaleString()} — cannot afford`); return; }
-      app.doOp(op);
+      const built = app.doOp(op);
+      if (built?.ok && op.kind === "railYard") {
+        setTool("inspect");
+        state.pinnedCitizen = null;
+        state.pinned = idx(world(), tx, ty);
+      }
       refreshCost();
       return;
     }
@@ -514,7 +523,8 @@ export function createInput(canvas, app) {
         : state.tool === "tree" ? app.art.tree("round")
         : state.tool === "station" ? app.art.station("ns")
         : app.art.civic(state.tool, size);
-      h.ghost = { tx, ty, w: size, h: size, ok, sprite };
+      const yard = state.tool==="railYard" ? yardLayout(w,idx(w,tx,ty)) : null;
+      h.ghost = { tx, ty, w: yard?.width || size, h: yard?.height || size, ok, sprite, yard };
     }
     const greenery = greeneryForHover(w, h);
     if (greenery) h.greenery = greenery;

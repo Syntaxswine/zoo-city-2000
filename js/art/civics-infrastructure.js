@@ -1,6 +1,7 @@
 // Code-native solids use the same palette, lighting and footprint audit as
 // the existing civics. Crop rows, headstones, settling tanks and bins read
 // distinctly at the game's smallest zoom.
+import { railYardBoxes } from "./rail-yard.js";
 import { box, flatSkin } from "./solid.js";
 import { solidSprite, registerCivicKind, KIT } from "./buildings.js";
 import { dress } from "./roof-furniture.js";
@@ -42,12 +43,13 @@ function plan(kind, side) {
   }
   return shapes;
 }
-export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side]) => {
+export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["railYard", 7], ["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side]) => {
+  const height=kind==="railYard" ? 9 : side;
   const n = side * 16;
-  const boxes = kind === "farm" ? farmBoxes(0) : refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
-  const sprite = solidSprite(`civic-${kind}-${side}x${side}`, boxes, {
-    hub: n / 2, footprint: [side, side], tags: ["civic", kind],
-    extent: [box(0, n, 0, n, 0, 20, {})],
+  const boxes = kind === "railYard" ? railYardBoxes() : kind === "farm" ? farmBoxes(0) : refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
+  const sprite = solidSprite(`civic-${kind}-${side}x${height}`, boxes, {
+    hub: height===side ? n/2 : [n/2,height*8], footprint: [side,height], tags: ["civic", kind],
+    extent: [box(0, n, 0, height*16, 0, 20, {})],
   });
   registerCivicKind(kind, side, sprite);
   return [`${kind}-${side}`, sprite];

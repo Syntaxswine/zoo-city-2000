@@ -8,7 +8,12 @@ export const STACK = { x:3.26, h:17.65 };
 const TAU = 2*Math.PI;
 const cache = new Map();
 const dusk = Object.freeze({ "=":"-", "Z":"9", "|":"]" });
-export const trainTint = night => night ? dusk : null;
+// Coachwork in maroon, bottle green and navy. Keep the standard local
+// and its night windows unchanged. Reuse tints across frames.
+const liveries=[null,{"~":"l",")":"k",",":"j"},{"~":";",")":":",",":"_"},
+  {"~":"[",")":"}",",":"{"},{"~":"i",")":"h",",":"g"},{"~":"#",")":"@",",":"!"}];
+const litLiveries=liveries.map(colour=>({...colour,...dusk}));
+export const trainTint = (night,index=0) => (night ? litLiveries : liveries)[index%liveries.length];
 
 // A convex face contributes one span per scanline. Interpolate its height
 // to hide the far wheels, cylinders and the offside half of curved roofs.

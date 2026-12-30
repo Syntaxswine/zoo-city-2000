@@ -45,7 +45,7 @@
 // "universal shadow mixer". The renderer draws the mask at alpha; the key is
 // never seen at full strength.
 
-import { RECIPES, box, render, flatUnion } from "./solid.js";
+import { RECIPES, box, render, flatUnion, hubPoint } from "./solid.js";
 import { defineSprite } from "./format.js";
 import { canPaint, paintedPlan } from "./paint.js";
 
@@ -92,7 +92,8 @@ export function shadowBoxes(recipe, k = SHADOW_K) {
     if (base && lo >= base.a0 && hi <= base.a1 && b.b0 >= base.b0 && b.b1 <= base.b1) continue;
     out.push(box(lo, hi, b.b0, b.b1, 0, 0, FLAT));
   }
-  if (out.length) out.push(box(recipe.hub, recipe.hub, recipe.hub, recipe.hub, 0, 0, {}));
+  const [a,b]=hubPoint(recipe.hub);
+  if (out.length) out.push(box(a,a,b,b,0,0,{}));
   return out;
 }
 

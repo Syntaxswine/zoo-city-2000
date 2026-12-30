@@ -58,9 +58,12 @@ export function box(a0, a1, b0, b1, c0, c1, faces) {
   return { a0, a1, b0, b1, c0, c1, faces };
 }
 
+// A square plan needs one half-side. A rectangle has two.
+export const hubPoint = hub => Array.isArray(hub) ? hub : [hub,hub];
+
 /**
  * Rasterise boxes into a fresh character grid. Returns { rows, anchor } where
- * the anchor is the pixel under world (hub, hub, 0) — the ground centre of the
+ * the anchor is the pixel at the hub on the ground — the centre of the
  * tile the object stands on — so `defineSprite` can take it directly.
  *
  * `hub` defaults to the centre of a 1×1 plan; a 2×2 building passes A_STEP.
@@ -82,7 +85,8 @@ export function render(boxes, { hub = A_STEP / 2, pad = 1, scale = 1, surfaces =
   const zbuf = new Float64Array(W * H).fill(-Infinity);
   const surface = surfaces ? new Uint32Array(W * H) : null;
   rasterInto(g, zbuf, boxes, -minX, -minY, scale, surface);
-  return { rows: g.map((r) => r.join("")), grid: g, zbuf, surface, anchor: [TO_X(hub, hub) * scale - minX, TO_Y(hub, hub, 0) * scale - minY], ox: -minX, oy: -minY, scale };
+  const [a,b] = hubPoint(hub);
+  return { rows: g.map((r) => r.join("")), grid: g, zbuf, surface, anchor: [TO_X(a,b) * scale - minX, TO_Y(a,b,0) * scale - minY], ox: -minX, oy: -minY, scale };
 }
 
 function bounds(boxes,scale,pad) {
@@ -124,7 +128,8 @@ export function flatUnion(boxes, hub, scale, key) {
   // Both mask inks are single ASCII bytes. Decode once for the whole sheet.
   const sheet=new TextDecoder().decode(buf);
   const rows=Array.from({length:H},(_,y)=>sheet.slice(y*W,(y+1)*W));
-  return { rows, anchor:[-minX,2*hub*scale-minY] };
+  const [a,b]=hubPoint(hub);
+  return { rows, anchor:[TO_X(a,b)*scale-minX,TO_Y(a,b,0)*scale-minY] };
 }
 
 /** Rasterise boxes into an existing grid with offset (ox, oy) and shared z-buffer, at `scale` px per 1× px. */

@@ -15,7 +15,7 @@ export const ROAD = Object.freeze({ NONE: 0, ROAD: 1, BRIDGE: 2 });
 export const ZONE = Object.freeze({ NONE: 0, R: 1, C: 2, I: 3, M: 4 });
 // 9–12 are the knowledge-and-culture buildings (SPEC §9e, 2026-09-05): appended after the Zoo, never renumbered,
 // and never inferred from a footprint's size — a 2×2 Library and a legacy 2×2 Large Park share a side and nothing else.
-export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK_PART: 3, FIRE: 4, POLICE: 5, CENTRE: 6, PART: 7, ZOO: 8, LIBRARY: 9, UNIVERSITY: 10, GALLERY: 11, AMPHITHEATER: 12, FARM: 13, CEMETERY: 14, SANITATION: 15, GARBAGE: 16, DOCTOR: 17, HOSPITAL: 18, GOVERNOR: 19, MARKET: 20 });
+export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK_PART: 3, FIRE: 4, POLICE: 5, CENTRE: 6, PART: 7, ZOO: 8, LIBRARY: 9, UNIVERSITY: 10, GALLERY: 11, AMPHITHEATER: 12, FARM: 13, CEMETERY: 14, SANITATION: 15, GARBAGE: 16, DOCTOR: 17, HOSPITAL: 18, GOVERNOR: 19, MARKET: 20, RAIL_YARD: 21 });
 /**
  * THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): a placed 3×3 that grows. Its anchor carries the STAGE
  * in `tier` and the FORM in `maxTier` (1 Light, 3 Heavy). It is deliberately NOT a civic employer: a civic's jobs
@@ -59,8 +59,8 @@ export const isKnowledgeCivic = (c) => c === CIVIC.LIBRARY || c === CIVIC.UNIVER
 export const isCultureCivic = (c) => c === CIVIC.GALLERY || c === CIVIC.AMPHITHEATER; // the culture field
 export const isCivicEmployer = (c) => c === CIVIC.GOVERNOR || c === CIVIC.DOCTOR || c === CIVIC.HOSPITAL || c === CIVIC.FARM || c === CIVIC.SANITATION || c === CIVIC.GARBAGE || isStation(c) || c === CIVIC.CENTRE || c === CIVIC.ZOO || isKnowledgeCivic(c) || isCultureCivic(c); // jobs
 /** The footprint side a kind is BUILT at (ops.js): the small services 2×2, the campuses 3×3, the park 1×1. Legacy saves carry their own side in civicSize. */
-export const CIVIC_SIDE = Object.freeze({ governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
-export const CIVIC_OF_KIND = Object.freeze({ governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
+export const CIVIC_SIDE = Object.freeze({ railYard: 7, governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
+export const CIVIC_OF_KIND = Object.freeze({ railYard: CIVIC.RAIL_YARD, governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
 export const KIND_OF_CIVIC = Object.freeze(Object.fromEntries(Object.entries(CIVIC_OF_KIND).map(([k, v]) => [v, k])));
 /**
  * The jobs a civic anchor offers — EXPLICIT per kind. The knowledge-and-culture
@@ -132,6 +132,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     flooded: new Uint8Array(n),
     wall: new Uint8Array(n), // a wall tile; with a road or rail on it, a tunnel (SPEC §6b, sim/reach.js)
     use: new Uint16Array(n), // bitmask: mixed (0), predator/prey, and any combination of 14 species (SPEC §7.8)
+    railYards: {}, // rolling stock at each yard anchor (sim/rail-fleet.js)
     rail: new Uint8Array(n), // 0 none · 1 rail · 2 station (SPEC §7.9); served from road within ROAD_REACH across a walked forecourt
     meat: new Uint16Array(n), // units on hand at a meat hall; Part H supplies the flows
     big: new Uint8Array(n), // a BLOCK (SPEC §3b, sim/blocks.js): 0 a lot of its own · 2 | 3 the anchor of a 2×2 | 3×3 · PART | dx | dy << 2 a part pointing at its anchor
@@ -474,7 +475,7 @@ export function civicAnchorOf(world, i) {
     // For a 9×9 yard the 80 non-anchor cells use the previously unused
     // low byte range, in row-major order. Old saves keep their exact bytes.
     if (p > 0 && p < 81) return i - p % 9 - Math.floor(p / 9) * world.w;
-    // Bit 64 selects wider offsets for 6×6 civics; old part bytes remain valid.
+    // Bit 64 selects wider offsets for 5×5 through 8×8 civics; old part bytes remain valid.
     return p & 128 ? i - (p & (p & 64 ? 7 : 3)) - ((p >> (p & 64 ? 3 : 2)) & (p & 64 ? 7 : 3)) * world.w : -1;
   }
   if (c !== CIVIC.LARGE_PARK_PART) return i;
@@ -492,11 +493,20 @@ export function civicSideOf(world, i) {
   return a < 0 ? 1 : world.civicSize[a] || (world.civic[a] === CIVIC.LARGE_PARK ? 2 : 1);
 }
 
+export const YARD_LENGTH = 9;
+
+// Square civics store their side on the anchor. A rail yard stores its
+// width (7 or 9), so the perpendicular size survives a disconnected line.
+export function civicHeight(world,anchor,width) {
+  return world.civic[anchor]===CIVIC.RAIL_YARD
+    ? (width===YARD_LENGTH ? CIVIC_SIDE.railYard : YARD_LENGTH) : width;
+}
+
 export function civicTiles(world, i) {
   const a = civicAnchorOf(world, i);
   if (a < 0) return [i];
-  const side = civicSideOf(world, a), out = [];
-  for (let dy = 0; dy < side; dy++) for (let dx = 0; dx < side; dx++) out.push(a + dx + dy * world.w);
+  const width = civicSideOf(world, a), height = civicHeight(world,a,width), out = [];
+  for (let dy = 0; dy < height; dy++) for (let dx = 0; dx < width; dx++) out.push(a + dx + dy * world.w);
   return out;
 }
 

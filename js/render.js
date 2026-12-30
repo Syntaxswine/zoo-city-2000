@@ -61,6 +61,8 @@ import { weatherRoad } from "./art/asphalt.js";
 import { hornSprite } from "./art/horns.js";
 import { honk } from "./horns.js";
 import { createRailLife } from "./rail-life.js";
+import { yardFront } from "./art/rail-yard.js";
+import { civicHeight, CIVIC_SIDE } from "./sim/world.js";
 import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
 import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
 import { windpump } from "./art/farm.js";
@@ -453,7 +455,7 @@ export function createRenderer(canvas, initialWorld, art) {
     if (world.big[i]) { const a = anchorOf(world, i); return { tx: a % world.w, ty: (a / world.w) | 0, side: sideOf(world, a) }; }
     if (world.civic[i]) {
       const a = civicAnchorOf(world, i), side = civicSideOf(world, i);
-      if (a >= 0 && side > 1) return { tx: a % world.w, ty: (a / world.w) | 0, side };
+      if (a >= 0 && side > 1) return { tx: a % world.w, ty: (a / world.w) | 0, side, height:civicHeight(world,a,side) };
     }
     return null;
   }
@@ -1022,6 +1024,17 @@ export function createRenderer(canvas, initialWorld, art) {
       items.push({ sprite:buildingView(sprite,turns), tx, ty, kind:"building" });
       if (streetVisible) street.steam(smoke, sprite, a, tx, ty, art.hires ? S : 1, turns);
     }
+    // A close view can clip the anchor while the switches remain visible.
+    for (const [a,{facing,width,height}] of railway().yards()) {
+      const tx=a%world.w, ty=Math.floor(a/world.w);
+      if (tx+width<=range.x0 || ty+height<=range.y0 || tx>range.x1 || ty>range.y1) continue;
+      const sprite=art.civic("railYard",CIVIC_SIDE.railYard);
+      items.push({sprite:buildingView(sprite,turns+facing),tx,ty,kind:"building"});
+      if (showTrains && rail.passing(a)) {
+        const wing=yardFront(sprite,turns+facing);
+        if (wing) items.push({sprite:wing,tx,ty,kind:"building",alpha:1,z:Z_BUILDING+3});
+      }
+    }
     const fireFrame = Math.floor(clock * 4) & 1;
     const fire = art.overlay("fire", fireFrame);
     const blink = Math.floor(clock * 1.5) & 1;
@@ -1116,7 +1129,16 @@ export function createRenderer(canvas, initialWorld, art) {
         const g = art.overlay("ghost");
         const tint = gh.ok ? null : RED_TINT;
         for (let dy = 0; dy < gh.h; dy++) for (let dx = 0; dx < gh.w; dx++) items.push({ sprite: g, tx: gh.tx + dx, ty: gh.ty + dy, kind: "ground", z: 3, tint });
-        if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
+        const facing = gh.yard?.facing || 0;
+        if (gh.yard && gh.ok) for (const [end,i] of gh.yard.ends.entries()) {
+          if (i<0) continue;
+          const tx=i%world.w, ty=Math.floor(i/world.w);
+          const mask=railMask(tx,ty) | (facing ? (end ? 8 : 2) : (end ? 1 : 4));
+          if (world.rail[i]===1 && !world.road[i] && !world.wall[i] && !waterAt(tx,ty))
+            items.push({sprite:art.rail(viewMask(mask,turns)),tx,ty,kind:"ground",z:2});
+          items.push({sprite:g,tx,ty,kind:"ground",z:3});
+        }
+        if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns+facing), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
       }
       if (hover.tx != null && hover.tx >= 0 && hover.tx < world.w && hover.ty >= 0 && hover.ty < world.h) {
         // On a tile of an oblong (the zoo, a block) the cursor is keyed as
@@ -1124,7 +1146,7 @@ export function createRenderer(canvas, initialWorld, art) {
         // its own tile it would poke through the wall of a block keyed
         // 1.7 cells back, or vanish under the ground it stands on.
         const fp = footprintAt(hover.tx, hover.ty);
-        items.push({ sprite: art.overlay("cursor"), tx: hover.tx, ty: hover.ty, kind: "ground", z: fp ? Z_BUILDING - 1 : 4, tint: hover.pinned ? RED_TINT : null, keyAt: fp ? [fp.tx, fp.ty] : undefined, footprint: fp ? [fp.side, fp.side] : undefined });
+        items.push({ sprite: art.overlay("cursor"), tx: hover.tx, ty: hover.ty, kind: "ground", z: fp ? Z_BUILDING - 1 : 4, tint: hover.pinned ? RED_TINT : null, keyAt: fp ? [fp.tx, fp.ty] : undefined, footprint: fp ? [fp.side, fp.height || fp.side] : undefined });
       }
     }
     // Walkers, tents, meeting glyphs.
@@ -1180,8 +1202,14 @@ export function createRenderer(canvas, initialWorld, art) {
     if (turns) {
       for (let i = fixedStart; i < items.length; i++) {
         const item = items[i];
-        [item.tx,item.ty] = viewTile(world,item.tx,item.ty,turns,item.sprite.footprint[0]);
-        if (item.keyAt) item.keyAt = viewTile(world,...item.keyAt,turns,item.footprint[0]);
+        // The rotated sprite already has view-space dimensions. Recover
+        // its world extent to turn the original north corner correctly.
+        const [fw,fh]=item.sprite.footprint;
+        [item.tx,item.ty] = viewTile(world,item.tx,item.ty,turns,turns&1 ? fh : fw,turns&1 ? fw : fh);
+        if (item.keyAt) {
+          item.keyAt = viewTile(world,...item.keyAt,turns,...item.footprint);
+          if (turns&1) item.footprint=[item.footprint[1],item.footprint[0]];
+        }
       }
       for (const puff of smoke) items.push(puff);
     }
