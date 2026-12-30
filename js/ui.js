@@ -891,7 +891,7 @@ export function createUI(app) {
       const vehicle = large ? "Trucks" : "Van";
       head.append(el("span", "", `  jobs ${rep.staff}/${rep.jobs}`));
       const status = !hub.open ? "Closed · Check for damage or flooding" : !hub.doors ? "Restore road access"
-        : `${vehicle} out · ${hub.active} / ${hub.fleet}`;
+        : `${vehicle} assigned · ${hub.active} / ${hub.fleet}`;
       const reach = `${hub.range} road steps · ${plural(hub.suppliers, "supplier")} · ${plural(hub.shops, "shop")}`;
       lines.push(serviceStatus(status, reach, !hub.open || !hub.doors));
       if (large) lines.push(el("div", "", `Stock ${hub.stock}/${hub.capacity} · ${hub.incoming} incoming`));
@@ -936,7 +936,8 @@ export function createUI(app) {
     }
     if (!scope?.runs.length) return;
     const { runs } = scope;
-    const delayed = runs.filter(r => r.delay > 0).length;
+    const queued = runs.filter(r => r.lag === 1).length;
+    const delayed = runs.filter(r => r.delay > 0 && r.lag !== 1).length;
     const purpose = { supply: "Shop", shop: "Shop", collect: "Warehouse", rail: "Rail export", road: "Road export" };
     const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
     const first = runs[0], stop = first.stops?.find(s => s.target === site);
@@ -948,7 +949,7 @@ export function createUI(app) {
     const detail = runs.length === 1 ? route : `${runs.filter(r => r.delivered).length} returning · ${delayed} delayed`;
     const cargo = amount ? `${amount} goods assigned` : "Returning empty";
     lines.push(serviceStatus(`${active} · ${cargo}`,
-      detail + (delayed && runs.length === 1 ? " · Traffic delay" : ""), !!delayed));
+      detail + (queued ? ` · ${queued} waiting at depot` : "") + (delayed && runs.length === 1 ? " · Traffic delay" : ""), !!delayed || !!queued));
   }
 
   function cardForTile(i, pinned, trips, station) {

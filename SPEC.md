@@ -88,7 +88,9 @@ Walking speed is three road steps per month. Vans start at ten and rigs at
 fifteen. A street section carries 18 trips per tile before congestion, counting
 commuters and the coming month's van and rig routes at weights 1, 2 and 4 respectively.
 Travel cost rises with volume up to five times normal. Each extra road tile
-also raises cruising speed by 15%. Dispatch reserves cargo. Deliveries count
+also raises cruising speed by 15%. Trucks sharing a warehouse driveway leave
+1.3 tiles of clearance. Vehicles without a clear slot stay in their bays
+and keep priority over new orders next month. Dispatch reserves cargo. Deliveries count
 at the stop and vehicles remain busy through the trip home. Broken routes
 refund unserved orders to surviving sources up to available storage. Saves
 keep shipments, all stops, departure offsets, routes, stock and receipts.

@@ -141,7 +141,8 @@ function timetable(w,runs) {
     // A truck loading at a distant farm doesn't slow down the shop
     // street yet. Count only the next month's cruising distance.
     const head=Math.floor(r.progress);
-    const approach=r.path.slice(head,head+speed(r)+1);
+    const span=r.lag===1 ? 1 : speed(r);
+    const approach=r.path.slice(head,head+span+1);
     for (const i of new Set(approach)) load.set(i,(load.get(i)||0)+weight);
   }
   function cost(i) {
@@ -152,16 +153,29 @@ function timetable(w,runs) {
     const excess=volume/(tiles.length*KNOBS.GOODS_CONGESTION)-1;
     return (1+Math.max(0,Math.min(4,excess)))/(1+.15*(tiles.length-1));
   }
-  const departures=new Map();
+  const departures=new Map(), gates=new Map();
   for (const r of runs) {
     const foot=r.kind==="walk";
     let budget=speed(r);
     // Space a warehouse's departures over the first month, including
     // when several rigs share the same driveway. The clock and the
     // scheduler use the same layover so a truck never outruns its cargo.
-    if (r.kind==="warehouse" && r.next===undefined) {
+    const starting=r.kind==="warehouse" && !r.progress && r.path.length>1;
+    const leader=starting && gates.get(r.path[0]);
+    if (starting) {
       const ahead=departures.get(r.hub)||0;
-      r.lag=Math.min(.88,.08*ahead);
+      const slot=Math.min(.88,.08*ahead);
+      // Conserve a long truck's length at a shared driveway. Compute the
+      // previous rig's clearance using its actual speed in the jam. When
+      // no slot is left, keep the order and retry ahead of new bookings.
+      const clear=leader ? leader.lag+1.3*(1-leader.lag)/leader.next : 0;
+      if (clear>.98) {
+        r.lag=1;
+        r.next=0;
+        r.delay=speed(r);
+        continue;
+      }
+      r.lag=Math.max(slot,clear);
       budget*=1-r.lag;
       departures.set(r.hub,ahead+1);
     } else if (r.lag) r.lag=0;
@@ -175,6 +189,20 @@ function timetable(w,runs) {
       budget-=dist*weight;
       pos+=dist;
     }
+    if (starting) {
+      if (leader && leader.next<leader.path.length-1) {
+        // The following rig may have a less congested destination.
+        // Cap its advance only while sharing the leader's lane.
+        const through=Math.ceil(leader.next);
+        let k=1;
+        while (k<=through && leader.path[k]===r.path[k]) k++;
+        if (k>through && pos>leader.next-1.3) {
+          hold+=pos-leader.next+1.3;
+          pos=leader.next-1.3;
+        }
+      }
+      gates.set(r.path[0],r);
+    }
     r.next=pos;
     r.delay=Math.ceil(hold);
   }
@@ -182,7 +210,7 @@ function timetable(w,runs) {
 
 export function goodsPosition(r,fraction) {
   const lag=r.lag||0;
-  if (fraction<lag) return -1;
+  if (lag===1 || fraction<lag) return -1;
   return r.progress+(r.next-r.progress)*Math.min(1,(fraction-lag)/(1-lag));
 }
 
@@ -466,7 +494,8 @@ export function readGoods(w,data) {
       integer(r.pickup,r.path.length) && integer(r.drop,r.path.length) && r.pickup<=r.drop &&
       typeof r.delivered==="boolean" && Number.isFinite(r.progress) && Number.isFinite(r.next) &&
       r.progress>=0 && r.progress<=r.next && r.next<=r.path.length-1 &&
-      (r.lag===undefined || Number.isFinite(r.lag) && r.lag>=0 && r.lag<1) &&
+      (r.lag===undefined || Number.isFinite(r.lag) && r.lag>=0 && r.lag<1 ||
+        r.lag===1 && r.kind==="warehouse" && r.next===0 && r.path.length>1) &&
       integer(r.delay,100) && integer(r.amount,81) && r.amount>0);
     for (const [k,i] of r.path.entries()) {
       valid(integer(i));

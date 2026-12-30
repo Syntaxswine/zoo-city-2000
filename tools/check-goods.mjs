@@ -235,6 +235,13 @@ for(const mode of ["road","rail","cut","gate","van"]) {
   const fleet=w.goods.runs.filter(r=>r.hub===hub);
   assert.equal(fleet.length,KNOBS.WAREHOUSE_TRUCKS);
   assert.equal(fleet.filter(r=>goodsPosition(r,0)>=0).length,1);
+  const waiting=fleet.filter(r=>r.lag===1);
+  assert.ok(waiting.length && waiting.every(r=>r.next===0 && goodsPosition(r,1)<0));
+  const moving=fleet.filter(r=>r.lag<1);
+  for (let k=1;k<moving.length;k++) {
+    const gap=goodsPosition(moving[k-1],moving[k].lag);
+    assert.ok(gap>=1.2999,"Previous rig must clear the shared driveway");
+  }
   assert.ok(summary.delayed>0);
   for(const s of summary.shops.values()) assert.ok(s.stock+s.incoming<=s.capacity);
   assert.equal(stateHash(load(save(w))),stateHash(w));
@@ -243,6 +250,12 @@ for(const mode of ["road","rail","cut","gate","van"]) {
     Object.assign(plain.goods.runs[0],bad);
     assert.throws(()=>fromPlain(plain),/Invalid goods ledger/);
   }
+  const restored=load(save(w));
+  for(let month=0;month<5;month++) {
+    step();goodsTick(restored);restored.tick++;
+    assert.equal(stateHash(restored),stateHash(w));
+  }
+  assert.ok(waiting.every(r=>r.progress>0),"Queued orders should leave before new bookings");
 }
 
 // Five rigs share a long route. Four approaching the far end must not
