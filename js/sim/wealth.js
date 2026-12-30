@@ -90,7 +90,7 @@ export const classAt = (world, lot) => world.klass[anchorOf(world, lot)];
 /** Any tile of a standing mansion. */
 export const isMansion = (world, i) => world.mansion[anchorOf(world, i)] === 1;
 
-/** The park within `r` of tile i, any tile of the campus counting — 2 for a Large Park, 1 for a Park, 0 for none: the better of the two (the PARK mood term's own test, from the home tile). */
+/** Housing amenities use the best park within r tiles, independently of a resident's visits. */
 export function parkLevel(world, i, r) {
   const { w } = world;
   const tx = i % w;

@@ -37,6 +37,8 @@ function canonicalCitizen(c) {
   // ordinary citizens retain the exact pre-H canonical shape.
   if (c.careBonus) out.careBonus = c.careBonus;
   if (c.treeMonths) out.treeMonths = c.treeMonths;
+  if (c.parkMonths) out.parkMonths = c.parkMonths;
+  if (c.parkTrip) out.parkTrip = c.parkTrip.slice();
   if (c.thefts) out.thefts = c.thefts;
   if (c.pen) { out.pen = true; out.penSince = c.penSince || 0; }
   if (c.burgled) out.burgled = true;
@@ -161,6 +163,14 @@ export function fromPlain(o) {
   for (const c of world.citizens) if (!Number.isFinite(c.careBonus) || c.careBonus < 0 || c.careBonus > c.deathAge * KNOBS.HEALTH_BONUS_MAX) throw new Error("Invalid health bonus");
   for (const c of world.citizens) {
     if (!Number.isInteger(c.treeMonths) || c.treeMonths < 0 || c.treeMonths > KNOBS.TREE_MONTHS) throw new Error("Invalid tree sighting");
+    if (!Number.isInteger(c.parkMonths) || c.parkMonths < 0 || c.parkMonths > KNOBS.PARK_MONTHS) throw new Error("Invalid park visit");
+    if (c.parkTrip != null) {
+      const trip = c.parkTrip;
+      if (!Array.isArray(trip) || trip.length !== 6 || !trip.every(k => Number.isSafeInteger(k) && k >= 0) ||
+          trip.slice(0,3).some(k => k >= world.w * world.h) || trip[3] > world.tick ||
+          !trip[4] || trip[4] > 2 * KNOBS.PARK_WALK || trip[5] >= KNOBS.LARGE_PARK_GUESTS) throw new Error("Invalid park trip");
+      c.parkTrip = trip.slice();
+    }
   }
   world.households = o.households.map((h) => ({ ...h, members: h.members.slice(), homed: h.homed ?? h.arrived })); // an old save's household took its home when it arrived, for all the push knows (SPEC §7.4)
   world.names = { ...(o.names || {}) };

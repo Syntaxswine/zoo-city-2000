@@ -81,7 +81,9 @@ function buildGrid(world, code) {
   // its local state the product of this small, readable street—not the sum
   // of dozens of unrelated works emissions.
   const targetHome = at(world, 4, 4);
-  const park = at(world, 8, 4);
+  // The shop or centre stands at (6,4). Leave a walk to the park
+  // from the northern spur, with the same four-tile value bonus.
+  const park = at(world, 7, 3);
   const centre = code === "VAN" ? at(world, 6, 4) : -1;
   world.civic[park] = CIVIC.PARK;
   if (centre >= 0) world.civic[centre] = CIVIC.CENTRE;

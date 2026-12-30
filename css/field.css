@@ -337,6 +337,10 @@ button.tool .label:empty { display: none; }
 #card .tree-track { display: flex; gap: 3px; height: 7px; margin-top: 5px; }
 #card .tree-track span { flex: 1; background: #d8d2bb; border-radius: 1px; }
 #card .tree-track .filled { background: #30785a; }
+#card .park-meter { color: #225e71; }
+#card .park-meter .filled { background: #357489; }
+#card .park-meter .resting { background: #b77820; }
+#card .park-guests { display: flex; flex-wrap: wrap; gap: 3px 10px; }
 #card .resident-quote {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   font: italic 15px/1.3 var(--display); margin-bottom: 2px;

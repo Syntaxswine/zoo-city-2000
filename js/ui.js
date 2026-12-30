@@ -19,7 +19,7 @@ import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCo
 import { campaignText, CHAPTERS, chapterOf, farmYield, activeInfrastructure, medicalLifespanModifier } from "./sim/progression.js";
 // The chapter goals, written ONCE (progression.js CHAPTERS) and read here for the Rules tab and the new-city form.
 const GOALS = CHAPTERS.filter((c) => c.target).map((c) => c.target.toLocaleString("en-US")).join(" → ");
-import { ZONE, CIVIC, CIVIC_SIDE, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
+import { ZONE, CIVIC, CIVIC_SIDE, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
 import { canExpand } from "./sim/expand.js";
 import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
@@ -27,6 +27,7 @@ import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
+import { parkCapacity, parkMood, parkRoster, activeVisit, visitStage, parkRoutes } from "./sim/parks.js";
 import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
 import { yearlyFigures } from "./sim/budget.js";
@@ -347,8 +348,8 @@ export function createUI(app) {
   function setCost(text, refused = false) {
     const hint = {
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
-      park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. No road needed.`,
-      largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. No road needed.`,
+      park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
+      largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. Room for ${KNOBS.LARGE_PARK_GUESTS} visitors.`,
       R: "Drag beside a road to zone homes.", C: "Drag near a road to zone shops.",
       I: "Drag near a road to zone industry.", use: "Drag over lots and roads to set access.",
       inspect: "Click to pin a lot or citizen. Drag to pan."
@@ -583,7 +584,7 @@ export function createUI(app) {
       const key = el("div", "service-key");
       if (green) {
         const reach = brush === "tree" ? "1 tile, including diagonals" : `${green.radius} tiles from the park`;
-        const benefit = brush === "tree" ? `Walkers +${KNOBS.TREE_MOOD} mood · Land +${green.bonus}` : `Land value +${green.bonus}`;
+        const benefit = brush === "tree" ? `Walkers +${KNOBS.TREE_MOOD} mood · Land +${green.bonus}` : `Land +${green.bonus} · ${brush === "park" ? "1 visitor" : KNOBS.LARGE_PARK_GUESTS + " visitors"}`;
         key.append(el("span", "proposed", `${benefit} · ${reach}`), el("span", "delivery", "Site"));
       } else if (brush === "sanitation") {
         key.append(el("span", "loss", `Red · land value falls up to ${KNOBS.LV_DUMP} points within ${KNOBS.DUMP_RADIUS} tiles`));
@@ -732,11 +733,24 @@ export function createUI(app) {
     }
     const large = kind === "largePark";
     const side = Math.sqrt(sources.size);
+    const w = world(), park = civicAnchorOf(w,sources.values().next().value);
+    const trips = parkRoster(w).get(park) || [];
+    const here = trips.filter(({v})=>v.arrive<=w.tick && w.tick<v.leave);
+    const coming = trips.filter(({v})=>w.tick<v.arrive).length;
+    const capacity = parkCapacity(w,park);
+    const guests = serviceStatus(`Visitors ${here.length} / ${capacity}${here.length===capacity ? " · Full" : ""}${coming ? " · "+coming+" on the way" : ""}`,
+      `Rest for ${plural(KNOBS.PARK_STAY,"month")} to earn +${KNOBS.PARK_MOOD} mood. Fades over ${KNOBS.PARK_MONTHS} months.`);
+    if (here.length) {
+      const names = el("div", "park-guests");
+      for (const {c} of here) names.append(personLink(c));
+      guests.append(names);
+    }
+    lines.push(guests);
     lines.push(serviceStatus(`Land value bonus +${bonus} · ${radius} tiles`,
       `Reaches ${plural(values.size - sources.size, "tile")} outside this ${side}×${side} park. Diagonals count. Walls can shorten reach.`));
-    lines.push(el("div", "", `+10 mood for homes within 4 tiles · +${large ? KNOBS.CAP_LARGE_PARK : KNOBS.CAP_PARK} base city capacity`));
+    lines.push(el("div", "", `+${large ? KNOBS.CAP_LARGE_PARK : KNOBS.CAP_PARK} base city capacity`));
     if (!large) lines.push(el("div", "", "Emissions −12 here, −8 one tile away, −4 two tiles away."));
-    lines.push(el("div", "dim", "Each park size adds its bonus once per tile. No road needed."));
+    lines.push(el("div", "dim", "Each park size adds land value once per tile. A street within three steps helps visitors reach the park."));
   }
 
   function wasteSite(w, rep, site, lines) {
@@ -1128,11 +1142,15 @@ export function createUI(app) {
     }
   }
 
+  const parkTask = { going:"walking to the park", entering:"finding a spot in the park",
+    resting:"relaxing in the park", leaving:"leaving the park", returning:"walking home from the park" };
+
   function doingOf(wk) {
+    if (wk?.kind === "park") return parkTask[visitStage(wk.visit,world().tick)];
     if (!wk) return "between walks";
     return wk.riding ? "on the train"
       : wk.kind === "predation" ? (wk.carry ? `${wk.leg < wk.legs.length - 1 ? "taking" : "walking home from the hall with"} a heavy sack — ${wk.preyName} did not come home` : `calling on ${wk.preyName}`)
-        : { commuter: "commuting", stroller: "out for a stroll", cub: "off to the park", arrival: "just arrived — walking home", meeting: "meeting a new friend", cart: wk.leg ? "bringing the hall cart home" : "taking the hall cart to a door", penned: "standing in the market pen", seller: "selling meat off the kerb — no market reaches these streets", departure: "leaving town for the edge road" }[wk.kind] || wk.kind;
+        : { commuter: "commuting", stroller: "out for a stroll", arrival: "just arrived — walking home", meeting: "meeting a new friend", cart: wk.leg ? "bringing the hall cart home" : "taking the hall cart to a door", penned: "standing in the market pen", seller: "selling meat off the kerb — no market reaches these streets", departure: "leaving town for the edge road" }[wk.kind] || wk.kind;
   }
 
   // Use the same face and wardrobe as the street even between walks. The
@@ -1161,24 +1179,43 @@ export function createUI(app) {
     return canvas;
   }
 
-  function treeMeter(months, justSeen) {
-    const box = el("div", "tree-meter"), full = KNOBS.TREE_MONTHS;
+  function memoryMeter(label, symbol, caption, value, full, hint, resting = false) {
+    const box = el("div", symbol === "tree" ? "tree-meter" : "tree-meter park-meter");
     const text = el("div", "tree-caption");
-    const age = full - months;
-    const when = justSeen ? "Just now" : age === 0 ? "This month" : plural(age,"month") + " ago";
-    text.append(icon("tree"), el("b", "", "Seen a tree"),
-      el("span", "", months ? `${when} · +${treeMood(months)} mood` : "No recent sighting"));
+    text.append(icon(symbol), el("b", "", label), el("span", "", caption));
     const meter = el("div", "tree-track");
     meter.setAttribute("role", "meter");
-    meter.setAttribute("aria-label", "Seen a tree");
+    meter.setAttribute("aria-label", label);
     meter.setAttribute("aria-valuemin", "0");
     meter.setAttribute("aria-valuemax", full);
-    meter.setAttribute("aria-valuenow", months);
-    meter.setAttribute("aria-valuetext", months ? `${when}, plus ${treeMood(months)} mood` : "No recent sighting");
-    for (let m = 0; m < full; m++) meter.append(el("span", m < months ? "filled" : ""));
-    box.title = `Walking beside a tree refills all ${full} segments. One fades each month. Mood updates at month's end.`;
+    meter.setAttribute("aria-valuenow", value);
+    meter.setAttribute("aria-valuetext", caption);
+    for (let m = 0; m < full; m++) meter.append(el("span", m < value ? (resting ? "resting" : "filled") : ""));
+    box.title = hint;
     box.append(text, meter);
     return box;
+  }
+
+  function treeMeter(months, justSeen) {
+    const full = KNOBS.TREE_MONTHS, age = full - months;
+    const when = justSeen ? "Just now" : age === 0 ? "This month" : plural(age,"month") + " ago";
+    return memoryMeter("Seen a tree", "tree", months ? `${when} · +${treeMood(months)} mood` : "No recent sighting",
+      months, full, `Walking beside a tree refills all ${full} segments. One fades each month. Mood updates at month's end.`);
+  }
+
+  function parkMeter(w,c) {
+    const v = activeVisit(w,c), stage = v && visitStage(v,w.tick);
+    const months = c.parkMonths || 0, full = KNOBS.PARK_MONTHS;
+    const hint = `Rest inside a park for ${KNOBS.PARK_STAY} months to gain +${KNOBS.PARK_MOOD} mood. The memory fades over ${full} months.`;
+    if (stage === "resting") {
+      const done = w.tick-v.arrive-1;
+      return memoryMeter("Park visit","bench",`Resting · month ${done+1} of ${KNOBS.PARK_STAY}`,done,KNOBS.PARK_STAY,hint,true);
+    }
+    const when = months === full ? "Just visited" : plural(full-months,"month") + " ago";
+    const caption = months ? `${when} · +${parkMood(months)} mood`
+      : stage === "going" ? "On the way" : stage === "entering" ? "Arriving"
+      : stage === "returning" ? "Heading home" : !parkRoutes(w,c.home).length ? "No walking route" : "No recent visit";
+    return memoryMeter("Park visit","bench",caption,months,full,hint);
   }
 
   function cardForCitizen(id, wk, pinned, target, justSeen) {
@@ -1201,6 +1238,7 @@ export function createUI(app) {
       head.append(residentPortrait(w, c, y), title);
       lines.push(head);
       lines.push(treeMeter(justSeen ? KNOBS.TREE_MONTHS : c.treeMonths || 0, justSeen));
+      lines.push(parkMeter(w,c));
       const need = needOf(w, c);
       const want = el("div", "want");
       const quote = el("div", "resident-quote");
@@ -1226,8 +1264,9 @@ export function createUI(app) {
       if (c.record) status.push(`record ${c.record}`);
       if (c.burgled) status.push("burgled");
       if (status.length) lines.push(el("div", "warn", cap(status.join(" · "))));
-      const place = target?.state === "home" ? "at home" : target?.line;
-      const task = wk && doingOf(wk);
+      const visit = activeVisit(w,c);
+      const place = visit ? null : target?.state === "home" ? "at home" : target?.line;
+      const task = visit ? parkTask[visitStage(visit,w.tick)] : wk && doingOf(wk);
       const activity = [cap(place || task || "between walks")];
       if (place && task && task !== place) activity.push(task);
       if (c.centenary) activity.push("wears the centenary hat");
@@ -1450,7 +1489,9 @@ export function createUI(app) {
       el("p", "", `Each of the eight neighboring trees or water tiles adds +${KNOBS.LV_NATURE} land value, up to +${8 * KNOBS.LV_NATURE}. Trees also remove up to ${-KNOBS.EMIT_TREE} pollution on their own tiles.`),
       el("p", "", `Small parks add +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Large parks add +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any part of the park. Each size counts once per tile. Land value tops out at 100.`),
       el("p", "", "A diagonal counts as one step. Park value and pollution effects go around walls and along tunnels. Small parks reduce emissions by 12 on site, 8 one step away and 4 two steps away."),
-      el("p", "", `Homes within 4 tiles of either park gain +10 mood once. Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
+      el("p", "", `Visitors can walk up to ${KNOBS.PARK_WALK} steps, including up to three across open ground near the gate. Small parks hold one guest, large parks hold ${KNOBS.LARGE_PARK_GUESTS}. A place is reserved from entry to exit. Inspect a park to see who is there.`),
+      el("p", "", `After ${KNOBS.PARK_STAY} months of rest, the visitor gains +${KNOBS.PARK_MOOD} mood. The bonus fades over ${KNOBS.PARK_MONTHS} months. Inspect a resident to see their visit.`),
+      el("p", "", `Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
     body.append(greenery);
     const works = el("details", "guide");
     works.append(el("summary", "", "Public works · waste & rail"),

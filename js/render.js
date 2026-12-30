@@ -42,7 +42,7 @@ import { paintScene, Z_BUILDING } from "./iso/painter.js";
 import { SHADOW_K, SHADOW_ALPHA, CONTACT_ALPHA } from "./art/shadow.js";
 import { duskTable, withDusk, duskBackground } from "./art/dusk.js";
 import { colourSky } from "./daylight.js";
-import { rasterize } from "./art/format.js";
+import { defineSprite, part, rasterize } from "./art/format.js";
 import { floodplain } from "./sim/progression.js";
 import { ZONE, CIVIC, TERRAIN, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -66,6 +66,11 @@ import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art
 import { windpump } from "./art/farm.js";
 import { meadowField, wornPaths } from "./meadow.js";
 import { line as needLine } from "./sim/voice.js";
+
+const PARK_HEART = defineSprite({
+  name:"park-heart", anchor:[4,7], tags:["extra"],
+  rows:part(["..AA.AA..",".A00A00A.","A0(00000A","A0000000A",".A00000A.","..A000A..","...A0A...","....A...."]),
+});
 
 const MARGIN = 256; // projection px around the viewport kept in the static layer
 const REACH_UP = 120; // tallest sprite above its tile's north vertex
@@ -363,7 +368,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const offset = w.legs ? .5 : 0;
     const i = Math.floor(w.ty) * world.w + Math.floor(w.tx);
     const deck = world.road[i] === ROAD.BRIDGE || (world.rail[i] && world.terrain[i] === TERRAIN.WATER);
-    return { tx:w.tx-offset, ty:w.ty-offset, dy:deck ? -DECK_TOP : w.riding ? -3 : 0 };
+    return { tx:w.tx-offset, ty:w.ty-offset, dy:deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0 };
   }
 
   // A saloon spans ~27 projected pixels. A 12–14 pixel adult leaves
@@ -803,7 +808,7 @@ export function createRenderer(canvas, initialWorld, art) {
   function drawBubbles(list, pinnedCitizen = null) {
     const speaking = [];
     for (const w of list || []) {
-      if (!w.need || w.citizen == null) continue;
+      if (!w.need || w.citizen == null || w.parkJoy != null) continue;
       const c = world.byId?.get(w.citizen);
       if (!c) continue;
       const { tx,ty,dy } = walkerGround(w);
@@ -1138,6 +1143,18 @@ export function createRenderer(canvas, initialWorld, art) {
         continue;
       }
       const at = walkerGround(w);
+      if (w.parkInside) {
+        // The whole garden is one painted sprite. Sort guests directly
+        // above its footprint in every view, below the next street.
+        const { park, side, slot } = w.visit;
+        at.keyAt = [park%world.w, Math.floor(park/world.w)];
+        at.footprint = [side,side];
+        at.z = Z_BUILDING + 1 + slot;
+        if (w.parkJoy != null) {
+          const lift = reducedMotion?.matches ? 0 : Math.round(w.parkJoy*7);
+          items.push({ sprite:PARK_HEART, ...at, kind:"walker", z:1000, ambientScale:1.25, liftY:17+lift, alpha:1 });
+        }
+      }
       items.push(figure(w,at,S,pose));
       if (w.kind === "cart" && w.leg >= 1 && w.companion) {
         const p = { ...w.companion, facing:w.facing };

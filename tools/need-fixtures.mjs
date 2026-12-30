@@ -6,6 +6,7 @@ import { createWorld, CIVIC, ROAD, ZONE } from "../js/sim/world.js";
 import { createHousehold, placeHousehold } from "../js/sim/citizens.js";
 import { SPECIES } from "../js/sim/species.js";
 import { refreshLast } from "../js/sim/tick.js";
+import { computeFields } from "../js/sim/fields.js";
 import { needOf } from "../js/sim/needs.js";
 
 export function needFixture(species = "tortoise") {
@@ -54,7 +55,7 @@ const CASES = Object.freeze({
   HOOKS: ["fox", ({ world, home }) => { world.lv[home] = 60; world.last.demand.r.M = 1; }],
   NO_JOB: ["rabbit", ({ citizen }) => { citizen.born = -20 * 12; }],
   SMOKE: ["tortoise", ({ world, home }) => { world.pol[home] = 100; }],
-  NO_PARK: ["tortoise", ({ world, park }) => { world.civic[park] = CIVIC.NONE; }],
+  NO_PARK: ["tortoise", ({ world, park }) => { world.civic[park] = CIVIC.NONE; computeFields(world); }],
   NO_CULTURE: ["tortoise", ({ world }) => { for (const t of [36, 37, 44, 45]) { world.civic[t] = CIVIC.NONE; world.civicSize[t] = 0; } world.culture.fill(0); }],
   COMMUTE: ["tortoise", ({ world, citizen }) => { citizen.job = 30; citizen.path = new Uint16Array(20).fill(26); world.zone[30] = ZONE.C; world.tier[30] = 1; }],
   FLIGHT: ["rabbit", ({ world, home }) => { const h = createHousehold(world, "wolf", 1); placeHousehold(world, h, home + 1); }],

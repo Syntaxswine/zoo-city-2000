@@ -10,6 +10,7 @@ import { policy, foodRecipient, communityFactor } from './governance.js';
 import { addCamp } from "./camps.js";
 import { KNOBS } from "./rules.js";
 import { treeMood } from "./walks.js";
+import { parkMood } from "./parks.js";
 import { SPECIES, SPECIES_BY_ID, NAME_PARTS, affinity, ARRIVING, PREY_OF, DIET_OF, isPredatorOf, isPredPrey, admits } from "./species.js";
 import { temperOf, compat } from "./temper.js";
 import { computeInfrastructure, medicalLifespanModifier } from "./progression.js";
@@ -67,6 +68,8 @@ export function citizenDefaults() {
     life: [],
     mood: 50,
     treeMonths: 0,
+    parkMonths: 0,
+    parkTrip: null,
     jobless: 0,
     path: null,
     native: false,
@@ -1049,7 +1052,10 @@ export function citizensTick(world, cen, dem) {
     world.departures = world.departures || [];
     world.departures.push({ species: hh.species, surname: hh.surname, n, from: hh.home, score: lc.score, reasons: lc.reasons.slice() }); // the walker layer reads the first four; the probe reads the score as it was decided
     const where = hh.home >= 0 ? `(${hh.home % world.w},${(hh.home / world.w) | 0})` : "their tent";
-    out.notices.push(`MOVED AWAY — ${theFamily(hh.surname)} (${n === 1 ? hh.species : `${n} ${pluralSpecies(hh.species)}`}) left ${where}: ${leaveProse(lc.reasons)}.`);
+    // Separate branches of a family can leave the same address in the
+    // same month for identical reasons. Keep their news marks distinct.
+    const line = `MOVED AWAY — ${theFamily(hh.surname)} (${n === 1 ? hh.species : `${n} ${pluralSpecies(hh.species)}`}) left ${where}: ${leaveProse(lc.reasons)}.`;
+    out.notices.push(out.notices.includes(line) ? line.replace("— ", `— ${present[0].name}’s branch of `) : line);
     removeHousehold(world, hh, "left");
   }
 
@@ -1260,7 +1266,6 @@ export function moodTerms(world, c, context = moodContext(world)) {
     terms.push({ code: "SMOKE", value: -0.5 * Math.max(0, world.pol[c.home] - sp.polTol) });
     const tx = c.home % w;
     const ty = (c.home / w) | 0;
-    let park = false;
     let van = false;
     for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
       const xx = tx + dx;
@@ -1268,16 +1273,10 @@ export function moodTerms(world, c, context = moodContext(world)) {
       if (!inBounds(world, xx, yy)) continue;
       const civ = world.civic[yy * w + xx];
       if (!civ) continue;
-      // Recreation reaches four tiles from any part of a park, measured at
-      // home — and the centre's van from any part of the centre. A campus
-      // part answers for its anchor (a Zoo's part is a Zoo's, and counts for
-      // nothing here); until session 17 only the park branch resolved parts,
-      // so a home beside a centre's far corner never felt the van.
+      // A centre's van reaches four tiles from any part of the campus.
       const owner = world.civic[civicAnchorOf(world, yy * w + xx)];
-      if (owner === CIVIC.PARK || owner === CIVIC.LARGE_PARK) park = true;
-      else if (owner === CIVIC.CENTRE) van = true;
+      if (owner === CIVIC.CENTRE) van = true;
     }
-    if (park) terms.push({ code: "PARK", value: 10 });
     // CULTURE (SPEC §9e; the owner: "a boon to both happiness as well as
     // property desirability"): +4 under a Gallery, +8 under an Amphitheater,
     // the strongest at home and never the sum. This is the half an animal
@@ -1301,6 +1300,7 @@ export function moodTerms(world, c, context = moodContext(world)) {
   }
   terms.push({ code: "FRIENDS", value: 5 * c.friends.length });
   if (c.treeMonths) terms.push({ code: "TREE_SIGHT", value: treeMood(c.treeMonths) });
+  if (c.parkMonths) terms.push({ code: "PARK", value: parkMood(c.parkMonths) });
   if(foodRecipient(world,c))terms.push({code:"FOOD_AID",value:3});
   if(policy(world,'community'))terms.push({code:"COMMUNITY",value:2});
   terms.push({ code: "FLIGHT", arg: flightSpecies, value: -Math.min(20, flight) });

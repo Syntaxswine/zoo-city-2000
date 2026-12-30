@@ -2,7 +2,8 @@
 
 import { sanitationTick, progressionTick, chapterOf } from "./progression.js";
 import { KNOBS } from "./rules.js";
-import { treeMonth } from "./walks.js";
+import { treeMonth, planWalks } from "./walks.js";
+import { finishParkMonth } from "./parks.js";
 import { computeFields, recountRosters, computeStationDoors } from "./fields.js";
 import { census, needCensus, notables } from "./census.js";
 import { updateDemand, peekDemand, neutralRate } from "./demand.js";
@@ -60,6 +61,7 @@ export function tick(world) {
   // Resolve the interval just walked before growth, moves and new jobs
   // change the routes. Includes residents outside the visible streets.
   treeMonth(world);
+  finishParkMonth(world);
   recountRosters(world);
   computeClass(world); // wealth (SPEC §9f): the class every address attains this month — the census, the budget, the lots and justice read it
   // 2. census
@@ -183,6 +185,7 @@ export function tick(world) {
   replanStale(world);
   syncBuildingAge(world,buildingsBefore);
   world.tick++;
+  planWalks(world);
   world.last.needs = needCensus(world); // cards and walkers now read this same tick
   return { notices, events: evNotices };
 }

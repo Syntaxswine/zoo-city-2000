@@ -711,12 +711,19 @@ HOMELESS (the no-ghosts pass): a home that is rubble, a road or gone → rehome 
   their homes and stand together for ~4 s with a small glyph. Cheap, visible,
   cosmetic (walker stream).
 - Mood = 50 + 15·[has job] − 20·[unemployed adult] − 0.5·max(0, Pol_home −
-  tolerance) + 5·friends + 10·[commute ≤ pref] + 10·[Park or Large Park footprint within 4 of home]
+  tolerance) + 5·friends + 10·[commute ≤ pref] + parkMood(parkMonths)
   + treeMood(treeMonths), clamped.
-  Park recreation uses the square home-radius test. Any tile of a 3×3
-  Large Park (or legacy 2×2 park) counts. Zoo prisons give no park bonus.
-  NO_PARK wishes explicitly name home, and their remedy names both parks.
+  PARK adds ceil(10 × remaining / 12) after a completed rest. NO_PARK
+  identifies a missing walk to either size of park when the resident
+  has no recent visit. Land value and housing class keep their own rules.
   Approval = mean mood.
+- **Park visits.** A small park holds one guest. A 3×3 Large Park or
+  legacy 2×2 garden holds five across the entire footprint. The visitor
+  spends one month walking inside, two full months resting and one month
+  leaving. The rest earns 12 months of memory, starting when it ends.
+  The walk home starts as the place becomes available. The next outing
+  can start once the resident returns and the memory expires. Losing
+  access or moving before finishing the rest gives no reward.
 - **Seen a tree.** Each citizen remembers up to six months of tree sightings.
   A walked tile with at least one tree among its eight neighbors refills
   the bar. Each month without a sighting removes one segment, down to zero.
@@ -1743,6 +1750,9 @@ painted on the GROUND, so a building hides its own tile's band.
   tile records the number of adjacent trees. Play edits update neighboring
   counts immediately, including undo and disaster damage. Bulk terrain
   changes reconcile during the existing nature calculation for land value.
+  The park card separates current visitors from people walking there.
+  A visitor's name opens their resident card. The Park visit meter
+  shows progress during a stay, then the remaining personal mood bonus.
 
 ---
 
@@ -2446,9 +2456,21 @@ scaled ×2 beside their twins.
 ## 14. Walkers (`js/walkers.js`, DOM-free, its own RNG stream)
 
 - Up to 150 visible walkers are sampled from nearby residents. A followed
-  resident gets priority. Regular trips use the stored commute, or a walk
-  from the home door to the nearest reachable park or shop within 40 road
-  steps. Cubs walk to parks. Homes share the same destination distances.
+  resident gets priority. Regular trips use the stored commute or a walk
+  to the nearest reachable shop within 40 road steps.
+- `sim/parks.js` shares a reverse search from every park gate, retaining
+  up to three park choices per tile. Homes share paths. Residents of all
+  ages can visit. They can walk up to 40 steps from the door along roads,
+  including up to three steps on open ground near the park. Neighbours
+  can enter directly. Reservations use the time inside only. Nearby
+  residents have priority, with low spirits first within a six-step band.
+  First pick rotates. Booking uses no random draws.
+- A save stores the home, park, gate, departure month, one-way duration
+  and place for each current outing, plus any remaining mood memory.
+  Rebuild paths and occupancy from that state. An outing temporarily
+  replaces the visible routine without changing employment. The display
+  follows the city clock between ticks. Guests pause at separate spots
+  on the garden paths and show a small heart after resting.
 - The display and the monthly tree check use the same clock in
   `sim/walks.js`. A citizen's id staggers their trip. The simulation tests
   the steps passed this month, including return trips and walked platforms.

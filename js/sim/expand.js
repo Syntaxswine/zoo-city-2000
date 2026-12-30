@@ -31,6 +31,7 @@ export function expandedCity(source) {
   // creating an explicit home for those citizens or for children in care.
   for (const family of data.households) family.home = tile(family.home);
   for (const person of data.citizens) {
+    if (person.parkTrip) for (let i = 0; i < 3; i++) person.parkTrip[i] = tile(person.parkTrip[i]);
     for (const key of ["home", "job", "heldAt"]) if (key in person) person[key] = tile(person[key]);
     for (const event of person.life || []) if (ADDRESSES.has(event[1])) event[2] = tile(event[2]);
   }

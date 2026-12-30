@@ -10,6 +10,7 @@ import { hash01, seedFromString } from "./rng.js";
 import { chapterOf } from "./progression.js";
 import { ACT } from "./voice.js";
 import { KNOBS } from "./rules.js";
+import { parkRoutes } from "./parks.js";
 
 export const NEED_MIN = 4;
 export const NEED_VALVE_PTS = 8;
@@ -55,7 +56,7 @@ export function needOf(world, c, context = null) {
     const value = sums.get(code) || 0;
     if (value < 0) add(code, -value, code === "FLIGHT" ? { species: moodArgs.get(code) } : null);
   }
-  if (c.home >= 0 && !sums.has("PARK")) add("NO_PARK", 10);
+  if (c.home >= 0 && !sums.has("PARK") && !parkRoutes(world,c.home).length) add("NO_PARK", KNOBS.PARK_MOOD);
   // The culture wish (SPEC §9e) sits exactly on NEED_MIN: it speaks only when
   // nothing else is wrong, and never while any culture reaches home — a
   // Gallery's animal does not ask for an Amphitheater.

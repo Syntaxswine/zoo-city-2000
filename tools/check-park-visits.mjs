@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { createWorld, ZONE, TERRAIN, ROAD, CIVIC, rebuildTreeCover } from "../js/sim/world.js";
+import { createHousehold, placeHousehold, moodTerms } from "../js/sim/citizens.js";
+import { apply } from "../js/sim/ops.js";
+import { load, save, stateHash } from "../js/sim/save.js";
+import { expandedCity } from "../js/sim/expand.js";
+import { activeVisit, parkCapacity, parkRoster, parkRoutes, finishParkMonth, visitStage } from "../js/sim/parks.js";
+import { planWalks } from "../js/sim/walks.js";
+import { createWalkers } from "../js/walkers.js";
+
+const at = (x,y) => y*64+x;
+const site = at(12,11);
+const home = at(5,11);
+const mood = (w,c) => moodTerms(w,c).find(t=>t.code==="PARK")?.value || 0;
+const here = (w,park=site) => (parkRoster(w).get(park) || []).filter(({v})=>v.arrive<=w.tick && w.tick<v.leave);
+
+function residents(w,lot,n) {
+  w.zone[lot]=ZONE.R;
+  w.tier[lot]=3;
+  w.maxTier[lot]=3;
+  const family=createHousehold(w,"rabbit",n);
+  placeHousehold(w,family,lot);
+  return w.byId.get(family.members[0]);
+}
+
+function town(size,n=1) {
+  const w=createWorld({seed:"Bandstand",w:64,h:64});
+  w.terrain.fill(TERRAIN.GRASS);
+  rebuildTreeCover(w);
+  w.road.fill(0);
+  w.cash=50000;
+  for(let x=5;x<=25;x++) w.road[at(x,10)]=ROAD.ROAD;
+  if (size===2) {
+    w.civic[site]=CIVIC.LARGE_PARK;
+    for(const i of [site+1,site+64,site+65])w.civic[i]=CIVIC.LARGE_PARK_PART;
+  } else assert(apply(w,{kind:size===1?"park":"largePark",tx:12,ty:11}).ok);
+  const c=residents(w,home,n);
+  return {w,c};
+}
+
+function month(w) {
+  finishParkMonth(w);
+  w.tick++;
+  planWalks(w);
+}
+
+// Parallel demand for the same time, including an older save's garden.
+// An outgoing guest gives way to the next reservation right at the gate.
+for (const [side,capacity] of [[1,1],[3,5],[2,5]]) {
+  const {w}=town(side,20);
+  const local = at(8,11);
+  w.tier[local]=w.maxTier[local]=3;
+  w.zone[local]=ZONE.R;
+  placeHousehold(w,w.households[0],local);
+  for(const c of w.citizens)c.born=-100;
+  assert.equal(parkCapacity(w,site),capacity);
+  assert.equal(parkRoutes(w,local),parkRoutes(w,local),"shared address route");
+  planWalks(w);
+  const actors=createWalkers(w);
+  const rewarded=new Set();
+  let peak=0,turnover=false;
+  for(let k=0;k<32;k++) {
+    const visitors=here(w);
+    const present=new Set(visitors.map(({c})=>c.id));
+    assert(visitors.length<=capacity);
+    assert.equal(new Set(visitors.map(({v})=>v.slot)).size,visitors.length);
+    peak=Math.max(peak,visitors.length);
+    if (visitors.length===capacity && (parkRoster(w).get(site) || []).some(({v})=>v.leave===w.tick)) turnover=true;
+    const hash=stateHash(w);
+    actors.notify();
+    for(const elapsed of [0,.55,1.49]) {
+      actors.update(0,null,elapsed);
+      const inside=actors.list().filter(p=>p.parkInside);
+      assert.equal(inside.length,visitors.length);
+      const seats=new Set();
+      for(const p of actors.list().filter(p=>p.kind==="park")) {
+        assert.equal(p.tx>=12 && p.tx<12+side && p.ty>=11 && p.ty<11+side,present.has(p.id),"cross the gate at the booked time");
+        if (p.standUntil>0) seats.add(p.tx+","+p.ty);
+      }
+      assert.equal(seats.size,inside.filter(p=>p.standUntil>0).length,"separate resting spots");
+    }
+    assert.equal(stateHash(w),hash,"watching does not change attendance");
+    for(const {c,v} of visitors) {
+      if (w.tick<v.reward) assert.equal(mood(w,c),0);
+      else {
+        assert.equal(mood(w,c),10);
+        assert.equal(c.parkMonths,12);
+        rewarded.add(c.id);
+      }
+    }
+    month(w);
+  }
+  assert.equal(peak,capacity);
+  assert(turnover);
+  assert(rewarded.size>capacity,"the next guests get in");
+}
+
+// Verify the drawn boundary from every side, with all the park layouts.
+// A household shares an entrance but has five independent resting places.
+for (const [dx,dy] of [[1,0],[-1,0],[0,-1],[0,1]]) for (const style of [0,1,2]) {
+  const {w}=town(3,5);
+  const neighbour=site+65+2*(dx+dy*w.w);
+  w.variant[site]=style;
+  w.road.fill(0);
+  placeHousehold(w,w.households[0],neighbour);
+  planWalks(w);
+  const actors=createWalkers(w);
+  for(let t=0;t<=5;t++) {
+    actors.notify();
+    for(let step=0;step<15;step++) {
+      actors.update(0,null,step/10);
+      const guests=actors.list().filter(o=>o.kind==="park");
+      assert.equal(guests.length,5);
+      for (const p of guests) {
+        const x=(p.tx-12)*16, y=(p.ty-11)*16;
+        assert.equal(x>=0 && x<48 && y>=0 && y<48,t>0 && t<5);
+        if (style===0) {
+          assert(!(x>4 && x<16 && y>7 && y<20),"pond");
+          assert(!(x>31 && x<44 && y>5 && y<16),"kiosk");
+          assert(!(x>31 && x<44 && y>31 && y<42),"pavilion");
+        }
+        if (style===2)assert(!(x>19 && x<29 && y>18 && y<28),"fountain");
+        assert.equal(p.parkJoy!=null,t===4);
+      }
+    }
+    month(w);
+  }
+}
+
+// Walk in, rest for two full months, leave, walk home. Neither a house
+// against the fence nor a freshly scheduled visit has a mood bonus.
+{
+  const {w,c}=town(1);
+  placeHousehold(w,w.households[0],site-1);
+  w.tier[site-1]=1;
+  w.zone[site-1]=ZONE.R;
+  assert.equal(mood(w,c),0);
+  planWalks(w);
+  const v=activeVisit(w,c);
+  assert.equal(v.walk,1);
+  for(const stage of ["going","entering","resting","resting","leaving","returning"]) {
+    assert.equal(visitStage(v,w.tick),stage);
+    if (w.tick<v.reward)assert.equal(mood(w,c),0);
+    if (w.tick===v.reward)assert.equal(mood(w,c),10);
+    month(w);
+  }
+  assert.equal(c.parkTrip,null);
+  while (w.tick<v.reward+12) {
+    assert.equal(mood(w,c),Math.ceil(10*(v.reward+12-w.tick)/12));
+    month(w);
+  }
+  assert.equal(mood(w,c),0);
+  assert(c.parkTrip,"may visit again after the memory fades");
+}
+
+// The long-trip traveller is still walking while a local guest fits into
+// the earlier interval. Do not occupy the bench from the moment of booking.
+{
+  const {w,c}=town(1);
+  c.species="tortoise";
+  c.born=-60;
+  planWalks(w);
+  const later=activeVisit(w,c);
+  const neighbour=residents(w,site-1,1);
+  month(w);
+  assert(activeVisit(w,neighbour).leave<=later.arrive);
+  while (w.tick<later.arrive)month(w);
+  assert.deepEqual(here(w).map(({c})=>c.id),[c.id]);
+  assert(mood(w,neighbour)>0);
+}
+{
+  const {w}=town(1,3);
+  assert(apply(w,{kind:"park",tx:13,ty:11}).ok);
+  planWalks(w);
+  assert.deepEqual(new Set(w.citizens.filter(c=>c.parkTrip).map(c=>c.parkTrip[1])),new Set([site,site+1]));
+}
+
+for (const event of ["demolish","cut","custody","move"]) {
+  const {w,c}=town(3);
+  planWalks(w);
+  const v=activeVisit(w,c);
+  while(w.tick<v.reward-1)month(w);
+  assert.equal(here(w).length,1);
+  if (event==="custody") c.held=w.tick+6;
+  else if(event==="move")placeHousehold(w,w.households[0],at(42,43));
+  else {
+    const [x,y]=event==="demolish"?[14,13]:[8,10];
+    assert(apply(w,{kind:"bulldoze",x0:x,y0:y,x1:x,y1:y}).ok);
+  }
+  assert(!activeVisit(w,c),event);
+  month(w);
+  assert.equal(mood(w,c),0,event);
+}
+for (const barrier of ["wall","water","building"]) {
+  const {w,c}=town(3);
+  for(let y=0;y<64;y++) {
+    const p=at(6,y);
+    w.road[p]=0;
+    if (barrier==="water")w.terrain[p]=TERRAIN.WATER;
+    if (barrier==="wall")w.wall[p]=1;
+    if (barrier==="building")w.tier[p]=2;
+  }
+  planWalks(w);
+  assert.equal(c.parkTrip,null,barrier);
+}
+
+{
+  const {w,c}=town(3,8);
+  const old=JSON.parse(save(w));
+  assert(!("parkMonths" in old.citizens[0]) && !("parkTrip" in old.citizens[0]));
+  assert.equal(load(JSON.stringify(old)).citizens[0].parkMonths,0);
+  planWalks(w);
+  const v=activeVisit(w,c);
+  while(w.tick<v.reward-1)month(w);
+  const copy=load(save(w,{compact:true}));
+  assert.deepEqual(copy.byId.get(c.id).parkTrip,c.parkTrip);
+  assert.equal(here(copy).length,5);
+  const big=expandedCity(w);
+  const bc=big.byId.get(c.id);
+  assert.equal(activeVisit(big,bc).park,11*128+12);
+  assert.equal(activeVisit(big,bc).reward,v.reward);
+  assert.equal(activeVisit(w,c).park,site);
+  for(const sim of [w,copy,big]) {
+    month(sim);
+    const p=sim.byId.get(c.id);
+    assert.equal(mood(sim,p),10);
+    assert.equal(load(save(sim)).byId.get(c.id).parkMonths,12);
+  }
+  const bad=JSON.parse(save(w));
+  bad.citizens[0].parkTrip[5]=5;
+  assert.throws(()=>load(JSON.stringify(bad)),/Invalid park trip/);
+}
+
+console.log("Park visits passed. One or five guests, time inside, rotating places, barriers, mood, return walks, interruptions, saves and expansion.");

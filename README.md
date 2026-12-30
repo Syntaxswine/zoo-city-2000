@@ -124,6 +124,18 @@ walking parts of a train journey count, including the platforms. The ride
 itself gives no bonus. Residents outside the camera view take the same walks.
 Inspect a road to check whether it has any trees beside it.
 
+**Small parks hold one visitor. Large parks hold five.** Animals walk
+in, find a spot, rest for two game months and walk home. A heart marks
+the moment they earn **+10 mood**. The bonus fades over 12 months.
+Living nearby alone gives no mood bonus.
+
+**Inspect** a park to see who is inside and how many are on the way.
+Select a name to see the resident's **Park visit** bar or follow them
+home. Paths can run for up to 40 steps from the home door. Put a street
+within three steps of the park and keep the approach clear. Animals
+can also walk straight in from next door. A full park can send a
+visitor to another garden nearby.
+
 Choose a tree or park in **Parks & culture** to preview its reach. Gold
 marks the site and teal marks the lots in range. **Inspect** a planted
 tree or any part of a park to see the same outline and the number of

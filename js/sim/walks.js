@@ -1,7 +1,8 @@
 // A routine walk has the same clock and street in the simulation and on
 // screen. The camera samples these trips. It never decides who took one.
 import { KNOBS } from "./rules.js";
-import { CIVIC, ZONE, absent, civicAnchorOf } from "./world.js";
+import { ZONE, absent } from "./world.js";
+import { activeVisit, approach, scheduleParks } from "./parks.js";
 import { doorOf, RIDE, TILE } from "./fields.js";
 import { SPECIES_BY_ID } from "./species.js";
 
@@ -10,18 +11,15 @@ export function walkSpeed(species, age) {
   return (species === "tortoise" ? .5 : 1) * (age === "cub" ? .9 : age === "elder" ? .7 : 1);
 }
 
-// Reverse the stroller's road search so all children can share one park
-// distance field and adults one park/shop field. Build lazily at most once
-// for the current street layout and month. Ties go N E S W as on the street.
+// A shopping stroll uses a shared road field. Park trips have their
+// own scheduled paths, so nobody walks to a full park and stops outside.
 const streets = new WeakMap();
-function destinations(world, cub) {
-  const { w, h, road, civic, tier, zone } = world;
+function destinations(world) {
+  const { w, h, road, tier, zone } = world;
   const dist = new Uint8Array(w * h).fill(255);
   const queue = new Int32Array(w * h);
   let tail = 0;
-  const goal = i => civic[i] === CIVIC.PARK ||
-    (civic[i] && civic[civicAnchorOf(world,i)] === CIVIC.LARGE_PARK) ||
-    (!cub && zone[i] === ZONE.C && tier[i] > 0);
+  const goal = i => zone[i] === ZONE.C && tier[i] > 0;
   for (let i = 0; i < road.length; i++) {
     if (!road[i]) continue;
     if (goal(i-w) || (i%w !== w-1 && goal(i+1)) || goal(i+w) || (i%w && goal(i-1))) {
@@ -43,7 +41,7 @@ function destinations(world, cub) {
   return dist;
 }
 
-export function strollPath(world, home, cub) {
+export function strollPath(world, home) {
   if (home < 0) return null;
   const { w, h, tick, log } = world;
   let s = streets.get(world);
@@ -54,9 +52,9 @@ export function strollPath(world, home, cub) {
   if (!s.doors.has(home)) s.doors.set(home,doorOf(world,home,s.seen));
   let i = s.doors.get(home);
   if (i == null) return null;
-  const key = i * 2 + Number(cub);
+  const key = i;
   if (s.paths.has(key)) return s.paths.get(key);
-  const dist = cub ? (s.parks ??= destinations(world,true)) : (s.shops ??= destinations(world,false));
+  const dist = s.shops ??= destinations(world);
   const path = [i];
   if (dist[i] !== 255) {
     while (dist[i]) {
@@ -123,12 +121,19 @@ function shaded(cover, path, times, start, end) {
 
 export function passesTree(world, c, elapsed = KNOBS.MONTH_SECONDS) {
   if (elapsed <= 0 || c.dead || c.onLeave || c.home < 0 || absent(world,c)) return false;
+  if (c.parkTrip) {
+    const v = activeVisit(world,c);
+    if (!v || (world.tick >= v.arrive && world.tick < v.leave)) return false;
+    const a = approach(v,world.tick);
+    const b = approach(v,world.tick+elapsed/KNOBS.MONTH_SECONDS);
+    return shaded(world.treeCover,v.path,null,Math.min(a,b),Math.max(a,b));
+  }
   const years = Math.floor((world.tick-c.born)/12);
-  const cub = years < KNOBS.ADULT_AGE;
-  const commute = !cub && !c.stale && c.path?.length > 1;
-  const path = commute ? c.path : strollPath(world,c.home,cub);
+  if (years < KNOBS.ADULT_AGE) return false;
+  const commute = !c.stale && c.path?.length > 1;
+  const path = commute ? c.path : strollPath(world,c.home);
   if (!path) return false;
-  const speed = walkSpeed(c.species,cub ? "cub" : years >= SPECIES_BY_ID[c.species].retire ? "elder" : "adult");
+  const speed = walkSpeed(c.species, years >= SPECIES_BY_ID[c.species].retire ? "elder" : "adult");
   const stop = commute ? JOB_STAND : STROLL_STAND;
   const { times, period, duration } = walkClock(path,speed,stop);
   const a = phaseAt(world.tick,c.id,period), b = a + elapsed;
@@ -143,6 +148,22 @@ export function passesTree(world, c, elapsed = KNOBS.MONTH_SECONDS) {
 export function treeMood(months) {
   return Math.ceil((months || 0) * KNOBS.TREE_MOOD / KNOBS.TREE_MONTHS);
 }
+
+// Leave for recreation from home, never from the middle of a shift
+// or a train. A trip replaces the usual loop without touching the job.
+function departureSpeed(world,c) {
+  const years = Math.floor((world.tick-c.born)/12);
+  if (years < KNOBS.ADULT_AGE) return walkSpeed(c.species,"cub");
+  const speed = walkSpeed(c.species,years >= SPECIES_BY_ID[c.species].retire ? "elder" : "adult");
+  const commute = !c.stale && c.path?.length > 1;
+  const path = commute ? c.path : strollPath(world,c.home);
+  if (!path) return speed;
+  const { period } = walkClock(path,speed,commute ? JOB_STAND : STROLL_STAND);
+  const t = phaseAt(world.tick,c.id,period);
+  return t >= period-HOME_STAND || t < KNOBS.MONTH_SECONDS-HOME_STAND ? speed : 0;
+}
+
+export const planWalks = world => scheduleParks(world,departureSpeed);
 
 export function treeMonth(world) {
   for (const c of world.citizens) {

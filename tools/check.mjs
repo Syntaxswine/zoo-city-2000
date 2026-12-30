@@ -206,10 +206,12 @@ check("tick cost is not catastrophic (the printed number is the instrument; this
 // the smell). 271 → 320. The same town with the street trade switched off (STREET_PER_SELLER ∞) ends at 282, inside
 // the old band; seeds 3 and 5 move +84 and −38 — the rig's own spread with the trade off is 251–390. Measured, not
 // a push; the number is in the commit message.
-// 304-336 is +/-5%: a change that moves the town further than
-// that is a FINDING, and re-baselining this line is a deliberate act with a
-// number in the commit message, not a nuisance to be widened away.
-check("the scripted city is still a town", world.citizens.length > 304 && world.citizens.length < 336, `${world.citizens.length} citizens after ${YEARS} years (the band is 304-336, \u00b15% of 320; moving it is a finding, and re-baselining is a decision)`);
+// Timed park visits replace a permanent +10 to every nearby household.
+// This single-seat park delivers 29 stays in 12 years. Both versions have
+// 153 residents before placement. Changed low-spirits departures shift
+// seed 7 from 320 to 257. Seeds 1–11 average 325.5 before, 294.5 after.
+// Keep the same ±5% alarm. Re-baselining needs a finding in the commit.
+check("the scripted city is still a town", Math.abs(world.citizens.length-257) < 257*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 257)`);
 
 // ledger
 let sum = 0;
@@ -4958,13 +4960,15 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     shopsOn === "SHOPS" && shopsOff !== "SHOPS", `${shopsOn} → ${shopsOff}`);
   const parkTruth = needFixture("tortoise");
   parkTruth.world.civic[parkTruth.park] = CIVIC.NONE;
+  computeFields(parkTruth.world);
   const parkBefore = needOf(parkTruth.world, parkTruth.citizen).code;
   parkTruth.world.civic[parkTruth.park] = CIVIC.PARK;
+  computeFields(parkTruth.world);
   const parkAfter = needOf(parkTruth.world, parkTruth.citizen).code;
   check("needs: the stated NO_PARK remedy makes that need fall at once",
     parkBefore === "NO_PARK" && parkAfter !== "NO_PARK", `${parkBefore} → ${parkAfter}`);
-  // The far edge, not just the anchor, must provide recreation. Keep the
-  // citizen at home while arbitrary visual walker coordinates cannot matter.
+  // A walk to the far edge meets the access need. The mood bonus
+  // requires a completed stay, checked separately in check-park-visits.
   const largeTruth = needFixture("tortoise"), lw = largeTruth.world;
   lw.civic.fill(0); lw.civicSize.fill(0);
   largeTruth.citizen.home = 3 * lw.w + 7;
@@ -4974,18 +4978,25 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     lw.civic[i]=dx||dy?CIVIC.PART:CIVIC.LARGE_PARK;
     lw.civicSize[i]=dx||dy?128|dx|dy<<2:3;
   }
-  check("needs: a Large Park edge four tiles from home satisfies recreation",
-    needOf(lw,largeTruth.citizen).code!=="NO_PARK" && moodTerms(lw,largeTruth.citizen).some(t=>t.code==="PARK"&&t.value===10));
+  for(let x=4;x<=6;x++) lw.road[2*lw.w+x]=ROAD.ROAD;
+  lw.road[3*lw.w+6]=ROAD.ROAD;
+  computeFields(lw);
+  check("needs: a walk to a Large Park edge satisfies access without awarding mood at home",
+    needOf(lw,largeTruth.citizen).code!=="NO_PARK" && !moodTerms(lw,largeTruth.citizen).some(t=>t.code==="PARK"));
   lw.civic[campus]=CIVIC.ZOO;
+  computeFields(lw);
   check("needs: a Zoo prison and its parts cannot satisfy recreation",
     needOf(lw,largeTruth.citizen).code==="NO_PARK");
   lw.civic[campus]=CIVIC.LARGE_PARK;
   largeTruth.citizen.home=7*lw.w+7;
-  check("needs: a home beyond the Large Park radius still needs recreation",
+  computeFields(lw);
+  check("needs: a home without a route to the Large Park still needs recreation",
     needOf(lw,largeTruth.citizen).code==="NO_PARK");
   largeTruth.citizen.home=3*lw.w+6;
   lw.civic.fill(0);lw.civicSize.fill(0);lw.civic[campus]=CIVIC.LARGE_PARK;
   for(const i of [campus+1,campus+lw.w,campus+lw.w+1])lw.civic[i]=CIVIC.LARGE_PARK_PART;
+  lw.road[3*lw.w+6]=ROAD.NONE;
+  computeFields(lw);
   check("needs: legacy two-by-two Large Park parts satisfy recreation",
     needOf(lw,largeTruth.citizen).code!=="NO_PARK");
   let scoreDrift = 0;

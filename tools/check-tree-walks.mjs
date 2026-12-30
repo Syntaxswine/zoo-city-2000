@@ -5,7 +5,8 @@ import { RIDE, computeLandValue } from "../js/sim/fields.js";
 import { apply, undo } from "../js/sim/ops.js";
 import { load, save, stateHash } from "../js/sim/save.js";
 import { expandedCity } from "../js/sim/expand.js";
-import { passesTree, treeMonth, treeMood, strollPath } from "../js/sim/walks.js";
+import { passesTree, treeMonth, treeMood, strollPath, planWalks } from "../js/sim/walks.js";
+import { activeVisit } from "../js/sim/parks.js";
 import { createWalkers } from "../js/walkers.js";
 
 function town() {
@@ -131,10 +132,12 @@ function traveller() {
   w.civic[at(12,11)]=CIVIC.PARK;
   w.zone[at(9,11)]=ZONE.C;
   w.tier[at(9,11)]=1;
-  assert.equal(strollPath(w,c.home,true).at(-1),at(12,10));
-  assert.equal(strollPath(w,c.home,false).at(-1),at(9,10));
+  assert.equal(strollPath(w,c.home).at(-1),at(9,10));
   setTerrain(w,at(12,9),TERRAIN.TREE);
   const cub={...c,id:2,born:-60};
+  w.citizens = [cub];
+  planWalks(w);
+  assert.equal(activeVisit(w,cub).entry,at(12,11));
   let saw=false;
   for(w.tick=0;w.tick<24;w.tick++) {
     if(passesTree(w,cub))saw=true;

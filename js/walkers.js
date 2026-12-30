@@ -14,8 +14,8 @@
 //
 //   createWalkers(world) → { update(dtSeconds, viewportTiles), list(), notify(), setWorld(world) }
 //
-// Kinds: commuter (home → job → home), stroller (home → nearest park / zoo /
-// shop → home), cub (home → park → home), arrival (edge road → home),
+// Kinds: commuter (home → job → home), stroller (home → shop → home),
+// park (walk in, linger, return home), arrival (edge road → home),
 // departure (home → edge road), camper (stands by the edge road with a
 // tent), scout (random-walks the roads for a month), meeting (two friends
 // walk to the road between their homes and stand together ~4 s), predation
@@ -31,6 +31,8 @@ import { SPECIES_BY_ID } from "./sim/species.js";
 import { hash01 } from "./sim/rng.js";
 import { doorsOf, edgeRoads } from "./sim/fields.js";
 import { KNOBS } from "./sim/rules.js";
+import { activeVisit, parkRoster } from "./sim/parks.js";
+import { placeVisitor } from "./park-walkers.js";
 import { art } from "./art/index.js";
 import { BUBBLES_MAX, NEED_REACH, needOf, needsContext } from "./sim/needs.js";
 
@@ -246,10 +248,10 @@ export function createWalkers(initialWorld) {
     return beginWalk(make("commuter", c, [{ path: out, ride, stand: JOB_STAND }, { path: back, ride: rideBack, stand: HOME_STAND }]), c.path);
   }
 
-  function spawnStroll(c, kind) {
-    const there = strollPath(world,c.home,kind === "cub");
+  function spawnStroll(c) {
+    const there = strollPath(world,c.home);
     if (!there) return null;
-    return beginWalk(make(kind, c, [{ path: there, stand: STROLL_STAND }, { path: there.slice().reverse(), stand: HOME_STAND }]), there);
+    return beginWalk(make("stroller", c, [{ path: there, stand: STROLL_STAND }, { path: there.slice().reverse(), stand: HOME_STAND }]), there);
   }
 
   function spawnArrival(c) {
@@ -310,7 +312,7 @@ export function createWalkers(initialWorld) {
       .sort((a, b) => a.id - b.id)[0] || null;
     // A busy real staffer keeps the existing walker; its cart duplicate is a
     // cosmetic proxy with the same species, name and stable coat.
-    const real = staff && !activeIds.has(staff.id) ? staff : null;
+    const real = staff && !staff.parkTrip && !activeIds.has(staff.id) ? staff : null;
     const subject = trip.subject || {};
     const opts = real ? {} : {
       id: nextFake--,
@@ -501,10 +503,29 @@ export function createWalkers(initialWorld) {
       const pitch = sellers.get(w.citizen);
       if (pitch != null && w.kind !== "seller") { remove(k); continue; }
       if (w.kind === "seller" && pitch !== w.pitch0) { remove(k); continue; }
+      if (w.kind === "park") {
+        const v = activeVisit(world,c);
+        if (!v) remove(k);
+        else {
+          w.garden = null; // a street edit can move the approach to another edge
+          w.visit = v;
+          w.legs[0].path = v.path;
+          w.age = ageOf(c);
+          placeVisitor(world,w,world.tick,kerb);
+        }
+        continue;
+      }
+      if (c?.parkTrip && (w.routine || w.kind === "arrival" || w.kind === "meeting")) { remove(k); continue; }
+      if (c?.parkTrip && w.kind === "cart") {
+        activeIds.delete(w.citizen);
+        w.appearanceCitizen = w.citizen;
+        w.citizen = null;
+        w.id = nextFake--;
+        continue;
+      }
       const changed = !c || c.home !== w.home0 || (w.kind === "penned" && (!c.pen || c.heldAt !== w.heldAt0)) || (w.kind === "commuter" && c.job !== w.job0) || (w.kind === "commuter" && !c.path);
       if (w.routine && !changed && !w.release) {
-        const cub = ageOf(c) === "cub";
-        const path = !cub && !c.stale && c.path?.length > 1 ? c.path : strollPath(world,c.home,cub);
+        const path = !c.stale && c.path?.length > 1 ? c.path : strollPath(world,c.home);
         if (absent(world,c) || c.onLeave || w.age !== ageOf(c) || !path ||
             (path !== w.routine && (path.length !== w.routine.length || path.some((p,i)=>p !== w.routine[i])))) {
           w.release = true;
@@ -540,7 +561,7 @@ export function createWalkers(initialWorld) {
       for (const id of world.arrivals || []) {
         if (budget <= 0 || active.length >= MAX_WALKERS) break;
         const c = byId.get(id);
-        if (!c || activeIds.has(id) || (winter && c.species === "bear")) continue;
+        if (!c || c.parkTrip || activeIds.has(id) || (winter && c.species === "bear")) continue;
         if (spawnArrival(c)) budget--;
       }
       budget = 30;
@@ -562,7 +583,7 @@ export function createWalkers(initialWorld) {
         if (budget-- <= 0 || active.length + 2 >= MAX_WALKERS) break;
         const a = byId.get(ia);
         const b = byId.get(ib);
-        if (!a || !b || activeIds.has(ia) || activeIds.has(ib)) continue;
+        if (!a || !b || a.parkTrip || b.parkTrip || activeIds.has(ia) || activeIds.has(ib)) continue;
         if (winter && (a.species === "bear" || b.species === "bear")) continue;
         spawnMeeting(a, b);
       }
@@ -586,19 +607,50 @@ export function createWalkers(initialWorld) {
     return tx >= vp.x0 - 8 && tx <= vp.x1 + 8 && ty >= vp.y0 - 8 && ty <= vp.y1 + 8;
   }
 
+  function makeRoom(priority = true) {
+    if (active.length >= MAX_WALKERS) {
+      let spare = active.findIndex(w=>w.routine && w.citizen!==attended);
+      // Fast-forward can leave the visual pool full of old arrivals.
+      // Give a guest already inside a park precedence over such scenes.
+      if (priority && spare<0) spare = active.findIndex(w=>w.citizen!==attended &&
+        (w.kind==="departure" || w.kind==="arrival" || (w.kind==="park" && !w.parkInside)));
+      if (spare>=0) remove(spare);
+    }
+    return active.length < MAX_WALKERS;
+  }
+
+  let seenRoster, seenView;
+  function showVisits(vp,month) {
+    const roster = parkRoster(world);
+    if (!roster.size) return;
+    // Only resample on a new month, edit, camera move, follow or a
+    // freed visual slot. The frame loop just moves existing guests.
+    const view = [vp.x0,vp.x1,vp.y0,vp.y1,attended,active.length].join("/");
+    if (roster === seenRoster && view === seenView) return;
+    seenRoster = roster;
+    seenView = view;
+    for (const inside of [true,false]) for (const guests of roster.values()) {
+      for (const {c,v} of guests) {
+        if (activeIds.has(c.id) || (month>=v.arrive && month<v.leave)!==inside) continue;
+        if (c.id!==attended && !inView(v.park,vp) && (inside || !v.path.some(i=>inView(i,vp)))) continue;
+        if (!makeRoom(inside || c.id===attended)) continue;
+        const w = make("park",c,[{path:v.path}]);
+        w.visit = v;
+        placeVisitor(world,w,month,kerb);
+        add(w);
+      }
+    }
+  }
+
   function sample(vp) {
     // The followed person's real path gets first choice of a visual slot.
     const chosen = attended == null ? null : world.byId.get(attended);
     const winterNow = world.events.active.some(e => e.id === "bearWinter");
-    if (chosen && !chosen.dead && chosen.home >= 0 && !absent(world,chosen) && !chosen.onLeave && !(winterNow && chosen.species === "bear") && !activeIds.has(chosen.id) &&
+    if (chosen && !chosen.parkTrip && !chosen.dead && chosen.home >= 0 && !absent(world,chosen) && !chosen.onLeave && !(winterNow && chosen.species === "bear") && !activeIds.has(chosen.id) &&
         (inView(chosen.home,vp) || chosen.path?.some(i=>inView(i & 0x7fff,vp)))) {
-      if (active.length >= MAX_WALKERS) {
-        const spare=active.findIndex(w=>["stroller","cub","commuter"].includes(w.kind)&&w.citizen!==attended);
-        if(spare>=0)remove(spare);
-      }
-      if(active.length<MAX_WALKERS) {
-        if(ageYears(world,chosen)>=ADULT&&chosen.path?.length>=2&&!chosen.stale)spawnCommuter(chosen);
-        else spawnStroll(chosen,ageYears(world,chosen)<ADULT?"cub":"stroller");
+      if(ageYears(world,chosen)>=ADULT && makeRoom()) {
+        if(chosen.path?.length>=2&&!chosen.stale)spawnCommuter(chosen);
+        else spawnStroll(chosen);
       }
     }
     const cs = world.citizens;
@@ -609,19 +661,15 @@ export function createWalkers(initialWorld) {
     while (tries-- > 0 && spawned < SPAWN_PER_UPDATE && active.length < MAX_WALKERS) {
       cursor = (cursor + 1) % cs.length;
       const c = cs[cursor];
-      if (c.dead || c.home < 0 || activeIds.has(c.id)) continue;
+      if (c.dead || c.parkTrip || c.home < 0 || activeIds.has(c.id)) continue;
       if (c.onLeave || absent(world, c)) continue; // in the cells, centre, or a hall pen
       if (winter && c.species === "bear") continue;
       if (!inView(c.home, vp)) continue;
       const r = walkerRoll(world.tick, c.id, 0x77);
-      const y = ageYears(world, c);
-      if (y < ADULT) {
-        if (r < 0.35 && spawnStroll(c, "cub")) spawned++;
-        continue;
-      }
+      if (ageYears(world,c) < ADULT) continue;
       if (c.path && c.path.length >= 2 && !c.stale) {
         if (r < 0.9 && spawnCommuter(c)) spawned++;
-      } else if (r < 0.3 && spawnStroll(c, "stroller")) spawned++;
+      } else if (r < 0.3 && spawnStroll(c)) spawned++;
     }
   }
 
@@ -734,12 +782,15 @@ export function createWalkers(initialWorld) {
     const walked = clock == null || lastClock == null ? dt : Math.max(0,clock-lastClock);
     lastClock = clock;
     const vp = viewport || { x0: 0, y0: 0, x1: world.w, y1: world.h };
+    const month = world.tick + (elapsed || 0)/KNOBS.MONTH_SECONDS;
     for (const w of active) {
+      if (w.kind === "park") { placeVisitor(world,w,month,kerb); continue; }
       if (w.kind === "camper" || w.kind === "penned" || w.kind === "seller") { w.idle += dt; w.frame = w.idle > 1 ? 3 : 0; continue; }
       step(w, w.routine ? walked : dt);
     }
     for (let k = active.length - 1; k >= 0; k--) if (active[k].done) remove(k);
     flushPending(); // before the sampler, so a freed killer is the sack's and not a commuter's
+    showVisits(vp,month);
     if (dt > 0) sample(vp);
   }
 
@@ -789,6 +840,7 @@ export function createWalkers(initialWorld) {
   }
 
   function setWorld(nw) {
+    seenRoster = seenView = null;
     attended = null;
     world = nw;
     elapsed = lastClock = null;

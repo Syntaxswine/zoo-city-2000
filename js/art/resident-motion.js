@@ -23,7 +23,7 @@ export function residentPose(w, reduced = false) {
   const t = w.idle, seed = unit(id, 4);
   // A pair of friends greet each other on arrival. Other greetings are
   // occasional, and hands stay busy with a cart or a sack.
-  const hello = w.kind === "meeting" ? .16 + seed * .58 : .4 + seed * 13;
+  const hello = w.kind === "meeting" ? .16 + seed * .58 : w.kind === "park" ? .4 + seed * 1.5 : .4 + seed * 13;
   const beat = (t - hello) % (14 + 6 * seed);
   if (beat >= 0 && beat < .92 && !w.carry && w.kind !== "predation") {
     if (beat < .13 || beat > .79) return "look";
