@@ -115,9 +115,10 @@ function mouth(graph,i,j) {
   if (owner===undefined) return true;
   const y=graph.yards.get(owner);
   return !y.closed && (graph.yardRails.get(j)===owner ||
-    (i===y.rails[0] && j===y.ends[0]) || (i===y.rails.at(-1) && j===y.ends[1]));
+    (i===y.rails[0] && j%graph.tiles===y.ends[0]) || (i===y.rails.at(-1) && j%graph.tiles===y.ends[1]));
 }
 function trackOpen(w,i,axis) {
+  if (i>=w.rail.length) return !!w.elevated[i-w.rail.length];
   return w.rail[i] && !w.rubble[i] && !w.flooded[i] && !w.burning[i] &&
     (!w.wall[i] || (tunnelMask(w,i)&axis));
 }
@@ -126,7 +127,7 @@ function trackOpen(w,i,axis) {
 // street closures, rail floods can change between two edits in one month.
 const networks=new WeakMap();
 function railState(w,i) {
-  return w.rail[i] | w.wall[i]<<2 | w.civic[i]<<3 | w.civicSize[i]<<9 | w.road[i]<<18 |
+  return w.rail[i] | w.wall[i]<<2 | w.civic[i]<<3 | w.civicSize[i]<<9 | w.road[i]<<18 | w.elevated[i]<<21 |
     (w.burning[i] || w.rubble[i] || w.flooded[i] ? 1<<17 : 0);
 }
 function network(w) {
@@ -139,7 +140,8 @@ function network(w) {
   // A new connection must first touch this component. Watch its fringe,
   // including closed rails, and entire yards (any flooded tile closes one).
   const watch=new Set([gate]), yards=new Set();
-  for (const i of line?.nodes || []) {
+  for (const node of line?.nodes || []) {
+    const i=node%w.rail.length;
     if (i>=w.w) watch.add(i-w.w);
     if (i+w.w<w.rail.length) watch.add(i+w.w);
     if (i%w.w) watch.add(i-1);
@@ -151,10 +153,9 @@ function network(w) {
   const tiles=Int32Array.from(watch), stamp=Int32Array.from(tiles,i=>railState(w,i));
   if (line && trackOpen(w,gate,AXIS_NS|AXIS_EW)) {
     next.set(gate,gate);
-    for (const i of next.keys()) for (const step of [-w.w,1,w.w,-1]) {
-      const j=i+step, axis=Math.abs(step)===1 ? AXIS_EW : AXIS_NS;
-      if (graph.links[j]!==line || next.has(j)) continue;
-      if (axis===AXIS_EW && Math.floor(i/w.w)!==Math.floor(j/w.w)) continue;
+    for (const i of next.keys()) for (const j of graph.edges[i] || []) {
+      if (next.has(j)) continue;
+      const axis=i%w.w===j%w.w ? AXIS_NS : AXIS_EW;
       if (trackOpen(w,i,axis) && trackOpen(w,j,axis) && mouth(graph,i,j) && mouth(graph,j,i)) next.set(j,i);
     }
   }
@@ -170,7 +171,7 @@ export function outsidePath(w,yard) {
   if (!info || info.closed || !net.next.has(info.track)) return null;
   const path=[info.track];
   while (path.at(-1)!==net.gate) path.push(net.next.get(path.at(-1)));
-  return path;
+  return path.map(node=>node%w.rail.length);
 }
 
 export function outsideConnected(w,yard) {

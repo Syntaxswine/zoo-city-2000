@@ -6,6 +6,7 @@ import { policy } from './governance.js';
 // radius²)); 4,096 tiles is microseconds.
 
 import { computeInfrastructure } from "./progression.js";
+import { platformTiles, railNeighbour } from "./elevated.js";
 import { KNOBS } from "./rules.js";
 import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isRoad, isWalkway, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
 import { SPECIES_BY_ID, DIET_OF, admits } from "./species.js";
@@ -72,7 +73,7 @@ function passengerHall(world, i) {
 /** Which addresses can operate without a motor road? A park is open
  * regardless of access, but its visitor directions use pedestrian doors. */
 export function allowsFootAccess(world, i) {
-  if (world.footpath[i] || world.rail[i] === 2 || world.zone[i] === ZONE.R || world.zone[i] === ZONE.C) return true;
+  if (world.footpath[i] || world.rail[i] === 2 || world.elevated[i]===2 || world.zone[i] === ZONE.R || world.zone[i] === ZONE.C) return true;
   if (!world.civic[i]) return false;
   const c = world.civic[civicAnchorOf(world, i)];
   return c === CIVIC.PASSENGER_STATION || c === CIVIC.PARK || c === CIVIC.LARGE_PARK;
@@ -103,7 +104,7 @@ export function siteRoadDist(world, i, seen = null) {
     const access = world._hallAccess?.get(hall);
     if (access && access.reach === KNOBS.ROAD_REACH && !world.roadsDirty && !world.wallsDirty) return access.d;
   }
-  if (world.rail[i] === 2 || hall >= 0) return doorSearch(world, i, seen || doorScratch(world), { passable, way:isWalkway }).d;
+  if (world.rail[i] === 2 || world.elevated[i]===2 || hall >= 0) return doorSearch(world, i, seen || doorScratch(world), { passable, way:isWalkway }).d;
   const distance = world._hasFootpaths && allowsFootAccess(world, i) ? world.walkDist : world.roadDist;
   let d = KNOBS.ROAD_REACH + 1;
   for (const j of siteTiles(world, i)) if (distance[j] < d) d = distance[j];
@@ -112,7 +113,7 @@ export function siteRoadDist(world, i, seen = null) {
 
 /** The search options for the thing at i - the one place that knows a platform is asked differently. */
 const accessOpts = (world, i) => ({
-  passable: world.rail[i] === 2 || passengerHall(world, i) >= 0 ? passable : null,
+  passable: world.rail[i] === 2 || world.elevated[i]===2 || passengerHall(world, i) >= 0 ? passable : null,
   way: allowsFootAccess(world, i) ? isWalkway : isRoad,
 });
 
@@ -176,7 +177,7 @@ export function passable(world, j) {
  */
 export function asksAccess(world, i) {
   if (world.zone[i] !== ZONE.NONE) return true;
-  if (world.rail[i] === 2) return true;
+  if (world.rail[i] === 2 || world.elevated[i]===2) return true;
   const a = civicAnchorOf(world, i);
   const c = world.civic[a];
   return c === CIVIC.PASSENGER_STATION || isCivicEmployer(c) || isMarket(c);
@@ -254,7 +255,7 @@ export function computePollution(world) {
     else if (world.zone[i] === ZONE.C && KNOBS.EMIT_C[t] > 0) spread(world, e, i, KNOBS.EMIT_C[t], KNOBS.EMIT_C_RADIUS[t]);
     if (world.road[i] !== ROAD.NONE) spread(world, e, i, KNOBS.EMIT_ROAD + Math.min(KNOBS.EMIT_TRAFFIC_MAX, world.traffic[i] / KNOBS.EMIT_TRAFFIC_DIV), KNOBS.EMIT_ROAD_RADIUS);
     if (world.terrain[i] === TERRAIN.TREE) e[i] += KNOBS.EMIT_TREE;
-    if (world.rail[i]) spread(world, e, i, KNOBS.EMIT_RAIL, 1); // a train line, flat, no traffic term
+    if (world.rail[i] || world.elevated[i]) spread(world, e, i, KNOBS.EMIT_RAIL, 1); // a train line, flat, no traffic term
     if (world.burning[i]) spread(world, e, i, KNOBS.EMIT_FIRE, KNOBS.EMIT_FIRE_RADIUS);
     if (world.civic[i] === CIVIC.PARK) spread(world, e, i, KNOBS.EMIT_PARK, KNOBS.EMIT_PARK_RADIUS);
   }
@@ -756,8 +757,12 @@ export function doorSearch(world, i, seen, { reach = KNOBS.ROAD_REACH, prev = nu
   if (prev) prev.fill(-1);
   const doors = [];
   let frontier = [];
-  for (const j of siteTiles(world, i)) {
+  const raised=world.elevated[i]===2;
+  for (const j of raised ? platformTiles(world,i) : siteTiles(world, i)) {
     if (seen[j]) continue;
+    // Preserve the interior walk to the raised platform as well as the
+    // outside approach. A road through the centre can be a door itself.
+    if (raised && prev && j!==i) prev[j]=j%w===i%w ? i : j-Math.sign(j%w-i%w);
     seen[j] = 1;
     if (way(world, j)) doors.push(j);
     // A site tile sealed inside a bare wall is a way out of nothing. Without
@@ -918,7 +923,8 @@ export function computeStationDoors(world) {
   world._hallAccess?.clear();
   world._hasStationDoors = false;
   const sig = [];
-  let any = false;
+  world._elevatedLines=world.elevated.some(Boolean);
+  let any = world.elevated.includes(2);
   for (let i = 0; i < n && !any; i++) if (world.rail[i] === 2) any = true;
   if (!any) { markDoorsMoved(world, ""); return; }
   const prev = world._doorPrev && world._doorPrev.length === n ? world._doorPrev : (world._doorPrev = new Int32Array(n));
@@ -929,7 +935,7 @@ export function computeStationDoors(world) {
   // depends on who is stepping (stepCost, SPEC 7.8).
   const add = (a, b, chain) => { (links[a] || (links[a] = [])).push([b, chain]); };
   for (let i = 0; i < n; i++) {
-    if (world.rail[i] !== 2) continue;
+    if (world.rail[i] !== 2 && world.elevated[i]!==2) continue;
     // The SAME search `served` asks of a platform, so the field and the graph
     // cannot disagree: a station the card calls served is one a citizen can
     // walk to, and the tiles it walks are tiles it can stand on.
@@ -941,8 +947,9 @@ export function computeStationDoors(world) {
     for (const way of world._hasFootpaths ? [isRoad, pathOnly] : [isRoad]) {
       const { d, doors } = doorSearch(world, i, seen, { prev, passable, way });
       distance = Math.min(distance, d);
-      if (d < 1 || !doors.length) continue;
+      if (!doors.length || (d<1 && world.elevated[i]!==2)) continue;
       for (const j of doors) {
+        if (i===j) continue;
         const chain = [];
         for (let k = prev[j]; k !== -1 && k !== i; k = prev[k]) chain.push(k);
         if (hall >= 0 && chain.length) concourse(chain, j, i, world.w, world.civicSize[hall] === YARD_LENGTH);
@@ -1027,9 +1034,10 @@ export function stepCost(world, species, j) {
 }
 
 /**
- * Dial's shortest paths from road tile `from` over a TWO-LAYER graph (SPEC
+ * Dial's shortest paths from road tile `from` over a layered graph (SPEC
  * §7.9): layer 0 walks on road tiles and station tiles, layer 1 rides on
- * rail tiles; the layers meet only at a station (board / alight, free).
+ * ground rail, layer 2 rides above it. Only ramps link the two rails.
+ * Riders board or alight for free at a station on their level.
  * Node = tile + layer·n. Integer costs, settled in cost order — FIFO
  * within a bucket, the same neighbour order as roadPath — so where every
  * step costs the same and no rail exists (a city with no line and no
@@ -1044,8 +1052,10 @@ export function stepCost(world, species, j) {
 export function dial(world, species, from, maxCost, settle, policy = {}) {
   const { w, h, road, rail } = world;
   const n = w * h;
-  const dist = world._ddist && world._ddist.length === 2 * n ? world._ddist : (world._ddist = new Int32Array(2 * n));
-  const prev = world._dprev && world._dprev.length === 2 * n ? world._dprev : (world._dprev = new Int32Array(2 * n));
+  const raised=world._elevatedLines ?? world.elevated.some(Boolean);
+  const size=raised ? 3*n : 2*n;
+  const dist = world._ddist && world._ddist.length === size ? world._ddist : (world._ddist = new Int32Array(size));
+  const prev = world._dprev && world._dprev.length === size ? world._dprev : (world._dprev = new Int32Array(size));
   dist.fill(-1);
   const buckets = world._dbuckets || (world._dbuckets = []);
   for (let c = 0; c <= maxCost; c++) { if (buckets[c]) buckets[c].length = 0; else buckets[c] = []; }
@@ -1073,19 +1083,20 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
     for (let q = 0; q < b.length; q++) {
       const i = b[q];
       if (dist[i] !== c) continue; // settled cheaper already
-      const layer = i >= n ? 1 : 0;
-      const tile = layer ? i - n : i;
+      const layer = i >= 2*n ? 2 : i>=n ? 1 : 0;
+      const tile = i-layer*n;
       if (!layer && settle(tile, c)) { b.length = 0; return { dist, prev }; }
       const tx = tile % w;
       const ty = (tile / w) | 0;
       if (!layer) {
         if (rail[tile] === 2) relax(tile + n, c, i); // board
+        if (raised && world.elevated[tile]===2) relax(tile+2*n,c,i);
         for (const [dx, dy] of N4) {
           const nx = tx + dx;
           const ny = ty + dy;
           if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
           const j = ny * w + nx;
-          if (road[j] === ROAD.NONE && rail[j] !== 2 && (neutral || !world.footpath[j])) continue;
+          if (road[j] === ROAD.NONE && rail[j] !== 2 && (!raised || world.elevated[j]!==2) && (neutral || !world.footpath[j])) continue;
           if ((world.footpath[tile] || world.footpath[j]) && !crossable(world, tile, j)) continue;
           // Logistics (Part H) is neutral freight: use-zoning is a rule for
           // animals living, working and walking, not for a hall's cart. It
@@ -1107,14 +1118,14 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
           relax(j, c + lc, i);
         }
       } else {
-        if (rail[tile] === 2) relax(tile, c, i); // alight
+        if ((layer===1 ? rail : world.elevated)[tile]===2) relax(tile,c,i); // alight
         for (const [dx, dy] of N4) {
           const nx = tx + dx;
           const ny = ty + dy;
           if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
           const j = ny * w + nx;
-          if (!rail[j]) continue;
-          relax(j + n, c + ride, i);
+          const next=raised ? railNeighbour(world,i-n,j) : rail[j]?j:-1;
+          if (next>=0) relax(next+n,c+ride,i);
         }
       }
     }
@@ -1140,7 +1151,7 @@ export function nodePath(world, prev, toNode) {
   let lastTile = -1;
   let allRide = true;
   for (const node of nodes) {
-    const tile = node >= n ? node - n : node;
+    const tile = node % n;
     const isRide = node >= n;
     if (tile === lastTile) { allRide = allRide && isRide; out[out.length - 1] = tile | (allRide ? RIDE : 0); continue; }
     // A station link is one graph edge across a forecourt and any interior

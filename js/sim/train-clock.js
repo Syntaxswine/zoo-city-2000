@@ -1,6 +1,7 @@
 // The renderer and level-crossing gates use the same distance along
 // the same timetables. No drawing state, frame accumulation or RNG here.
 import { GAP, PAD, LEAD, ARC, HEADWAY } from "./rail-fleet.js";
+import { boulevardMap, section } from "../boulevards.js";
 import { KNOBS } from "./rules.js";
 const mod = (n,d) => (n%d+d)%d;
 
@@ -8,15 +9,16 @@ const mod = (n,d) => (n%d+d)%d;
 // circle. Short straight ends guarantee that a reversing train at a fork
 // is in exactly the same place when it changes to the next branch.
 function track(path, world, loop, span) {
-  const w = world.w, pieces = [], stops = [];
+  const w = world.w, n=world.rail.length, pieces = [], stops = [];
   let length = 0;
   for (let j = 0; j < path.length; j++) {
     const i = path[j], prev = path[j-1] ?? (loop ? path.at(-1) : null);
     const next = path[j+1] ?? (loop ? path[0] : null);
-    const a = prev == null ? next-i : i-prev, b = next == null ? a : next-i;
+    const a = prev == null ? next%n-i%n : i%n-prev%n, b = next == null ? a : next%n-i%n;
+    const junction=world.road[i] && boulevardMap(world)[i];
     const len = a === b ? 1 : 2*LEAD + ARC;
-    pieces.push({i, start:length, ax:a%w, ay:Math.trunc(a/w), bx:b%w, by:Math.trunc(b/w), bend:a!==b});
-    if (world.rail[i] === 2) stops.push({ i, at:length + (len+span)/2 });
+    pieces.push({i, crossing:junction ? section(world,i,junction).filter(t=>world.rail[t]) : null, start:length, ax:a%w, ay:Math.trunc(a/w), bx:b%w, by:Math.trunc(b/w), bend:a!==b});
+    if ((i>=n ? world.elevated[i-n] : world.rail[i]) === 2) stops.push({ i, at:length + (len+span)/2 });
     length += len;
   }
   if (loop) stops.push({i:path[0], at:length + stops[0].at});
@@ -50,6 +52,30 @@ export function locate(path, s) {
 // All engines on one line read the same curves and station timetable.
 export function timetable(world,net) {
   const {paths,loop,running,limit}=net;
+  if (net.shifts) {
+    // Each engine clears the whole single-track block before the next
+    // dispatch. All clocks seek to the same part of this roster on load.
+    const trains=running.map(cars=>timetable(world,{...net,shifts:false,running:[cars]})[0]);
+    const cycle=trains.reduce((t,tr)=>t+tr.period,0);
+    let offset=0;
+    return trains.map((tr,index)=>{
+      const start=offset;
+      offset+=tr.period;
+      let time=0,inService=index===0;
+      const seek=at=>{
+        const phase=mod(at,cycle)-start;
+        inService=phase>=0 && phase<tr.period;
+        if (inService) tr.seek(phase);
+        time=at;
+      };
+      return {index,cars:tr.cars,centre:tr.centre,seek,advance:dt=>seek(time+dt),
+        reserve(...args){if(inService) tr.reserve(...args);},
+        get time(){return time;},get inService(){return inService;},
+        get at(){return inService?tr.at:null;},get next(){return tr.next;},
+        get path(){return tr.path;},get reverse(){return tr.reverse;},
+        get dwell(){return tr.dwell;},get step(){return tr.step;}};
+    });
+  }
   const length=running.reduce((a,n)=>a+n*GAP,0);
   // Leave over half the line for travel where possible, so the whole
   // fleet can pass a central yard before the return trip. On short lines
@@ -120,7 +146,7 @@ function service(world,runs,loop,span,offset,cars,index) {
     }
   }
 
-  function reserve(closed,occupied=null) {
+  function reserve(closed,occupied=null,headings=null) {
     // Let approaching cars clear the road before the train arrives.
     const leading=head(), a=leading-cars*GAP-.92;
     const b=leading+Math.min(path.stops[stop+1].at-distance+.92,dwell>.7 ? .92 : 3.35);
@@ -131,19 +157,23 @@ function service(world,runs,loop,span,offset,cars,index) {
       const seg = pieces[k];
       if (!seg || seg.start+cycle*path.length > b) break;
       if (world.road[seg.i]) {
-        closed.add(seg.i);
+        if (seg.crossing) for (const i of seg.crossing) closed.add(i);
+        else closed.add(seg.i);
         const start=seg.start+cycle*path.length;
         // A reserved tile can still be several metres ahead of the cab.
         // Test the centre of the crossing against the length of the train.
         const cross=start+.5;
-        if (occupied && cross<=leading+.43 && cross>=leading-cars*GAP-.43) occupied.add(seg.i);
+        if (occupied && cross<=leading+.43 && cross>=leading-cars*GAP-.43) {
+          occupied.add(seg.i);
+          headings?.set(seg.i,seg.ax+seg.ay*world.w);
+        }
       }
       if (++k === pieces.length && path.loop) { k = 0; cycle++; }
     }
   }
 
   return {
-    advance, seek, reserve, centre, cars, index,
+    advance, seek, reserve, centre, cars, index, period:period+1.35, inService:true,
     get path() { return path; }, get reverse() { return reverse; },
     get dwell() { return dwell; }, get time() { return time; },
     get step() { return mod(Math.floor(odometer*16),8); },

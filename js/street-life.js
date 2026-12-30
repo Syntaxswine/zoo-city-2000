@@ -2,7 +2,8 @@
 // or save data. Positions are in painter coordinates (integer = centre).
 import { ROAD, YARD_LENGTH, civicHeight } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
-import { marked, stopCars, impatient } from "./sim/signals.js";
+import { marked, stopCars, impatient, streetTime, MONTH } from "./sim/signals.js";
+import { activeTrainCrashes } from "./sim/crossings.js";
 import { collectionRound, truckBody } from "./collection.js";
 import { motorTrips, motorGrid, RIGHT } from "./motor-trips.js";
 import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
@@ -133,6 +134,21 @@ export function createStreetLife(world, crossing = () => false) {
   const departed = new Map();
   const passing = new Set(), delivered = new Set();
   let refill = 0, elapsed = 0, requests, signalTime=0;
+  let clocked=false, clearance;
+  // The timetable closes all parallel gates. A wreck holds those same
+  // approaches briefly after the last coach passes. Query only if a
+  // motorist is approaching a real crossing on the simulation clock.
+  function closed(i) {
+    if (crossing(i)) return true;
+    if (!clocked || world.rail[i]!==1) return false;
+    if (!clearance) {
+      clearance=new Set();
+      activeTrainCrashes(world,(signalTime-streetTime(world))/MONTH,scene=>{
+        for (const j of scene.group) clearance.add(j);
+      });
+    }
+    return clearance.has(i);
+  }
 
   // Short door and pickup manoeuvres keep their logical stop index,
   // even where the painted kerb has moved across a tile boundary.
@@ -269,7 +285,7 @@ export function createStreetLife(world, crossing = () => false) {
     wide.fill(0); clear.fill(0);
     for (const i of exits.keys()) if (map[i] & 6 && !isMiddle(map[i])) {
       const row = section(world,i,map[i]);
-      if (row.every(j => exits.has(j) && !world.rail[j] && !world.wall[j] && world.road[j] === ROAD.ROAD))
+      if (row.every(j => exits.has(j) && !world.wall[j] && world.road[j] === ROAD.ROAD))
         for (const j of row) wide[j] = map[j];
     }
     // Neither link inside a three-strip road is a junction. Check the
@@ -373,7 +389,7 @@ export function createStreetLife(world, crossing = () => false) {
     let road = car.road, run = car.t * road.length - distance, at = car;
     while (run < 0) {
       at = at.last;
-      if (!at || crossing(at.road.i)) return;
+      if (!at || closed(at.road.i)) return;
       road = at.road;
       run += road.length;
     }
@@ -459,6 +475,17 @@ export function createStreetLife(world, crossing = () => false) {
     return false;
   }
 
+  // Before crossing, require a car-length of free road on the far side.
+  // Leading drivers may finish a committed crossing but a queue must
+  // form at the gate. Check the actual lane, including inner lanes.
+  function exitBlocked(car) {
+    const track=onward(car,car.road,car.round,car.index);
+    const exit=onward(car,track.road,track.round,track.index);
+    const a=position(track.road,.83,w), b=position(exit.road,.39,w);
+    for (const other of cars) if (other!==car &&
+        (overlaps(a,other.pose,.04) || overlaps(b,other.pose,.04))) return other;
+  }
+
   function move(car, seconds) {
     car.blocked = null;
     if (car.backing > 0) { backUp(car, seconds); return true; }
@@ -484,7 +511,10 @@ export function createStreetLife(world, crossing = () => false) {
     let t = car.t + seconds * speed / r.length;
     // A train rings the crossing in advance. Traffic already committed
     // can finish clearing the rails. Nobody waits on the track.
-    if (crossing(next) && toEdge(car) > .34 && (1 - t) * r.length <= .5) return false;
+    if (toEdge(car)>.06 && (1-t)*r.length<=.5 && !world.rail[r.i]) {
+      if (closed(next)) return false;
+      if (world.rail[next]===1 && (car.blocked=exitBlocked(car))) return false;
+    }
     // Stop at the line, never in the middle of the intersection or on
     // a railway. A legal wait is not gridlock and must not start a horn
     // or a reversing manoeuvre. Impatient motorists may run the signal.
@@ -563,7 +593,7 @@ export function createStreetLife(world, crossing = () => false) {
     if (car.wait < .33 + .99 * roll(car.id, 58, seedNum)) return;
     let ahead = car;
     for (let k = 0; k < cars.length && ahead; k++, ahead = ahead.blocked) {
-      if (ahead.atLight || crossing(nextTile(ahead.road))) return;
+      if (ahead.atLight || closed(nextTile(ahead.road))) return;
     }
     if (cars.some(b => elapsed - b.honked < 1.8 &&
         Math.hypot(car.pose.tx - b.pose.tx, car.pose.ty - b.pose.ty) < 5)) return;
@@ -586,6 +616,8 @@ export function createStreetLife(world, crossing = () => false) {
 
   function update(dt,responders=[],at) {
     priority=responders;
+    clocked=Number.isFinite(at);
+    clearance=null;
     frameStart = elapsed;
     if (!(dt > 0)) return;
     // Small steps keep the collision guard valid at high speed / low fps.

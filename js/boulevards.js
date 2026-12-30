@@ -32,7 +32,11 @@ export function section(w,i,code) {
 
 function detect(w,roads) {
   const out=new Uint8Array(roads.length), runs=[];
-  const plain=i=>roads[i]===ROAD.ROAD && !w.rail[i] && !w.wall[i];
+  // A level crossing carries the same number of traffic lanes over the rails.
+  // Require a connected crossing, so an isolated rail stub left after
+  // demolition doesn't strand a signal post between traffic lanes.
+  const plain=i=>roads[i]===ROAD.ROAD && !w.wall[i] && (!w.rail[i] ||
+    w.rail[i-w.w] || w.rail[i+w.w] || i%w.w && w.rail[i-1] || i%w.w<w.w-1 && w.rail[i+1]);
   // Start with adjacent pairs of rows or columns. Two by two has no
   // preferred axis and is left as an ordinary intersection.
   function scan(start,stride,count,offset,side) {
@@ -265,7 +269,7 @@ export function previewBoulevards(w,tiles) {
     // Let the ordinary road show through its placement grid at the end
     // of a new merge. Its lane count need not have changed at all.
     if (patches.size) for (const {i} of tiles) {
-      if (roads[i]===ROAD.ROAD && !w.wall[i] && !w.rail[i]) patches.add(i);
+      if (roads[i]===ROAD.ROAD && !w.wall[i]) patches.add(i);
     }
     previews.set(changes,{wide:after,roads,patches,tapers});
   }

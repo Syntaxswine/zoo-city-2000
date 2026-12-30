@@ -1,6 +1,7 @@
 // Rolling stock belongs to a yard. A line can split, flood or reconnect
 // without losing a purchase. Only the roster is saved, never the animation.
 import { CIVIC, ROAD, isRailYard, CIVIC_SIDE, YARD_LENGTH, civicAnchorOf, civicTiles } from "./world.js";
+import { railNeighbour, groundApproach, rampDirection } from "./elevated.js";
 import { KNOBS } from "./rules.js";
 
 export const GAP = .81, PAD = .17;
@@ -21,7 +22,13 @@ export function yardLayout(w,site,width) {
     };
     const rails=Array.from({length:YARD_LENGTH},(_,i)=>at(i));
     const ends=[at(-1),at(YARD_LENGTH)];
-    const links=ends.filter(i=>w.rail[i]);
+    const links=ends.filter((i,k)=>{
+      if (i<0 || !w.elevated?.[i] || w.rail[i]) return !!w.rail[i];
+      const gate=rails[k?YARD_LENGTH-1:0];
+      if (gate<0) return false;
+      if (!w.rail[gate]) return rampDirection(w,i)===(across ? k?8:2 : k?1:4);
+      return groundApproach(w,gate) & (across ? k?2:8 : k?4:1);
+    });
     const score=rails.filter(i=>w.rail[i]).length+2*links.length;
     return {width,height,rails,ends,links,score,facing:across ? 1 : 0};
   }
@@ -117,13 +124,13 @@ function routes(stations, nodes, edges) {
 
 // Measure actual curves, not the length of an imaginary straight line.
 // At a branch the tail has to clear the points before reversing.
-function clearance(paths,loop) {
+function clearance(paths,loop,n) {
   let limit = Infinity;
   for (let k=0;k<paths.length;k++) {
     const path=paths[k], next=paths[(k+1)%paths.length];
     let length=path.length;
     for (let i=loop?0:1;i<path.length-(loop?0:1);i++) {
-      const a = path[i]-path[(i+path.length-1)%path.length], b=path[(i+1)%path.length]-path[i];
+      const a = path[i]%n-path[(i+path.length-1)%path.length]%n, b=path[(i+1)%path.length]%n-path[i]%n;
       if (a!==b) length -= 1-2*LEAD-ARC;
     }
     if (loop) return length;
@@ -139,29 +146,34 @@ function clearance(paths,loop) {
 // this same connected-component order, timetable and physical clearance.
 export function railNetwork(w) {
   const {rail, burning, flooded} = w, n = rail.length;
-  const edges = new Array(n), links = new Array(n), lines = [], yards = new Map(), yardRails = new Map();
-  const open = i => rail[i] && !burning[i] && !flooded[i];
-  for (let i=0;i<n;i++) if (open(i)) {
-    const e=edges[i]=[];
-    if (open(i-w.w)) e.push(i-w.w);
-    if (i%w.w!==w.w-1 && open(i+1)) e.push(i+1);
-    if (open(i+w.w)) e.push(i+w.w);
-    if (i%w.w && open(i-1)) e.push(i-1);
+  const size=w.elevated?.some(Boolean) ? n*2 : n;
+  const edges = new Array(size), links = new Array(size), lines = [], yards = new Map(), yardRails = new Map();
+  const open = i => i>=0 && (i>=n ? w.elevated[i-n] : rail[i] && !burning[i] && !flooded[i]);
+  for (let i=0;i<size;i++) if (open(i)) {
+    const t=i%n, e=edges[i]=[];
+    const connect=j=>{
+      const next=size===n ? j : railNeighbour(w,i,j);
+      if (open(next)) e.push(next);
+    };
+    if (t>=w.w) connect(t-w.w);
+    if (t%w.w!==w.w-1) connect(t+1);
+    if (t+w.w<n) connect(t+w.w);
+    if (t%w.w) connect(t-1);
   }
   let number=0;
-  for (let start=0;start<n;start++) if (edges[start] && !links[start]) {
+  for (let start=0;start<size;start++) if (edges[start] && !links[start]) {
     const nodes=[start], stations=[];
     const net={ nodes, stations, line:null, yards:[] };
     lines.push(net);
     links[start]=net;
     for (const i of nodes) {
-      if (rail[i]===2) stations.push(i);
+      if ((i>=n ? w.elevated[i-n] : rail[i])===2) stations.push(i);
       for (const j of edges[i]) if (!links[j]) { links[j]=net; nodes.push(j); }
     }
     if (stations.length<2) continue;
     Object.assign(net,routes(stations,nodes,edges));
     net.line=++number;
-    net.limit=clearance(net.paths,net.loop);
+    net.limit=clearance(net.paths,net.loop,n);
   }
   for (let i=0;i<n;i++) if (isRailYard(w.civic[i])) {
     const layout=yardLayout(w,i,w.civicSize[i]);
@@ -174,8 +186,9 @@ export function railNetwork(w) {
   for (const net of lines) if (net.line) {
     net.fleet=fleetOf(w,net.yards);
     net.running=formation(net,net.fleet);
+    net.shifts=alternateTrips(net,net.fleet,net.running);
   }
-  return {links,lines,yards,yardRails};
+  return {links,lines,yards,yardRails,edges,tiles:n};
 }
 
 // Each connected service retains its original free locomotive and car.
@@ -192,7 +205,14 @@ function fleetOf(w,yards) {
   return fleet;
 }
 
-export function formation(net,fleet) {
+export function formation(net,fleet,simultaneous=false) {
+  // The limit describes a single passing block. When the entire fleet
+  // cannot reverse together, let each engine take its own round trip.
+  // Keep physically overlong cars in storage after a track edit.
+  if (!simultaneous) {
+    const capacity=Math.max(1,Math.floor((net.limit-(net.loop?HEADWAY:0)+1e-7)/GAP));
+    return fleet.slice(0,KNOBS.MAX_TRAINS).map(t=>Math.min(t.cars,KNOBS.MAX_COACHES,capacity));
+  }
   // If track is shortened keep surplus stock in the yard. Reopening the
   // line restores the complete train automatically, without a new charge.
   const running=[];
@@ -208,6 +228,12 @@ export function formation(net,fleet) {
     if (cars===room) break;
   }
   return running;
+}
+
+function alternateTrips(net,fleet,running) {
+  if (running.length<2) return false;
+  const together=formation(net,fleet,true);
+  return running.some((cars,k)=>together[k]!==cars);
 }
 
 export function yardInfo(w,i,graph) {
@@ -240,10 +266,12 @@ export function quoteOrder(info,train) {
   const next=fleet.map(t=>({...t}));
   if (buying) next.push({cars:1});
   else next[train].cars++;
-  const fit=formation(net,next);
-  if (next.some((t,i)=>fit[i]!==t.cars)) return no(net.loop ?
+  // Check the changed train. Other trains may already have cars in
+  // storage after shortening the line, which need no space on this trip.
+  const fit=formation(net,next), changed=buying ? next.length-1 : train;
+  if (fit[changed]!==next[changed].cars) return no(net.loop ?
     "Lengthen the loop to fit more rolling stock." : "Leave more track between a terminal and the next junction or end station.");
-  return {cost,reason:""};
+  return {cost,reason:"",shifts:alternateTrips(net,next,fit)};
 }
 
 export function orderStock(w,info,train) {

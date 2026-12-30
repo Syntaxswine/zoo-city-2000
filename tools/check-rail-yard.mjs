@@ -231,18 +231,43 @@ for(let i=0;i<4;i++) build(copy,order(-1));
 denied(copy,order(-1));
 assert.equal(yardInfo(copy,site).running.length,6);
 
-// A shortened line stores its surplus until the missing rails are restored.
+// A short block fits one engine at a time. Both engines take turns.
 const short=flat();
 for (const op of [track,yard,platform(8),platform(10)]) build(short,op);
-denied(short,order(-1));
+build(short,order(-1),600);
 build(short,order(0));
 denied(short,order(0));
+for (const town of [short,load(save(short))]) {
+  const service=createRailLife(town), shown=new Set();
+  assert.ok(service.yard(site).net.shifts);
+  assert.deepEqual(service.yard(site).running,[2,1]);
+  for (let frame=0;frame<400;frame++) {
+    service.update(.05,frame/20);
+    const active=service.list().filter(t=>t.inService);
+    assert.equal(active.length,1);
+    shown.add(active[0].index);
+  }
+  assert.equal(shown.size,2);
+}
 build(short,platform(31));
-build(short,order(-1));
+assert.ok(!yardInfo(short,site).net.shifts);
 build(short,bulldoze(22,12));
-assert.deepEqual(yardInfo(short,site).running,[2]);
+assert.deepEqual(yardInfo(short,site).running,[2,1]);
+assert.ok(yardInfo(short,site).net.shifts);
 build(short,{kind:"rail",tiles:[tile(22,12)]});
 assert.deepEqual(yardInfo(short,site).running,[2,1]);
+// A shortened line can store coaches without preventing new departures.
+const shortened=load(save(short));
+build(shortened,order(0),150);
+build(shortened,bulldoze(22,12));
+assert.deepEqual(yardInfo(shortened,site).running,[2,1]);
+assert.equal(yardInfo(shortened,site).fleet[0].cars,3);
+build(shortened,order(-1),600);
+build(shortened,order(2),150);
+denied(shortened,order(0));
+assert.deepEqual(yardInfo(shortened,site).running,[2,1,2]);
+build(shortened,{kind:"rail",tiles:[tile(22,12)]});
+assert.deepEqual(yardInfo(shortened,site).running,[3,1,2]);
 // Even at the fleet limit a long line should allow every locomotive to
 // run right through the yard before the leading train has to reverse.
 {

@@ -1,13 +1,31 @@
 # ZOO CITY 2000 — the specification
 
+**Elevated railway and level crossings** (2026-12-30)
+
+An elevated track costs §60 per tile and a 3×3 elevated station costs §900.
+The station centres on three straight elevated rails. Its two stair landings
+occupy opposite corners. Roads, paths and plain rail can run under the
+platforms in either build order. Concrete paving on dry land is decorative
+and adds no transport or access. Demolition takes the station, upper track
+and ground route in separate steps.
+
+Straight ends at different heights that meet on clear land form a ramp on
+the final raised tile. Passenger trains and freight use the same connection.
+Two trains passing at different heights remain on their respective lines.
+Only ground crossings have gates. All lanes close together until the tail of
+the train clears. A private car or commercial lorry running the gate can
+collide with the train, briefly blocking the crossing. Each incident costs
+§25 to clear. News, the Census and the crossing inspector record the event.
+Dispatched service vehicles wait at the gate.
+
 **Four- and six-lane boulevards** (2026-12-30)
 
 Two adjacent, parallel runs of ordinary road form four lanes over an
 overlap of three or more tiles. A third strip on either edge forms six
 lanes over the same minimum distance. The street narrows where the
-extra strip ends. Bridges, wall tunnels and level crossings interrupt
-the run. Longer runs take precedence at junctions. The city prices and
-saves each road tile individually. The preview counts new sections of each
+extra strip ends. Bridges and wall tunnels interrupt the run. A straight
+crossing carries every strip through. Longer runs take precedence at junctions.
+The city prices and saves each road tile individually. The preview counts new sections of each
 width. Inspect sums commuter traffic across the section and counts each
 active route once.
 
@@ -51,10 +69,12 @@ The passenger station places a
 working stop on the fifth rail tile. A road is optional for construction. Riders need
 a walkable approach within three tiles of the perimeter. Each step inside the
 concourse counts toward travel time. Removing the station leaves nine plain rails.
-Inspect the yard to buy another train
-including its first car (§600) or add a
-passenger car to a particular train (§150). Each line can run six trains of up to six cars
-each, subject to track length and clearance at junctions. The build account pays for purchases.
+Inspect the yard or choose Manage trains from a connected line. An engine
+with its first car costs §600. Each extra passenger car costs §150. The
+build account pays for purchases. A line schedules up to six trains with up
+to six cars each. Track length and junction clearance limit each train.
+If trains fit individually but cannot run together, they take turns making
+a round trip.
 
 Yards on one line share the fleet. Saves keep purchases by yard address. A disconnected or
 shortened line stores surplus rolling stock until service resumes or the stock fits again.
@@ -991,42 +1011,32 @@ of a dry rail tile (§300, §100 a year). A station is **served like any lot**
 `ROAD_REACH` 3, and the walk layer crosses the forecourt between them one
 tile at a time (the card says which sides, and how far). Until session 15
 the graph stepped onto a platform only from a tile ORTHOGONALLY beside it,
-which is the d = 1 case of the same rule. **The commute graph has two layers:**
-walk nodes on road tiles and station tiles (a step `WALK` 9, ×6 onto a
-road the line forbids), ride nodes on rail tiles (`RAIL_COST` 2 a step —
-2/9, or 0.22, of a walk); the layers meet only at a station (board and alight, free).
+which is the d = 1 case of the same rule. **The commute graph** uses walk
+nodes on roads, paths and stops (a step costs `WALK` 9, ×6 onto a forbidden
+road). Ground and elevated rail each have their own ride nodes. A step on
+either costs `RAIL_COST` 2, or 2/9 of a walk. Only ramps link rail layers.
+At a station, boarding and alighting on its own level are free.
 `dial` settles nodes in cost order; with no rail and no line it is the BFS
 node for node. **The stored path** carries the ride bit (`fields.RIDE`, bit
 15 of the `Uint16`) on the tiles the citizen rode onto; a station collapses
 to one WALKED entry whether the animal boards or alights there, so
 "predators don't exit the train in a prey only zone" is the same rule as any
-forbidden tile. **The level crossing.** The owner: *"railroads and roads
-should be able to cross over each other perpendicularly."* A road and a line
-share ONE tile when they cross SQUARE-ON: after the op that tile's road runs
-straight on one axis (mask `N|S` or `E|W`) and its line straight on the
-other. The masks are judged AFTER THE WHOLE DRAG, never tile by tile — an
-L-drag's own arm is half of what makes its road straight, so a per-tile test
-would refuse every crossing a player ever draws. Never on water or a bridge,
-never under a wall (a tunnel is open along ONE axis; a crossing has two),
-never a station (the platform stands on the track). A drag that stops ON the
-line is refused at the line and lays the rest, the way any blocked tile in an
-L-drag behaves; a drag that runs ALONG the line lays nothing and gives the
-reason, because parallel is not square-on. Because a drag's own legs judge
-each other, the pass **repeats until it settles**: a tile refused for running
-along the line was counting toward its neighbour's mask, and the crossing at
-the corner must not be condemned by an arm the same op is throwing away.
-**A crossing KEEPS its two straight runs**, and that takes a second clause,
-not a corollary of the first: an op is refused when it would leave a
-NEIGHBOURING crossing crooked — a road one tile along the line is square-on
-on its own tile and still makes a T-junction of the crossing beside it. The
-one thing that can take square-on away is the **bulldozer** removing a road
-or a line beside a crossing; no rule can stop that without trapping the
-player there. So a crossing may be left crooked, the art draws the stub it
-has become (which is why the family is 512 tiles and not four), the graph
-does not mind, and while it is crooked the only ops allowed beside it are the
-ones that make it square-on again — or one press of the bulldozer on the
-crossing itself, which clears the line and leaves a plain road. **The graph needed no
-change:** `dial` walks any road tile and rides any rail tile and the layers
+forbidden tile.
+
+**The level crossing.** One straight ground railway may cross one to three
+adjacent road strips at right angles. Each strip must continue beyond both
+sides of the railway. All strips must carry the same straight rail mask.
+The rule permits widening an existing crossing one strip at a time. A side
+street ending on the line, a bend, a switch or a fourth strip fails this
+test. Stations at grade, walls, bridges and water cannot carry a crossing.
+
+Evaluate masks after the entire drag. Repeat until refusals stabilise so
+a discarded arm cannot invalidate an otherwise legal crossing. Check both
+new crossings and neighbours. A bulldozer may leave a stub. Adjacent edits
+can restore its straight runs. Bulldozing the crossing removes the ground
+track and keeps the road.
+
+**Routing.** `dial` walks any road tile and rides any rail tile and the layers
 meet only at a station, so an animal crosses on foot at `WALK` and a rider
 passes straight through at `RAIL_COST`, and nobody boards or alights there (a
 crossing is `rail` 1, never 2). It is the first tile in the game that is a

@@ -69,12 +69,15 @@ import { drawMist } from "./art/atmosphere.js";
 import { weatherRoad } from "./art/asphalt.js";
 import { hornSprite } from "./art/horns.js";
 import { honk } from "./horns.js";
-import { createRailLife } from "./rail-life.js";
+import { createRailLife, ELEVATED_ORDER } from "./rail-life.js";
+import { elevatedAnchor, platformTiles, elevatedAxis, groundApproach, upperMask, rampMask, railMaskAt } from "./sim/elevated.js";
+import { railPaving } from "./art/rail-paving.js";
+import { addGates } from "./art/level-gates.js";
 import { freightDrive } from "./sim/rail-fleet.js";
 import { yardFront } from "./art/rail-yard.js";
 import { civicHeight, CIVIC_SIDE, KIND_OF_CIVIC } from "./sim/world.js";
 import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
-import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
+import { streetFitting, lightSidewalks, lanternGlass } from "./art/streetlights.js";
 import { boulevardMap, boulevardShape, branchPair, section, isMiddle, viewSide, viewAdjacent, previewLayout,
   taperMap, viewTaper, followKerb } from "./boulevards.js";
 import { boulevardSprite, boulevardRim } from "./art/boulevard.js";
@@ -173,6 +176,23 @@ export function createRenderer(canvas, initialWorld, art) {
   let freightTime=0;
   const warehouses=[];
   const markets=[];
+  const gateMotion=new Map();
+  let raisedPreview;
+  function previewTracks(tiles) {
+    if (raisedPreview?.tiles!==tiles || raisedPreview.revision!==world._roadRevision) {
+      const upper=world.elevated.slice();
+      for (const i of tiles) upper[i] ||= 1;
+      raisedPreview={tiles,revision:world._roadRevision,world:{...world,elevated:upper}};
+    }
+    return raisedPreview.world;
+  }
+  const deckAxis=(axis,turns)=>turns&1 ? axis==="ns"?"ew":"ns" : axis;
+  function upperTrack(w,i,turns) {
+    const under=w.road[i] || w.footpath[i] || w.rail[i];
+    const track=upperMask(w,i);
+    const across=track===5 || track===10 ? G.wide[i]&track : 0;
+    return art.elevatedTrack(viewMask(track,turns),under?15:0,viewMask(rampMask(w,i),turns),viewMask(across,turns));
+  }
   let street = null, rail = null, railDirty = true, showTrains = false;
   // Inspector and painter share one timetable, including immediately after
   // a build, before the next frame. A stopped clock still permits edits.
@@ -186,7 +206,7 @@ export function createRenderer(canvas, initialWorld, art) {
   // concourse. The opaque roof also hides the resident from hit testing.
   function insideStation(w) {
     const i=Math.floor(w.tx)+Math.floor(w.ty)*world.w;
-    if (showTrains && w.riding && rail?.info(i)?.active) return true;
+    if (showTrains && w.riding && (rail?.info(i)?.active || rail?.info(i,true)?.active)) return true;
     if (!world.civic[i]) return false;
     const site=civicAnchorOf(world,i);
     if (world.civic[site]!==CIVIC.PASSENGER_STATION) return false;
@@ -514,7 +534,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const {side,through,cross,branch,adjacent}=boulevardShape(world,wide,i,mask,other,near,tapers);
     const busy=strips.reduce((n,k)=>n+world.traffic[k],0) > BUSY*strips.length;
     return boulevardSprite(viewSide(side,turns),viewMask(mask,turns),viewMask(through,turns),
-      cross,busy,viewSide(branch,turns),viewAdjacent(side,adjacent,turns),viewTaper(tapers.get(i),turns));
+      cross,busy,viewSide(branch,turns),viewAdjacent(side,adjacent,turns),viewTaper(tapers.get(i),turns),world.rail[i]?viewMask(railMaskAt(world,i,world.rail),turns):0);
   }
   const wallAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.wall[ty * world.w + tx] === 1;
   const wallMask = (tx, ty) => (wallAt(tx, ty - 1) ? 1 : 0) | (wallAt(tx + 1, ty) ? 2 : 0) | (wallAt(tx, ty + 1) ? 4 : 0) | (wallAt(tx - 1, ty) ? 8 : 0);
@@ -524,6 +544,8 @@ export function createRenderer(canvas, initialWorld, art) {
   /** The oblong standing on (tx, ty), as { tx, ty, side } of its origin, or null: a block (anchor + parts) or the zoo's 2×2. */
   function footprintAt(tx, ty) {
     const i = ty * world.w + tx;
+    const station=elevatedAnchor(world,i);
+    if (station>=0) return {tx:station%world.w-1,ty:Math.floor(station/world.w)-1,side:3};
     if (world.big[i]) { const a = anchorOf(world, i); return { tx: a % world.w, ty: (a / world.w) | 0, side: sideOf(world, a) }; }
     if (world.civic[i]) {
       const a = civicAnchorOf(world, i), side = civicSideOf(world, i);
@@ -572,6 +594,10 @@ export function createRenderer(canvas, initialWorld, art) {
           gateMasks.set(i,(gateMasks.get(i)||0) | (facing ? 4 : 2));
       }
     }
+    // Resolve the paved footprint only when rebuilding the ground plate.
+    const paved=world.elevated.some(Boolean) ? world.elevated.slice() : null;
+    if (paved) for (let i=world.elevated.indexOf(2);i>=0;i=world.elevated.indexOf(2,i+1))
+      for (const j of platformTiles(world,i)) paved[j]=1;
     const walked = wornPaths(world); // and the paths worn into it where a commute crosses grass: a station's forecourt
     for (let ty = range.y0; ty <= range.y1; ty++) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
@@ -582,7 +608,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const hasRoad = world.road[i] !== ROAD.NONE;
         const mask = hasRoad ? roadMask(tx, ty) : 0;
         const roads = viewMask(mask, turns);
-        const tracks = world.rail[i] ? viewMask(railMask(tx, ty), turns) : 0;
+        const tracks = world.rail[i] ? viewMask(railMask(tx, ty)|groundApproach(world,i), turns) : 0;
         if (isWater) {
           water.push([sx, sy]);
           if (hasRoad) items.push({ sprite: art.bridge(roads), tx, ty, kind: "ground", z: 1 });
@@ -591,23 +617,27 @@ export function createRenderer(canvas, initialWorld, art) {
           let sprite;
           let tint = null;
           // A level crossing is BOTH (SPEC §7.9): one sprite from the two live masks, so it agrees with the road beside it and the track beside it.
-          if (hasRoad && world.rail[i] === 1) sprite = art.crossing(roads, tracks, world.traffic[i] > BUSY);
-          else if (G.wide[i]) sprite = wideSprite(i,mask,turns,G);
+          if (G.wide[i]) sprite = wideSprite(i,mask,turns,G);
+          else if (hasRoad && world.rail[i] === 1) sprite = art.crossing(roads, tracks, world.traffic[i] > BUSY);
           else if (hasRoad) sprite = art.road(roads, world.traffic[i] > BUSY);
-          else if (world.rail[i]) sprite = art.rail(tracks);
+          else if (world.rail[i] && !paved?.[i]) sprite = art.rail(tracks);
           else if (world.rubble[i] && world.tier[i] === 0) sprite = art.ground("rubble");
           else if (world.zone[i] !== ZONE.NONE && world.tier[i] === 0) {
             sprite = art.chalk(world.zone[i], world.maxTier[i] === 3);
             if (world.zone[i] === ZONE.R) tint = R_CHALK_TINT;
-          } else {
+          } else if (!paved?.[i]) {
             const corners = meadow.corners(tx,ty);
             if (turns) corners.unshift(...corners.splice(4 - turns));
             sprite = art.meadow(corners, world.variant[i]);
           }
+          if (paved?.[i]) {
+            const edge=viewMask(15 ^ railMaskAt(world,i,paved),turns);
+            sprite=railPaving(world.variant[i],edge,tracks,sprite);
+          }
           items.push({ sprite, tx, ty, kind: "ground", tint });
           const path = walked.get(i);
           if (world.footpath[i]) items.push({sprite:pathSprite(i,turns),tx,ty,kind:"ground",z:1});
-          else if (path) items.push({ sprite: art.footpath(viewMask(path.mask, turns), path.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
+          else if (path && !paved?.[i]) items.push({ sprite: art.footpath(viewMask(path.mask, turns), path.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx, ty - 1)) items.push({ sprite: art.ground("kerb", turns), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx + 1, ty)) items.push({ sprite: art.ground("kerb", (1 + turns) & 3), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx, ty + 1)) items.push({ sprite: art.ground("kerb", (2 + turns) & 3), tx, ty, kind: "ground", z: 1 });
@@ -1177,8 +1207,21 @@ export function createRenderer(canvas, initialWorld, art) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
         const [sx, sy] = projectTile(tx, ty);
         const i = ty * world.w + tx;
-        if (!range.inside(sx, sy) && !world.big[i] && !world.civic[i]) continue;
-        if (streetVisible && (world.road[i] === ROAD.ROAD || pavement[i]) && !world.wall[i] && !world.rail[i] && !world.flooded[i] && !world.cam[i]) {
+        if (!range.inside(sx, sy) && !world.big[i] && !world.civic[i] && world.elevated[i]!==2) continue;
+        if (world.elevated[i]) {
+          const station=elevatedAnchor(world,i);
+          if (station===i) {
+            const axis=deckAxis(elevatedAxis(world,i),turns);
+            // Pull the footprint to exactly the same key as the cars.
+            const at={tx:tx-1,ty:ty-1,kind:"building",keyAt:[tx,ty],footprint:[1,1]};
+            items.push({...at,sprite:art.elevatedStation(axis),z:ELEVATED_ORDER});
+            if (showTrains && rail.onPlatform(i))
+              items.push({...at,sprite:art.elevatedStation(axis,true),z:ELEVATED_ORDER+8,alpha:1});
+          } else if (station===-1) {
+            items.push({tx,ty,kind:"building",sprite:upperTrack(world,i,turns),z:1110});
+          }
+        }
+        if (streetVisible && (world.road[i] === ROAD.ROAD || pavement[i]) && !world.wall[i] && !world.rail[i] && !world.elevated[i] && !world.flooded[i] && !world.cam[i]) {
           const post = streetFitting(tx,ty,roadMask(tx,ty,plan?.roads),art.hires ? S : 1,duskAmount > .35,
             pavement[i],pavement[i] && branchPair(world,pavement,i));
           if (post) {
@@ -1196,7 +1239,18 @@ export function createRenderer(canvas, initialWorld, art) {
           items.push({tx:tx-.41,ty:ty+.32,kind:"walker",sprite,ambientScale:scale,liftY:0});
         }
         if (streetVisible && world.road[i] && world.rail[i] && !world.flooded[i]) {
-          items.push(streetMarker("signal", tx+.39, ty+.39, art.hires ? S : 1, rail.crossing(i)));
+          const band=section(world,i,G.wide[i]);
+          if (i===band[0]) {
+            const shut=rail.crossing(i);
+            const t=streetTime(world,freightTime);
+            const old=gateMotion.get(i);
+            const elapsed=old ? t-old.t : Infinity;
+            const f=reducedMotion?.matches || elapsed<0 ? 1 : Math.min(1,elapsed/.38);
+            const progress=shut ? Math.min(1,(old?.p??0)+f) : Math.max(0,(old?.p??1)-f);
+            gateMotion.set(i,{p:progress,t});
+            const ns=band.length>1 ? band[1]-i===world.w : !!(railMask(tx,ty)&5);
+            addGates(items,tx,ty,ns,band.length,art.hires ? S : 1,turns,progress,shut,!!(Math.floor(t*5)&1));
+          }
         }
         let standing = null;
         if (world.terrain[i] === TERRAIN.TREE) {
@@ -1302,7 +1356,11 @@ export function createRenderer(canvas, initialWorld, art) {
             if (edges) items.push({sprite:boulevardRim(viewMask(edges,turns)),tx,ty,kind:"ground",z:3,tint:tint || GATE_OPEN});
           }
         }
-        if (hover.drag.path && !hover.drag.refused) {
+        if (hover.drag.elevated && !hover.drag.refused) {
+          const candidate=previewTracks(hover.drag.tiles);
+          for (const i of hover.drag.tiles) if (!world.elevated[i])
+            items.push({sprite:upperTrack(candidate,i,turns),tx:i%world.w,ty:Math.floor(i/world.w),kind:"building",preview:true,z:1112,alpha:.72});
+        } else if (hover.drag.path && !hover.drag.refused) {
           const tiles=new Set(hover.drag.tiles);
           for (const i of tiles) items.push({sprite:pathSprite(i,turns,tiles),tx:i%world.w,ty:Math.floor(i/world.w),kind:"ground",z:2,alpha:.93});
         } else for (const i of hover.drag.tiles) if (!changes?.has(i))
@@ -1332,7 +1390,8 @@ export function createRenderer(canvas, initialWorld, art) {
             items.push({sprite:art.overlay("cursor"),tx,ty,kind:"ground",z:3,tint:connected ? GATE_OPEN : GATE_PENDING});
           }
         }
-        if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns+facing), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
+        if (gh.elevated) items.push({preview:true,sprite:art.elevatedStation(deckAxis(gh.axis || "ns",turns)),tx:gh.tx,ty:gh.ty,kind:"building",z:ELEVATED_ORDER,alpha:gh.ok ? .75 : .36});
+        else if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns+facing), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
       }
       if (hover.tx != null && hover.tx >= 0 && hover.tx < world.w && hover.ty >= 0 && hover.ty < world.h) {
         // On a tile of an oblong (the zoo, a block) the cursor is keyed as
@@ -1476,7 +1535,7 @@ export function createRenderer(canvas, initialWorld, art) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (streetVisible && mist) drawMist(ctx, view, world.seedNum, drift, duskAmount);
     if (hover?.greenery) drawGreenery(ctx,hover.greenery,base,projectTile);
-    if (streetVisible || cargo || tool==="road" || tool==="rail" || tool==="freightYard") drawOutside(ctx,world,base,projectTile);
+    if (streetVisible || cargo || tool==="road" || tool==="rail" || tool==="elevatedRail" || tool==="freightYard") drawOutside(ctx,world,base,projectTile);
     return list;
   }
 

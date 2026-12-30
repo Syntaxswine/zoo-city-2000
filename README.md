@@ -479,11 +479,26 @@ whether passengers can reach it from a road or footpath within three tiles.
 The commuter calculation still charges 2/9 of a walking step per rail
 step. Rail travel adds no road traffic, and a wolf may ride through
 prey-only streets until it steps off. The Census counts riders separately
-from trains. A road and a line may cross on ONE tile when they cross square-on —
-a straight road across a straight line. Animals walk over the crossing,
-riders pass straight through it without stopping, and the city maintains a
-road and a line there and breathes the smoke of both. The bulldozer takes
-the line first and leaves the road.
+from trains.
+
+**Level crossings.** Drag straight rail across a two-, four- or six-lane
+road, or build the road across an existing line. Continue past both edges.
+The gates close across the whole street until the last car clears. A driver
+who runs the gate can hit the train. Crews close the crossing briefly and
+charge the city §25. Inspect the crossing for its collision count.
+
+**Elevated rail.** In **Public works**, choose **Elevated rail** (`Shift+6`,
+§60 per tile). Bring the straight end of a raised line up to the end of a
+ground line on clear land to form a ramp. A train can then climb from a
+ground yard onto the viaduct. A track crossing underneath stays separate.
+
+Choose **Elevated station** (`Shift+8`, §900) and click the middle of three
+straight raised tracks. Leave room for a 3×3 platform with stairs at two
+opposite corners. Give passengers a road or footpath within three tiles of
+the platform edge. The viaduct and station come with concrete paving on land.
+Lay a road, railway or footpath through the middle before or after building
+the station. Keep the stair landings and ramps clear. Bulldozing removes
+the station first, then the raised track, leaving the route underneath.
 
 **Rail yards and stations.** Under **Public works**, choose a design.
 
@@ -504,15 +519,16 @@ The preview aligns with existing rails and marks both entrances. Connect the
 middle of each short end for through service. The sidings merge into one track
 at each gate. The yard costs §1,200 plus any tree clearing and includes the
 nine tiles of main line. Its controls open when you build it.
-Use **Inspect** on any of its 63 tiles to
-return. With two connected stations, **Buy train** adds an engine and one
-passenger car for §600. Use **Add car** beside a train to attach one more
-for §150. Each train's colours match the picture in the inspector.
+Inspect any of its 63 tiles or choose **Manage trains** on a connected
+line to return. With two connected stations, **Buy train** adds an engine
+and one passenger car for §600. Use **Add car** beside a train to attach
+one more for §150. Each train's colours match the picture in the inspector.
 
-A line can run up to six trains with six cars each if they fit. Short lines
-and tight junctions take fewer. Yards on one line share the fleet. If you cut
-or shorten the track, extra trains and cars wait in storage until they fit
-again. Bulldozing a yard removes its rolling stock and leaves the railway open.
+A line can schedule up to six trains with up to six cars each. On short
+lines trains take turns making a round trip. On longer lines they can run
+together. Yards on one line share the fleet. If you cut or shorten the
+track, surplus stock waits in storage until it fits again. Bulldozing a
+yard removes its rolling stock and leaves the railway open.
 Removing a passenger station also converts its central stop back to plain track.
 
 **Meat markets.** Place either market beside a road. Fresh cuts disappear from the counters and hooks as the stock sells. The animals behind the bars are the actual occupants. Inspect a market to see both counts and open the pen roster, or click an animal to see its card.

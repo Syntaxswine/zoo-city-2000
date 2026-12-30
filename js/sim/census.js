@@ -253,6 +253,8 @@ export function census(world) {
       if (world.zone[i] === ZONE.R) { const cap = capacityOf(world, i); rCap += cap; vacantSum += Math.max(0, cap - world.occupants[i]); } // a block's anchor holds ×1.25 its lots; its parts hold nobody; a home OVER capacity (the full-home litter, SPEC §7.2) frees nothing elsewhere
     }
     if (world.road[i] !== ROAD.NONE) roads++;
+    if (world.elevated[i]===1) railTiles++;
+    else if (world.elevated[i]===2) stations++;
     if (world.rail[i] === 1) railTiles++;
     else if (world.rail[i] === 2) stations++;
     if (world.wall[i]) { walls++; if (world.road[i] !== ROAD.NONE) tunnels++; }

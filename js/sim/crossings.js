@@ -10,17 +10,35 @@ import { purchaseAccident, receiveAccident } from "./meat.js";
 import { advanceAid, dispatchAid } from "./aid.js";
 import { walkSpeed, walkingPlan, strollPath, JOB_STAND, STROLL_STAND } from "./walks.js";
 import { goodsRouteOpen } from "./goods.js";
-import { boulevardMap } from "../boulevards.js";
+import { post } from "./budget.js";
+import { boulevardMap, section } from "../boulevards.js";
 import { motorGrid, motorTrips } from "../motor-trips.js";
-import { marked, driverRisk, impatient, gateAt, operatingTrack, streetTime, walkLight, MONTH, chance } from "./signals.js";
+import { atGrade, marked, driverRisk, impatient, gateAt, operatingTrack, trainArrivals, streetTime, walkLight, MONTH, chance } from "./signals.js";
 
-export function crossingInfo(w,i) {
+export const CLEARANCE_COST=25, CLEARANCE_TIME=1.45;
+
+// A late collision can still be clearing when the month turns. This is
+// presentation state, like pedestrian incidents, never an injury queue.
+export function activeTrainCrashes(w,fraction,visit) {
+  function show(rows,clock) {
+    for (const scene of rows) {
+      const t=clock-scene.at;
+      if (t>=-.71 && t<CLEARANCE_TIME && atGrade(w,scene.tile)) visit(scene,t);
+    }
+  }
+  if (w.trainIncidents?.length) show(w.trainIncidents,(fraction+1)*MONTH);
+  show(crossingPlan(w).trainCrashes,fraction*MONTH);
+}
+
+export function crossingInfo(w,i,fraction=0) {
   if (!w.road[i] && !w.rail[i]) return null;
   const rail=!!w.rail[i], activeRail=operatingTrack(w,i), traffic=w.traffic[i]||0;
   const incidents=w.safety?.spots?.[i]||0, protectedWay=marked(w,i);
-  const danger=activeRail && w.road[i] || incidents>1 || traffic>=20 ? "High" :
+  const trainCars=w.safety?.trainSpots?.[i]||0, level=atGrade(w,i);
+  const danger=activeRail && w.road[i] || trainCars || incidents>1 || traffic>=20 ? "High" :
     incidents || traffic>=8 || activeRail ? "Elevated" : "Low";
-  return {marked:protectedWay,rail,activeRail,traffic,danger,incidents};
+  return {marked:protectedWay,rail,activeRail,traffic,danger,incidents,trainCars,atGrade:level,
+    gate:level && activeRail ? gateAt(w,i,fraction*MONTH) : 0};
 }
 
 function motorPasses(w,points) {
@@ -60,10 +78,45 @@ function motorPasses(w,points) {
     for (let s=Math.ceil(begin-.26*speed);s<begin+(MONTH+.26)*speed;s++) {
       const pos=(s+route.length)%route.length;
       const from=route[(pos+route.length-1)%route.length].i;
-      record(route[pos].i,{at:(s-begin)/speed,origin,from,model:freight?"lorry":"saloon"});
+      const leg=route[pos];
+      if (!points.has(leg.i)) continue;
+      const car={at:(s-begin)/speed,origin,from,model:freight?"lorry":"saloon"};
+      if (w.rail[leg.i]) {
+        // Only an ordinary through trip can run a railway gate. Private
+        // drives and scheduled service vehicles keep their real itinerary.
+        if (trip.drive || route[(pos+1)%route.length].i-leg.i!==leg.i-from) continue;
+        car.speed=speed;
+        car.inner=!!leg.inner;
+      }
+      record(leg.i,car);
     }
   }
   return passes;
+}
+
+function railEncounters(w,arrivals,passes,drivers,locations) {
+  const crashes=[];
+  for (const {tile,at,heading} of arrivals) {
+    const cars=passes.get(tile);
+    if (!cars?.length || !heading) continue;
+    const group=section(w,tile,boulevardMap(w)[tile]).filter(i=>atGrade(w,i));
+    if (group.some(i=>locations.has(i))) continue;
+    for (const car of cars) {
+      // A warning alone is safe. At first physical contact the car's
+      // centre has to be within one bonnet length of the rail, travelling
+      // across it. Keep the household and goods demand samples separate.
+      if (car.scheduled || drivers.has(car.origin) || Math.abs(tile-car.from)===Math.abs(heading) ||
+          Math.abs(car.at-at)*car.speed>.28) continue;
+      const pressure=driverRisk(w,tile), rush=impatient(w,tile,car.origin);
+      const risk=rush ? .06+.29*pressure : .005+.009*pressure;
+      if (chance(car.origin^w.seedNum,tile,w.tick^0x51a7)>=risk) continue;
+      crashes.push({tile,at,heading,group,car});
+      drivers.add(car.origin);
+      for (const i of group) locations.add(i);
+      break;
+    }
+  }
+  return crashes;
 }
 
 function findDriver(w,car,victim) {
@@ -116,6 +169,8 @@ export function crossingPlan(w) {
     }
   }
 
+  const arrivals=trainArrivals(w);
+  for (const a of arrivals) points.add(a.tile);
   const passes=points.size ? motorPasses(w,points) : null;
   const drivers=new Set(), people=new Set(), locations=new Set();
   for (const {c,age,entry,at,rail=false,risky} of risks) {
@@ -134,8 +189,9 @@ export function crossingPlan(w) {
     locations.add(tile);
     people.add(c.id);
   }
+  const trainCrashes=railEncounters(w,arrivals,passes,drivers,locations);
   const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,
-    goods:w.goods,safety:w.safety,crashes,waits};
+    goods:w.goods,safety:w.safety,crashes,waits,trainCrashes};
   plans.set(w,result);
   return result;
 }
@@ -171,9 +227,10 @@ function settle(w,out,c,scene,assisted) {
 }
 
 export function crossingMonth(w) {
-  const {waits,crashes}=crossingPlan(w);
+  const {waits,crashes,trainCrashes}=crossingPlan(w);
   w.safety={...w.safety,waits};
   w.incidents=crashes;
+  w.trainIncidents=trainCrashes;
   const out={notices:[],deaths:0,funerals:0,meetings:[]};
   const address=i=>"("+i%w.w+", "+Math.floor(i/w.w)+")";
   function report(kind,scene,line) {
@@ -224,6 +281,16 @@ export function crossingMonth(w) {
       openFile(w,{tile,culpritId:driver,victimId:id,cause:"hit-and-run",line});
     report("accident",scene,line);
   }
+  for (const {tile,car} of trainCrashes) {
+    const s=w.safety;
+    s.trainCars++;
+    s.trainSpots[tile]=(s.trainSpots[tile]||0)+1;
+    post(w,"clearance",-CLEARANCE_COST);
+    const line="LEVEL CROSSING — A train struck a "+car.model+" at "+address(tile)+
+      " after the driver ran the gate. Crews cleared the road for §"+CLEARANCE_COST+".";
+    out.notices.push(line);
+    w.events.log.push({t:w.tick,id:"trainCollision",tile,line});
+  }
   return out;
 }
 
@@ -234,13 +301,17 @@ export function readSafety(w,data) {
   const count=n=>Number.isSafeInteger(n) && n>=0;
   for (const name of ["road","rail","fled","fatal","market"]) valid(count(data[name]));
   valid(data.fled<=data.road && data.fatal<=data.road+data.rail && data.market<=data.fatal);
-  for (const key of ["spots","waits"]) {
-    const rows=data[key];
+  const trainCars=data.trainCars===undefined ? 0 : data.trainCars;
+  const trainSpots=data.trainSpots===undefined ? {} : data.trainSpots;
+  valid(count(trainCars));
+  for (const key of ["spots","waits","trainSpots"]) {
+    const rows=key==="trainSpots" ? trainSpots : data[key];
     valid(rows && typeof rows==="object" && !Array.isArray(rows));
     for (const [i,v] of Object.entries(rows)) {
       valid(count(+i) && String(+i)===i);
-      valid(key==="spots" ? +i<w.w*w.h && count(v) : Number.isFinite(v) && v>=0);
+      valid(key!=="waits" ? +i<w.w*w.h && count(v) : Number.isFinite(v) && v>=0);
     }
   }
-  return {...data,spots:{...data.spots},waits:{...data.waits}};
+  valid(Object.values(trainSpots).reduce((n,x)=>n+x,0)===trainCars);
+  return {...data,spots:{...data.spots},waits:{...data.waits},trainCars,trainSpots:{...trainSpots}};
 }

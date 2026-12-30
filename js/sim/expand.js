@@ -21,9 +21,9 @@ export function expandedCity(source) {
   const data = toPlain(source);
   data.w = data.h = LARGE_SIDE;
   data.outside=region.outside;
-  if (data.safety)
-    data.safety.spots=Object.fromEntries(Object.entries(data.safety.spots).map(([i,n])=>[tile(+i),n]));
-  for (const entry of data.events.log) if (entry.id==="accident" || entry.id==="ambulance") entry.tile=tile(entry.tile);
+  if (data.safety) for (const key of ["spots","trainSpots"])
+    data.safety[key]=Object.fromEntries(Object.entries(data.safety[key]).map(([i,n])=>[tile(+i),n]));
+  for (const entry of data.events.log) if (entry.id==="accident" || entry.id==="ambulance" || entry.id==="trainCollision") entry.tile=tile(entry.tile);
   for (const call of data.aid?.calls || []) {
     call.tile=tile(call.tile);
     for (const vehicle of [call.ambulance,call.cart]) if (vehicle) {

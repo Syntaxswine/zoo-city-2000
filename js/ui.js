@@ -25,7 +25,8 @@ import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess } from "./sim/fields.js";
-import { crossingInfo } from "./sim/crossings.js";
+import { crossingInfo, CLEARANCE_COST } from "./sim/crossings.js";
+import { elevatedAnchor, rampMask, groundApproach } from "./sim/elevated.js";
 import { aidReport, RISK_REDUCTION } from "./sim/aid.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
 import { viewTile } from "./iso/rotation.js";
@@ -376,6 +377,8 @@ export function createUI(app) {
       market: `3×3 beside a road · ${money(KNOBS.COST.market)} · H for Light or Heavy growth`,
       largeMarket: `9×9 beside a road · ${money(KNOBS.COST.largeMarket)} · Always Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space`,
       police: "Place a 3×3 station beside a road. Each station has one police car.",
+      elevatedRail: `${money(KNOBS.COST.elevatedRail)}/tile · Drag over roads · Align ends with ground rail for a ramp`,
+      elevatedStation: `${money(KNOBS.COST.elevatedStation)} · Centre on three straight elevated tracks · Keep stairs clear`,
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
       delivery: "Place the 3×3 van depot beside a road between suppliers and shops.",
@@ -668,12 +671,18 @@ export function createUI(app) {
     if (panel.city !== w || !panel.call) return;
     const call = aidReport(w).calls.find(c => c.id === panel.call.id && c.tile === panel.call.tile);
     if (!call) return;
+    inspectAt(w, call.tile);
+    drawers?.dismiss();
+    $("#map").focus({ preventScroll: true });
+  }
+
+  function inspectAt(w, tile) {
     const { input, camera } = app;
     input.resetGesture();
     input.unpin();
-    input.state.pinned = call.tile;
+    input.state.pinned = tile;
     input.setTool("inspect");
-    const [x, y] = viewTile(w, call.tile % w.w, Math.floor(call.tile / w.w), camera.turns);
+    const [x, y] = viewTile(w, tile % w.w, Math.floor(tile / w.w), camera.turns);
     const [sx, sy] = toScreen(x, y);
     restoreCamera(camera);
     camera.x = sx;
@@ -682,8 +691,6 @@ export function createUI(app) {
     input.syncCamera();
     refresh();
     updateHover(input.hoverInfo());
-    drawers?.dismiss();
-    $("#map").focus({ preventScroll: true });
   }
 
   function aidPanel(summary) {
@@ -855,7 +862,7 @@ export function createUI(app) {
       const goods = goodsReport(w);
       if (goods.shops.size) line(brief, "Shops stocked for a month", `${goods.supplied} / ${goods.shops.size}`);
       if (goods.demand) line(brief, "Export demand · Industry", f2(goods.demand));
-      const accidents = w.safety.road + w.safety.rail;
+    const accidents = w.safety.road + w.safety.rail + (w.safety.trainCars || 0);
       if (accidents) line(brief, "Accidents since founding", accidents.toLocaleString());
     }
     atlas?.paint();
@@ -981,20 +988,46 @@ export function createUI(app) {
     }
   }
 
-  function railStatus(w, i, lines) {
-    const route = app.renderer?.rail?.info(i);
+  function railStatus(w, i, lines, pinned, upper = false) {
+    const rail = app.renderer?.rail;
+    const route = rail?.info(i, upper);
     if (!route) return;
+    const label = upper ? "Elevated" : w.elevated[i] || elevatedAnchor(w, i) >= 0 ? "Ground" : "Steam service";
+    const walk = route.station && !route.accessible;
+    const access = `Give riders a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles${upper ? " of the station edge" : ""}.`;
     if (route.status === "closed") {
-      lines.push(serviceStatus("Track closed", w.flooded[i] ? "Flooding has cut the line here." : "Fire has cut the line here.", true));
+      lines.push(serviceStatus(`${label} · Closed`, w.flooded[i] ? "Flooding has cut the line here." : "Fire has cut the line here.", true));
     } else if (!route.active) {
-      const action = route.stations ? "Connect a second station to this line." : "Add two stops using Station (8) or Passenger station.";
-      lines.push(serviceStatus("No steam train", action, true));
+      const action = route.stations ? "Connect a second station to this line."
+        : upper ? "Add two elevated stations (*) or connect to an existing line by ramp."
+        : "Add two stops using Station (8) or Passenger station.";
+      lines.push(serviceStatus(`${label} · No steam train`, action + (walk ? " " + access : ""), true));
     } else {
-      const access = route.station && !route.accessible
-        ? `This platform needs a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles.`
-        : `Walking access at ${route.served} of ${plural(route.stations, "station")}.${route.served < 2 ? " Link both ends to roads or paths." : ""}`;
-      lines.push(serviceStatus(`Steam service · Line ${route.line}`, access, route.served < 2 || (route.station && !route.accessible)));
-      lines.push(el("div","",`${plural(route.trains,"train")} · ${plural(route.cars,"passenger car")} · Inspect a rail yard to manage this line.`));
+      const service = `${label} · Line ${route.line} · ${plural(route.trains,"train")}`;
+      const doors = `Walking access at ${route.served} of ${plural(route.stations, "station")}.${route.served < 2 ? " Link both ends to roads or paths." : ""}`;
+      const box = serviceStatus(service, walk ? access : doors, walk || route.served < 2);
+      const fleet = el("div", "rail-link");
+      fleet.append(el("span", "", plural(route.cars, "passenger car")));
+      if (pinned && rail.yards) {
+        let site;
+        for (const [anchor, yard] of rail.yards()) {
+          if (!yard.closed && yard.net?.line === route.line) { site = anchor; break; }
+        }
+        if (site != null) {
+          const manage = el("button", "rail-manage", "Manage trains");
+          manage.type = "button";
+          manage.setAttribute("aria-label", `Manage trains on line ${route.line} at the rail yard`);
+          manage.addEventListener("click", () => {
+            if (world() !== w || !isRailYard(w.civic[site])) return;
+            inspectAt(w, site);
+            const buy = $(".rail-buy", dom.card);
+            (buy?.disabled ? $("#clearPin") : buy)?.focus({ preventScroll: true });
+          });
+          fleet.append(manage);
+        } else fleet.append(el("span", "dim", "Connect a rail yard to buy trains."));
+      }
+      box.append(fleet);
+      lines.push(box);
     }
   }
 
@@ -1134,28 +1167,33 @@ export function createUI(app) {
     lines.push(list);
   }
 
-  function crossingStatus(w, i, lines) {
+  function crossingStatus(w, i, lines, crossing) {
     if (w.footpath[i]) {
       lines.push(serviceStatus("Pedestrians only",
         `Commuter traffic ${w.traffic[i]} · No upkeep. Pave with Road (5) for ${money(KNOBS.COST.road - KNOBS.COST.footpath)}.`));
       return;
     }
     if (!w.road[i] && !w.rail[i]) return;
-    const info = crossingInfo(w, i);
+    const info = crossing || crossingInfo(w, i);
     if (!info) return;
     const label = info.rail ? (info.activeRail ? "Active rail" : "Rail track")
       : info.marked ? "Marked crossing" : "Unmarked road";
     const band = el("div", "crossing " + info.danger.toLowerCase());
     band.append(el("b", "", label), el("span", "", info.danger + " risk"));
-    if (info.incidents) band.append(el("span", "", plural(info.incidents, "accident") + " here"));
+    if (info.incidents) band.append(el("span", "", plural(info.incidents, info.atGrade ? "pedestrian accident" : "accident") + " here"));
     lines.push(band);
-    if (info.rail && w.road[i]) lines.push(el("div", "dim", "Barriers close for passing trains at this level crossing."));
+    if (info.atGrade) {
+      const state = ["Gates open", "Stop · Train approaching", "Stop · Train passing"][info.gate];
+      const crashes = plural(info.trainCars, "vehicle collision");
+      lines.push(el("div", info.gate ? "warn" : "dim", `${state} · ${crashes} here`));
+      if (info.trainCars) lines.push(el("div", "dim", "Take trains above the road with Elevated rail (^) to avoid collisions."));
+    }
     else if (info.rail && info.activeRail) lines.push(el("div", "dim", "Pedestrians can be struck on active tracks."));
     else if (info.marked) lines.push(el("div", "dim", "The green light is for pedestrians. Crossing while it’s dark is dangerous."));
     else if (info.danger !== "Low") lines.push(el("div", "dim", "A separate footpath can keep walkers away from traffic."));
   }
 
-  function cardForTile(i, pinned, trips, station) {
+  function cardForTile(i, pinned, trips, station, crossing) {
     const w = world();
     const rep = lotReport(w, i);
     const railSite = isRailYard(rep.civic);
@@ -1206,7 +1244,16 @@ export function createUI(app) {
     else if (w.terrain[i] === TERRAIN.WATER) what = "Water";
     else if (w.terrain[i] === TERRAIN.TREE) what = "Tree";
     else what = "Grass";
-    head.append(el("b", "", what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
+    const centre = elevatedAnchor(w, i);
+    const upper = centre >= 0 || w.elevated[i];
+    const ramp = upper && centre < 0 && rampMask(w, i);
+    const upperName = centre >= 0 ? "Elevated station · 3×3" : ramp ? "Elevated rail · Ramp" : "Elevated rail";
+    head.append(el("b", "", upper ? upperName : what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
+    if (upper) {
+      if (w.rail[i] || w.road[i] || w.footpath[i]) head.append(el("div","dim","Below · "+what));
+      railStatus(w, centre >= 0 ? centre : i, lines, pinned, true);
+      if (ramp) lines.push(el("div","dim","Ramp to ground rail · Keep this tile clear."));
+    } else if (w.rail[i] && groundApproach(w, i)) head.append(el("div", "dim", "Ramp to elevated rail"));
     const waste = rep.civic === CIVIC.SANITATION || rep.civic === CIVIC.GARBAGE;
     const site = ty * w.w + tx;
     const canWalk = allowsFootAccess(w, site);
@@ -1222,7 +1269,7 @@ export function createUI(app) {
           lines.push(incidentPanel(w, call, site, pinned));
       }
     }
-    if (!railSite) crossingStatus(w, i, lines);
+    if (!railSite) crossingStatus(w, i, lines, crossing);
     goodsStatus(w, site, rep, head, lines, inspectedGoods);
     if (boulevard) {
       const six = boulevard & SIX;
@@ -1237,7 +1284,7 @@ export function createUI(app) {
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
     const drive = rep.civic === CIVIC.FREIGHT_YARD ? freightDrive(w,site) : null;
     if (railSite) lines.push(yardPanel(app,i,pinned,el,money,plural,()=>updateHover(app.input.hoverInfo()),drive,trips?.[0]));
-    else if (w.rail[i]) railStatus(w, i, lines);
+    else if (w.rail[i]) railStatus(w, i, lines, pinned);
     if (!drive && trips?.length) {
       const run = trips[0];
       const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
@@ -1740,6 +1787,8 @@ export function createUI(app) {
     }
     // A delivery can depart or park between ticks, including on a pinned road.
     const tile = info?.tile;
+    const crossing = tile != null && w.rail[tile] && w.road[tile]
+      ? crossingInfo(w, tile, (app.acc || 0) * app.speed / KNOBS.MONTH_SECONDS) : null;
     const trips = tile != null ? app.renderer?.tripsAt?.(w.civic[tile] ? civicAnchorOf(w,tile) : anchorOf(w,tile)) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length].join("/")).join(",");
     // Show the exact crossing in the inspected walk before the next
@@ -1747,7 +1796,7 @@ export function createUI(app) {
     const person = info?.citizen != null && w.byId.get(info.citizen);
     const justSeen = !!person && passesTree(w, person, (app.acc || 0) * app.speed);
     const dispatchKey = run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}` : "";
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}`;
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;
@@ -1757,6 +1806,7 @@ export function createUI(app) {
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
     // Keep focus on the pinned action through monthly updates.
     const actionSelector = document.activeElement?.classList?.contains("aid-jump") ? ".aid-jump"
+      : document.activeElement?.classList?.contains("rail-manage") ? ".rail-manage"
       : document.activeElement?.parentElement?.classList?.contains("market-pen") ? "summary"
       : info?.citizen != null ? ".btnrow button" : ".rail-panel button";
     const activeAction = samePin
@@ -1776,7 +1826,7 @@ export function createUI(app) {
       return;
     }
     const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target, justSeen)
-      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station);
+      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station, crossing);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
@@ -1906,7 +1956,7 @@ export function createUI(app) {
     const works = el("details", "guide");
     works.append(el("summary", "", "Public works · roads, paths, waste & rail"),
       el("h3", "", "Roads and boulevards (5)"),
-      el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Only plain road tiles count."),
+      el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Rail can cross all lanes at right angles. Build either the road or the railway first."),
       el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing, or ${money(KNOBS.COST.road - KNOBS.COST.footpath)} to pave a footpath. Upkeep per road tile and walking times stay the same.`),
       el("p", "", "Vehicles travel faster on clear stretches. Cars can pass on the inside while trucks keep to the outside. Inspect any tile for combined commuter traffic and active routes."),
       el("h3", "", "Footpaths (% or Shift+5)"),
@@ -1914,7 +1964,8 @@ export function createUI(app) {
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross rail.`),
       el("h3", "", "Crossing safety"),
       el("p", "", "At marked crossings, a green light tells pedestrians when to cross. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
-      el("p", "", "Inspect a road or rail tile for local danger and accidents. See Census for city totals and News for fatal accidents and hit-and-runs."),
+      el("p", "", `At a level crossing, gates close for passing trains. An impatient driver can run a gate and collide with a train, blocking the road briefly. Clearance costs ${money(CLEARANCE_COST)}. Elevated rail carries trains over traffic without gates.`),
+      el("p", "", "Inspect a crossing to see gate signals and local accidents. Census counts train–vehicle collisions separately from pedestrian accidents."),
       el("h3", "", "Meat markets"),
       el("p", "", `Place the 3×3 butcher’s shop (4) beside a road for ${money(KNOBS.COST.market)}. It opens as trade grows. Before placing, press H to choose Light (stages 1–4) or Heavy (4–6). Heavy growth unlocks in Chapter 5.`),
       el("p", "", `The 9×9 Grand meat market (&) costs ${money(KNOBS.COST.largeMarket)} and needs a road. It opens at stage 4 and is always Heavy. It holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts and has ${KNOBS.LARGE_MARKET_SCALE}× the pen space of a 3×3 market at the same stage.`),
@@ -1948,11 +1999,17 @@ export function createUI(app) {
       el("p", "", `Shops get first priority. Both fleets export surplus through a commercial rail yard. Warehouse trucks also use the outside road. Use the buttons below the minimap to find both exits. A pale sign means a missing link. One working rail export yard adds ${f2(KNOBS.RAIL_MARKET)} industrial demand. Actual shipments add more.`));
     works.append(el("h3", "", "Steam trains (7 and 8)"),
       el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. Give each platform a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check the line and walking access.`));
+    works.append(el("h3", "", "Elevated rail (^) and station (*)"),
+      el("p", "", `Drag elevated rail (Shift+6) for ${money(KNOBS.COST.elevatedRail)} a tile, above roads, footpaths, water or plain track. A railway passing underneath stays separate. For an automatic ramp, meet two straight ends on clear land, one elevated and one at ground level.`),
+      el("p", "", `For a ${money(KNOBS.COST.elevatedStation)} passenger stop, select Elevated station (Shift+8). Click the middle of three straight elevated tracks. The 3×3 station needs land and space for two opposite corner stairs. The concrete slab allows a street, footpath or plain rail through the middle, even after you build the station.`),
+      el("p", "", `Place a road or footpath within ${KNOBS.ROAD_REACH} tiles of the platform edge. Connect two stops to start service. The minimap shows raised track in teal and its stations in gold.`),
+      el("p", "", "Bulldoze removes the elevated station first, leaving the track. Remove the upper track before clearing anything below."));
     works.append(el("h3", "", "Rail yards and passenger stations"),
       el("p", "", `Each 7×9 site costs ${money(KNOBS.COST.railYard)}. Rail yard and Commercial rail yard offer the same fleet controls. Passenger station adds a central stop where riders can board and alight. Give them a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`),
       el("p", "", "Build on open ground or over straight track. The site aligns with nearby rails. For through service, connect the middle of both short ends."),
       el("p", "", "At a Commercial rail yard, lay plain road beside tiles 3 and 7 on the highlighted long side. Connect both gates to the delivery network. Keep bridges, crossings and tunnels clear of both gates. Connect the track to Outside rail. Inspect the yard for gate coordinates and export status."),
-      el("p", "", `Inspect any tile of the site to buy a locomotive with one passenger car for ${money(KNOBS.COST.train)} or add a car to a train for ${money(KNOBS.COST.railCar)}. A longer line has room for more trains. If you shorten it, the yard stores the extras until they fit again. Demolishing a yard removes its purchases.`));
+      el("p", "", `Pin a yard or choose Manage trains from a connected line. Buy train adds a locomotive with one car for ${money(KNOBS.COST.train)}. Add car couples one car to the chosen train for ${money(KNOBS.COST.railCar)}.`),
+      el("p", "", `A line can schedule up to ${KNOBS.MAX_TRAINS} trains with up to ${KNOBS.MAX_COACHES} cars each. Short lines alternate departures. Longer straight runs let trains travel together. The yard stores surplus cars until they fit. Demolishing a yard removes its purchases.`));
     body.append(works);
     body.append(el("p", "note", "Expand a topic for the rules and this month’s figures."));
     const groups = new Map();
@@ -2047,7 +2104,7 @@ export function createUI(app) {
     const led = el("table", "ledger");
     const lr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); led.append(r); };
     const hr = el("tr", "h"); hr.append(el("td", "", "Treasury"), el("td", "num", money(w.cash))); led.append(hr);
-    for (const [k, v] of Object.entries(w.ledger)) lr(k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
+    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "train crash clearance" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
     history.append(led);
     body.append(history);
     if (w.ledger.cheat) history.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));
@@ -2152,6 +2209,11 @@ export function createUI(app) {
       tr("industrial demand from trade", f2(goods.demand));
     }
     const safety = w.safety;
+    if (safety.trainCars || c.railTiles) {
+      heading("Level crossings · since founding");
+      tr("train–vehicle collisions", (safety.trainCars || 0).toLocaleString());
+      if (w.ledger.clearance) tr("clearance costs", money(-w.ledger.clearance));
+    }
     heading("Pedestrian safety · since founding");
     tr("road accidents", safety.road.toLocaleString());
     tr("rail accidents", safety.rail.toLocaleString());
@@ -2263,7 +2325,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (brush === "garbage" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

@@ -59,6 +59,7 @@ import { shadow, billboardShadow } from "./shadow.js"; // what a solid puts on t
 import { roadSprite, bridgeSprite, allRoads } from "./roads.js";
 import { pedestrianPath } from "./crossings.js";
 import { wallSprite, tunnelSprite, allWalls } from "./walls.js";
+import { elevatedStation, elevatedTrack } from "./elevated.js";
 import { railSprite, railBridgeSprite, stationSprite, crossingSprite, allRail } from "./rail.js";
 import { GRASS, meadowSprite, footpathSprite, CHALK, RUBBLE, WATER_TILE, KERB, GROVES, TREE_LIST, ZOTS, PLAZA, CURSOR, GHOST, waterTint, WATER_FRAMES, allTerrain } from "./terrain.js";
 import { citizenSprite, portraitSprite, TENT, HAT, MEETING, SACKS, allCitizens } from "./citizens.js";
@@ -149,6 +150,7 @@ export const art = Object.freeze({
   bridge: bridgeSprite,
   wall: wallSprite,
   tunnel: tunnelSprite,
+  elevatedStation, elevatedTrack,
   rail: railSprite,
   railBridge: railBridgeSprite,
   station: stationSprite,

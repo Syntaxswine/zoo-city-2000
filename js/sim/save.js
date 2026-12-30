@@ -12,6 +12,7 @@ import { POLICIES } from './governance.js';
 // id maps. Paths are re-derived BEFORE the first tick so a loaded city and
 // the straight run see the same traffic — the save/load hash invariant.
 
+import { validateElevated } from "./elevated.js";
 import { createWorld, jobsOf, LARGE_SIDE, TERRAIN, isRailYard, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
@@ -24,7 +25,7 @@ import { refreshLast } from "./tick.js";
 import { migrateLegacyNames } from "./legacy.js";
 import { normalizeUse } from "./use.js";
 
-export const TILE_ARRAYS = Object.freeze(["terrain", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "meat", "big", "theme", "since", "cam", "mansion"]);
+export const TILE_ARRAYS = Object.freeze(["terrain", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "elevated", "meat", "big", "theme", "since", "cam", "mansion"]);
 
 // This expanded shape is the pre-Part-B save shape. stateHash deliberately
 // keeps using it: storage compaction must not redefine simulation identity.
@@ -97,13 +98,13 @@ export function toPlain(world) {
   if (Object.keys(world.names || {}).length) o.names = { ...world.names };
   o.outside=world.outside;
   const safety=world.safety;
-  if (safety.road || safety.rail || Object.keys(safety.waits).length)
-    o.safety={...safety,spots:{...safety.spots},waits:{...safety.waits}};
+  if (safety.road || safety.rail || safety.trainCars || Object.keys(safety.waits).length)
+    o.safety={...safety,spots:{...safety.spots},trainSpots:{...safety.trainSpots},waits:{...safety.waits}};
   if (world.goods.runs.length || Object.keys(world.goods.inventory).length || world.goods.totals.railExports || world.goods.totals.roadExports)
     o.goods=JSON.parse(JSON.stringify(world.goods));
   const yards=Object.entries(world.railYards);
   if (yards.length) o.railYards=Object.fromEntries(yards.map(([i,cars])=>[i,cars.slice()]));
-  for (const k of TILE_ARRAYS) if ((k !== "footpath" && k !== "civicSize" && k !== "mansion") || world[k].some(Boolean)) o[k] = Array.from(world[k]); // an empty footpath, civicSize or mansion layer is left out: the save and the hash of a town without them are unchanged
+  for (const k of TILE_ARRAYS) if ((k !== "elevated" && k !== "footpath" && k !== "civicSize" && k !== "mansion") || world[k].some(Boolean)) o[k] = Array.from(world[k]); // an empty footpath, civicSize or mansion layer is left out: the save and the hash of a town without them are unchanged
   return o;
 }
 
@@ -161,6 +162,7 @@ export function fromPlain(o) {
   world.festivalBonus = o.festivalBonus;
   for (const k of TILE_ARRAYS) if (o[k] && k !== "use") world[k].set(o[k]); // an old save without walls keeps its zeros
   if (!o.rail) world.rail.fill(0);
+  validateElevated(world,o.elevated);
   // An older save has no path layer. Validate new path tiles against
   // the same mutually exclusive land uses as the construction tool.
   if (o.footpath && (o.footpath.length !== world.footpath.length ||

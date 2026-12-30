@@ -17,6 +17,7 @@ import { KNOBS } from "./sim/rules.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
+import { elevatedAxis } from "./sim/elevated.js";
 import { previewDepot } from "./sim/refuse.js";
 import { previewBoulevards, previewCounts } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
@@ -111,7 +112,7 @@ export function createInput(canvas, app) {
         return { kind: "bulldoze", x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
       case "use":
         return { kind: "use", use: state.use, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
-      case "road": case "footpath": case "wall": case "rail": case "camera":
+      case "road": case "footpath": case "wall": case "rail": case "elevatedRail": case "camera":
         return { kind: spec.kind, tiles: roadL(w, d.ax, d.ay, d.bx, d.by, d.shift) };
       default:
         return null;
@@ -134,7 +135,7 @@ export function createInput(canvas, app) {
    * rail) still get nothing, exactly as before, because they have no ghost.
    */
   function hoverOp(tx, ty) {
-    return clickOp(tx, ty) || (GHOST_TOOLS.includes(state.tool) ? previewOp(state.tool, tx, ty) : null);
+    return clickOp(tx, ty) || (state.tool === "elevatedRail" || GHOST_TOOLS.includes(state.tool) ? previewOp(state.tool, tx, ty) : null);
   }
 
   function previewOp(id, tx, ty) {
@@ -143,7 +144,7 @@ export function createInput(canvas, app) {
     const kind = tool.op.kind;
     if (PLACE_TOOLS.includes(id)) return placeOp(kind, tx, ty);
     if (kind === "zone") return { kind, zone: tool.op.zone, x0: tx, y0: ty, x1: tx, y1: ty, density: state.density };
-    if (["road", "footpath", "wall", "rail", "camera"].includes(kind)) return { kind, tiles: [idx(world(), tx, ty)] };
+    if (["road", "footpath", "wall", "rail", "elevatedRail", "camera"].includes(kind)) return { kind, tiles: [idx(world(), tx, ty)] };
     return { kind, x0: tx, y0: ty, x1: tx, y1: ty };
   }
 
@@ -167,6 +168,12 @@ export function createInput(canvas, app) {
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (!n && op.kind === "tree") return `${name}: Drag over open grass to plant.`;
     if (!n) return `${name}: nothing to do`;
+    if (op.kind === "elevatedStation")
+      return `${name}: 3×3 · §${plan.cost.toLocaleString()} · Road or footpath within ${KNOBS.ROAD_REACH} tiles`;
+    if (op.kind === "elevatedRail") {
+      const skipped = op.tiles.length - n;
+      return `${name}: ${n} tile${n === 1 ? "" : "s"} · §${plan.cost.toLocaleString()}${skipped ? ` · ${skipped} skipped` : ""}`;
+    }
     if (op.kind === "market" || op.kind === "largeMarket") {
       const side = CIVIC_SIDE[op.kind];
       const form = op.kind === "largeMarket" ? `Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space` : op.density === 1 ? "Light (H)" : "Heavy (H)";
@@ -222,7 +229,13 @@ export function createInput(canvas, app) {
         : previewDepot(w, op.tx, op.ty) ? "Road to dump available" : "No road route to dump";
       return `${cost} · ${route}`;
     }
-    const bridges = plan.tiles.filter((t) => t.what === "bridge").length;
+    if (op.kind === "bulldoze" && plan.tiles.every(t => t.what === "elevated station" || t.what === "elevated rail")) {
+      const station = plan.tiles.some(t => t.what === "elevated station");
+      const track = plan.tiles.some(t => t.what === "elevated rail");
+      const layer = !station ? "Elevated rail" : track ? "Elevated stations and rail" : "Elevated station · Track stays";
+      return `${name}: ${layer} · §${plan.cost.toLocaleString()} · Ground stays`;
+    }
+    const bridges = plan.tiles.filter((t) => t.what === "bridge" || t.what === "rail bridge").length;
     const tunnels = plan.tiles.filter((t) => t.what === "tunnel").length;
     const crossings = plan.tiles.filter((t) => t.what === "crossing").length;
     const extra = bridges ? ` (${bridges} bridge)` : tunnels ? ` (${tunnels} tunnel${tunnels === 1 ? "" : "s"})` : crossings ? ` (${crossings} level crossing${crossings === 1 ? "" : "s"})` : "";
@@ -261,9 +274,10 @@ export function createInput(canvas, app) {
     if (!tool) return { text: "", refused: false };
     if (tool.op.kind === "inspect") return { text: `${tool.label}: ${tool.hint}`, refused: false };
     const tile = state.hover || state.lastHover;
-    if (!tile && (id === "market" || id === "largeMarket")) {
+    if (!tile && (id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
-      return { text: `${tool.label}: ${reason || `§${KNOBS.COST[id]} · ${tool.hint}`}`, refused: !!reason };
+      const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
+      return { text: `${tool.label}: ${reason || `${price} · ${tool.hint}`}`, refused: !!reason };
     }
     if (!tile) return { text: `${tool.label}: point at the map for its cost`, refused: false };
     const op = previewOp(id, tile[0], tile[1]);
@@ -346,7 +360,7 @@ export function createInput(canvas, app) {
     if (state.drag) {
       // The pointer can move many times inside a single tile. A linear preview
       // changes only at a tile boundary, on Shift, or when the city refreshes.
-      if ((state.tool === "road" || state.tool === "footpath") && tile && state.drag.bx === tile[0] && state.drag.by === tile[1] &&
+      if ((state.tool === "road" || state.tool === "footpath" || state.tool === "elevatedRail") && tile && state.drag.bx === tile[0] && state.drag.by === tile[1] &&
           state.drag.shift === e.shiftKey) return;
       state.drag.shift = e.shiftKey;
       if (tile) { state.drag.bx = tile[0]; state.drag.by = tile[1]; }
@@ -357,7 +371,7 @@ export function createInput(canvas, app) {
         state.drag.by = Math.max(0, Math.min(w.h - 1, state.drag.by));
       }
       refreshCost();
-    } else if (changed || GHOST_TOOLS.includes(state.tool)) refreshCost();
+    } else if (changed || GHOST_TOOLS.includes(state.tool) && (state.tool !== "elevatedStation" || !state.cost)) refreshCost();
   }
 
   function onUp(e) {
@@ -583,10 +597,11 @@ export function createInput(canvas, app) {
     const h = { tx: -1, ty: -1, pinned: false, pinnedCitizen: state.pinnedCitizen, drag: null, ghost: null };
     if (state.pinned != null) { h.tx = state.pinned % w.w; h.ty = (state.pinned / w.w) | 0; h.pinned = true; }
     else if (state.hover) { h.tx = state.hover[0]; h.ty = state.hover[1]; }
-    if (state.drag && state.cost) {
+    if ((state.drag || state.tool === "elevatedRail" && state.mouse.inside) && state.cost) {
       h.drag = { tiles: state.cost.tiles, refused: state.cost.refused };
       if (state.cost.boulevards) h.drag.boulevards = state.cost.boulevards;
       if (state.tool==="footpath") h.drag.path=true;
+      if (state.tool==="elevatedRail") h.drag.elevated=true;
     }
     if (!state.drag && state.hover && GHOST_TOOLS.includes(state.tool) && state.mouse.inside) {
       const [tx, ty] = state.hover;
@@ -594,6 +609,13 @@ export function createInput(canvas, app) {
       // drew a 1×1 diamond under a 2×2 Library and a 3×3 University (session 17, found in session 18).
       const size = CIVIC_SIDE[state.tool] || 1;
       const ok = !!state.cost && !state.cost.refused && state.cost.tiles.length > 0;
+      // An elevated platform is placed on its middle rail. The renderer
+      // needs the north corner, even for refused previews at the map edge.
+      if (state.tool === "elevatedStation") {
+        const axis = elevatedAxis(w,idx(w,tx,ty)) || "ns";
+        h.ghost = { tx:tx-1, ty:ty-1, w:3, h:3, ok, elevated:true, axis, sprite:app.art.elevatedStation(axis) };
+        return h;
+      }
       // The camera gets the ghost DIAMOND and the cost, and no translucent
       // standing sprite: the owner looked at both and the diamond reads fine
       // on a street, where a 5-px mast at 0.55 alpha over asphalt does not.

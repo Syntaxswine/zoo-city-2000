@@ -1,10 +1,48 @@
 // Stage the exact incident on the tile and clock picked by the simulation.
 // A survivor gets back up. The cart and grief rules belong to the next tick.
-import { crossingPlan } from "./sim/crossings.js";
+import { crossingPlan, activeTrainCrashes, CLEARANCE_TIME } from "./sim/crossings.js";
 import { MONTH } from "./sim/signals.js";
 import { crossingImpact } from "./art/crossings.js";
+import { railImpact } from "./art/rail-impact.js";
+import { trainSteam } from "./art/trains.js";
 import { HEADINGS, motorcar, carPaint, roadPatch } from "./art/motorcars.js";
 import { viewTile } from "./iso/rotation.js";
+
+// The motor trip is sampled by the simulation even outside the view.
+// Carry its exact direction, speed and lane through the impact. The
+// bonnet slews with the train, then the body rebounds on its springs.
+const soot=Object.freeze({Z:"^","(":"3","*":"2"});
+function strike(items,world,scene,t,turns,s,night) {
+  const {tile,heading,at,car}=scene;
+  const dx=(tile-car.from)%world.w, dy=Math.trunc((tile-car.from)/world.w);
+  const hx=heading%world.w, hy=Math.trunc(heading/world.w);
+  const hit=Math.max(0,t), recoil=1-Math.exp(-hit*6);
+  const yaw=(dx*hy-dy*hx)*recoil*(1.17+.24*Math.sin(hit*10)/(1+hit*4));
+  const angle=Math.atan2(dy,dx)+yaw;
+  const facing=(Math.round(angle*HEADINGS/(2*Math.PI))+HEADINGS+turns*HEADINGS/4)%HEADINGS;
+  const lane=car.inner ? -.18 : .18;
+  const along=(at-car.at+Math.min(t,0))*car.speed-.58*recoil;
+  const x=tile%world.w+along*dx-lane*dy+.56*recoil*hx;
+  const y=Math.floor(tile/world.w)+along*dy+lane*dx+.56*recoil*hy;
+  const [tx,ty]=viewTile(world,x,y,turns);
+  const alpha=Math.min(1,(t+.71)*6,(CLEARANCE_TIME-t)*4);
+  const base={tx,ty,kind:"walker",ambientScale:s,alpha,liftY:0};
+  const liftY=5*Math.abs(Math.sin(hit*12))*Math.exp(-hit*5.5);
+  items.push({...base,sprite:roadPatch(facing,s),alpha:.49*alpha});
+  items.push({...base,sprite:motorcar(car.model,facing,s),tint:carPaint(car.origin,night),liftY});
+  if (t<0) return;
+  if (t<.8) {
+    const [a,b]=viewTile(world,tile%world.w,Math.floor(tile/world.w),turns);
+    items.push({...base,tx:a,ty:b,z:1500,sprite:railImpact(Math.floor(t*20),s),alpha:Math.min(1,(.8-t)*5)});
+  }
+  for (let i=0;i<4;i++) {
+    const age=t-.08-i*.21;
+    if (age<0 || age>=.81) continue;
+    const [u,v]=viewTile(world,x+.21*Math.cos(angle)+age*.16,y+.21*Math.sin(angle),turns);
+    items.push({...base,tx:u,ty:v,z:935,sprite:trainSteam(Math.floor(age*9),s),tint:soot,
+      liftY:5+age*16,alpha:alpha*(.81-age)});
+  }
+}
 
 export function accidentScenes(items,world,range,turns,scale,fraction,night) {
   const scenes=new Map();
@@ -50,5 +88,10 @@ export function accidentScenes(items,world,range,turns,scale,fraction,night) {
   }
   for (const scene of world.incidents||[]) add(scene,(fraction+1)*MONTH-scene.at);
   for (const scene of crossingPlan(world).crashes) add(scene,fraction*MONTH-scene.at);
+  activeTrainCrashes(world,fraction,(scene,t)=>{
+    const x=scene.tile%world.w, y=Math.floor(scene.tile/world.w);
+    if (x<range.x0-2 || x>range.x1+2 || y<range.y0-2 || y>range.y1+2) return;
+    strike(items,world,scene,t,turns,scale,night);
+  });
   return scenes;
 }

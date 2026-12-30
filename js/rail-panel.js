@@ -61,27 +61,28 @@ export function yardPanel(app,i,pinned,el,money,plural,refresh,drive,delivery) {
   const passenger=w.civic[site]===CIVIC.PASSENGER_STATION;
   const panel=el("div","rail-panel");
   const total=running.reduce((a,n)=>a+n,0);
+  const shifts=!reason && net.shifts;
   const banner=el("div","service-state"+(reason?" warn":""));
   banner.append(el("b","",reason ? "No passenger departures" : `Line ${net.line} · ${plural(net.stations.length,"station")}`),
-    el("div","",reason || `${plural(running.length,"train")} in service · ${plural(total,"passenger car")}`));
+    el("div","",reason || `${plural(running.length,"train")} ${shifts ? "scheduled" : "in service"} · ${plural(total,"passenger car")}`));
+  if (shifts) banner.append(el("div","","Trains take turns on this short line. Longer straight runs let them travel together."));
   if (!reason) banner.append(el("div","",info.connections===2 ? "Through track · Both ends connected" : "One end connected · Extend track from the other end for through service."));
   if (passenger) {
     const distance=siteRoadDist(w,info.track);
     const needsRoad=distance>KNOBS.ROAD_REACH;
     const needsStop=!reason && !needsRoad && (net.served != null ? net.served<2
-      : !net.stations.some(j=>j!==info.track && siteRoadDist(w,j)<=KNOBS.ROAD_REACH));
+      : !net.stations.some(j=>j!==info.track && siteRoadDist(w,j%w.rail.length)<=KNOBS.ROAD_REACH));
     const status=needsRoad ? `Boarding unavailable. Give riders a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`
       : needsStop ? "Platform connected. A second stop needs walking access for passenger trips."
       : `${reason ? "Central platform" : "Board and alight here"} · Walk ${plural(distance,"tile")}`;
     banner.append(el("div",needsRoad || needsStop ? "warn" : "",status));
   }
-  panel.append(banner);
-  if (w.civic[site]===CIVIC.FREIGHT_YARD) panel.append(truckGates(w,drive ?? freightDrive(w,site),delivery,el));
+  const gates=w.civic[site]===CIVIC.FREIGHT_YARD && truckGates(w,drive ?? freightDrive(w,site),delivery,el);
   if (!pinned) {
-    panel.append(el("div","dim",`Select this ${passenger ? "station" : "yard"} to buy trains and add cars.`));
+    panel.append(banner,el("div","dim",`Select this ${passenger ? "station" : "yard"} to buy trains and add cars.`));
+    if (gates) panel.append(gates);
     return panel;
   }
-  const notes=new Set();
   function order(train) {
     const buying=train===-1;
     const plan=quoteOrder(info,train);
@@ -94,26 +95,34 @@ export function yardPanel(app,i,pinned,el,money,plural,refresh,drive,delivery) {
     button.disabled=!!warning;
     const label=buying?"Buy train":"Add car";
     button.append(el("span","",label),el("b","",money(plan.cost)));
-    button.setAttribute("aria-label",`${label}${buying?"":" to train "+(train+1)} for ${money(plan.cost)}`);
+    button.setAttribute("aria-label",`${label}${buying?"":" to train "+(train+1)} for ${money(plan.cost)}${warning ? ". "+warning : ""}`);
     button.title=warning || (buying ? "Steam locomotive with one passenger car" : "Couple one passenger car to train "+(train+1));
-    if (warning && !reason) notes.add(warning);
     button.addEventListener("click",()=>{
       if (button.disabled || app.world!==w) return;
       const result=app.doOp({kind:"railOrder",yard:site,train});
       if (result.ok) refresh();
     });
-    return button;
+    return {button,warning:reason ? "" : warning,alternating:plan.shifts};
   }
   const purchase=el("div","rail-purchase");
-  purchase.append(order(-1),el("span","dim","Locomotive + 1 car"));
-  panel.append(purchase);
+  const buy=order(-1);
+  const description="Locomotive + 1 car"+(buy.alternating && !shifts ? " · Trains will take turns" : "");
+  purchase.append(buy.button,el("span",buy.warning?"warn":"dim",buy.warning || description));
+  // Keep the action above long access notes on small screens. When the
+  // line itself is unavailable, explain the missing connection first.
+  if (reason) panel.append(banner,purchase);
+  else panel.append(purchase,banner);
+  if (gates) panel.append(gates);
+  const notes=new Set();
   if (!reason || w.railYards[site]) fleet.forEach(({cars},index)=>{
     const row=el("div","rail-train"), details=el("div","rail-details");
     const n=running[index]||0;
     const title=el("b","",`No. ${index+1} · ${names[index%names.length]}`);
     details.append(title,el("span","",plural(cars,"car")),silhouette(index,Math.min(cars,KNOBS.MAX_COACHES)));
     if (n!==cars) details.append(el("small","",n ? plural(cars-n,"car")+" in storage" : "In storage"));
-    row.append(details,order(index));
+    const add=order(index);
+    if (add.warning && add.warning!==buy.warning) notes.add(add.warning);
+    row.append(details,add.button);
     panel.append(row);
   });
   for (const note of notes) panel.append(el("div","dim rail-note",note));

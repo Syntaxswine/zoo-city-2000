@@ -12,7 +12,7 @@ import { remoteIcon } from "./remote-icons.js";
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
   ["land", "Land & zoning", "Zones, roads & footpaths", ["R", "C", "I", "road", "footpath", "farm", "market", "largeMarket"]],
-  ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
+  ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
   ["safety", "Public safety", "Fire, police & justice", ["fire", "police", "camera", "zoo", "centre"]],
@@ -43,7 +43,9 @@ const PURPOSE = {
   road: `Pave an existing footpath for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
   footpath: "Links homes, shops, parks and platforms. Vehicles stay on roads. No upkeep.",
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
-  rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
+  rail: "Cross water for a bridge or meet roads of any width at right angles for a level crossing. Elevated rail avoids road collisions.",
+  elevatedRail: "Holds trains above traffic without stopping vehicles below. Shift keeps the track straight.",
+  elevatedStation: `Passengers use a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge. Connect two stops to start service.`,
   railYard: fleetPrices,
   freightYard: `Link both road gates and run track to the outside rail marker to export surplus goods. ${fleetPrices}`,
   delivery: `Place between suppliers and shops. One van carries ${KNOBS.DELIVERY_LOAD} goods. §${KNOBS.UPKEEP_DELIVERY}/year.`,
@@ -65,7 +67,7 @@ const PURPOSE = {
 function basePrice(tool) {
   const cost = KNOBS.COST[tool.op.kind === "zone" ? `zone${tool.id}` : tool.id];
   if (cost == null) return "Free";
-  const perTile = ["zone", "road", "footpath", "rail", "wall", "tree", "camera", "bulldoze"].includes(tool.op.kind);
+  const perTile = ["zone", "road", "footpath", "rail", "elevatedRail", "wall", "tree", "camera", "bulldoze"].includes(tool.op.kind);
   return `§${cost.toLocaleString("en-US")}${perTile ? "/tile" : ""}`;
 }
 

@@ -13,10 +13,17 @@ import { SIX, boulevardMap, isMiddle, section, taperMap, taperProgress } from ".
 export function motorGrid(world,exits=new Map()) {
   const {w,h}=world,step=[1,w,-1,-w];
   const allowed = new Uint8Array(w * h);
+  let wide;
   exits.clear();
   for (let i = 0; i < allowed.length; i++) {
     if (!world.road[i] || world.flooded[i] || world.burning[i] || world.rubble[i]) continue;
     allowed[i] = !world.wall[i] ? 15 : tunnelAxis(world, i) === "ns" ? 10 : 5;
+    // Adjacent strips of a boulevard cross the railway in parallel.
+    // The level crossing itself is never a lateral turn onto the track.
+    if (world.rail[i]) {
+      wide ??= boulevardMap(world);
+      if (wide[i]) allowed[i] &= wide[i]&5 ? 5 : 10;
+    }
   }
   for (let i = 0; i < allowed.length; i++) {
     if (!allowed[i]) continue;

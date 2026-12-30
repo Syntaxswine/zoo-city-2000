@@ -2,6 +2,7 @@
 // the street, v across it. All distances are in the rotated world plane.
 import { groundSprite, grassKey, hash, TILE_ANCHOR } from "./terrain.js";
 import { N, E, S, W, pavementKey, tarmacKey } from "./roads.js";
+import { pavedRail } from "./track-bed.js";
 import { taperProgress } from "../boulevards.js";
 import { keysOf } from "./palette.js";
 
@@ -295,17 +296,18 @@ function surface(side, mask, through, cross, busy, axis, mouth, adjacent) {
 
 // adjacent contains the neighbouring strip codes at a change of width:
 // five bits for N/W, five for S/E, all in the current view.
-export function boulevardSprite(side, mask, through, cross = false, busy = false, mouth = 0, adjacent = 0, taper = null) {
+export function boulevardSprite(side, mask, through, cross = false, busy = false, mouth = 0, adjacent = 0, taper = null, tracks = 0) {
   const axis = side & (E|W) ? N|S : E|W;
   const change = taper ? `-fan-${taper.end}-${taper.drop}-${taper.index}-${taper.length}${taper.toTwo ? "-to2" : ""}` :
     adjacent ? `-to-${adjacent}` : "";
-  const name = `road-${axis}-boulevard-${side}-${mask}-${through}-${+cross}-${mouth}${change}${busy ? "-busy" : ""}`;
+  const name = `road-${axis}-boulevard-${side}-${mask}-${through}-${+cross}-${mouth}${change}${tracks?"-crossing-"+tracks:""}${busy ? "-busy" : ""}`;
   if (!cache.has(name)) {
     const profile = taper && fan(side, taper);
     const plain = surface(side, mask, through, cross, busy, axis, mouth, adjacent);
     const cap = profile && !(through & (axis ^ taper.end)) ? plain : null;
     const draw = profile ? mergeSurface(axis, profile, busy, cap, taper) : plain;
-    const sprite = groundSprite({ name, anchor: TILE_ANCHOR, tags: ["ground", "road", "boulevard"] }, draw);
+    const crossing = (a,b,px,py,s)=>pavedRail(tracks,a,b,px,py) || draw(a,b,px,py,s);
+    const sprite = groundSprite({ name, anchor: TILE_ANCHOR, tags: ["ground", "road", "boulevard"] }, tracks?crossing:draw);
     if (profile) mergeProfiles.set(sprite, profile);
     cache.set(name, sprite);
   }

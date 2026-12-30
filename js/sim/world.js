@@ -144,7 +144,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     civicSize: new Uint8Array(n), // anchor side or encoded part offset (see civicAnchorOf)
     burning: new Uint8Array(n),
     responseSites: [], // derived with the station coverage fields
-    safety: {road:0,rail:0,fled:0,fatal:0,market:0,spots:{},waits:{}},
+    safety: {road:0,rail:0,trainCars:0,trainSpots:{},fled:0,fatal:0,market:0,spots:{},waits:{}},
     aid: {calls:[],dispatched:0,first:0,saved:0,cartFirst:0},
     patients: new Set(), // derived from active calls on load
     responses: [],     // active dispatches, including the trip home
@@ -156,6 +156,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     wall: new Uint8Array(n), // a wall tile; with a road or rail on it, a tunnel (SPEC §6b, sim/reach.js)
     use: new Uint16Array(n), // bitmask: mixed (0), predator/prey, and any combination of 14 species (SPEC §7.8)
     railYards: {}, // rolling stock at each yard anchor (sim/rail-fleet.js)
+    elevated: new Uint8Array(n), // upper tracks, 2 at each 3×3 station centre
     rail: new Uint8Array(n), // 0 none · 1 rail · 2 station (SPEC §7.9); served from road within ROAD_REACH across a walked forecourt
     meat: new Uint16Array(n), // units on hand at a meat hall; Part H supplies the flows
     big: new Uint8Array(n), // a BLOCK (SPEC §3b, sim/blocks.js): 0 a lot of its own · 2 | 3 the anchor of a 2×2 | 3×3 · PART | dx | dy << 2 a part pointing at its anchor

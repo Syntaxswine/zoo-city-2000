@@ -75,6 +75,8 @@ export function yearlyFigures(world) {
   for (let i = 0; i < n; i++) {
     if (world.wall[i]) walls++;
     if (world.cam[i]) cams++;
+    if (world.elevated[i]===1) rails++;
+    else if (world.elevated[i]===2) stations++;
     if (world.rail[i] === 1) { rails++; if(world.terrain[i] === TERRAIN.WATER) railBridges++; }
     else if (world.rail[i] === 2) stations++;
     if (world.road[i] === ROAD.ROAD) roads++;

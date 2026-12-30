@@ -11,6 +11,9 @@ import { boulevardMap } from "../boulevards.js";
 export const MONTH=KNOBS.MONTH_SECONDS, CYCLE=4*MONTH, WALK=2.15;
 export const chance=(key,tile,salt)=>(hash01(key,tile,salt)+1)%1;
 export const streetTime=(w,fraction=0)=>(w.tick+fraction)*MONTH;
+// An upper deck has its own layer. It casts a shadow but never closes
+// a road. A station, bridge or tunnel cannot be a level crossing either.
+export const atGrade=(w,i)=>w.rail[i]===1 && w.road[i]===ROAD.ROAD && !w.wall[i];
 
 export function marked(w,i) {
   if (w.road[i]!==ROAD.ROAD || w.rail[i] || w.wall[i] || w.flooded[i] || w.burning[i]) return false;
@@ -34,7 +37,7 @@ function forecast(w) {
   let o=forecasts.get(w);
   if (o && o.tick===w.tick && o.revision===w._roadRevision && o.edits===w.log.length &&
       o.state===w.infrastructure) return o;
-  const graph=railNetwork(w), active=new Set(), frames=[];
+  const graph=railNetwork(w), active=new Set(), frames=[], arrivals=[];
   const trains=[];
   for (const net of graph.lines) if (net.running?.length) {
     let crossing=false;
@@ -44,18 +47,36 @@ function forecast(w) {
     }
     if (crossing) trains.push(...timetable(w,net));
   }
-  for (const engine of trains) engine.seek(streetTime(w));
-  if (trains.length) for (let k=0;k<=HZ*(MONTH+2);k++) {
-    const closed=new Set(), occupied=new Set();
+  // Include one frame of history so a leading wheel reaching a road
+  // on the stroke of a new month can be distinguished from a coach.
+  const first=w.tick ? -1 : 0;
+  let prev;
+  for (const engine of trains) engine.seek(streetTime(w)+first/HZ);
+  if (trains.length) for (let k=first;k<=HZ*(MONTH+2);k++) {
+    const closed=new Set(), occupied=new Set(), headings=k>=0 && k<HZ*MONTH ? new Map() : null;
     for (const engine of trains) {
-      engine.reserve(closed,occupied);
+      engine.reserve(closed,occupied,headings);
       engine.advance(1/HZ);
     }
-    frames.push({closed,occupied});
+    // Record one encounter with the leading end, never a fresh roll
+    // against each coach. Both the bell and the physical overlap must be
+    // on this train's timetable. The clock is independent of drawing.
+    if (prev && headings) for (const tile of occupied) {
+      if (atGrade(w,tile) && prev.closed.has(tile) && !prev.occupied.has(tile))
+        arrivals.push({tile,at:k/HZ,heading:headings.get(tile)});
+    }
+    prev={closed,occupied};
+    if (k>=0) frames.push(prev);
   }
-  o={tick:w.tick,revision:w._roadRevision,edits:w.log.length,state:w.infrastructure,active,frames};
+  o={tick:w.tick,revision:w._roadRevision,edits:w.log.length,state:w.infrastructure,active,frames,arrivals};
   forecasts.set(w,o);
   return o;
+}
+export function trainArrivals(w) {
+  // Avoid a network build on the common maps with a starter spur only.
+  for (let i=w.rail.indexOf(1);i>=0;i=w.rail.indexOf(1,i+1))
+    if (atGrade(w,i)) return forecast(w).arrivals;
+  return [];
 }
 export function operatingTrack(w,i) {
   return !!w.rail[i] && forecast(w).active.has(i);

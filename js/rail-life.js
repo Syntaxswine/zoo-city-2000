@@ -1,5 +1,6 @@
 // Stock lives at the yards. Only movement, steam and signal phases live
 // here. The timetable stays independent of commute costs and the sim RNG.
+import { deckHeight, elevatedAnchor, rampMask, downhillStep } from "./sim/elevated.js";
 import { locate, timetable } from "./sim/train-clock.js";
 import { railNetwork, yardInfo, GAP, R, LEAD, ARC } from "./sim/rail-fleet.js";
 import { TERRAIN, isRailYard, civicTiles } from "./sim/world.js";
@@ -10,6 +11,7 @@ import { trainSprite, trainTint, trainSteam, HEADINGS, STACK } from "./art/train
 import { viewTile, viewVector } from "./iso/rotation.js";
 import { Z_BUILDING } from "./iso/painter.js";
 
+export const ELEVATED_ORDER=1510;
 const TAU = 2 * Math.PI;
 const mod = (n, d) => (n % d + d) % d;
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -17,7 +19,8 @@ const clamp = x => Math.max(0, Math.min(1, x));
 function point(world, path, s, reverse) {
   if (path.loop) s = mod(s, path.length);
   const ix = locate(path,s), segment = path.pieces[ix];
-  const { i, ax, ay, bx, by, bend } = segment;
+  const { i:node, ax, ay, bx, by, bend } = segment;
+  const n=world.rail.length, i=node%n, raised=node>=n;
   const t = s - segment.start;
   let u = t - .5, v = 0, cx = ax, cy = ay;
   if (bend && t > LEAD) {
@@ -30,15 +33,17 @@ function point(world, path, s, reverse) {
   }
   const tx = i % world.w + ax*u + bx*v, ty = Math.floor(i/world.w) + ay*u + by*v;
   const heading = mod(Math.round(Math.atan2(cy,cx)*HEADINGS/TAU) + (reverse ? HEADINGS/2 : 0), HEADINGS);
-  const deck = j => world.terrain[j] === TERRAIN.WATER ? DECK_TOP : 0;
-  let liftY = deck(i);
+  const deck = j => j>=n ? deckHeight : world.terrain[j]===TERRAIN.WATER ? DECK_TOP : 0;
+  let liftY=deck(node);
+  const slope=raised && rampMask(world,i);
+  if (slope) liftY=deckHeight*clamp(downhillStep(world,slope)===ax+ay*world.w ? 1-t : t);
   const left = (bend ? 2*LEAD+ARC : 1)-t;
   if (t < .32 || left < .32) {
     const j = ix + (t < .32 ? -1 : 1);
     const neighbor = path.pieces[path.loop ? mod(j,path.pieces.length) : j]?.i;
-    if (neighbor != null) liftY += (deck(neighbor)-liftY) * .5 * (1-Math.min(t,left)/.32);
+    if (neighbor != null && (neighbor>=n)===raised && !slope) liftY += (deck(neighbor)-liftY) * .5 * (1-Math.min(t,left)/.32);
   }
-  return { tx, ty, i, liftY, heading };
+  return { tx, ty, i, liftY, heading, raised };
 }
 
 function service(world,motion) {
@@ -57,10 +62,10 @@ function service(world,motion) {
     while (dt > 1e-9) {
       if (puff <= 1e-9) {
         const e = pose(false);
-        if (!world.wall[e.i]) {
+        if (motion.inService && (e.raised || !world.wall[e.i])) {
           const a = e.heading * TAU / HEADINGS;
           clouds.push({ tx:e.tx+Math.cos(a)*STACK.x/16, ty:e.ty+Math.sin(a)*STACK.x/16,
-            height:e.liftY+STACK.h, age:0, rise:18+2.8*Math.sin(beat*2.27), idle:motion.dwell>0 });
+            raised:e.raised, height:e.liftY+STACK.h, age:0, rise:18+2.8*Math.sin(beat*2.27), idle:motion.dwell>0 });
         }
         // Slightly uneven paired beats, thinning to wisps at a standstill.
         puff = motion.dwell > 0 ? .31 : beat%2 ? .051 : .085;
@@ -76,7 +81,7 @@ function service(world,motion) {
 
   return {
     update, pose, reserve:motion.reserve, cars:motion.cars, index:motion.index,
-    get steam(){return clouds;}, get step(){return motion.step;},
+    get inService(){return motion.inService;}, get steam(){return clouds;}, get step(){return motion.step;},
     get at(){return motion.at;}, get next(){return motion.next;}
   };
 }
@@ -85,9 +90,11 @@ export function createRailLife(world) {
   const {w,h} = world, n = w*h;
   const rail = new Uint8Array(n), seen = new Uint8Array(n);
   const accessible = new Set(), closed = new Set(), passing = new Set();
-  let graph, active=[], previous=new Map(), totals, yardStamp;
+  let graph, active=[], previous=new Map(), totals, yardStamp, roadRevision;
+  const platforms=new Set();
   function rebuild() {
     graph=railNetwork(world);
+    if (roadRevision!==world._roadRevision) {previous.clear();roadRevision=world._roadRevision;}
     const keep=new Map();
     active=[];
     for (const net of graph.lines) {
@@ -100,10 +107,12 @@ export function createRailLife(world) {
     previous=keep;
   }
   function refresh() {
-    let changed=false, count=0, stamp="";
+    let changed=roadRevision!==world._roadRevision, count=0, stamp="";
     for (let i=0;i<n;i++) {
       if (world.rail[i]===2) count++;
-      const value=world.burning[i] || world.flooded[i] ? 0 : world.rail[i];
+      if (world.elevated[i]===2) count++;
+      const value=(world.burning[i] || world.flooded[i] ? 0 : world.rail[i]) |
+        (world.elevated[i]<<2) | (world.elevated[i] && rampMask(world,i)?16:0);
       if (rail[i]!==value) { changed=true; rail[i]=value; }
       if (isRailYard(world.civic[i])) {
         const shut=civicTiles(world,i).some(t=>world.flooded[t] || world.burning[t] || world.rubble[t]);
@@ -116,7 +125,7 @@ export function createRailLife(world) {
     for (const net of graph.lines) {
       net.served = 0;
       if (net.line) { activeStations += net.stations.length; lines++; }
-      for (const i of net.stations) if (siteRoadDist(world,i,seen) <= KNOBS.ROAD_REACH) {
+      for (const i of net.stations) if (siteRoadDist(world,i%n,seen) <= KNOBS.ROAD_REACH) {
         net.served++;
         accessible.add(i);
       }
@@ -124,14 +133,16 @@ export function createRailLife(world) {
     totals = { trains:active.length, cars:active.reduce((sum,tr)=>sum+tr.cars,0), lines, stations:count, served:accessible.size, activeStations };
     update(0);
   }
-  function info(i) {
-    if (!world.rail[i]) return null;
-    const net = graph.links[i], tr = net?.trains?.[0];
+  function info(i,raised=false) {
+    const layer=raised?world.elevated:world.rail;
+    if (!layer[i]) return null;
+    const node=raised?i+n:i;
+    const net=graph.links[node], tr=net?.trains?.find(t=>t.inService);
     const status = !net ? "closed" : !tr ? net.stations.length ? "isolated" : "track"
       : tr.at == null ? "running" : "boarding";
     return { line:net?.line ?? null, trains:net?.trains?.length || 0, cars:net?.running?.reduce((a,b)=>a+b,0) || 0, stations:net?.stations.length ?? 0,
-      served:net?.served ?? 0, active:!!tr, station:world.rail[i]===2, accessible:accessible.has(i),
-      status, at:tr?.at ?? null, next:tr?.next ?? null };
+      served:net?.served ?? 0, active:!!tr, station:layer[i]===2, accessible:accessible.has(node),
+      status, at:tr?.at!=null?tr.at%n:null, next:tr?.next!=null?tr.next%n:null };
   }
   function update(dt,at) {
     closed.clear();
@@ -142,6 +153,16 @@ export function createRailLife(world) {
   }
 
   function platformDepth(item, p, turns) {
+    if (p.raised) {
+      const center=elevatedAnchor(world,p.i);
+      if (center>=0) {
+        const anchor=viewTile(world,center%w,Math.floor(center/w),turns);
+        item.keyAt=anchor;
+        item.z=ELEVATED_ORDER+4+(item.tx+item.ty-anchor[0]-anchor[1])*.5;
+        platforms.add(center);
+      } else item.z=1250+Math.round(32*(p.liftY ?? deckHeight));
+      return;
+    }
     // Pass between the two workshops. The rail tiles themselves stay in
     // the normal graph for routing, crossing protection and smoke.
     const site=graph.yardRails.get(p.i);
@@ -179,10 +200,11 @@ export function createRailLife(world) {
   }
 
   function append(items, range, scale, night, shadows, turns = 0) {
-    passing.clear();
+    passing.clear(); platforms.clear();
     const onScreen = ({tx,ty}) => tx >= range.x0-2 && tx <= range.x1+2 && ty >= range.y0-2 && ty <= range.y1+2;
     const offset = (turns & 3) * HEADINGS / 4;
     for (const tr of active) {
+      if (!tr.inService) continue;
       for (let coach=tr.cars;coach>=0;coach--) {
         const p = tr.pose(coach);
         if (!onScreen(p)) continue;
@@ -202,14 +224,15 @@ export function createRailLife(world) {
         const puff={ tx, ty, ambientScale:scale, kind:"walker",
           sprite:trainSteam(Math.floor(t*7),scale), liftY:c.height+t*c.rise, alpha:(c.idle ? .71 : .55)*fade };
         const i=Math.round(c.ty)*w+Math.round(c.tx);
-        if (graph.yardRails.has(i)) platformDepth(puff,{i},turns);
+        if (c.raised) puff.z=2700;
+        else if (graph.yardRails.has(i)) platformDepth(puff,{i},turns);
         items.push(puff);
       }
     }
   }
   refresh();
   return { refresh, update, append, info, yard:i=>yardInfo(world,i,graph),
-    yards:()=>graph.yards, passing:site=>passing.has(site),
+    yards:()=>graph.yards, passing:site=>passing.has(site), onPlatform:i=>platforms.has(i),
     summary:() => ({...totals}),
     crossing:i => closed.has(i), list:() => active };
 }

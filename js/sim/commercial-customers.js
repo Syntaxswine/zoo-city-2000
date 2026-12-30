@@ -11,7 +11,7 @@ function railCustomers(world) {
   if (prior && prior.epoch === world._commercialEpoch) return prior.values;
   const values = new Float64Array(world.w * world.h);
   cache.set(world, { epoch: world._commercialEpoch, values });
-  if (!world.rail.includes(2)) return values;
+  if (!world.rail.includes(2) && !world.elevated.includes(2)) return values;
   const shops = [];
   for (let i = 0; i < values.length; i++) {
     if (world.zone[i] !== ZONE.C || isPart(world, i)) continue;
