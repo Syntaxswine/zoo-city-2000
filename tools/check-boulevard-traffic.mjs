@@ -165,6 +165,139 @@ for (const axis of [false,true]) for (const drop of [-1,2]) for (const length of
   assert.equal(done.size,3);
 }
 
+// A single continuing strip can sit on either kerb or in the middle.
+// Drop is the number of extra strips to one side, or 0 for a symmetric
+// six-lane road. Try the short three-by-three patch and long sweeps.
+function twoLane(axis,drop,length,branch=false) {
+  const {w,at,address}=district(axis,false);
+  const min=drop===0 ? -1 : Math.min(drop,0), max=drop===0 ? 1 : Math.max(drop,0);
+  const cap=Math.abs(drop)===2 ? 5 : 3;
+  const span=branch || length===cap ? 15 : Math.max(3,2*length);
+  for(let u=18;u<18+span;u++) for(let v=min;v<=max;v++) w.road[at(u,v)]=ROAD.ROAD;
+  if(branch) w.road[at(18+length,max+1)]=ROAD.ROAD;
+  w.citizens.push({home:address(13,ZONE.R),job:address(40,ZONE.C,1)});
+  computeRoadDist(w);
+  return {w,at,min,max};
+}
+for(const axis of [false,true]) for(const drop of [-1,1,-2,2,0]) {
+  const limit=Math.abs(drop)===2 ? 5 : 3;
+  for(let length=1;length<=limit;length++) {
+    const {w,at,min,max}=twoLane(axis,drop,length);
+    const life=createStreetLife(w), map=taperMap(w), done=new Set(), paths=new Set();
+    const taper=map.get(at(18));
+    assert.ok(taper.toTwo);
+    assert.equal(taper.from,2*(max-min+1));
+    assert.equal(taper.length,length);
+    assert.equal(life.list().length,3);
+    for(const car of life.list()) checkRoute(w,car);
+    for(let f=0;f<1550 && done.size<3;f++) {
+      const prev=life.list().map(c=>c.pose);
+      life.update(.05);
+      if(!(f%80)) life.refresh();
+      for(const c of life.list()) {
+        const p=c.pose, q=prev[c.id], t=map.get(c.road.i);
+        if(c.hold && !c.index) done.add(c.id);
+        assert.equal(Math.round(p.tx)+Math.round(p.ty)*w.w,c.road.i);
+        assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101);
+        for(const o of life.list()) if(o.id<c.id)
+          assert.ok(Math.hypot(p.tx-o.pose.tx,p.ty-o.pose.ty)>=.25);
+        if(!t) continue;
+        const u=axis ? p.ty : p.tx, v=(axis ? p.tx : p.ty)-10;
+        const sign=(axis ? p.sin<0 : p.cos>0) ? 1 : -1;
+        const toward=(t.end&6 ? 1 : -1)*(u-Math.round(u));
+        const width=1-taperProgress(t,toward);
+        assert.ok(v>min*width-.19 && v<max*width+.19,"left the painted roadway");
+        assert.ok(Math.abs(axis ? p.sin : p.cos)>.3,"turned sideways at a lane drop");
+        assert.ok(p.cos*q.cos+p.sin*q.sin>.73,"jump in taper heading");
+        if(c.run.freight) {
+          paths.add(sign*t.end);
+          const target=(sign>0 ? max : min)*width+sign*.18;
+          assert.ok(Math.abs(v-target)<.004,"truck left the merging outer lane");
+        }
+      }
+    }
+    assert.equal(paths.size,4);
+    assert.equal(done.size,3);
+  }
+}
+
+// The middle width may last only one tile before the next drop.
+// Even opposing sweeps should not require a turn across the junction.
+for(const axis of [false,true]) for(const side of [-1,1]) for(const extra of [2*side,-side]) {
+  const {w,at,address}=district(axis,false);
+  for(let u=16;u<=34;u++) w.road[at(u,side)]=ROAD.ROAD;
+  for(let u=17;u<=33;u++) w.road[at(u,extra)]=ROAD.ROAD;
+  w.citizens.push({home:address(13,ZONE.R),job:address(40,ZONE.C,1)});
+  computeRoadDist(w);
+  const life=createStreetLife(w), map=taperMap(w), done=new Set();
+  assert.ok(map.get(at(16)).toTwo && !map.get(at(17)).toTwo);
+  for(const c of life.list()) checkRoute(w,c);
+  for(let f=0;f<1500 && done.size<3;f++) {
+    const prev=life.list().map(c=>c.pose);
+    life.update(.05);
+    for(const c of life.list()) {
+      const p=c.pose, q=prev[c.id];
+      if(c.hold && !c.index) done.add(c.id);
+      if(map.has(c.road.i)) assert.ok(Math.abs(axis ? p.sin : p.cos)>.5);
+      assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101);
+      assert.equal(Math.round(p.tx)+Math.round(p.ty)*w.w,c.road.i);
+    }
+  }
+  assert.equal(done.size,3);
+}
+
+// A refuse stop can sit directly on a retreating kerb beside a side
+// street. Service the actual address, with the body inside the curve.
+for(const axis of [false,true]) for(const drop of [-2,0,2]) for(const length of [1,3]) {
+  const {w,at,min,max}=twoLane(axis,drop,length,true);
+  const pickups=[at(18,drop||1),at(25,max),at(32,drop||-1)], tip=at(39);
+  w.infrastructure={refuse:{depots:new Map([[11,{connected:true,gate:at(8),tip,pickups}]])}};
+  const life=createStreetLife(w), map=taperMap(w), visits=new Set();
+  let prev;
+  assert.equal(map.get(at(18)).length,length);
+  for(let f=0;f<1800 && visits.size<4;f++) {
+    life.update(.05);
+    if(!(f%75)) life.refresh();
+    const truck=life.list().find(c=>c.round);
+    if(!f) checkRoute(w,truck);
+    const p=truck.pose, t=map.get(truck.road.i);
+    if(prev) assert.ok(Math.hypot(p.tx-prev.tx,p.ty-prev.ty)<.08);
+    prev=p;
+    assert.ok(w.road[Math.round(p.tx)+w.w*Math.round(p.ty)]);
+    if(t) {
+      const u=axis ? p.ty : p.tx, v=(axis ? p.tx : p.ty)-10;
+      const width=1-taperProgress(t,(t.end&6 ? 1 : -1)*(u-Math.round(u)));
+      assert.ok(v>=min*width-.19 && v<=max*width+.19);
+    }
+    if(truck.hold) visits.add(truck.road.i);
+  }
+  assert.deepEqual(visits,new Set([...pickups,tip]));
+}
+
+// A flooded strip breaks route planning in the middle of a bend.
+// The remaining dry roads still need to follow the pavement visually.
+for (const axis of [false,true]) {
+  const {w,at}=twoLane(axis,-2,2);
+  w.flooded[at(20)]=1;
+  const life=createStreetLife(w), previous=new Map(), done=new Set();
+  for(const c of life.list()) checkRoute(w,c);
+  for(let f=0;f<1600 && done.size<3;f++) {
+    life.update(.05);
+    if(f===400) { w.flooded[at(20)]=0; life.refresh(); }
+    for(const c of life.list()) {
+      if(c.hold && !c.index) done.add(c.id);
+      const p=c.pose, q=previous.get(c.id);
+      assert.ok(!w.flooded[c.road.i]);
+      if(q) {
+        assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101);
+        assert.ok(p.cos*q.cos+p.sin*q.sin>.7);
+      }
+      previous.set(c.id,p);
+    }
+  }
+  assert.equal(done.size,3);
+}
+
 // The centre starts at a side junction here. There is no room for a
 // painted sweep, so a passenger must finish passing before the junction.
 {

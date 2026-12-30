@@ -11,10 +11,15 @@ saves each road tile individually. The preview counts new sections of each
 width. Inspect sums commuter traffic across the section and counts each
 active route once.
 
-Where six lanes narrow to four, the outer curb, lane markings and
-through traffic follow the same S-curve over one to three clear tiles
-of the wider road. The opposite curb stays straight. Cross streets and
-freight gates keep the full width of their openings.
+Curbs, lane markings and through traffic follow an S-curve on the wider
+approach. Where six lanes narrow to four or four lanes narrow to two,
+one curb moves inward over one to three clear tiles.
+
+Where six lanes narrow directly to two along the middle strip, both
+curbs move inward over one to three clear tiles. If an outer strip
+continues instead, its curb stays straight and the opposite curb
+sweeps across two strips over one to five clear tiles. Cross streets
+and freight gates keep the full width of their openings.
 
 Traffic keeps right. On long runs passenger cars use one or two inside
 lanes, leaving the outside lane for local turns, deliveries and collections.

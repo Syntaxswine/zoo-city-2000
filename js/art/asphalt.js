@@ -99,13 +99,13 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
       const ew=abs(a)>abs(b) ? !!(mask&(a<0?W:E)) : !(mask&(b<0?N:S));
       const u=vertical ? b : a, v=vertical ? a : b;
       const fan=profile && profile(u,v);
-      // Follow the moving kerb for slab seams, dust and rainwater. The
-      // opposite kerb stays straight across the whole transition.
+      // Follow the actual kerbs for slab seams, dust and rainwater.
+      // A centred merge has a moving pavement on both sides.
       const moving=fan && fan.gap > -3;
       const across=moving ? fan.gap+5 : abs(ew?b:a);
       const along=moving ? fan.run : ew?a:b;
       const edge=v<0 ? outerL : outerR;
-      const inside=fan ? !moving && fan.x > -18 : sides & edge;
+      const inside=fan ? !moving && fan.fixed > 3 : sides & edge;
       const branch=openings & edge;
       const j=((Math.floor(v*8)+64)&127)*samples+((Math.floor(u*8)+64)&127);
       const r=data[i], g=data[i+1], blue=data[i+2];

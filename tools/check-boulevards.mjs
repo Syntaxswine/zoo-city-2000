@@ -1,6 +1,8 @@
 // node tools/check-boulevards.mjs
 import assert from "node:assert/strict";
-import { createWorld, ROAD, TERRAIN } from "../js/sim/world.js";
+import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
+import { createHousehold, placeHousehold } from "../js/sim/citizens.js";
+import { createWalkers } from "../js/walkers.js";
 import { apply, costOf, replay, undo } from "../js/sim/ops.js";
 import { load, save } from "../js/sim/save.js";
 import { KNOBS } from "../js/sim/rules.js";
@@ -224,6 +226,93 @@ for (const ns of [false,true]) for (const sign of [-1,1]) for (const length of [
   assert.deepEqual(taperMap(w),tapers);
 }
 
+// A single strip can continue from either kerb, or down the middle.
+// Extending a blind end changes the pavement while adding no wide tiles.
+for (const ns of [false,true]) for (const width of [2,3]) for (let keep=0;keep<width;keep++) {
+  const w=city(), at=(u,v)=>ns ? v+64*u : u+64*v;
+  const a=12,b=27, low=10, high=low+width-1, y=low+keep;
+  const drop=keep===0 ? (ns ? 2 : 4) : y===high ? (ns ? 8 : 1) : 0;
+  const length=width===3 && drop ? 5 : 3;
+  for(let u=a;u<=b;u++) for(let v=low;v<=high;v++) w.road[at(u,v)]=ROAD.ROAD;
+  assert.equal(taperMap(w).size,0);
+  for (const d of [-1,1]) {
+    const last=d===1 ? b : a, end=ns ? (d===1 ? 4 : 1) : (d===1 ? 2 : 8);
+    const op={kind:"road",tiles:[1,2,3,4].map(n=>at(last+d*n,y))};
+    const plan=costOf(w,op), changes=previewBoulevards(w,plan.tiles);
+    assert.equal(plan.cost,4*KNOBS.COST.road);
+    assert.equal(changes.size,0);
+    const preview=previewLayout(changes);
+    assert.ok(preview.patches.has(op.tiles[0]));
+    for(let k=0;k<length;k++) {
+      const u=last-d*k, t=preview.tapers.get(at(u,low));
+      assert.deepEqual(t,{end,drop,index:k,length,toTwo:true,from:width*2});
+      for(let v=low;v<=high;v++) {
+        assert.equal(preview.tapers.get(at(u,v)),t);
+        assert.ok(preview.patches.has(at(u,v)));
+      }
+      // Both moving kerbs meet the ordinary street exactly, including
+      // the outside sweep across two strips and the fixed opposite kerb.
+      for (const v of [low,high]) for (const along of [-.5,.23,.5]) {
+        const side=(v===low ? -.39 : .39);
+        const pos=followKerb(t,ns ? side : along,ns ? along : side);
+        const expected=side+(y-v)*taperProgress(t,d*along);
+        assert.ok(Math.abs(pos[ns ? 0 : 1]-expected)<1e-8);
+        assert.equal(pos[ns ? 1 : 0],along);
+      }
+      for(let turns=0;turns<4;turns++) {
+        const view=viewTaper(t,turns);
+        assert.equal(view.end,viewMask(end,turns));
+        assert.equal(view.drop,viewMask(drop,turns));
+        assert.equal(view.from,width*2);
+        const side=viewSide(preview.wide[at(u,y)],turns);
+        const road=boulevardSprite(side,15,viewMask(ns ? 5 : 10,turns),false,false,0,0,view);
+        assert.equal(hires(road,2).w,128);
+        if (width===3 && drop) {
+          const four={end:view.end,drop:view.drop,index:k,length};
+          assert.notEqual(road,boulevardSprite(side,15,viewMask(ns ? 5 : 10,turns),false,false,0,0,four));
+        }
+      }
+    }
+    const prior=taperMap(w);
+    assert.ok(apply(w,op).ok);
+    assert.deepEqual(taperMap(w),preview.tapers);
+    assert.deepEqual(taperMap(load(save(w))),preview.tapers);
+    assert.ok(undo(w).ok);
+    assert.deepEqual(taperMap(w),prior);
+    assert.ok(apply(w,op).ok);
+  }
+  // A side road shortens the curve without moving the join itself.
+  assert.ok(apply(w,{kind:"road",tiles:[at(b-1,low-1)]}).ok);
+  assert.equal(taperMap(w).get(at(b,y)).length,1);
+  assert.ok(!taperMap(w).has(at(b-1,high)));
+}
+
+// A three-tile square follows the two-lane street entering it, even
+// at a map edge. Each end has one tile, leaving the centre full width.
+for (const ns of [false,true]) for (const low of [0,61]) for(const keep of [0,1,2]) {
+  const w=city(), at=(u,v)=>ns ? v+64*u : u+64*v;
+  for(let u=0;u<64;u++) w.road[at(u,low+keep)]=ROAD.ROAD;
+  for(let u=3;u<=5;u++) for(let v=low;v<low+3;v++) w.road[at(u,v)]=ROAD.ROAD;
+  const t=taperMap(w);
+  assert.equal(t.size,6);
+  assert.equal(t.get(at(3,low)).end,ns ? 1 : 8);
+  assert.equal(t.get(at(5,low)).end,ns ? 4 : 2);
+  assert.equal(t.get(at(5,low)).length,1);
+  assert.ok(!t.has(at(4,low+1)));
+}
+
+// A single four-lane step between six and two has two different joins.
+for (const sign of [-1,1]) {
+  const w=city(), at=(x,y)=>x+64*y;
+  for (const v of [-1,0,1]) w.road.fill(ROAD.ROAD,at(3,16+v),at(14,16+v));
+  w.road[at(14,16+sign)]=ROAD.ROAD;
+  w.road.fill(ROAD.ROAD,at(14,16),at(24,16));
+  const t=taperMap(w);
+  assert.deepEqual(t.get(at(13,16)),{end:2,drop:sign===1?1:4,index:0,length:3});
+  assert.deepEqual(t.get(at(14,16)),{end:2,drop:sign===1?4:1,index:0,length:1,from:4,toTwo:true});
+  assert.ok(!t.has(at(15,16)));
+}
+
 // Very short widenings must keep the tapers disjoint. A third strip
 // continuing onto a bridge keeps its own open approach.
 for (const length of [3,4,5,6,7]) {
@@ -320,6 +409,40 @@ for (const tee of [false,true]) {
   }
 }
 
+// Both directions on the continuing centre strip should stay on the
+// pavement between tile centres, even on a one-section approach.
+for (const ns of [true,false]) for (const length of [1,3]) {
+  const w=city(), at=(u,v)=>ns ? v+64*u : u+64*v;
+  const family=createHousehold(w,"rabbit",1);
+  placeHousehold(w,family,at(5,13));
+  const c=w.citizens[0];
+  c.born=-240;
+  c.job=at(26,13);
+  w.zone[c.home]=ZONE.R;
+  w.zone[c.job]=ZONE.C;
+  w.tier[c.home]=w.tier[c.job]=1;
+  c.path=Uint16Array.from({length:22},(_,i)=>at(i+5,14));
+  for (const i of c.path) w.road[i]=ROAD.ROAD;
+  for(let u=7;u<=16;u++) w.road[at(u,13)]=w.road[at(u,15)]=ROAD.ROAD;
+  if (length===1) w.road[at(15,12)]=ROAD.ROAD;
+  const t=taperMap(w).get(at(16,14));
+  assert.equal(t.length,length);
+  const walkers=createWalkers(w);
+  walkers.attend(c.id);
+  const seen=[0,0];
+  for(let f=0;f<1400 && seen[1]<12;f++) {
+    walkers.update(.025);
+    const p=walkers.list().find(o=>o.citizen===c.id);
+    if (!p || p.kind!=="commuter") continue;
+    const u=(ns?p.ty:p.tx)-.5, delta=(ns?p.tx:p.ty)-14.5;
+    if (u<16.5-length || u>16.5) continue;
+    const curve=taperProgress(t,u-16);
+    assert.ok(Math.abs(Math.abs(delta)-(1+p.lane-curve))<1e-7);
+    seen[p.leg]++;
+  }
+  assert.ok(seen[0]>10 && seen[1]>10);
+}
+
 // No centre kerbs on either half under rotation. Every resolution comes
 // from the ground recipe so the two tiles register exactly at all zooms.
 for (let turn=0;turn<4;turn++) {
@@ -345,4 +468,4 @@ for (let turn=0;turn<4;turn++) {
     assert.ok(seam>0);
   }
 }
-console.log("Four- and six-lane boulevards passed for drag pricing, edits, saves, junctions, obstructions, lighting and rotated close-ups.");
+console.log("Four- and six-lane boulevards passed for 6→4, 4→2 and 6→2 merges, drag pricing, edits, saves, junctions, obstructions, lighting and rotated close-ups.");

@@ -43,9 +43,9 @@ function centre(code) {
   return 0;
 }
 
-// A single coordinate frame for all three strips. s increases toward
-// the narrow road, x toward the kerb that moves. At the wide end the
-// kerbs are at −21 and +21. At the narrow end they are at −21 and +5.
+// A single coordinate frame for the whole approach. s increases toward
+// the narrow road, x outward toward the moving kerb. If both kerbs move,
+// mirror the same sweep across the original centre line.
 const mergeProfiles = new WeakMap();
 export const mergeProfile = sprite => mergeProfiles.get(sprite);
 const sweeps = new Map();
@@ -53,16 +53,16 @@ const sweeps = new Map();
 // Pixel centres at 4× lie on a 1/32 unit lattice. Measure the moving
 // kerb once along that lattice, so its mortar joints run perpendicular
 // to the tangent and the flags stay evenly spaced on a short S bend.
-function sweep(taper) {
-  const length = taper.length;
-  if (sweeps.has(length)) return sweeps.get(length);
+function sweep(length, span) {
+  const id = length*64 + span;
+  if (sweeps.has(id)) return sweeps.get(id);
   const n = length * 16 * 32;
   const path = [];
   let arc = 0;
   for (let i = 0; i <= n; i++) {
     const tile = Math.min(length - 1, Math.floor(i / 512));
     const t = taperProgress({ length, index: length-1-tile }, i/512-tile-.5);
-    const edge = 21 - 16*t;
+    const edge = -span*t;
     if (i) arc += Math.hypot(1/32, edge - path[i-1].edge);
     path.push({ t, edge, arc });
   }
@@ -70,29 +70,46 @@ function sweep(taper) {
   for (let i = 0; i <= n; i++) {
     const p = path[i];
     p.slope = i && i < n ? (path[i+1].edge - path[i-1].edge)*16 : 0;
-    p.stretch = Math.hypot(1, p.slope);
+    // Limit flare at the tight end of a two-strip, one-tile reverse curve.
+    p.stretch = Math.hypot(1, span === 32 && length === 1 ? .7*p.slope : p.slope);
     p.arc *= pitch;
   }
-  sweeps.set(length, path);
+  sweeps.set(id, path);
   return path;
 }
 
 function fan(side, taper) {
-  const path = sweep(taper);
+  const four = taper.from === 4;
+  const half = four ? 13 : 21;
+  const symmetric = taper.drop === 0;
+  const span = taper.toTwo && !four && !symmetric ? 32 : 16;
+  const path = sweep(taper.length, span);
   const sign = taper.drop & (E|S) ? 1 : -1;
   const toward = taper.end & (E|S) ? 1 : -1;
   const base = (taper.length - taper.index - .5) * 16;
   const offset = centre(side);
   return (u, v) => {
-    const s = base + toward*u, x = sign*(v-offset);
+    const s = base + toward*u;
+    const x = symmetric ? abs(v-offset) : sign*(v-offset);
     const { t, edge, slope, stretch, arc } = path[Math.round(s*32)];
-    const gap = (x - edge)/stretch;
+    const gap = (x - half - edge)/stretch;
     const run = arc + gap*slope;
-    // The two inside lanes on each side feed one lane. Track the
-    // tyres of both streams right up to their common running line.
-    const tyre = Math.min(abs(x+18.88), abs(x+13.12), abs(x+2.88+10.24*t),
-      abs(x-2.88+5.76*t), abs(x-13.12+16*t), abs(x-18.88+16*t));
-    return { s, x, t, gap, run, slope, stretch, tyre };
+    // Distance from the fixed kerb. A folded, symmetric profile never
+    // reaches this edge: both sides use the same moving pavement.
+    const fixed = x + half;
+    const mid = x - (symmetric ? 0 : edge/2);
+    let tyre;
+    if (taper.toTwo) {
+      // All lanes on either side meet the normal street's wheel ruts.
+      // Start with two lanes at 8 ± 2.88, or three at 2.88 and 16 ± 2.88.
+      const wide = 1-t, z = abs(mid) - 2.25*t;
+      tyre = four ? Math.min(abs(z-5.12*wide), abs(z-10.88*wide)) :
+        Math.min(abs(z-2.88*wide), abs(z-13.12*wide), abs(z-18.88*wide));
+    } else {
+      tyre = Math.min(abs(x+18.88), abs(x+13.12), abs(x+2.88+10.24*t),
+        abs(x-2.88+5.76*t), abs(x-13.12+16*t), abs(x-18.88+16*t));
+    }
+    return { s, x, t, mid, fixed, gap, run, slope, stretch, tyre };
   };
 }
 
@@ -124,42 +141,72 @@ function curvedPavement({ gap, run, s, x }, px, py, scale) {
   return Math.floor(slab/4)%3 ? STONE[2] : "O";
 }
 
-function mergeSurface(axis, profile, busy, cap) {
+// Each former lane divider approaches the continuing lane on its
+// own side. Stop the strokes before they touch a wheel track. Taking
+// widths normal to the road keeps steep one-tile merges legible.
+function twoLanePaint(p, taper, busy, dash, ivory) {
+  const { t, mid, slope } = p;
+  const six = taper.from === 6, z = abs(mid);
+  const rate = slope / (six && taper.drop ? 32 : 16);
+  const speed = taper.drop ? slope*.5 : 0;
+  const median = z / Math.hypot(1,speed);
+  // Two fine gold rules join into a single amber stripe, picking up
+  // the ordinary road's length, phase and colour at the narrow end.
+  const spread = Math.min(1, Math.max(0, (.84-t)*4));
+  if (median < .25+.53*spread) {
+    if (median < .26*spread) return ASPH[0];
+    if (spread) return GOLD[3];
+    if (dash < 1) return busy ? GOLD[3] : GOLD[2];
+  }
+  if (t < .78 && dash < (busy ? .92 : 1.65)*(1-.8*t)) {
+    const direction = Math.sign(mid);
+    const inner = Math.hypot(1, speed + direction*5.12*rate);
+    if (abs(z-8+5.12*t) <= .25*inner) return ivory;
+    if (six && t < .72) {
+      const outer = Math.hypot(1, speed + direction*13.12*rate);
+      if (abs(z-16+13.12*t) <= .25*outer) return ivory;
+    }
+  }
+  return null;
+}
+
+function mergeSurface(axis, profile, busy, cap, taper) {
   const ns = axis === (N|S), period = busy ? 4 : 8;
   return (a, b, px, py, scale) => {
     const u = (ns ? b : a) - 8, v = (ns ? a : b) - 8;
     const p = profile(u,v);
     const { s, x, t, gap, run, slope, stretch, tyre } = p;
-    // A short six-lane extension can finish at a cul-de-sac on its
+    // A short boulevard extension can finish at a cul-de-sac on its
     // broad end. Keep the return pavement where there is no approach.
     if (cap && s < 4.2) return cap(a, b, px, py, scale);
-    if (x <= -21) {
+    if (p.fixed <= 0) {
       const drain = scale >= 2 && grate(u + (v < 0 ? 2.8 : -2.8), 5.57 - abs(v), scale);
       return drain || pavementKey(axis, a, b, px, py, scale) || grassKey(px, py);
     }
     if (gap >= 0) return curvedPavement(p, px, py, scale);
-    if (x <= -20.5 || gap > -.48) return ASPH[0];
+    if (p.fixed <= .5 || gap > -.5) return ASPH[0];
 
-    // The gold rule follows the centre of the changing carriageway.
-    // Measure its width across the curve, not along the tile axis.
-    const median = abs(x + 8*t) / Math.hypot(1,slope*.5);
-    if (median < .78) {
-      if (median <= .26) return ASPH[0];
-      return scale > 1 && hash(px, py, 19) < .1 ? GOLD[2] : GOLD[3];
-    }
-
-    // The outer dividers pass through. The inside ones feather down
-    // to shorter dashes as each pair of traffic streams comes together.
     const ivory = scale > 1 && hash(px, py, 33) < .15 ? STONE[3] : IVORY;
     const dash = abs(s%period - period/2);
-    if (dash < (busy ? .92 : 1.65) &&
-        (abs(x+16) <= .25 || abs(x-16+16*t) <= .25*stretch)) return ivory;
-    if (t < .79 && dash < (busy ? .92 : 1.65)*(1-.8*t) &&
-        (abs(x+8+5.12*t) <= .25*Math.hypot(1,slope*.32) ||
-         abs(x-8+10.88*t) <= .25*Math.hypot(1,slope*.68))) return ivory;
+    if (taper.toTwo) {
+      const paint = twoLanePaint(p, taper, busy, dash, ivory);
+      if (paint) return paint;
+    } else {
+      // Six into four keeps the gold pair and the outer dividers.
+      const median = abs(p.mid) / Math.hypot(1,slope*.5);
+      if (median < .78) {
+        if (median <= .26) return ASPH[0];
+        return scale > 1 && hash(px, py, 19) < .1 ? GOLD[2] : GOLD[3];
+      }
+      if (dash < (busy ? .92 : 1.65) &&
+          (abs(x+16) <= .25 || abs(x-16+16*t) <= .25*stretch)) return ivory;
+      if (t < .79 && dash < (busy ? .92 : 1.65)*(1-.8*t) &&
+          (abs(x+8+5.12*t) <= .25*Math.hypot(1,slope*.32) ||
+           abs(x-8+10.88*t) <= .25*Math.hypot(1,slope*.68))) return ivory;
+    }
 
     // Fluted ivory guides tucked just inside the curving gutter.
-    if (t > .05 && t < .95 && gap > -1.06 && gap < -.58 &&
+    if (t > .05 && t < .95 && gap > -1.06 && gap*stretch > -1.84 && gap < -.58 &&
         (run - gap) % 1.85 < .49) return STONE[3];
     if (scale >= 2 && abs(tyre - 1) < .24 && hash(px, py, 76) < .68) return ">";
     return tarmacKey(px, py);
@@ -250,14 +297,14 @@ function surface(side, mask, through, cross, busy, axis, mouth, adjacent) {
 // five bits for N/W, five for S/E, all in the current view.
 export function boulevardSprite(side, mask, through, cross = false, busy = false, mouth = 0, adjacent = 0, taper = null) {
   const axis = side & (E|W) ? N|S : E|W;
-  const change = taper ? `-fan-${taper.end}-${taper.drop}-${taper.index}-${taper.length}` :
+  const change = taper ? `-fan-${taper.end}-${taper.drop}-${taper.index}-${taper.length}${taper.toTwo ? "-to2" : ""}` :
     adjacent ? `-to-${adjacent}` : "";
   const name = `road-${axis}-boulevard-${side}-${mask}-${through}-${+cross}-${mouth}${change}${busy ? "-busy" : ""}`;
   if (!cache.has(name)) {
     const profile = taper && fan(side, taper);
     const plain = surface(side, mask, through, cross, busy, axis, mouth, adjacent);
     const cap = profile && !(through & (axis ^ taper.end)) ? plain : null;
-    const draw = profile ? mergeSurface(axis, profile, busy, cap) : plain;
+    const draw = profile ? mergeSurface(axis, profile, busy, cap, taper) : plain;
     const sprite = groundSprite({ name, anchor: TILE_ANCHOR, tags: ["ground", "road", "boulevard"] }, draw);
     if (profile) mergeProfiles.set(sprite, profile);
     cache.set(name, sprite);

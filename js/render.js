@@ -1086,7 +1086,10 @@ export function createRenderer(canvas, initialWorld, art) {
     const fire = art.overlay("fire", fireFrame);
     const blink = Math.floor(clock * 1.5) & 1;
     const changes=hover?.drag?.boulevards;
-    const plan=changes?.size ? previewLayout(changes) : null;
+    // Extending a single strip can reshape an entire approach without
+    // widening a tile or changing the price label.
+    const layout=changes && previewLayout(changes);
+    const plan=layout?.patches.size ? layout : null;
     const pavement=plan?.wide || G.wide;
     const tapers=plan?.tapers || G.tapers;
     for (let ty = range.y0; ty <= range.y1; ty++) {

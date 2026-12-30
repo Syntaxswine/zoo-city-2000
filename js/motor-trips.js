@@ -5,7 +5,7 @@ import { CLASS } from "./sim/wealth.js";
 import { doorsOf, rides } from "./sim/fields.js";
 import { hash01 } from "./sim/rng.js";
 import { freightDrive } from "./sim/rail-fleet.js";
-import { SIX, isMiddle, section, taperMap, taperProgress } from "./boulevards.js";
+import { SIX, boulevardMap, isMiddle, section, taperMap, taperProgress } from "./boulevards.js";
 
 export const RIGHT = .18;
 
@@ -40,7 +40,7 @@ function purpose(source, dest) {
 
 export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   const n = w.w * w.h, seen = new Uint8Array(n);
-  const tapers = taperMap(w);
+  const layout = boulevardMap(w), tapers = taperMap(w);
   const sites = new Map(), stops = new Map(), sources = new Map();
   const yards = new Map();
   const curb = i => exits.has(i) && !w.rail[i] && !w.wall[i] && w.road[i] === ROAD.ROAD;
@@ -137,7 +137,19 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
         while (i !== target) { i += Math.sign(target-i)*across; out.push(i); }
       }
       const span = axis === 5 ? last%w.w - first%w.w : Math.floor(last/w.w) - Math.floor(first/w.w);
-      if (span) {
+      if (!span && tapers.get(first)?.toTwo && (wide[path[b+1]] & SIX)) {
+        // A single four-lane tile between two and six has no forward
+        // span of its own. Open onto the correct side before the second
+        // sweep, including when the two kerbs drop on opposite sides.
+        const d = step.indexOf(path[b+1]-last);
+        if (first-path[a-1] === step[d] && Math.abs(step[d])!==across) {
+          const lane = section(w,first,side).find(k=>wide[k]===1<<d);
+          if (lane!=null && section(w,path[b+1],wide[path[b+1]]).includes(lane+step[d])) {
+            last = lane;
+            entry = last+step[d];
+          }
+        }
+      } else if (span) {
         const d = (axis === 5 ? 0 : 1) + (span < 0 ? 2 : 0);
         const row = section(w,i,side);
         const centre = express && (side & SIX) && Math.abs(span) >= 8;
@@ -173,7 +185,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   // the nominal width. Compare the geometry, not the cached object.
   function profile(i) {
     const t = tapers.get(i);
-    return t && (t.end | t.drop<<4 | t.index<<8 | t.length<<10);
+    return t && (t.end | t.drop<<4 | t.index<<8 | t.length<<11 | (t.toTwo ? 1<<14 : 0));
   }
   const visitTile = i => wide[i] ? {i, side:wide[i], profile:profile(i)} : {i};
 
@@ -185,7 +197,9 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (!t || !(t.end & (d%2 ? 5 : 10))) return;
     const toward = t.end === 1<<((d+1)%4), last = t.length-1;
     if (t.index !== (toward ? last : 0)) return;
-    let end = start, offset = 0;
+    // A six-lane road that keeps only its far kerb can cross both
+    // transverse boundaries. These edges must all point the same way.
+    let end = start, offset = 0, across = 0;
     for (;; end++) {
       const p = route[end], next = route[end+1];
       if (!next || p.visit || p.pickup || p.unload || !wide[p.i]) return;
@@ -196,10 +210,14 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       if (delta === step[d]) {
         if (offset === last) break;
         offset++;
-      } else if (Math.abs(delta)!==Math.abs(step[(d+1)%4]) || end-start!==offset) return;
+      } else {
+        if (Math.abs(delta)!==Math.abs(step[(d+1)%4]) || (across && delta!==across)) return;
+        if (end-start-offset >= (t.toTwo && t.from===6 && t.drop ? 2 : 1)) return;
+        across = delta;
+      }
     }
     const narrow = wide[route[toward ? end+1 : start-1].i];
-    if (narrow !== 1<<d) return;
+    if (narrow !== (t.toTwo ? 0 : 1<<d)) return;
     const centre = isMiddle(wide[route[toward ? start : end].i]);
     return {start,end,d,t,toward,centre};
   }
@@ -240,6 +258,19 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       start = end;
     }
     for (const bend of bends) curve(route,bend,columns[bend.column].inner);
+    // A doorway or pickup can interrupt the sweep itself. Retain its
+    // original address while following the pavement around its turn.
+    if (tapers.size) for (const p of route) {
+      const t = !p.flow && tapers.get(p.i);
+      if (!t?.toTwo) continue;
+      // Floods can close one strip to traffic. Its painted pavement
+      // still defines where the open portion of this bend continues.
+      const row = section(w,p.i,layout[p.i]);
+      const exit = !t.drop ? row[1] : t.drop&6 ? row[0] : row.at(-1);
+      const ew = !!(t.end&10);
+      p.curb = {t,ew,centre:ew ? Math.floor(exit/w.w) : exit%w.w,
+        along:ew ? p.i%w.w : Math.floor(p.i/w.w)};
+    }
     return route;
   }
 
@@ -256,7 +287,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       const along = u+bias*4*u*(len-u)/(len*len);
       const narrow = taperProgress(t,toward ? along-.5 : .5-along);
       const a = inner ? Math.max(0,Math.min(1,(inner.from+u)/2,(inner.to+1-u)/2)) : 0;
-      const inside = a*a*(3-2*a) * (centre ? narrow : 1);
+      const inside = a*a*(3-2*a) * (t.toTwo ? (centre ? 0 : 1-narrow) : centre ? narrow : 1);
       return shift*(toward ? narrow : 1-narrow) + RIGHT*(1-2*inside);
     }
     const edges = Array.from({length:len+1}, (_,k)=>k);
@@ -264,20 +295,25 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       // Avoid a zero-length edge at the exact corner of four cells.
       // Bias the crossing slightly within the same painted lane.
       for (let k=1;k<len;k++) {
-        const diff = shift*right(k)-.5;
-        if (Math.abs(diff)<.055) bias = diff<0 ? -.14 : .14;
+        const diff = Math.sign(shift)*(right(k)-Math.floor(right(k))-.5);
+        if (Math.abs(diff)<.00001) bias = diff<0 ? -.001 : .001;
       }
-      let low=0, high=len;
-      for (let k=0;k<24;k++) {
-        const u=(low+high)/2;
-        if (shift*right(u)<.5) low=u;
-        else high=u;
+      // One segment on each side of every lateral street-tile edge.
+      // A short double drop can cross two of them in the same row.
+      for (let line=.5;line<Math.abs(shift);line++) {
+        let low=0, high=len;
+        for (let k=0;k<24;k++) {
+          const u=(low+high)/2;
+          if (Math.sign(shift)*right(u)<line) low=u;
+          else high=u;
+        }
+        edges.push(high);
       }
-      edges.splice(Math.floor(high)+1,0,high);
+      edges.sort((a,b)=>a-b);
     }
     for (let k=start;k<=end;k++) {
       const from = edges[k-start], until = edges[k-start+1], mid = (from+until)/2;
-      const count = Math.ceil(16*(until-from)), samples = [];
+      const count = Math.ceil((Math.abs(shift)>1 ? 32 : 16)*(until-from)), samples = [];
       const p = route[k];
       p.i = i+Math.floor(mid)*step[d]+Math.round(right(mid))*step[(d+1)%4];
       p.side = wide[p.i];

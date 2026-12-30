@@ -221,11 +221,16 @@ you'll build. You pay the usual §10 per new tile plus any clearing.
 
 On long stretches, cars use the inside lanes while delivery trucks and
 garbage trucks keep to the outside. Inspect any strip to see combined
-commuter traffic and active routes. Where the third strip ends, drivers
-follow the curved lane markings back into four lanes. Leave three clear
-tiles before the end for the gentlest merge. Close to a junction the
-curve shortens to fit. Bridges, tunnels and level crossings keep their
-own designs. Existing cities pick up the change automatically.
+commuter traffic and active routes.
+
+**Narrow a boulevard** by continuing just one strip for two lanes or
+two adjacent strips for four lanes. To go from six lanes to two,
+continue the middle strip to bring both curbs inward or an outer strip
+to keep that curb straight. Leave three clear tiles on the wider road
+for a gentle curve. Allow five when six lanes merge into two along one
+edge. The curve shortens near junctions. Bridges, tunnels and level
+crossings keep their own designs. Existing cities pick up the change
+automatically.
 
 **Inspect** a dispatching building or a road to see the purpose and
 destination of an active trip. Both ends need accessible streets. Vehicles

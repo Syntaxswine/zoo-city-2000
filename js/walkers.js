@@ -33,7 +33,7 @@ import { doorsOf, edgeRoads } from "./sim/fields.js";
 import { KNOBS } from "./sim/rules.js";
 import { activeVisit, parkRoster } from "./sim/parks.js";
 import { placeVisitor } from "./park-walkers.js";
-import { boulevardMap, taperMap, SIX, followKerb } from "./boulevards.js";
+import { boulevardMap, taperMap, taperProgress, kerbTravel, followKerb } from "./boulevards.js";
 import { art } from "./art/index.js";
 import { BUBBLES_MAX, NEED_REACH, needOf, needsContext } from "./sim/needs.js";
 
@@ -512,7 +512,7 @@ export function createWalkers(initialWorld) {
           w.visit = v;
           w.legs[0].path = v.path;
           w.age = ageOf(c);
-          placeVisitor(world,w,world.tick,kerb);
+          placeVisitor(world,w,world.tick,sidewalkStep);
         }
         continue;
       }
@@ -637,7 +637,7 @@ export function createWalkers(initialWorld) {
         if (!makeRoom(inside || c.id===attended)) continue;
         const w = make("park",c,[{path:v.path}]);
         w.visit = v;
-        placeVisitor(world,w,month,kerb);
+        placeVisitor(world,w,month,sidewalkStep);
         add(w);
       }
     }
@@ -752,18 +752,45 @@ export function createWalkers(initialWorld) {
     w.riding = !!(rd && (rd[w.seg] || rd[w.seg + 1]));
     const a = path[w.seg];
     const b = path[w.seg + 1];
-    const [ax, ay] = kerb(leg, w.seg, w.lane);
-    const [bx, by] = kerb(leg, w.seg + 1, w.lane);
-    w.tx = ax + (bx-ax) * w.t;
-    w.ty = ay + (by-ay) * w.t;
+    const {ax,ay,dx,dy,xt,yt}=sidewalkStep(leg,w.seg,w.lane,w.t);
+    w.tx = ax + dx*xt;
+    w.ty = ay + dy*yt;
     w.facing = a % world.w !== b % world.w ? (b > a ? "se" : "nw") : (b > a ? "sw" : "ne");
     w.frame = 1 + (Math.floor(w.dist * 3) & 1);
+  }
+
+  function sidewalkStep(leg,i,lane,t) {
+    const a=leg.path[i], b=leg.path[i+1];
+    const bends = lane && (world.road[a] || world.road[b]) ? taperMap(world) : null;
+    const ta=bends?.get(a), tb=bends?.get(b);
+    const [ax, ay] = kerb(leg, i, lane, ta);
+    const [bx, by] = kerb(leg, i+1, lane, tb);
+    let xt=t, yt=t;
+    // A chord between tile centres can cut across a tight S bend.
+    // Sample the pavement along the step, leaving street crossings,
+    // doorways and the time spent walking each tile unchanged.
+    const bend=ta || tb;
+    if (bend && (!ta || !tb || ta.end===tb.end)) {
+      const ew=!!(bend.end&10), along=ew ? bx-ax : by-ay;
+      if (Math.abs(along)===1) {
+        const d=bend.end&6 ? along : -along, u=ta ? 0 : -d;
+        const start=taperProgress(bend,u), span=taperProgress(bend,u+d)-start;
+        const width=kerbTravel(bend);
+        const delta=ew ? by-ay : bx-ax;
+        if (span && Math.abs(Math.abs(delta)-width*Math.abs(span))<1e-8) {
+          const fraction=(taperProgress(bend,u+d*t)-start)/span;
+          if (ew) yt=fraction;
+          else xt=fraction;
+        }
+      }
+    }
+    return {ax,ay,dx:bx-ax,dy:by-ay,xt,yt};
   }
 
   // Join sidewalk edges at the vertex shared by both path segments.
   // The offset points to the right of the direction of travel. Reversals
   // meet at the centre, as do doors, train platforms and the ends of a walk.
-  function kerb(leg, index, lane) {
+  function kerb(leg, index, lane, bend) {
     const path = leg.path, tile = path[index];
     const pos = centre(tile);
     if (!world.road[tile] || index === 0 || index === path.length-1 ||
@@ -776,7 +803,7 @@ export function createWalkers(initialWorld) {
     const code=lane && boulevardMap(world)[tile], inward=code&15;
     let x=inward===10 ? -dy*(1+lane) : (inward===2 ? -1 : inward===8 ? 1 : -dy)*lane;
     let y=inward===5 ? dx*(1+lane) : (inward===4 ? -1 : inward===1 ? 1 : dx)*lane;
-    if (code&SIX) [x,y]=followKerb(taperMap(world).get(tile),x,y);
+    if (bend) [x,y]=followKerb(bend,x,y);
     pos[0]+=x;
     pos[1]+=y;
     return pos;
@@ -791,7 +818,7 @@ export function createWalkers(initialWorld) {
     const vp = viewport || { x0: 0, y0: 0, x1: world.w, y1: world.h };
     const month = world.tick + (elapsed || 0)/KNOBS.MONTH_SECONDS;
     for (const w of active) {
-      if (w.kind === "park") { placeVisitor(world,w,month,kerb); continue; }
+      if (w.kind === "park") { placeVisitor(world,w,month,sidewalkStep); continue; }
       if (w.kind === "camper" || w.kind === "penned" || w.kind === "seller") { w.idle += dt; w.frame = w.idle > 1 ? 3 : 0; continue; }
       step(w, w.routine ? walked : dt);
     }

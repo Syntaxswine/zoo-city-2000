@@ -5,7 +5,7 @@ import { hash01 } from "./sim/rng.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { collectionRound, truckBody } from "./collection.js";
 import { motorTrips, RIGHT } from "./motor-trips.js";
-import { boulevardMap, isMiddle, section, taperMap, followKerb } from "./boulevards.js";
+import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
 import { dumpFlues } from "./art/refuse.js";
 import { streetMarker } from "./art/streetlights.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -107,6 +107,38 @@ export function createStreetLife(world, crossing = () => false) {
   const passing = new Set(), delivered = new Set();
   let refill = 0, elapsed = 0, requests;
 
+  // Short door and pickup manoeuvres keep their logical stop index,
+  // even where the painted kerb has moved across a tile boundary.
+  // Trace the actual bend once and use it for rendering and collisions.
+  function curbTurn(road,curb) {
+    const {t,ew,centre,along} = curb, samples = [];
+    for (let k=0;k<=32;k++) {
+      const p = position(road,k/32,w);
+      const u = (ew ? p.tx : p.ty)-along;
+      const amount = taperProgress(t,t.end&6 ? u : -u);
+      const lateral = (ew ? p.ty : p.tx)-centre;
+      const shift = (Math.max(-RIGHT,Math.min(RIGHT,lateral))-lateral)*amount;
+      if (ew) p.ty += shift;
+      else p.tx += shift;
+      samples.push(p);
+    }
+    for (let k=0;k<samples.length;k++) {
+      const p = samples[k], a = samples[k-1] || p, b = samples[k+1] || p;
+      const lateralEnd = (a===p || b===p) && Math.abs(ew ? p.cos : p.sin)<.001;
+      const angle = lateralEnd ? p.angle : Math.atan2(b.ty-a.ty,b.tx-a.tx);
+      const diff = angle-a.angle;
+      const delta = Math.atan2(Math.sin(diff),Math.cos(diff));
+      p.angle = a.angle+delta;
+      // On a compressed forecourt the vehicle may need more time to
+      // steer than to cover the remaining distance to the address.
+      p.s = k ? a.s+Math.max(Math.hypot(a.tx-p.tx,a.ty-p.ty),RIGHT*Math.abs(delta)) : 0;
+    }
+    // Preserve a stop window even on a very short transverse leg.
+    const distance = samples.at(-1).s;
+    if (distance<.5) for (const p of samples) p.s *= .5/distance;
+    return {samples,length:samples.at(-1).s};
+  }
+
   // Trucks and ordinary traffic share the turn geometry, right-hand
   // lane and collision checks. Each depot keeps its own vehicle.
   const direction = (i, j) => step.indexOf(j - i);
@@ -114,7 +146,7 @@ export function createStreetLife(world, crossing = () => false) {
     const { route } = round, i = route[index].i;
     const outgoing = direction(i, route[(index + 1) % route.length].i);
     const road = segment(i, incoming, outgoing);
-    const { inner,flow } = route[index];
+    const { inner,flow,curb } = route[index];
     if (flow) {
       road.flow = flow;
       road.turn = 0;
@@ -122,6 +154,15 @@ export function createStreetLife(world, crossing = () => false) {
     } else if (inner && !road.turn) {
       road.inner = inner;
       if (inner.from < 2 || inner.to < 2) road.length = 1.04; // allow for lateral movement
+    }
+    if (curb) {
+      // A replacement refuse round can approach the garage differently.
+      if (curb.incoming!==incoming) {
+        curb.incoming = incoming;
+        curb.path = curbTurn(road,curb);
+      }
+      road.flow = curb.path;
+      road.length = curb.path.length;
     }
     return road;
   }
@@ -249,8 +290,10 @@ export function createStreetLife(world, crossing = () => false) {
     cars = cars.filter(car => {
       const { road: r, round, depot } = car;
       car.path = car.pending = car.blocked = null;
-      if (car.last && (!legal(car.last.road, car.run) || car.last.round !== round)) car.last = null;
-      if (car.last) car.last.pending = null;
+      for (let at=car;at.last;at=at.last) {
+        if (!legal(at.last.road, car.run) || at.last.round !== round) { at.last=null; break; }
+        at.last.pending = null;
+      }
       if (!legal(r, car.run)) return false;
       if (round) {
         const site = depots?.get(depot);
@@ -288,7 +331,7 @@ export function createStreetLife(world, crossing = () => false) {
       let leg = car, run = start;
       for (let k = 0; k < 20; k++) {
         run += STRIDE;
-        if (run >= leg.road.length) {
+        while (run >= leg.road.length) {
           run -= leg.road.length;
           leg = onward(car, leg.road, leg.round, leg.index);
         }
@@ -313,16 +356,16 @@ export function createStreetLife(world, crossing = () => false) {
     }
   }
 
-  // Trace the bend backwards for at most one previous edge. Never retreat
+  // Trace the bend back one edge, including any clipped corners. Never retreat
   // across a closed level crossing, or into a car that arrived behind us.
   function behind(car, distance) {
-    let road = car.road, run = car.t * road.length - distance;
-    if (run < 0) {
-      if (!car.last || crossing(car.last.road.i)) return;
-      road = car.last.road;
+    let road = car.road, run = car.t * road.length - distance, at = car;
+    while (run < 0) {
+      at = at.last;
+      if (!at || crossing(at.road.i)) return;
+      road = at.road;
       run += road.length;
     }
-    if (run < 0) return;
     const t = run / road.length, pose = position(road, t, w);
     if (!cars.some(b => b !== car && overlaps(pose, b.pose))) return { road, t, pose };
   }
@@ -382,9 +425,8 @@ export function createStreetLife(world, crossing = () => false) {
       if (car.yield < .48) car.backing = 0;
       return;
     }
-    if (point.road !== car.road) {
+    while (point.road !== car.road) {
       Object.assign(car, car.last);
-      car.last = null;
       car.trip--;
     }
     car.backing -= d;
@@ -426,18 +468,25 @@ export function createStreetLife(world, crossing = () => false) {
         t = curb;
       }
     }
-    if (t >= 1) {
-      const remaining = (t - 1) * r.length;
+    // A two-strip merge may clip a corner in less than a frame. Consume
+    // the full distance along the curve and retain that sliver for reversing.
+    let history = car.last, advanced = 0;
+    while (t >= 1) {
+      const remaining = (t - 1) * r.length, before = {road:r, round, index,
+        last:r.length < .08 ? history : null};
       ({ road: r, index, round } = onward(car, r, round, index));
+      before.pending = car.pending;
+      history = before;
+      advanced++;
       t = remaining / r.length;
     }
     const pose = position(r, t, w);
     car.blocked = obstruction(car, pose);
     if (car.blocked) return false;
     if (r !== car.road) {
-      car.last = { road: car.road, round: car.round, index: car.index, pending: car.pending };
+      car.last = history;
       car.path = null;
-      car.trip++;
+      car.trip += advanced;
       if (car.trip > (car.furthest || 0)) {
         car.arrived = elapsed;
         car.furthest = car.trip;

@@ -48,7 +48,7 @@ function gardenWalk(world,w,v) {
   return {parts,length};
 }
 
-export function placeVisitor(world,w,month,kerb) {
+export function placeVisitor(world,w,month,sidewalkStep) {
   const v = w.visit, stage = visitStage(v,month);
   const back = month >= v.reward;
   const path = v.path, last = path.length-2;
@@ -57,17 +57,15 @@ export function placeVisitor(world,w,month,kerb) {
   // Exactly at release, stand on the street side of a shared tile edge.
   const t = month===v.leave ? .499 : d-i;
   const leg = w.legs[0];
-  const [ax,ay] = kerb(leg,i,w.lane);
-  const [bx,by] = kerb(leg,i+1,w.lane);
-  let dx = bx-ax, dy = by-ay;
+  let {ax,ay,dx,dy,xt,yt} = sidewalkStep(leg,i,w.lane,t);
   // Keep the sidewalk offset parallel to the park boundary, so feet
   // cross that boundary at precisely the time the place is occupied.
   if (i === last) {
     if (path[i]%world.w === path[i+1]%world.w) dy = 2*(Math.floor(path[i]/world.w)+.5+Math.sign(dy)*.5-ay);
     else dx = 2*(path[i]%world.w+.5+Math.sign(dx)*.5-ax);
   }
-  w.tx = ax + dx*t;
-  w.ty = ay + dy*t;
+  w.tx = ax + dx*xt;
+  w.ty = ay + dy*yt;
   w.leg = back ? 1 : 0;
   w.seg = i;
   w.dist = d;

@@ -39,7 +39,14 @@ function detect(w,roads) {
     let len=0;
     for (let k=0,i=start;k<=count;k++,i+=stride) {
       if (k<count && plain(i) && plain(i+offset)) { len++; continue; }
-      if (len>=MIN_RUN) runs.push({first:i-len*stride,len,stride,offset,side});
+      if (len>=MIN_RUN) {
+        const first=i-len*stride;
+        // A three-by-three block can widen either axis. Prefer the
+        // one with roads continuing beyond the ends of its strips.
+        const entries=j=>Number(!!roads[j])+Number(!!roads[j+offset]);
+        const links=(k>len ? entries(first-stride) : 0)+(k<count ? entries(i) : 0);
+        runs.push({first,len,stride,offset,side,links});
+      }
       len=0;
     }
   }
@@ -77,7 +84,7 @@ function detect(w,roads) {
 
   // At a crossing the longer axis owns the shared tiles. Split the
   // remaining stretches at the junction and keep the same minimum size.
-  runs.sort((a,b)=>b.len-a.len || a.first-b.first || a.side-b.side);
+  runs.sort((a,b)=>b.len-a.len || b.links-a.links || a.first-b.first || a.side-b.side);
   for (const {first,len,stride,offset,side} of runs) {
     let start=first;
     for (let k=0,i=first;k<=len;k++,i+=stride) {
@@ -109,24 +116,24 @@ export function viewTaper(taper,turns) {
   return {...taper,end:viewMask(taper.end,turns),drop:viewMask(taper.drop,turns)};
 }
 
-// Apply the inward sweep only to the moving kerb. The opposite
-// sidewalk stays straight for the full length of the road.
+// A two-strip sweep moves a single kerb twice as far. In a centred
+// merge each kerb still moves only one tile.
+export const kerbTravel=taper=>taper.from===6 && taper.drop ? 2 : 1;
+
+// Follow the moving sidewalk, including both sides of a centred 6→2.
+// Off-centre masts and bins sample the curve at their own positions.
 export function followKerb(taper,dx,dy) {
   if (!taper) return [dx,dy];
-  const sign=taper.drop&(E|S) ? 1 : -1;
-  // Bins and camera masts can stand well away from the tile centre.
-  const along=taper.end&(E|W) ? dx : dy;
-  const amount=sign*taperProgress(taper,taper.end&(E|S) ? along : -along);
-  if (taper.drop&(E|W)) {
-    if (dx*sign>0) dx-=amount;
-  } else if (dy*sign>0) dy-=amount;
-  return [dx,dy];
+  const ew=taper.end&(E|W), along=ew ? dx : dy, lateral=ew ? dy : dx;
+  const sign=Math.sign(lateral);
+  if (taper.drop && sign!==(taper.drop&(E|S) ? 1 : -1)) return [dx,dy];
+  const amount=sign*kerbTravel(taper)*taperProgress(taper,taper.end&(E|S) ? along : -along);
+  return ew ? [dx,dy-amount] : [dx-amount,dy];
 }
 
 function findTapers(w,roads,wide) {
   const tapers=new Map();
-  // A through street must keep the full width of its junction. A
-  // loading gate needs the same clear opening as a public side street.
+  // A loading gate needs the same clear opening as a public side street.
   const opening=(kerb,beyond)=>{
     if (roads[beyond]) return true;
     if (!w.civic?.[beyond]) return false;
@@ -135,41 +142,77 @@ function findTapers(w,roads,wide) {
     const drive=freightDrive(w,site);
     return drive.entry===kerb || drive.exit===kerb;
   };
-  for (let i=0;i<wide.length;i++) {
-    if (!isMiddle(wide[i])) continue;
-    const ew=!!(wide[i]&5), stride=ew ? 1 : w.w, across=ew ? w.w : 1;
-    const along=ew ? i%w.w : Math.floor(i/w.w), size=ew ? w.w : w.h;
-    const lateral=ew ? Math.floor(i/w.w) : i%w.w, span=ew ? w.h : w.w;
-    for (const sign of [-1,1]) {
-      if (along+sign<0 || along+sign>=size) continue;
-      const step=sign*stride, next=i+step, code=wide[next];
-      if (!(code & wide[i]) || (code & SIX)) continue;
-      const low=code===N || code===W;
-      // A crossing, bridge or tunnel on the third strip is still
-      // traversable. It must never be paved over as a dropped lane.
-      if (roads[next+(low ? across : -across)]) continue;
-      const end=ew ? (sign===1 ? E : W) : (sign===1 ? S : N);
-      const drop=ew ? (low ? S : N) : (low ? E : W);
+  // Walk each parallel stretch once from its north or west kerb.
+  for (let first=0;first<wide.length;first++) {
+    const code=wide[first], inward=code&15;
+    if (inward!==S && inward!==E) continue;
+    const ew=inward===S, stride=ew ? 1 : w.w, across=ew ? w.w : 1;
+    const along=ew ? first%w.w : Math.floor(first/w.w), size=ew ? w.w : w.h;
+    if (along && wide[first-stride]===code) continue;
+    const lateral=ew ? Math.floor(first/w.w) : first%w.w, span=ew ? w.h : w.w;
+    const width=code&SIX ? 3 : 2, opposite=ew ? N : W;
+    let run=1;
+    while (along+run<size && wide[first+run*stride]===code) run++;
+    const last=first+(run-1)*stride;
+
+    function approach(start,step,end) {
+      // Count the actual outlets. A crossing, bridge or tunnel still
+      // carries traffic, even if it is excluded from width detection.
+      let exit=-1, count=0;
+      for (let n=0;n<width;n++) {
+        const i=start+n*across, j=i+step;
+        if (roads[j]) {
+          if (exit<0) exit=n;
+          count++;
+        } else if (opening(i,j)) return;
+      }
+      if (!count || count===width) return;
+      const next=start+step+exit*across;
+      if (count===1) {
+        if (wide[next]) return; // a perpendicular boulevard owns the junction
+      } else if (wide[next]!==inward || wide[next+across]!==opposite) return;
+
+      const drop=exit===0 ? inward : exit+count===width ? opposite : 0;
+      const shape=count===1 ? {end,drop,toTwo:true,from:width*2} : {end,drop};
+      // Reaching a single outside strip from six lanes moves one
+      // pavement twice as far. Give that bend a longer approach.
+      const limit=width===3 && count===1 && drop ? 5 : 3;
       let length=0;
-      // Up to three tiles per end. On a short widening share the
-      // straight evenly and leave any odd middle section full width.
-      for (let k=0;k<6;k++) {
-        const u=along-sign*k, centre=i-step*k;
-        if (u<0 || u>=size) break;
-        if (wide[centre]!==wide[i]) {
-          if (wide[centre]&wide[i] && !(wide[centre]&SIX)) length=Math.floor(k/2);
-          break;
-        }
-        if ((lateral>1 && opening(centre-across,centre-2*across)) ||
-            (lateral<span-2 && opening(centre+across,centre+2*across))) break;
+      while (length<run && length<limit) {
+        const near=start-step*length, far=near+(width-1)*across;
+        if ((lateral>0 && opening(near,near-across)) ||
+            (lateral+width<span && opening(far,far+across))) break;
         length++;
       }
-      length=Math.min(3,length);
+      return {start,step,length,shape};
+    }
+
+    const before=along ? approach(first,-stride,ew ? W : N) : null;
+    const after=along+run<size ? approach(last,stride,ew ? E : S) : null;
+    // Share short stretches between their ends without overlapping.
+    // Keep the middle straight on odd lengths with matching approaches.
+    if (before && after && before.length+after.length>run) {
+      const half=Math.floor(run/2), a=before.length, b=after.length;
+      before.length=Math.min(a,Math.max(half,run-b));
+      after.length=Math.min(b,Math.max(half,run-a));
+    } else if (!before || !after) {
+      // Keep a full-width return at a blind end. A short four-lane
+      // step fed by six lanes can use the whole run, even one tile.
+      const part=before || after;
+      if (part && part.length===run) {
+        const back=before ? last+stride : first-stride;
+        const inside=before ? along+run<size : along>0;
+        const fed=width===2 && inside && (wide[back]&SIX) &&
+          (wide[back]&inward) && (wide[back+across]&opposite);
+        if (!fed) part.length--;
+      }
+    }
+    for (const part of [before,after]) {
+      if (!part) continue;
+      const {start,step,length,shape}=part;
       for (let index=0;index<length;index++) {
-        const taper={end,drop,index,length}, centre=i-step*index;
-        tapers.set(centre-across,taper);
-        tapers.set(centre,taper);
-        tapers.set(centre+across,taper);
+        const taper={...shape,index,length}, near=start-step*index;
+        for (let n=0;n<width;n++) tapers.set(near+n*across,taper);
       }
     }
   }
@@ -213,11 +256,16 @@ export function previewBoulevards(w,tiles) {
       }
     }
     const tapers=findTapers(w,roads,after);
-    // Extending one strip can move the start of the curve three tiles
+    // Extending one strip can move the start of the curve five tiles
     // back, including portions with unchanged nominal lane counts.
     for (const i of new Set([...state.tapers.keys(),...tapers.keys()])) {
       const a=state.tapers.get(i), b=tapers.get(i);
-      if (!a || !b || a.end!==b.end || a.drop!==b.drop || a.index!==b.index || a.length!==b.length) patches.add(i);
+      if (!a || !b || a.end!==b.end || a.drop!==b.drop || a.from!==b.from || a.index!==b.index || a.length!==b.length) patches.add(i);
+    }
+    // Let the ordinary road show through its placement grid at the end
+    // of a new merge. Its lane count need not have changed at all.
+    if (patches.size) for (const {i} of tiles) {
+      if (roads[i]===ROAD.ROAD && !w.wall[i] && !w.rail[i]) patches.add(i);
     }
     previews.set(changes,{wide:after,roads,patches,tapers});
   }
