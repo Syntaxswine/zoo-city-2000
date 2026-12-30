@@ -33,7 +33,7 @@ import { doorsOf, edgeRoads } from "./sim/fields.js";
 import { KNOBS } from "./sim/rules.js";
 import { activeVisit, parkRoster } from "./sim/parks.js";
 import { placeVisitor } from "./park-walkers.js";
-import { boulevardMap } from "./boulevards.js";
+import { boulevardMap, taperMap, SIX, followKerb } from "./boulevards.js";
 import { art } from "./art/index.js";
 import { BUBBLES_MAX, NEED_REACH, needOf, needsContext } from "./sim/needs.js";
 
@@ -771,11 +771,14 @@ export function createWalkers(initialWorld) {
     const prev = path[index-1], next = path[index+1];
     const dx = Math.sign(next % world.w - prev % world.w);
     const dy = Math.sign(Math.floor(next / world.w) - Math.floor(prev / world.w));
-    // There is no pavement between the two halves of a boulevard.
-    // Keep the along-street offset when turning to cross the lanes.
-    const pair=lane && boulevardMap(world)[tile];
-    pos[0] += (pair===2 ? -1 : pair===8 ? 1 : -dy) * lane;
-    pos[1] += (pair===4 ? -1 : pair===1 ? 1 : dx) * lane;
+    // A path can run down the centre strip of a six-lane road. Walk
+    // along its outer pavement, keeping the usual offset when crossing.
+    const code=lane && boulevardMap(world)[tile], inward=code&15;
+    let x=inward===10 ? -dy*(1+lane) : (inward===2 ? -1 : inward===8 ? 1 : -dy)*lane;
+    let y=inward===5 ? dx*(1+lane) : (inward===4 ? -1 : inward===1 ? 1 : dx)*lane;
+    if (code&SIX) [x,y]=followKerb(taperMap(world).get(tile),x,y);
+    pos[0]+=x;
+    pos[1]+=y;
     return pos;
   }
 

@@ -5,7 +5,9 @@ import { CLASS } from "./sim/wealth.js";
 import { doorsOf, rides } from "./sim/fields.js";
 import { hash01 } from "./sim/rng.js";
 import { freightDrive } from "./sim/rail-fleet.js";
-import { partner } from "./boulevards.js";
+import { SIX, isMiddle, section, taperMap, taperProgress } from "./boulevards.js";
+
+export const RIGHT = .18;
 
 const outings = new Set([CIVIC.PARK, CIVIC.LARGE_PARK, CIVIC.LIBRARY, CIVIC.UNIVERSITY,
   CIVIC.GALLERY, CIVIC.AMPHITHEATER, CIVIC.DOCTOR, CIVIC.HOSPITAL]);
@@ -38,6 +40,7 @@ function purpose(source, dest) {
 
 export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   const n = w.w * w.h, seen = new Uint8Array(n);
+  const tapers = taperMap(w);
   const sites = new Map(), stops = new Map(), sources = new Map();
   const yards = new Map();
   const curb = i => exits.has(i) && !w.rail[i] && !w.wall[i] && w.road[i] === ROAD.ROAD;
@@ -83,7 +86,9 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   const queue = [];
   for (let k = 0; k < Math.max(shops.length, homes.length); k++) {
     if (shops[k]) queue.push(shops[k]);
-    if (homes[k]) queue.push(homes[k]);
+    // Share the two passing lanes on long six-lane runs. This assignment
+    // is stable across dispatches and doesn't touch the simulation RNG.
+    if (homes[k]) { homes[k].express = k%2 === 0; queue.push(homes[k]); }
   }
 
   const prev = new Int32Array(n);
@@ -108,54 +113,183 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     while (prev[path.at(-1)] !== path.at(-1)) path.push(prev[path.at(-1)]);
     return path;
   }
-  // Retain both ends of each straight, including the exact curb chosen by
-  // the public route search. Both lanes run in the same direction on
-  // the right-hand half of the boulevard, including on the return leg.
-  // A move between halves is a real edge with two turns, never a diagonal.
-  function lanes(path) {
+  // Retain each exact curb, gate and intersection chosen by the public
+  // search. The outer strips are directional. On six-lane roads the
+  // centre strip has one fast lane in each direction. Every lateral
+  // move is a sequence of real road edges, even across all three strips.
+  function lanes(path, express = false) {
     const out = [];
+    let entry;
     for (let a=0; a<path.length;) {
-      const first = path[a], side = wide[first];
+      const first = entry ?? path[a], side = wide[first];
+      entry = undefined;
       if (!side) { out.push(first); a++; continue; }
+      const axis = side & 5 ? 5 : 10, across = axis === 5 ? w.w : 1;
       let b = a;
       while (b+1 < path.length) {
         const i = path[b], j = path[b+1];
-        if (!wide[j] || (wide[i] !== wide[j] && partner(w,i,wide[i]) !== j)) break;
+        if (!wide[j] || (wide[i] !== wide[j] && !section(w,i,wide[i]).includes(j))) break;
         b++;
       }
-      const last = path[b], eastWest = side & 5;
-      const span = eastWest ? last%w.w - first%w.w : Math.floor(last/w.w) - Math.floor(first/w.w);
-      if (!span) {
-        for (let k=a;k<=b;k++) out.push(path[k]);
-      } else {
-        const d = (eastWest ? 0 : 1) + (span < 0 ? 2 : 0);
-        const preferred = 1 << d;
-        let i = side === preferred ? first : partner(w,first,side);
-        if (i !== first) out.push(first);
-        out.push(i);
-        for (let k=0;k<Math.abs(span);k++) { i += step[d]; out.push(i); }
-        if (i !== last) out.push(last);
+      let i = first, last = path[b], gap;
+      out.push(i);
+      function crossTo(target) {
+        while (i !== target) { i += Math.sign(target-i)*across; out.push(i); }
       }
+      const span = axis === 5 ? last%w.w - first%w.w : Math.floor(last/w.w) - Math.floor(first/w.w);
+      if (span) {
+        const d = (axis === 5 ? 0 : 1) + (span < 0 ? 2 : 0);
+        const row = section(w,i,side);
+        const centre = express && (side & SIX) && Math.abs(span) >= 8;
+        crossTo(centre ? row[1] : row.find(j => (wide[j]&15) === 1<<d));
+        for (let k=0;k<Math.abs(span);k++) { i += step[d]; out.push(i); }
+        // At a taper or single crossing keep the nearest continuous
+        // strip. Never swerve across the road just to cross a rail.
+        const gapTile = !wide[path[b+1]] && path[b+1]-last === step[d];
+        const j = path[b+(gapTile ? 2 : 1)], delta = gapTile ? 2*step[d] : step[d];
+        if ((wide[j] & axis) && j-last === delta) {
+          const next = section(w,j,wide[j]);
+          for (const k of section(w,last,wide[last])) {
+            if (!next.includes(k+delta) || Math.abs(k-i) >= Math.abs(last-i)) continue;
+            if (gapTile && (wide[k+step[d]] || !exits.get(k)?.includes(d) ||
+                !exits.get(k+step[d])?.includes(d))) continue;
+            last = k;
+          }
+          // The centre strip can feed either side of the narrow street.
+          // Complete the merge on the taper, before entering four lanes.
+          if (!gapTile && centre && next.length === 2 && tapers.has(last))
+            last = next.find(k => wide[k] === 1<<d) - step[d];
+          entry = last + delta;
+          if (gapTile) { gap = last + step[d]; b++; }
+        }
+      }
+      crossTo(last);
+      if (gap !== undefined) out.push(gap);
       a = b + 1;
     }
     return out;
   }
-  const visitTile = i => wide[i] ? {i, side:wide[i]} : {i};
+  // A newly opened side street can shorten the sweep without changing
+  // the nominal width. Compare the geometry, not the cached object.
+  function profile(i) {
+    const t = tapers.get(i);
+    return t && (t.end | t.drop<<4 | t.index<<8 | t.length<<10);
+  }
+  const visitTile = i => wide[i] ? {i, side:wide[i], profile:profile(i)} : {i};
 
-  // Cars use the inside lane on a long straight. Keep two tiles at each
-  // end to merge progressively and always reach a corner in the outer lane.
-  function innerLane(route) {
-    let start = 1;
-    while (start < route.length-1) {
-      const delta = route[start].i - route[start-1].i, side = 1 << step.indexOf(delta);
-      let end = start;
-      while (end < route.length-1 && route[end].side === side && !route[end].visit &&
-             route[end+1].i - route[end].i === delta) end++;
-      // Leave a full straight tile clear beside each turn. A short
-      // doorstep run can stay outside instead of merging twice.
-      if (end-start >= 7) for (let k=start+1;k<end-1;k++)
-        route[k].inner = {from:k-start-1, to:end-2-k};
-      start = end+1;
+  // A taper is traversed longitudinally, even if the road search had
+  // to include a transverse edge to the remaining strip. Never smooth
+  // across a stop, an actual turn, or a blocked portion of the road.
+  function transition(route, start, d) {
+    const t = tapers.get(route[start].i);
+    if (!t || !(t.end & (d%2 ? 5 : 10))) return;
+    const toward = t.end === 1<<((d+1)%4), last = t.length-1;
+    if (t.index !== (toward ? last : 0)) return;
+    let end = start, offset = 0;
+    for (;; end++) {
+      const p = route[end], next = route[end+1];
+      if (!next || p.visit || p.pickup || p.unload || !wide[p.i]) return;
+      const marker = tapers.get(p.i);
+      if (marker?.end !== t.end || marker.drop !== t.drop ||
+          marker.index !== (toward ? last-offset : offset)) return;
+      const delta = next.i-p.i;
+      if (delta === step[d]) {
+        if (offset === last) break;
+        offset++;
+      } else if (Math.abs(delta)!==Math.abs(step[(d+1)%4]) || end-start!==offset) return;
+    }
+    const narrow = wide[route[toward ? end+1 : start-1].i];
+    if (narrow !== 1<<d) return;
+    const centre = isMiddle(wide[route[toward ? start : end].i]);
+    return {start,end,d,t,toward,centre};
+  }
+
+  // Plan in longitudinal tiles. This allows the two-tile lane changes
+  // of passenger cars to continue seamlessly through changes of width.
+  function align(route, passenger = false) {
+    if (!passenger && !tapers.size) return route;
+    const columns = [], bends = [];
+    for (let k=1;k<route.length-1;k++) {
+      const p = route[k], delta = p.i-route[k-1].i, d = step.indexOf(delta);
+      const bend = transition(route,k,d);
+      if (bend) {
+        bend.column = columns.length;
+        bends.push(bend);
+        for (let j=0;j<bend.t.length;j++) columns.push({d,
+          fromCentre:bend.centre && bend.toward && j===0,
+          toCentre:bend.centre && !bend.toward && j===bend.t.length-1});
+        k = bend.end;
+      } else if (passenger) {
+        const straight = !p.visit && route[k+1].i-p.i === delta &&
+          ((p.side & 15) === 1<<d || isMiddle(p.side));
+        columns.push(straight ? {d,p,fromCentre:isMiddle(p.side),toCentre:isMiddle(p.side)} : null);
+      }
+    }
+    if (passenger) for (let start=0; start<columns.length;) {
+      if (!columns[start]) { start++; continue; }
+      let end = start+1;
+      // At a real junction, the centre strip begins without a sweep.
+      // Merge within the preceding stretch instead of jumping a lane.
+      while (columns[end]?.d === columns[start].d &&
+             columns[end-1].toCentre === columns[end].fromCentre) end++;
+      if (end-start >= 7) for (let k=start; k<end; k++) {
+        const col = columns[k], p = col.p;
+        col.inner = {from:k-start-1, to:end-2-k};
+        if (p && !isMiddle(p.side) && k>start && k<end-1) p.inner = col.inner;
+      }
+      start = end;
+    }
+    for (const bend of bends) curve(route,bend,columns[bend.column].inner);
+    return route;
+  }
+
+  // Sample once at dispatch. Split the same smooth trajectory at every
+  // tile edge, preserving adjacency and the current-road index used by
+  // collisions, edits and the inspector. Movement follows arc length.
+  function curve(route,{start,end,d,t,toward,centre},inner) {
+    const i = route[start].i, len = t.length;
+    const shift = (route[end].i-i-(len-1)*step[d])/step[(d+1)%4];
+    const dx = [1,0,-1,0][d], dy = [0,1,0,-1][d];
+    const x = i%w.w, y = Math.floor(i/w.w);
+    let bias = 0;
+    function right(u) {
+      const along = u+bias*4*u*(len-u)/(len*len);
+      const narrow = taperProgress(t,toward ? along-.5 : .5-along);
+      const a = inner ? Math.max(0,Math.min(1,(inner.from+u)/2,(inner.to+1-u)/2)) : 0;
+      const inside = a*a*(3-2*a) * (centre ? narrow : 1);
+      return shift*(toward ? narrow : 1-narrow) + RIGHT*(1-2*inside);
+    }
+    const edges = Array.from({length:len+1}, (_,k)=>k);
+    if (shift) {
+      // Avoid a zero-length edge at the exact corner of four cells.
+      // Bias the crossing slightly within the same painted lane.
+      for (let k=1;k<len;k++) {
+        const diff = shift*right(k)-.5;
+        if (Math.abs(diff)<.055) bias = diff<0 ? -.14 : .14;
+      }
+      let low=0, high=len;
+      for (let k=0;k<24;k++) {
+        const u=(low+high)/2;
+        if (shift*right(u)<.5) low=u;
+        else high=u;
+      }
+      edges.splice(Math.floor(high)+1,0,high);
+    }
+    for (let k=start;k<=end;k++) {
+      const from = edges[k-start], until = edges[k-start+1], mid = (from+until)/2;
+      const count = Math.ceil(16*(until-from)), samples = [];
+      const p = route[k];
+      p.i = i+Math.floor(mid)*step[d]+Math.round(right(mid))*step[(d+1)%4];
+      p.side = wide[p.i];
+      p.profile = profile(p.i);
+      for (let j=0;j<=count;j++) {
+        const u = from+(until-from)*j/count, r = right(u), prev = samples.at(-1);
+        const tx = x+dx*(u-.5)-dy*r, ty = y+dy*(u-.5)+dx*r;
+        const angle = d*Math.PI/2+Math.atan((right(u+.001)-right(u-.001))/.002);
+        const s = prev ? prev.s+Math.hypot(tx-prev.tx,ty-prev.ty) : 0;
+        samples.push({tx,ty,angle,s});
+      }
+      p.flow = {samples,length:samples.at(-1).s,inner:!!inner};
     }
   }
 
@@ -174,7 +308,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       if (k < path.length) route.push(stop);
       leg = [stop.i];
     }
-    return {...round, route};
+    return {...round, route:align(route)};
   }
   // Reserve one nearby shop per yard. Both public legs must reach the
   // SAME doorstep. Never connect the two road networks via a private lane.
@@ -198,6 +332,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     const dock = outward.length + (lane.length >> 1);
     route[0].home = true;
     route[dock].visit = true;
+    align(route);
     const privateWay = new Map([entry,...lane].map((i,k) => [i, lane[k] ?? exit]));
     source.delivery = { origin:source.i, destination:site, gate, route, stop:route[dock].i,
       drive, privateWay, freight:true, collect:false, priority:0, purpose:"Rail delivery" };
@@ -223,11 +358,11 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (!best) return null;
     const { i:stop, dest, label, priority } = best;
     const back = trace(stop);
-    const path = lanes(back.slice().reverse());
-    const route = path.concat(lanes(back).slice(1,-1)).map(visitTile);
+    const path = lanes(back.slice().reverse(), source.express);
+    const route = path.concat(lanes(back, source.express).slice(1,-1)).map(visitTile);
     route[0].home = true;
     route[path.length - 1].visit = true;
-    if (!source.freight) innerLane(route);
+    align(route,!source.freight);
     return { origin:source.i, destination:dest.i, freight:source.freight, purpose:label, priority,
       collect:source.freight && (dest.type === "supplier" || dest.type === "edge"),
       gate:path[0], stop, route };
@@ -258,7 +393,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   function upgrade(run) {
     const source = sources.get(run.origin);
     // Finish any trip already under way before changing its lane plan.
-    if (run.route.some(p => (p.side || 0) !== wide[p.i])) return true;
+    if (run.route.some(p => (p.side || 0) !== wide[p.i] || (p.side && p.profile !== profile(p.i)))) return true;
     if (run.drive) return !!source.delivery && ordinary(source, new Set())?.purpose === "Stock pickup";
     return !!source.delivery || (run.priority > 0 && plan(source)?.priority < run.priority);
   }

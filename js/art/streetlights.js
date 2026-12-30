@@ -88,6 +88,11 @@ export function streetMarker(type, tx, ty, scale, lit = false) {
 // offsets to clear the actual intersection.
 export function streetFitting(tx,ty,mask,scale,evening,pair=0,branch=0) {
   if (pair) {
+    pair &= 15;
+    branch &= 15;
+    // The centre strip has no pavement. A three-tile cross street
+    // also has no corner for a lamp at the middle of its mouth.
+    if (pair===5 || pair===10 || branch===5 || branch===10) return null;
     const across=!!(pair&5);
     const outer=pair===1 || pair===8 ? .395 : -.395;
     const corner=mask & (pair===1 ? 4 : pair===2 ? 8 : pair===4 ? 1 : 2);

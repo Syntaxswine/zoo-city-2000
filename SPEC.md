@@ -1,15 +1,23 @@
 # ZOO CITY 2000 — the specification
 
-**Four-lane boulevards** (2026-12-30)
+**Four- and six-lane boulevards** (2026-12-30)
 
-Two adjacent, parallel runs of ordinary road widen automatically over
-an overlap of three or more tiles. Bridges, wall tunnels and level
-crossings interrupt the run. Longer runs take precedence where they meet.
-The city still prices and saves each road tile individually. The preview
-counts paired sections, and Inspect sums commuter traffic across both tiles.
+Two adjacent, parallel runs of ordinary road form four lanes over an
+overlap of three or more tiles. A third strip on either edge forms six
+lanes over the same minimum distance. The street narrows where the
+extra strip ends. Bridges, wall tunnels and level crossings interrupt
+the run. Longer runs take precedence at junctions. The city prices and
+saves each road tile individually. The preview counts new sections of each
+width. Inspect sums commuter traffic across the section and counts each
+active route once.
 
-Traffic keeps right. On long runs passenger cars merge into the inside
-lane, leaving the outside lane for local turns, deliveries and collections.
+Where six lanes narrow to four, the outer curb, lane markings and
+through traffic follow the same S-curve over one to three clear tiles
+of the wider road. The opposite curb stays straight. Cross streets and
+freight gates keep the full width of their openings.
+
+Traffic keeps right. On long runs passenger cars use one or two inside
+lanes, leaving the outside lane for local turns, deliveries and collections.
 Unobstructed through segments allow up to 14% higher cruising speed, capped
 at two tiles per second. Trips retain their addresses and service stops.
 The change affects street traffic only. Walking times, rail journeys,

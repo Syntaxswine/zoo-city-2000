@@ -27,7 +27,7 @@ import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
-import { boulevardMap, partner } from "./boulevards.js";
+import { boulevardMap, section, SIX } from "./boulevards.js";
 import { parkCapacity, parkMood, parkRoster, activeVisit, visitStage, parkRoutes } from "./sim/parks.js";
 import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
@@ -865,9 +865,10 @@ export function createUI(app) {
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
     if (boulevard) {
-      const traffic = w.traffic[i] + w.traffic[partner(w, i, boulevard)];
-      lines.push(serviceStatus("4 lanes · Two each way",
-        `Commuter traffic ${traffic.toLocaleString()} across both tiles. Cars and trucks travel faster on clear stretches.`));
+      const six = boulevard & SIX;
+      const traffic = section(w, i, boulevard).reduce((total, tile) => total + w.traffic[tile], 0);
+      lines.push(serviceStatus(six ? "6 lanes · Three each way" : "4 lanes · Two each way",
+        `Commuter traffic ${traffic.toLocaleString()} across ${six ? "all three" : "both"} tiles. Cars and trucks travel faster on clear stretches.`));
     }
     if (w.road[i] && w.treeCover[i]) {
       lines.push(serviceStatus(`${plural(w.treeCover[i], "tree")} beside this road`,
@@ -1522,8 +1523,9 @@ export function createUI(app) {
     const works = el("details", "guide");
     works.append(el("summary", "", "Public works · roads, waste & rail"),
       el("h3", "", "Roads and boulevards (5)"),
-      el("p", "", `Drag a second road directly alongside a straight road for at least 3 tiles. Each pair of ordinary road tiles becomes one section of a 4-lane boulevard. You pay the usual ${money(KNOBS.COST.road)} per new tile plus any clearing. Upkeep per tile stays the same.`),
-      el("p", "", "On long stretches, cars can pass on the inside while trucks keep to the outside. Vehicles travel faster on clear stretches. Walking times stay the same. Inspect either side to see combined commuter traffic and active routes."),
+      el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Only plain road tiles count."),
+      el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing. Upkeep per tile and walking times stay the same.`),
+      el("p", "", "Vehicles travel faster on clear stretches. Cars can pass on the inside while trucks keep to the outside. Inspect any tile for combined commuter traffic and active routes."),
       el("h3", "", "Dump (J)"),
       el("p", "", `One 9×9 dump handles disposal for the whole city. Place it against a road away from homes. The red area shows where land value falls, by up to ${KNOBS.LV_DUMP} points over ${KNOBS.DUMP_RADIUS} tiles. The loss continues while the dump is closed.`),
       el("p", "dim", `${money(KNOBS.COST.sanitation)} to build · ${money(KNOBS.UPKEEP_SANITATION)}/year · 8 jobs`),

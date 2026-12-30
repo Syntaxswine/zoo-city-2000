@@ -18,7 +18,7 @@ import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, roadL } from "./sim/ops.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { previewDepot } from "./sim/refuse.js";
-import { previewBoulevards } from "./boulevards.js";
+import { previewBoulevards, previewCounts } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp } from "./tools.js";
@@ -157,6 +157,14 @@ export function createInput(canvas, app) {
     return cost <= w.cash;
   }
 
+  function boulevardLabel(changes) {
+    if (!changes?.size) return "";
+    const { four, six } = previewCounts(changes);
+    if (four && six) return ` · New boulevard sections · ${four} × 4-lane · ${six} × 6-lane`;
+    const count = four || six;
+    return ` · ${count} new ${six ? 6 : 4}-lane boulevard section${count === 1 ? "" : "s"}`;
+  }
+
   function costLabel(op, plan, boulevards) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
@@ -210,9 +218,7 @@ export function createInput(canvas, app) {
     const ev = plan.evicts ? ` · turns out ${plan.evicts} lot${plan.evicts === 1 ? "" : "s"} (no undo)` : "";
     const fleet = op.kind === "bulldoze" && plan.tiles.some(t => world().railYards[t.i])
       ? " · removes the yard’s purchased trains and cars" : "";
-    const sections = boulevards ? boulevards.size / 2 : 0;
-    const widened = sections ? ` · ${sections} new 4-lane boulevard section${sections === 1 ? "" : "s"}` : "";
-    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${widened}${repl}${ev}${fleet}`;
+    return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${boulevardLabel(boulevards)}${repl}${ev}${fleet}`;
   }
 
   function refreshCost() {
@@ -237,9 +243,11 @@ export function createInput(canvas, app) {
     const op = previewOp(id, tile[0], tile[1]);
     const plan = costOf(world(), op);
     const refused = !!plan.reason || (plan.tiles.length > 0 && !affordable(plan.cost));
-    const label = costLabel(op, plan);
+    // Even a single new tile can complete a three-tile stretch.
+    const changes = id === "road" && plan.tiles.length ? previewBoulevards(world(), plan.tiles) : null;
+    const label = costLabel(op, plan, changes);
     const text = refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}`
-      : id === "road" && !refused ? `${label} · ${tool.hint}` : label;
+      : id === "road" && !refused && !changes?.size ? `${label} · ${tool.hint}` : label;
     return { text, refused };
   }
 

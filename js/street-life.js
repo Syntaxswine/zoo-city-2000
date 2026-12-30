@@ -4,8 +4,8 @@ import { ROAD, YARD_LENGTH, civicHeight } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { collectionRound, truckBody } from "./collection.js";
-import { motorTrips } from "./motor-trips.js";
-import { boulevardMap, partner } from "./boulevards.js";
+import { motorTrips, RIGHT } from "./motor-trips.js";
+import { boulevardMap, isMiddle, section, taperMap, followKerb } from "./boulevards.js";
 import { dumpFlues } from "./art/refuse.js";
 import { streetMarker } from "./art/streetlights.js";
 import { DECK_TOP } from "./art/roads.js";
@@ -16,7 +16,6 @@ import { Z_BUILDING } from "./iso/painter.js";
 import { viewTile, viewVector } from "./iso/rotation.js";
 
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1]; // east, south, west, north
-const RIGHT = .18; // enough separation for opposing bumpers through a bend
 const QUARTER = Math.PI / 2;
 const RETURN = .34; // straight approach to the hairpin on a road stub
 const reverse = d => (d + 2) % 4;
@@ -38,6 +37,19 @@ function segment(i, incoming, outgoing) {
 
 function position(road, t, width) {
   const { i, incoming, turn, length } = road;
+  if (road.flow) {
+    const path = road.flow.samples, s = t*length;
+    let lo = 0, hi = path.length-1;
+    while (hi-lo > 1) {
+      const mid = (lo+hi)>>1;
+      if (path[mid].s < s) lo = mid;
+      else hi = mid;
+    }
+    const a = path[lo], b = path[hi], u = (s-a.s)/(b.s-a.s);
+    const angle = a.angle + u*(b.angle-a.angle);
+    return { tx:a.tx+u*(b.tx-a.tx), ty:a.ty+u*(b.ty-a.ty),
+      angle, cos:Math.cos(angle), sin:Math.sin(angle) };
+  }
   let ahead, right, angle = incoming * QUARTER;
   if (!turn) {
     ahead = t - .5;
@@ -88,15 +100,8 @@ export function createStreetLife(world, crossing = () => false) {
   const { w, h, seedNum } = world;
   const step = [1, w, -1, -w];
   const exits = new Map(), bins = new Map(), cleared = new Map();
-  const wide = new Uint8Array(w*h);
-  // The link to the parallel tile is lane access, not a junction.
-  function through(i) {
-    const side = wide[i];
-    if (!side || exits.get(i).length !== 3 || exits.get(partner(world,i,side)).length !== 3) return false;
-    const stride = side & 5 ? 1 : w;
-    if (stride === 1 && (i%w === 0 || i%w === w-1)) return false;
-    return wide[i-stride] === side && wide[i+stride] === side;
-  }
+  const wide = new Uint8Array(w*h), clear = new Uint8Array(w*h);
+  const through = i => clear[i];
   let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
   const departed = new Map();
   const passing = new Set(), delivered = new Set();
@@ -109,21 +114,25 @@ export function createStreetLife(world, crossing = () => false) {
     const { route } = round, i = route[index].i;
     const outgoing = direction(i, route[(index + 1) % route.length].i);
     const road = segment(i, incoming, outgoing);
-    const inner = route[index].inner;
-    if (inner && !road.turn) {
+    const { inner,flow } = route[index];
+    if (flow) {
+      road.flow = flow;
+      road.turn = 0;
+      road.length = flow.length;
+    } else if (inner && !road.turn) {
       road.inner = inner;
       if (inner.from < 2 || inner.to < 2) road.length = 1.04; // allow for lateral movement
     }
     return road;
   }
-  function dispatch() {
+  function dispatch(merging) {
     const depots = world.infrastructure?.refuse?.depots;
     if (!depots?.size) return;
     const out = new Set(cars.map(c => c.depot));
     for (const [a, depot] of depots) {
       if (!depot.connected || out.has(a) || !exits.has(depot.gate)) continue;
       const round = requests.collection(collectionRound(world, depot));
-      if (!round) continue;
+      if (!round || (merging.size && round.route.some(p => merging.has(p.i)))) continue;
       const incoming = direction(round.route.at(-1).i, depot.gate);
       const road = leg(round, 0, incoming), t = .4, pose = position(road, t, w);
       if (cars.some(c => overlaps(pose, c.pose))) continue;
@@ -133,7 +142,19 @@ export function createStreetLife(world, crossing = () => false) {
   }
 
   function spawn() {
-    dispatch();
+    // Let drivers using an old road layout get back to their doors.
+    // Their old return lane can now face into a passing lane. An old
+    // passing lane can in turn become an oncoming centre lane.
+    const returning = new Set(), merging = new Set();
+    for (const car of cars) {
+      const path = (car.round || car.run).route;
+      for (let k=0;k<path.length;k++) {
+        const {i, side, inner, flow} = path[k];
+        if ((inner || flow) && side !== wide[i]) merging.add(i);
+        if ((wide[i]&15) === 1 << direction(path[(k+1)%path.length].i,i)) returning.add(i);
+      }
+    }
+    dispatch(merging);
     // One active vehicle per address. Never spend a collector's reserved
     // space on another motorist, even while its garage is blocked.
     const limit = target - fleet + cars.filter(c => c.round).length;
@@ -141,17 +162,6 @@ export function createStreetLife(world, crossing = () => false) {
     for (const { run } of cars) if (run) {
       active.add(run.origin);
       busy.add(run.stop);
-    }
-    // A two-way street may have widened while these drivers were out.
-    // Their old return lane can now be an oncoming inside lane. Keep it
-    // clear until the last of those trips ends at its original door.
-    const returning = new Set();
-    for (const car of cars) {
-      const path = (car.round || car.run).route;
-      for (let k=0;k<path.length;k++) {
-        const i = path[k].i;
-        if (wide[i] && wide[i] === 1 << direction(path[(k+1)%path.length].i,i)) returning.add(i);
-      }
     }
     const { queue, plan } = requests;
     // A busy doorstep can miss several openings. Give the longest-waiting
@@ -167,7 +177,8 @@ export function createStreetLife(world, crossing = () => false) {
       if (active.has(source.i) || source.stranded) continue;
       const run = plan(source, busy, delivered.has(source.i));
       if (!run) { source.stranded = true; continue; }
-      if (returning.size && run.route.some(p => p.inner && returning.has(p.i))) continue;
+      if ((returning.size || merging.size) &&
+          run.route.some(p => merging.has(p.i) || ((p.inner || p.flow?.inner) && returning.has(p.i)))) continue;
       const incoming = direction(run.route.at(-1).i, run.gate);
       const road = leg(run, 0, incoming), t = .73, pose = position(road, t, w);
       if (cars.some(c => Math.hypot(pose.tx - c.pose.tx, pose.ty - c.pose.ty) < gap)) continue;
@@ -200,14 +211,24 @@ export function createStreetLife(world, crossing = () => false) {
       }
       if (ways.length) exits.set(i, ways);
     }
-    // Both halves must be live public road. A flood or a burning tile
-    // removes the pair from the lane planner without closing its dry half.
-    const map = boulevardMap(world);
-    wide.fill(0);
-    for (const [i, ways] of exits) if (map[i]) {
-      const j = partner(world,i,map[i]);
-      if (ways.includes(direction(i,j)) && !world.rail[i] && !world.rail[j] &&
-          world.road[i] === ROAD.ROAD && world.road[j] === ROAD.ROAD && !world.wall[i] && !world.wall[j]) wide[i] = map[i];
+    // All strips must be live public road. An obstruction breaks the
+    // section for lane planning, leaving its dry neighbours driveable.
+    const map = boulevardMap(world), tapers = taperMap(world);
+    wide.fill(0); clear.fill(0);
+    for (const i of exits.keys()) if (map[i] & 6 && !isMiddle(map[i])) {
+      const row = section(world,i,map[i]);
+      if (row.every(j => exits.has(j) && !world.rail[j] && !world.wall[j] && world.road[j] === ROAD.ROAD))
+        for (const j of row) wide[j] = map[j];
+    }
+    // Neither link inside a three-strip road is a junction. Check the
+    // two kerbs once per refresh, keeping the movement loop allocation-free.
+    for (const i of exits.keys()) if (wide[i] & 6 && !isMiddle(wide[i])) {
+      const stride = wide[i] & 5 ? 1 : w;
+      if (stride === 1 && (i%w === 0 || i%w === w-1)) continue;
+      if (wide[i-stride] !== wide[i] || wide[i+stride] !== wide[i]) continue;
+      const row = section(world,i,wide[i]);
+      if (exits.get(i).length === 3 && exits.get(row.at(-1)).length === 3)
+        for (const j of row) clear[j] = 1;
     }
     // Keep valid trips in flight through a monthly refresh or a distant edit.
     requests = motorTrips(world, exits, step, wide);
@@ -215,11 +236,12 @@ export function createStreetLife(world, crossing = () => false) {
     bins.clear();
     if (depots) for (const depot of depots.values()) for (const i of depot.pickups) {
       const ways = exits.get(i);
-      if (!ways || (!through(i) && junction(ways)) || world.wall[i] || world.rail[i] || world.road[i] === ROAD.BRIDGE) continue;
+      if (!ways || isMiddle(map[i]) || (!through(i) && junction(ways)) || world.wall[i] || world.rail[i] || world.road[i] === ROAD.BRIDGE) continue;
       // Keep away from the lamp at the pavement midpoint.
-      const side = wide[i] ? (wide[i] === 1 || wide[i] === 8 ? .39 : -.39) : i % 2 ? .39 : -.39;
+      const side = wide[i] ? (wide[i] & 9 ? .39 : -.39) : i % 2 ? .39 : -.39;
       const ew = wide[i] ? wide[i] & 5 : ways.includes(0);
-      bins.set(i, [i % w + (ew ? .23 : side), Math.floor(i / w) + (ew ? side : .23)]);
+      const [dx,dy] = followKerb(tapers.get(i), ew ? .23 : side, ew ? side : .23);
+      bins.set(i, [i % w + dx, Math.floor(i / w) + dy]);
     }
     // Only the assigned lorry can use the one-way legs through the dock.
     const edge = (run, i, j) => run?.privateWay?.get(i) === j || exits.get(i)?.includes(direction(i, j));
@@ -573,13 +595,13 @@ export function createStreetLife(world, crossing = () => false) {
   }
   function tripsAt(i) {
     const trips = [];
-    // Inspect either half of a boulevard as one street. A round trip
-    // that uses both halves still represents a single active driver.
+    // Inspect the full width as one street. A driver using several
+    // lanes during a round trip still appears just once.
     const side=world.road[i] && boulevardMap(world)[i];
-    const other=side ? partner(world,i,side) : -1;
+    const row=section(world,i,side);
     for (const { run } of cars) {
       if (run && (run.origin === i || (run.drive && run.destination === i) ||
-        ((world.road[i] || run.drive) && run.route.some(p => p.i === i || p.i === other)))) trips.push(run);
+        ((world.road[i] || run.drive) && run.route.some(p => row.includes(p.i))))) trips.push(run);
     }
     return trips;
   }

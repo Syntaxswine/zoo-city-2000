@@ -214,15 +214,18 @@ Without a supplier, businesses can import from an edge road or deliver
 an order to another shop or a home.
 
 **Widen a road** with the regular **Road** tool (**5**). Drag a second
-road directly beside the first for at least three straight tiles. The
-preview outlines the new four-lane boulevard. You pay the usual §10 per
-new road tile plus any clearing. Existing cities pick up the change too.
+road beside the first for four lanes. Add a third along either edge for
+six lanes, three each way. The strips must run side by side for at least
+three straight tiles. The preview shows how many sections of each width
+you'll build. You pay the usual §10 per new tile plus any clearing.
 
-On long stretches, cars can move into the inside lanes while delivery
-trucks and garbage trucks keep to the outside. Inspect either half to see
-combined commuter traffic. Side streets still connect. Bridges, tunnels
-and level crossings keep their own designs. Bulldoze one side to narrow
-the street again.
+On long stretches, cars use the inside lanes while delivery trucks and
+garbage trucks keep to the outside. Inspect any strip to see combined
+commuter traffic and active routes. Where the third strip ends, drivers
+follow the curved lane markings back into four lanes. Leave three clear
+tiles before the end for the gentlest merge. Close to a junction the
+curve shortens to fit. Bridges, tunnels and level crossings keep their
+own designs. Existing cities pick up the change automatically.
 
 **Inspect** a dispatching building or a road to see the purpose and
 destination of an active trip. Both ends need accessible streets. Vehicles

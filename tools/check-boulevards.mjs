@@ -4,7 +4,8 @@ import { createWorld, ROAD, TERRAIN } from "../js/sim/world.js";
 import { apply, costOf, replay, undo } from "../js/sim/ops.js";
 import { load, save } from "../js/sim/save.js";
 import { KNOBS } from "../js/sim/rules.js";
-import { boulevardMap, boulevardShape, partner, previewBoulevards, previewLayout } from "../js/boulevards.js";
+import { boulevardMap, boulevardShape, partner, previewBoulevards, previewLayout, previewCounts,
+  section, SIX, viewSide, viewAdjacent, viewTaper, taperMap, taperProgress, followKerb } from "../js/boulevards.js";
 import { boulevardRim, boulevardSprite } from "../js/art/boulevard.js";
 import { streetFitting } from "../js/art/streetlights.js";
 import { hires } from "../js/art/hires.js";
@@ -88,8 +89,213 @@ for (const ns of [false,true]) {
     for (let v=0;v<width;v++) for (let u=0;u<16;u++) town.road[at(u,v)]=ROAD.ROAD;
     for (let u=0;u<16;u++) town.road[at(u,63)]=ROAD.ROAD;
     const m=boulevardMap(town);
-    assert.equal(m.filter(Boolean).length,32*Math.floor(width/2));
+    assert.equal(m.filter(Boolean).length,16*width);
+    assert.equal(m.filter(code=>code & SIX).length,width===3 ? 48 : 0);
     m.forEach((side,i)=>{if(side) assert.equal(partner(town,partner(town,i,side),m[partner(town,i,side)]),i);});
+  }
+}
+
+// A third strip can be built on either kerb, in either direction.
+// Only the three-way overlap widens. The two original strips continue
+// into the narrower stretch without a dead end or a second charge.
+for (const ns of [false,true]) for (const sign of [-1,1]) {
+  const w=city(), at=(u,v)=>ns ? v+64*u : u+64*v;
+  const road=(a,b,v)=>({kind:"road",tiles:Array.from({length:b-a+1},(_,k)=>at(a+k,v))});
+  const edge=sign===1 ? 14 : 11, y=Math.min(12,edge);
+  const pair=[ns ? 2 : 4, ns ? 8 : 1];
+  const codes=[SIX|pair[0],SIX|pair[0]|pair[1],SIX|pair[1]];
+  const axis=ns ? 5 : 10, inward=ns ? 1 : 8, forward=ns ? 4 : 2;
+  const draw=op=>assert.ok(apply(w,op).ok);
+  draw(road(3,23,12));
+  draw(road(3,23,13));
+  const narrow=boulevardMap(w);
+  draw(road(7,8,edge));
+  assert.deepEqual(boulevardMap(w),narrow);
+  const cash=w.cash, op=road(9,9,edge), before=save(w);
+  const p=previewBoulevards(w,costOf(w,op).tiles);
+  assert.equal(p.size,9);
+  assert.deepEqual(previewCounts(p),{four:0,six:3});
+  assert.equal(save(w),before);
+  draw(op);
+  assert.equal(w.cash,cash-KNOBS.COST.road);
+  assert.deepEqual(boulevardMap(w),previewLayout(p).wide);
+  assert.ok(undo(w).ok);
+  assert.deepEqual(boulevardMap(w),narrow);
+  const rest=road(9,19,edge);
+  rest.tiles.reverse();
+  const changes=previewBoulevards(w,costOf(w,rest).tiles);
+  assert.deepEqual(previewCounts(changes),{four:0,six:13});
+  draw(rest);
+  const m=boulevardMap(w);
+  assert.deepEqual(previewLayout(changes).wide,m);
+  for (let u=7;u<=19;u++) {
+    const strips=[at(u,y),at(u,y+1),at(u,y+2)];
+    for (const [k,i] of strips.entries()) {
+      assert.equal(m[i],codes[k]);
+      assert.equal(partner(w,i,m[i]),strips[2-k]);
+      assert.deepEqual(section(w,i,m[i]),strips);
+      const mask=axis|(codes[k]&15);
+      const other=axis|(codes[k===2 ? 0 : 2]&15);
+      const near=axis|(codes[k===1 ? 0 : k]&15);
+      const shape=boulevardShape(w,m,i,mask,other,near);
+      assert.equal(shape.cross,false);
+      assert.ok(boulevardShape(w,m,i,mask,15,near).cross);
+      const outside=k===(sign===1 ? 2 : 0);
+      const drop=(u===7 || u===19) && outside;
+      assert.equal(shape.through,drop ? (u===7 ? forward : inward) : axis);
+      if (k===1) assert.equal(streetFitting(i%64,i>>6,15,2,true,codes[k]),null);
+      if (!outside && (u===7 || u===19)) {
+        const adjacent=pair[k-(sign===1 ? 0 : 1)];
+        assert.equal(shape.adjacent,adjacent << (u===7 ? 0 : 5));
+        for (let turns=0;turns<4;turns++) {
+          const dir=viewMask(u===7 ? inward : forward,turns);
+          const next=viewAdjacent(m[i],shape.adjacent,turns);
+          assert.equal(next,viewMask(adjacent,turns) << (dir & 6 ? 5 : 0));
+          assert.equal(viewSide(m[i],turns),SIX|viewMask(m[i]&15,turns));
+        }
+      }
+    }
+  }
+  const saved=save(w), r=city();
+  assert.deepEqual(boulevardMap(load(saved)),m);
+  for (const entry of w.log) assert.ok(replay(r,entry).ok);
+  assert.deepEqual(boulevardMap(r),m);
+  const a=at(7,edge), b=at(19,edge);
+  draw({kind:"bulldoze",x0:a%64,x1:b%64,y0:a>>6,y1:b>>6});
+  assert.deepEqual(boulevardMap(w),narrow);
+  assert.ok(undo(w).ok);
+  assert.deepEqual(boulevardMap(w),m);
+}
+
+// At a 6→4 merge all three strips share a single curve. Test both
+// kerbs, both ends and tight approaches beside side streets, including
+// the one-tile approach before a junction. The preview and undo move
+// the whole curve with the endpoint even when the width is unchanged.
+for (const ns of [false,true]) for (const sign of [-1,1]) for (const length of [1,2,3]) {
+  const w=city(), at=(u,v)=>ns ? v+64*u : u+64*v;
+  const edge=sign===1 ? 14 : 12, mid=13;
+  const drop=ns ? (sign===1 ? 2 : 8) : (sign===1 ? 4 : 1);
+  const a=9,b=26;
+  for (let u=3;u<=32;u++) {
+    w.road[at(u,mid)]=w.road[at(u,mid-sign)]=ROAD.ROAD;
+    if (u>=a && u<=b) w.road[at(u,edge)]=ROAD.ROAD;
+  }
+  for (const u of [a+length,b-length]) w.road[at(u,mid-2*sign)]=ROAD.ROAD;
+  const m=boulevardMap(w), tapers=taperMap(w);
+  assert.equal(tapers,taperMap(w));
+  assert.equal(tapers.size,length*6);
+  for (const d of [-1,1]) {
+    const last=d===1 ? b : a, end=ns ? (d===1 ? 4 : 1) : (d===1 ? 2 : 8);
+    for(let k=0;k<length;k++) {
+      const u=last-d*k, i=at(u,mid), taper=tapers.get(i);
+      assert.deepEqual(taper,{end,drop,index:k,length});
+      for(const y of [12,13,14]) assert.equal(tapers.get(at(u,y)),taper);
+      if (k===0) assert.equal(taperProgress(taper,.5),1);
+      if (k===length-1) assert.equal(taperProgress(taper,-.5),0);
+      else assert.equal(taperProgress(taper,-.5),taperProgress(tapers.get(at(u-d,mid)),.5));
+      const p=taperProgress(taper,0);
+      const move=followKerb(taper,ns ? .4*sign : 0,ns ? 0 : .4*sign);
+      assert.equal(move[ns ? 0 : 1],sign*(.4-p));
+      for (const offset of [-.385,.23,.385]) {
+        const post=followKerb(taper,ns ? .39*sign : offset,ns ? offset : .39*sign);
+        assert.equal(post[ns ? 0 : 1],sign*(.39-taperProgress(taper,d*offset)));
+        assert.equal(post[ns ? 1 : 0],offset);
+      }
+      const narrow=at(last+d,mid);
+      assert.equal(boulevardShape(w,m,narrow,15,15,15,tapers).adjacent,0);
+      for (let turns=0;turns<4;turns++) {
+        const t=viewTaper(taper,turns);
+        assert.equal(t.end,viewMask(end,turns));
+        assert.equal(t.drop,viewMask(drop,turns));
+        const s=boulevardSprite(viewSide(m[i],turns),15,viewMask(ns ? 5 : 10,turns),false,false,0,0,t);
+        assert.ok(s.name.includes("-fan-"));
+        assert.equal(hires(s,4).w,256);
+      }
+    }
+    assert.equal(tapers.has(at(last-d*length,mid)),false);
+  }
+  const op={kind:"road",tiles:[at(b+1,edge)]};
+  const preview=previewLayout(previewBoulevards(w,costOf(w,op).tiles));
+  assert.ok(preview.patches.has(at(b,mid)));
+  assert.equal(preview.tapers.get(at(b,mid)).index,1);
+  assert.ok(apply(w,op).ok);
+  assert.deepEqual(taperMap(w),preview.tapers);
+  assert.ok(undo(w).ok);
+  assert.deepEqual(taperMap(w),tapers);
+}
+
+// Very short widenings must keep the tapers disjoint. A third strip
+// continuing onto a bridge keeps its own open approach.
+for (const length of [3,4,5,6,7]) {
+  const w=city(), at=(x,y)=>x+y*w.w;
+  for(let y=11;y<=12;y++) w.road.fill(ROAD.ROAD,at(3,y),at(31,y));
+  w.road.fill(ROAD.ROAD,at(11,13),at(11+length,13));
+  const t=taperMap(w), len=Math.min(3,Math.floor(length/2));
+  assert.equal(t.size,6*len);
+  assert.equal(t.get(at(11,13)).length,len);
+  assert.equal(t.get(at(10+length,13)).length,len);
+  assert.equal(t.get(at(11,13)).end,8);
+  assert.equal(t.get(at(10+length,13)).end,2);
+  w.terrain[at(11+length,13)]=TERRAIN.WATER;
+  assert.ok(apply(w,{kind:"road",tiles:[at(11+length,13)]}).ok);
+  assert.ok(!taperMap(w).has(at(10+length,13)));
+}
+
+// A single drag can produce both widths. A non-road tile interrupts
+// the third strip without breaking the original boulevard.
+{
+  const w=city(), at=(x,y)=>x+64*y;
+  w.road.fill(ROAD.ROAD,at(10,9),at(16,9));
+  w.road.fill(ROAD.ROAD,at(10,10),at(20,10));
+  const tiles=Array.from({length:10},(_,k)=>at(10+k,11));
+  const p=previewBoulevards(w,costOf(w,{kind:"road",tiles}).tiles);
+  assert.deepEqual(previewCounts(p),{four:4,six:6});
+  for (const kind of ["rail","wall","bridge"]) {
+    const u=city(), i=at(15,11);
+    for (let y=9;y<=11;y++) u.road.fill(ROAD.ROAD,at(10,y),at(20,y));
+    if (kind==="bridge") { u.road[i]=ROAD.BRIDGE; u.terrain[i]=TERRAIN.WATER; }
+    else u[kind][i]=1;
+    const m=boulevardMap(u);
+    assert.equal(m[i],0);
+    assert.deepEqual([m[i-128],m[i-64]],[4,1]);
+    assert.ok((m[i+1]&SIX) && (m[i-1]&SIX));
+  }
+}
+
+// When the cross street is three tiles wide, its centre belongs to
+// the junction. It must not be mistaken for a new longitudinal strip.
+for (const width of [2,3]) for (const branch of [2,3]) for (const tee of [true,false]) {
+  const w=city(), at=(x,y)=>x+64*y;
+  for (let y=12;y<12+width;y++) w.road.fill(ROAD.ROAD,at(2,y),at(33,y));
+  for (let x=14;x<14+branch;x++) for (let y=3;y<=(tee ? 12 : 22);y++) w.road[at(x,y)]=ROAD.ROAD;
+  const m=boulevardMap(w);
+  for (let x=14;x<14+branch;x++) {
+    const approach=m[at(x,11)];
+    assert.equal(approach,branch===2 ? [2,8][x-14] : [18,26,24][x-14]);
+    assert.equal(boulevardShape(w,m,at(x,11),15,15).through,5);
+    for (let y=12;y<12+width;y++) {
+      const i=at(x,y);
+      assert.equal(m[i],width===2 ? [4,1][y-12] : [20,21,17][y-12]);
+      const shape=boulevardShape(w,m,i,15,15);
+      assert.equal(shape.branch,approach);
+      const post=streetFitting(x,y,15,2,true,m[i],shape.branch);
+      assert.equal(!!post,!(width===3 && y===13 || branch===3 && x===15));
+    }
+  }
+}
+
+// Six lanes share just one double gold centre line and two broken
+// dividers in each direction. A junction clears all the gold paint.
+for (let turn=0;turn<4;turn++) for (const code of [20,21,17]) {
+  const side=viewSide(code,turn), axis=viewMask(10,turn);
+  const straight=boulevardSprite(side,viewMask(10|(code&15),turn),axis);
+  const junction=boulevardSprite(side,15,axis,true,false,viewSide(26,turn));
+  for (const scale of [1,2,4]) {
+    const close=s=>scale===1 ? s : hires(s,scale);
+    const gold=s=>/[\[\]]/.test(close(s).rows.join(""));
+    assert.equal(gold(straight),code===21);
+    assert.ok(!gold(junction));
+    assert.equal(close(straight).w,64*scale);
   }
 }
 
@@ -139,4 +345,4 @@ for (let turn=0;turn<4;turn++) {
     assert.ok(seam>0);
   }
 }
-console.log("Boulevards passed for drag pricing, edits, saves, junctions, obstructions, lighting and rotated close-ups.");
+console.log("Four- and six-lane boulevards passed for drag pricing, edits, saves, junctions, obstructions, lighting and rotated close-ups.");

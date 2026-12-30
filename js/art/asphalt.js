@@ -3,6 +3,7 @@
 import { hires } from "./hires.js";
 import { hash } from "./terrain.js";
 import { N, E, S, W, DECK_TOP } from "./roads.js";
+import { mergeProfile } from "./boulevard.js";
 
 const clamp = x => x<0 ? 0 : x>1 ? 1 : x;
 const mix = (a,b,t) => a+(b-a)*t;
@@ -65,7 +66,13 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
   const match=/^(road|crossing|bridge)-(\d+)/.exec(originalSprite.name);
   if (!match) return img;
   const mask=Number(match[2]), bridge=match[1]==="bridge";
-  const pair=Number(/-boulevard-(\d+)-/.exec(originalSprite.name)?.[1]) || 0;
+  // Strip position and real crossing state are independent. The middle
+  // of a six-lane boulevard is open on both sides, even away from a turn.
+  const strip=/-boulevard-(\d+)-(\d+)-\d+-(\d+)-/.exec(originalSprite.name);
+  const sides=strip ? Number(strip[1]) & 15 : 0;
+  const junction=strip && Number(strip[3]);
+  const openings=junction ? Number(strip[2]) & ~sides : 0;
+  const profile=strip && mergeProfile(originalSprite);
   const sprite=scale===1 ? originalSprite : hires(originalSprite,scale);
   const {data,w,h}=img;
   if (!sprite || w!==sprite.w || h!==sprite.h) return img;
@@ -76,7 +83,8 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
   const offset=bridge ? 0 : .5, [ox,oy]=sprite.anchor;
   const night=clamp(dusk), day=1-night;
   const street=match[1]==="road" && (mask===5 || mask===10);
-  const issue=street && (variant+mask)%4===0;
+  const issue=street && !junction && !profile && (variant+mask)%4===0;
+  const outerL=vertical ? W : N, outerR=vertical ? E : S;
   for (let y=0;y<h;y++) {
     const row=sprite.rows[y];
     const Y=(y+offset-oy)/scale+(bridge ? DECK_TOP : 0);
@@ -89,14 +97,22 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
       // This is roads.js's arm projection. The longer coordinate points
       // to the edge that decides whether a kerb turns or continues.
       const ew=abs(a)>abs(b) ? !!(mask&(a<0?W:E)) : !(mask&(b<0?N:S));
-      const across=abs(ew?b:a), along=ew?a:b;
       const u=vertical ? b : a, v=vertical ? a : b;
-      const inside=pair && (pair===1 || pair===8 ? v<0 : v>0);
+      const fan=profile && profile(u,v);
+      // Follow the moving kerb for slab seams, dust and rainwater. The
+      // opposite kerb stays straight across the whole transition.
+      const moving=fan && fan.gap > -3;
+      const across=moving ? fan.gap+5 : abs(ew?b:a);
+      const along=moving ? fan.run : ew?a:b;
+      const edge=v<0 ? outerL : outerR;
+      const inside=fan ? !moving && fan.x > -18 : sides & edge;
+      const branch=openings & edge;
       const j=((Math.floor(v*8)+64)&127)*samples+((Math.floor(u*8)+64)&127);
       const r=data[i], g=data[i+1], blue=data[i+2];
 
       const stripe=k==="[" || k==="]";
-      const stop=(k==="S" || k==="R") && (pair ? inside || across<5 : across<4.1 && arms>=3);
+      const stop=(k==="S" || k==="R" || (sides && k==="v")) &&
+        (sides ? inside || across<5 || branch : across<4.1 && arms>=3);
       if (stripe || stop) {
         // Scuffed edges retain an unbroken readable core, especially
         // where busy avenues use the shorter interval between dashes.
@@ -127,7 +143,7 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
         // Weather the flags as individual slabs. Discolour the gutter
         // edge and deepen the mortar beneath the lip of the kerb.
         const d=across-5;
-        const slab=along+8+((ew?b:a)<0 ? 0 : 2);
+        const slab=moving ? fan.run+4 : along+8+((ew?b:a)<0 ? 0 : 2);
         const block=hash(Math.floor(slab/4),ew?4:9,14+(variant&3))-.5;
         const chip=clamp(.23+stone[j]/22);
         const joint=clamp(1-abs(slab%4-.08)*2.1)*chip;
@@ -147,17 +163,17 @@ export function weatherRoad(img,originalSprite,scale=1,dusk=0,variant=0) {
       if (arms>=3 && a*a+b*b<=1.45) continue;
       let lane=across;
       if (turn) lane=abs(Math.hypot(Math.max(0,4-a*(mask&E?1:-1)),Math.max(0,4-b*(mask&S?1:-1)))-4);
-      const marks=arms>=3 ? clamp((abs(along)-2)/3) : arms ? 1 : 0;
-      const wheel=abs(abs(lane-2.25)-1);
+      const marks=arms>=3 || junction ? clamp((abs(along)-2)/3) : arms ? 1 : 0;
+      const wheel=fan ? abs(fan.tyre-1) : abs(abs(lane-(sides ? 2.88 : 2.25))-1);
       const tyre=marks*clamp(1-wheel*1.86);
-      const grime=inside ? 0 : clamp((across-3.5)*.95);
-      const curb=!inside && across>=4.5 && k==="1";
+      const grime=inside || branch ? 0 : clamp((across-3.5)*.95);
+      const curb=!inside && !branch && across>=4.5 && k==="1";
       const fleck=grit[j];
       // Bits of sky between the wheel ruts, brightest along the edge
       // of shallow pools where the coal dust has been washed away.
       const sheen=wet[j]*(13+night*17)+night*tyre*5;
-      const puddle=street && !inside ? clamp((.73-abs(across-4.36))*2.9)*
-        clamp((stone[j]-1.7)*.17)*clamp(6.6-abs(along)) : 0;
+      const puddle=street && !inside && !branch ? clamp((.73-abs(across-4.36))*2.9)*
+        clamp((stone[j]-1.7)*.17)*clamp(6.6-abs(moving?u:along)) : 0;
       const shift=tar[j]*(.92-.18*night)-tyre*(8+fleck*.44)-grime*12+sheen;
       // Warm dust in the sun. At dusk wet tar picks up the blue sky,
       // while the worn crown and patched shoulders remain distinct.
