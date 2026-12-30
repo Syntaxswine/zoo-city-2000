@@ -183,6 +183,10 @@ button.tool .label:empty { display: none; }
 .service-key .miss::before { background: #ef9d2c; }
 .service-key .proposed::before { background: #40d1bc; }
 .service-key .delivery::before { background: #e6c86f; }
+.service-key .approach::before { background: #19867d; }
+.service-key .frontage::before { background: #a2dfcd; }
+.service-key .prevention::before { border: 2px solid #f8e6bd; }
+.service-key .dispatch::before { background: #ffc65b; }
 
 /* Non-modal access brush stays open while painting. */
 #usePicker {

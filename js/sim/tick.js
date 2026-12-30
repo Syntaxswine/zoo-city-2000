@@ -11,6 +11,7 @@ import { yearlyFigures } from "./budget.js";
 import { lotsTick } from "./lots.js";
 import { citizensTick, compact, invalidatePaths, replanStale } from "./citizens.js";
 import { budgetTick } from "./budget.js";
+import { advanceResponses, dispatchResponses } from "./responses.js";
 import { eventsTick } from "./events.js";
 import { justiceTick } from "./justice.js";
 import { storyTick } from "./story.js";
@@ -94,6 +95,7 @@ export function tick(world) {
   const bud = budgetTick(world);
   notices.push(...bud.notices);
   // 7. events
+  advanceResponses(world);
   const evNotices = eventsTick(world, cen, dem);
   notices.push(...evNotices);
   // 7c. AND AGAIN, because eventsTick moves the ground too: a fire razes
@@ -127,6 +129,7 @@ export function tick(world) {
   resetMeatRoutes(world);
   const jNotices = justiceTick(world, cen);
   notices.push(...jNotices);
+  dispatchResponses(world);
   const monthMeat = meatTick(world);
   meatNotices.push(...monthMeat);
   notices.push(...monthMeat);
@@ -283,7 +286,7 @@ function advisor(world, cen, dem, fig) {
   const maxRate = Math.max(world.rates.R, world.rates.C, world.rates.I);
   if (maxRate > dem.n + 3) out.push(`ADVISOR: taxes are well above the neutral ${dem.n.toFixed(1)}%. The animals are talking about leaving.`);
   if (cen.P >= 800 && cen.largeParks === 0) out.push(cen.largeParksNoRoad ? `ADVISOR: the large park has no road within ${KNOBS.ROAD_REACH} tiles of it. Nobody can reach it, so nobody works there and no street is worth more for it.` : "ADVISOR: the citizens want a large park.");
-  if (cen.P >= 300 && cen.fireStations === 0) out.push(`ADVISOR: no fire station — a fire burns two months, spreads at ${KNOBS.FIRE_SPREAD}, and always takes the building. A station covers six tiles (§500) and its engine saves ${Math.round(KNOBS.FIRE_SAVED * 10)} fires in ten on its own beat.`);
+  if (cen.P >= 300 && cen.fireStations === 0) out.push(`ADVISOR: no fire station — a fire burns for two months. A §500 station protects six tiles and can send its engine up to 12 road steps.`);
   // No station at all is not "less policing", it is NO investigation: filesTick
   // does not roll where there is no force, so every file goes cold. The old
   // line was gated on meanCrime > 50 and a police-less town measured 39.9.

@@ -21,7 +21,7 @@ export function greeneryAt(world, tile) {
 
 // Keep the simulation's reach scratch space and dirty flags untouched. Only
 // a small window is needed, with one extra tile for the axis of an edge tunnel.
-function parkReach(world, tiles, radius, visit) {
+export function localReach(world, tiles, radius, visit) {
   const xs = tiles.map(i => i % world.w), ys = tiles.map(i => Math.floor(i / world.w));
   const left = Math.max(0, Math.min(...xs) - radius - 1);
   const top = Math.max(0, Math.min(...ys) - radius - 1);
@@ -60,7 +60,7 @@ export function greeneryScope(world, kind, tiles) {
       }
     }
   } else {
-    parkReach(world, tiles, radius, i => values.set(i, bonus));
+    localReach(world, tiles, radius, i => values.set(i, bonus));
   }
   return { w, kind, sources, values, bonus, radius };
 }

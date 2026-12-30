@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { createStreetLife } from "../js/street-life.js";
+import { responsePose } from "../js/emergency.js";
 import { hornSprite } from "../js/art/horns.js";
 
 // Adjacent junctions, short stubs and a common tip. Both trucks need to
@@ -54,7 +55,7 @@ function separate(a, b) {
   return false;
 }
 
-function trace(seed, grid, fps, trucks) {
+function trace(seed, grid, fps, trucks, response = null) {
   const city = district(seed, grid, trucks);
   rushHour(city);
   const before = JSON.stringify(city);
@@ -65,7 +66,7 @@ function trace(seed, grid, fps, trucks) {
   const stats = initial.map(c => record(c, 0));
   let honks = 0, reverses = 0, squeezes = 0;
   for (let frame = 1; frame <= 100 * fps; frame++) {
-    street.update(1/fps);
+    street.update(1/fps,response?.(city,frame/fps));
     street.signals((pose, lift, progress, onset) => {
       assert(progress >= 0 && progress < 1);
       if (onset) honks++;
@@ -114,6 +115,22 @@ const first = trace("gam", 1, 20, 2);
 assert.deepEqual(first, trace("gam", 1, 20, 2), "replay changed");
 trace("lights", 1, 60, 2);
 trace("jay", 2, 25, 4);
+
+// Repeated runs across a busy junction must leave enough time for all
+// four refuse routes to finish. Only the moving, outbound engine has
+// priority. In particular it must release the crossing at its kerb.
+const path=Array.from({length:10},(_,i)=>at(8,4+i));
+trace("jay",2,25,4,(w,time)=>{
+  const clock=(time%16)/1.5, month=Math.floor(clock);
+  if (month>=5) return [];
+  const phase=month<2 ? "outbound" : month===2 ? "scene" : "return";
+  const engine={kind:"fire",station:at(8,3),target:at(8,14),path,
+    phase,progress:[0,6,9,9,3][month]};
+  const pose=responsePose(w,engine,clock-month);
+  assert.equal(pose.priority,clock<1.5);
+  assert.equal(responsePose(w,{...engine,kind:"police",patrol:true},clock-month).priority,false);
+  return [pose];
+});
 
 // A legitimate wait can last longer than both former removal timeouts.
 const city = district("gate", 1, 1);

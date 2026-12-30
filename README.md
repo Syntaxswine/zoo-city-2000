@@ -349,13 +349,23 @@ the case open. Existing saves retain the physical sizes of old buildings.
 | hawk | towers | commute anywhere; see the whole city |
 | skunk | woods, dirt | nobody's prey; stinks; only pigs and raccoons will live next door; sprays a predator now and then |
 
-**Services.** A fire station (§500, §400/yr) covers six tiles: a fire
-starts there a sixth as often, burns one month instead of two, and barely
-spreads. A police station covers
-six tiles against a crime field (base minus land value plus density plus
-unemployment): high crime drags land value and mood, keeps shops from
-growing, and lets a named fox, raccoon or cat rob a store. The `O` overlay
-shows crime in red and police cover in blue.
+**Fire and police.** Both stations cost §500 and §400 a year. Select
+Fire station (**F**) or Police (**P**) to see the roads a vehicle can
+reach in teal, the lots those roads serve in pale teal, and the six-tile
+prevention area outlined in ivory. Inspect a station for its current
+assignment, arrival estimate and route in gold.
+
+Each station has one vehicle and can respond up to 12 connected road
+steps from its doors. Engines drive six steps a month. A crew arriving
+during the first month saves the structure. In the second month its
+chance falls to 70%. A rescued building usually loses a storey.
+Prevention reduces both the chance of ignition and the risk of spread.
+
+Squad cars drive four steps a month. They respond to open cases first.
+Arrival gives the investigation a one-time 40 percentage point boost
+to the chance of arrest, capped at 95%. Between calls a squad car can
+patrol a high-crime building and prevent a burglary while on scene.
+The **O** layer shows crime in red and local police cover in blue.
 
 **Road access.** A building is served when a road comes within three tiles
 of ANY part of it, and every side it touches a road is a way in. **If you can

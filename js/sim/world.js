@@ -127,6 +127,8 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     civic: new Uint8Array(n),
     civicSize: new Uint8Array(n), // anchor side or encoded part offset (see civicAnchorOf)
     burning: new Uint8Array(n),
+    responseSites: [], // derived with the station coverage fields
+    responses: [],     // active dispatches, including the trip home
     rubble: new Uint8Array(n),
     variant: new Uint8Array(n),
     flooded: new Uint8Array(n),

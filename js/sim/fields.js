@@ -442,11 +442,13 @@ export function campusBudget(world, c) {
 export function computeCoverage(world) {
   const { w, h } = world;
   const n = w * h;
+  world.responseSites=[];
   world.fireCov.fill(0);
   world.policeCov.fill(0);
   for (let i = 0; i < n; i++) {
     const c = world.civic[i];
     if (!isStation(c) || !served(world, i)) continue;
+    world.responseSites.push(i);
     const R = c === CIVIC.FIRE ? KNOBS.FIRE_RADIUS : KNOBS.POLICE_RADIUS;
     // Seeded from the WHOLE campus, so a 3×3 station covers (3 + 2R)² tiles centred on itself. Until session 17 this
     // flooded from the anchor alone and a station covered six tiles to its north-west and four to its south-east

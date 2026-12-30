@@ -91,11 +91,11 @@ export const KNOBS = {
   MESS: { pig: 1.5, skunk: 1.0 },  // mess/stink per animal at home, over 1 tile — a full tenement of pigs is a small factory
   MESS_RADIUS: 1,
   // services (the owner: "police and fire is noticeably absent")
-  FIRE_RADIUS: 6,           // a fire station covers Chebyshev 6 from EVERY tile of its 3×3 (a 15×15 square): fires burn one month and spread at 0.1 instead of 0.3
+  FIRE_RADIUS: 6,           // a fire station covers Chebyshev 6 from EVERY tile of its 3×3 (a 15×15 square): spread at 0.1 instead of 0.3
   FIRE_SPREAD: 0.3,
   FIRE_SPREAD_COVERED: 0.1,
   FIRE_START_COVERED: 1 / 6, // a covered lot is picked as a fire's origin at one-sixth the weight: unlikely, never impossible
-  FIRE_SAVED: 0.7,          // and the engine SAVES the building: a covered lot that burns out loses one storey instead of
+  FIRE_SAVED: 0.7,          // last-month rescue chance. An engine arriving the first month always saves the walls instead of
                             // going to rubble. Until session 8 a covered lot burned down exactly as often as an uncovered
                             // one — serviceprobe measured 1.00 buildings lost per fire at 0%, 28%, 71% and 100% cover.
   RUBBLE_MONTHS: 6,         // rubble clears ITSELF after this long and the plot is eligible again (the owner: "it just takes
@@ -331,6 +331,7 @@ export const KNOBS = {
   // construction the darkest tile in town — the burglary picks a lot with crime above CRIME_HIGH, and crime is high
   // exactly where police cover is not. serviceprobe measured 97.4% of scenes at zero cover with one station and 44.8%
   // with four, so `cover` was almost always multiplied by nothing and the base alone decided every case.
+  SQUAD_ARREST: 0.40,       // once, when the squad car reaches an open case
   ARREST_BASE: 0.02,        // 10% of files closed over five months …
   ARREST_FORCE: 0.10,       // … a town WITH a force works its files wherever they happened …
   ARREST_FORCE_N: 4,        // … at full strength from this many stations (beyond it more stations buy cover, not detectives)
@@ -572,7 +573,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "S2", title: "Police cover",
-    formula: "a police station (§500, §400/yr, 4 jobs) takes 60 off crime within 3 tiles and 30 within 6 ; and the town's FORCE works every open file wherever it happened — p/month of an arrest = 0.02 + 0.10·min(1, stations/4) + 0.18·cover/60 + 0.05·record, and with no station at all nothing is investigated and every file goes cold",
+    formula: "A police station (§500, §400/year, four jobs) reduces crime by 60 within three tiles and 30 within six. The police force investigates open cases citywide. Without a station, cases go cold. The monthly arrest chance starts at 2% plus 2.5 points for each of the first four stations. Local cover, cameras, case priority and prior convictions can raise it. A squad car can drive 12 connected road steps, four per month. Its arrival adds 40 percentage points to that month’s arrest roll, capped at 95%. On patrol the car guards a high-crime address against burglary.",
     live: (w) => `${w.last.census.policeStations} police station${w.last.census.policeStations === 1 ? "" : "s"} · arrest floor ${f2(w.last.census.policeStations ? KNOBS.ARREST_BASE + KNOBS.ARREST_FORCE * Math.min(1, w.last.census.policeStations / KNOBS.ARREST_FORCE_N) : 0)}/month`,
   },
   {
@@ -582,7 +583,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "S3", title: "Fire cover",
-    formula: "a fire station (§500, §400/yr, 4 jobs) covers 6 tiles: a fire starts there one-sixth as often — and a fire is ROLLED at the town's own exposure, so covering the town makes fires rarer and not merely differently placed — it burns one month instead of two, spreads at 0.1 instead of 0.3, and 7 times in 10 the engine SAVES the building, which loses a storey instead of the lot. Unlikely, never impossible",
+    formula: "Each fire station (§500, §400/year, four jobs) cuts ignition risk to one sixth within six tiles and reduces spread from 30% to 10%. Cover more buildings and fewer fires start citywide. Its engine drives six road steps per month, up to 12. Arrival stops the spread. The crew saves the building in month one and has a 70% chance in month two. A rescued building usually loses one storey.",
     live: (w) => `${w.last.census.fireStations} fire station${w.last.census.fireStations === 1 ? "" : "s"} · ${w.last.census.burning} burning · fires roll at ×${f2(w.last.census.fireExposure)} of an uncovered town`,
   },
   {

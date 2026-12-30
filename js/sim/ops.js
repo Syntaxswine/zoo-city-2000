@@ -20,7 +20,7 @@ import { policeAction } from "./police-actions.js";
 import { resolveChoice } from "./events.js";
 import { refreshLast } from "./tick.js";
 import { computeOcclusion } from "./reach.js";
-import { computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields } from "./fields.js";
+import { computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields, computeCoverage } from "./fields.js";
 import { closeHall, hallStock, resetMeatRoutes } from "./meat.js";
 import { clampUse } from "./use.js";
 import { expandedCity } from "./expand.js";
@@ -389,7 +389,10 @@ function snapshot(world, tiles) {
 // and land-value cards even before a paused game advances another month.
 function refreshServices(world) {
   if (world.infrastructure?.total.sanitation || world.civic.includes(CIVIC.SANITATION)) computeFields(world);
-  else computeInfrastructure(world);
+  else {
+    computeInfrastructure(world);
+    computeCoverage(world);
+  }
 }
 
 /** Apply an op. Returns { ok, cost, reason }. */

@@ -1035,7 +1035,7 @@ kinds. Timed effects are `{id, until, params}` structs saved with the city.
 
 | # | event | kind | gate / weight | effect | dig-out |
 |---|---|---|---|---|---|
-| 1 | Fire | disaster | w3 × season × **exposure** (§9b) — ×1 uncovered, ×1/6 covered end to end; ×2 Jun–Aug | starts on a built lot (covered lots at 1/6 weight); burns 2 ticks (1 if covered); each tick spreads to 4-neighbour built lots p 0.3 (0.1 if covered; never across road, water, park); on burnout a covered lot is SAVED at p 0.7 (−1 storey), else → rubble for RUBBLE_MONTHS, zoning kept; households displaced | wait — rubble clears itself in 6 months and the plot rebuilds; bulldoze §2 to be impatient; a fire station |
+| 1 | Fire | disaster | w3 × season × **exposure** (§9b) | Two months to burnout. Spread to adjacent buildings has probability 0.3, reduced to 0.1 in preventive cover. Engine arrival stops spread and saves the structure with probability 1 in the first month or 0.7 in the last. | Keep the roads to the station open. Rubble clears after six months. |
 | 2 | Flood | disaster | w2, needs water | tiles within Manhattan 3 of water flood 4 ticks; lots there −1 tier; parks immune | the floodplain has the best LV: that is the tension |
 | 3 | Tornado | disaster | w1 | 12-tile straight path; lots → rubble (which clears itself in RUBBLE_MONTHS), trees felled, roads survive | wait, or bulldoze §2 each |
 | 4 | Beaver dam | mixed | beavers ≥ 12% and water; w2 | a 2×2 pond appears beside the river; adjacent lots −1 tier once; permanent nature (+LV) | rezone around it or bulldoze §40 (beavers' mood −20 for a year) |
@@ -1090,10 +1090,25 @@ input-log replayable; they clear construction undo history and cannot be undone.
 
 ## 9b. Services — fire and police (`js/sim/fields.js`, `events.js`)
 
-The owner: *"police and fire is noticeably absent."* Two 1×1 civics, §500
-each, §400/yr each, four C-type jobs each, effective only where `served`
-(§6c) — unchanged in effect for a 1×1, and now the same sentence as every
-other rule in the game.
+Fire and police stations use a 3×3 site, cost §500 each, employ four
+people and cost §400 per year. Older one-tile stations still work.
+Each staffed or vacant station has one response vehicle. The prevention
+field and vehicle access answer different questions.
+
+The dispatch map starts at all accessible station doors. A vehicle can
+drive 12 connected road steps, observing tunnel direction, bridge access
+and closed roads. A reachable street serves lots within ROAD_REACH.
+The build tool and pinned inspector use this same map. A gold line shows
+the active route. Travel, time on scene and the return trip persist
+through saves and map expansion. Crews spend one month at the scene.
+An occupied station becomes available again when its vehicle returns.
+
+A squad car travels four steps per month. Open cases take priority over
+patrols. On arrival it adds 0.40 to that month's arrest probability,
+capped at 0.95. An idle station periodically checks for reachable
+addresses above CRIME_HIGH and sends its car to the highest one.
+Police on scene prevent burglary at that address. The citywide force
+continues investigating open files outside driving range.
 
 ```
 fireCov(i)   = 1 within Chebyshev 6 of ANY TILE of a fire station — a 3×3 covers a 15×15 square centred on itself
@@ -1103,10 +1118,10 @@ exposure     = mean over BUILT lots of (fireCov ? 1/6 : 1)      — fields.fireE
                THE FIRE CARD'S ROSTER WEIGHT IS w3 × season × exposure, so covering the town makes
                a fire RARER and not merely differently placed: ×1 uncovered, ×1/6 covered end to end.
                The same number picks the lot it starts on. One implementation, two questions.
-               A fire on a covered lot burns ONE month (else two) and spreads at 0.1 (else 0.3),
-               and when it burns out the ENGINE IS THERE: p FIRE_SAVED 0.7 the building is saved and
-               loses ONE STOREY instead of the lot (a tier-1 shed comes out gutted at tier 0 — clear
-               ground, not rubble). Off a beat, or on the unlucky 0.3, the lot goes to rubble.
+               An engine travels six steps a month. A fire lasts two months unless a crew intervenes.
+               An arriving engine prevents further spread and saves the structure in the first month
+               or with probability FIRE_SAVED (0.7) in the last. A saved building loses one storey.
+               A saved mansion stays intact. A lot that burns down becomes rubble.
                The month's outcome is published on world.fires {saved, razed}: per-tick, never saved,
                never hashed (a fire that is put out leaves no mark to count).
 policeCov(i) = 60 within 3 of any tile of a police station, 30 within 6 (max over stations)

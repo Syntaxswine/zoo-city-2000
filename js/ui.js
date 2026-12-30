@@ -27,6 +27,9 @@ import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
+import { STATIONS, responseScope, stationAt } from "./response-scope.js";
+import { RESPONSE_RANGE } from "./sim/response-routes.js";
+import { responseETA } from "./sim/responses.js";
 import { boulevardMap, section, SIX } from "./boulevards.js";
 import { parkCapacity, parkMood, parkRoster, activeVisit, visitStage, parkRoutes } from "./sim/parks.js";
 import { passesTree, treeMood } from "./sim/walks.js";
@@ -106,7 +109,7 @@ export function createUI(app) {
   let tab = "overview";
   let brush = "R";
   let automaticCoverage = true;
-  let inspectedGreenery = null;
+  let inspectedScope = null, inspectedStation = null;
   const coverage = { farm: "Floodplain", doctor: "Doctors", hospital: "Hospitals", sanitation: "Dump", garbage: "Pickup" };
   const zoneLabels = { R: "Residential", C: "Commercial", I: "Industrial" };
   const layerLabels = {
@@ -351,6 +354,8 @@ export function createUI(app) {
   function setCost(text, refused = false) {
     const hint = {
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
+      fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
+      police: "Place a 3×3 station beside a road. Each station has one police car.",
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
       passengerStation: `Centre the stop on straight rail. Riders need a road within ${KNOBS.ROAD_REACH} tiles.`,
@@ -405,8 +410,9 @@ export function createUI(app) {
 
   function updateLayer() {
     const select = $("#btnOverlay");
-    const green = !app.camera.fit && GREENERY[brush === "inspect" ? inspectedGreenery : brush];
-    const label = green?.label || coverage[brush];
+    const scope = !app.camera.fit && (brush === "inspect" ? inspectedScope : brush);
+    const green = GREENERY[scope], station = STATIONS[scope];
+    const label = green?.label || station?.label || coverage[brush];
     const automatic = label && automaticCoverage && app.overlays !== "health" && (brush !== "inspect" || app.overlays === "off");
     const auto = select.lastElementChild;
     auto.hidden = !label;
@@ -415,6 +421,7 @@ export function createUI(app) {
     select.value = automatic ? "auto" : app.overlays;
     select.parentElement.classList.toggle("active", !!automatic || app.overlays !== "off");
     select.title = automatic && green ? "Teal marks land-value reach. Choose Layers off to hide it."
+      : automatic && station ? "Teal shows driving range. The outline marks local prevention. Choose Layers off to hide both."
       : automatic ? `${label} highlighted while building. Choose another map layer here.` : "Choose a map layer or cycle with O";
   }
 
@@ -578,7 +585,8 @@ export function createUI(app) {
       alerts.push(`Health · ${total} operating · Teal +2% · Blue +3% · ${total ? "Untinted homes have a normal lifespan" : "Red homes −3% citywide"}`);
     }
     const green = !app.camera.fit && GREENERY[brush];
-    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage" || !!green);
+    const station = !app.camera.fit && (brush === "inspect" ? app.overlays === "off" && STATIONS[inspectedScope] : STATIONS[brush]);
+    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage" || !!green || !!station);
     if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
       const P = w.last?.census?.P ?? w.citizens.length;
@@ -588,7 +596,16 @@ export function createUI(app) {
     dom.banner.textContent = alerts.join(" · ");
     if (showKey) {
       const key = el("div", "service-key");
-      if (green) {
+      if (station) {
+        const focus = brush === "inspect" && inspectedStation;
+        if (!focus && w.responseSites?.some(i => KIND_OF_CIVIC[w.civic[i]] === brush))
+          key.append(el("span", "reach", "Existing reach"));
+        if (focus && !focus.roads.size) key.append(el("b", "", "No open road for dispatch"));
+        else key.append(el("span", focus ? "approach" : "proposed", `${focus ? "" : "Preview · "}${RESPONSE_RANGE} road steps`),
+          el("span", "frontage", "Reachable land"));
+        if (!focus || focus.prevention.size) key.append(el("span", "prevention", `${station.effect} · ${station.radius} tiles`));
+        if (focus?.path) key.append(el("span", "dispatch", "Active route"));
+      } else if (green) {
         const reach = brush === "tree" ? "1 tile, including diagonals" : `${green.radius} tiles from the park`;
         const benefit = brush === "tree" ? `Walkers +${KNOBS.TREE_MOOD} mood · Land +${green.bonus}` : `Land +${green.bonus} · ${brush === "park" ? "1 visitor" : KNOBS.LARGE_PARK_GUESTS + " visitors"}`;
         key.append(el("span", "proposed", `${benefit} · ${reach}`), el("span", "delivery", "Site"));
@@ -810,7 +827,36 @@ export function createUI(app) {
     }
   }
 
-  function cardForTile(i, pinned, trips) {
+  function stationStatus(w, scope, rep, head, lines) {
+    const { kind, roads, prevention, run } = scope;
+    const { vehicle, effect, radius } = STATIONS[kind];
+    const reach = `${plural(roads.size, "road tile")} within ${RESPONSE_RANGE} steps`;
+    let state = "On standby", detail = reach;
+    if (run) {
+      const xy = `(${run.target % w.w}, ${Math.floor(run.target / w.w)})`;
+      const call = run.patrol ? "Patrol" : kind === "fire" ? "Fire" : "Incident";
+      const returning = run.phase === "return";
+      state = returning ? "Returning" : run.phase === "outbound" ? (run.patrol ? "Patrolling" : "En route")
+        : run.patrol ? "On patrol" : kind === "fire" ? "Fighting fire" : "Investigating";
+      detail = returning ? `From ${xy}` : `${call} at ${xy}`;
+      if (run.phase !== "scene") {
+        const eta = responseETA(run);
+        detail += ` · ${plural(eta, "month")} to ${returning ? "station" : run.patrol ? "patrol stop" : "scene"}`;
+      }
+    } else if (!roads.size) {
+      state = "Unavailable";
+      detail = "Restore an open road at a station door to dispatch vehicles.";
+    }
+    head.append(el("span", "", `  jobs ${rep.staff}/${rep.jobs}`));
+    lines.push(serviceStatus(`${vehicle} · ${state}`, detail, !run && !roads.size));
+    if (run) lines.push(el("div", "", reach));
+    const local = prevention.size ? `${effect} reaches ${radius} tiles from the station` +
+      (kind === "police" ? `, strongest within ${KNOBS.POLICE_NEAR}.` : ".") : `${effect} needs road access.`;
+    lines.push(el("div", prevention.size ? "" : "warn", local),
+      el("div", "dim", `${money(KNOBS.UPKEEP_STATION)}/year · One ${vehicle.toLowerCase()} per station`));
+  }
+
+  function cardForTile(i, pinned, trips, station) {
     const w = world();
     const rep = lotReport(w, i);
     const railSite = isRailYard(rep.civic);
@@ -864,6 +910,7 @@ export function createUI(app) {
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
+    if (station) stationStatus(w, station, rep, head, lines);
     if (boulevard) {
       const six = boulevard & SIX;
       const traffic = section(w, i, boulevard).reduce((total, tile) => total + w.traffic[tile], 0);
@@ -1067,7 +1114,7 @@ export function createUI(app) {
     }
     const env = el("div", "environment");
     // Passenger hall entrances and truck gates may be far from the anchor.
-    const roadDist = railSite ? rep.siteDist : rep.roadDist;
+    const roadDist = railSite || station ? rep.siteDist : rep.roadDist;
     const access = waste ? ["Gate", gate?.active ? "Open" : "Closed"]
       : drive ? ["Gates", `${Number(drive.entryOpen)+Number(drive.exitOpen)}/2`]
       : ["road", roadDist > KNOBS.ROAD_REACH ? "—" : roadDist];
@@ -1354,10 +1401,17 @@ export function createUI(app) {
   function updateHover(info) {
     const key = !info ? "" : info.citizen != null ? `c${info.citizen}` : info.walker ? `w${info.walker.id}` : `t${info.tile}`;
     const w = world();
-    const green = greeneryAt(w, info?.tile);
-    if (green !== inspectedGreenery) {
-      inspectedGreenery = green;
-      if (brush === "inspect") updateLayer();
+    const feature = stationAt(w, info?.tile) || greeneryAt(w, info?.tile);
+    const station = STATIONS[feature] ? responseScope(w, info.tile) : null;
+    const run = station?.run;
+    if (feature !== inspectedScope || station !== inspectedStation) {
+      inspectedScope = feature;
+      inspectedStation = station;
+      lastHoverKey = "";
+      if (brush === "inspect") {
+        updateLayer();
+        refreshBanner(w);
+      }
     }
     // A delivery can depart or park between ticks, including on a pinned road.
     const tile = info?.tile;
@@ -1367,7 +1421,8 @@ export function createUI(app) {
     // monthly settlement. Reading the inspector never changes the city.
     const person = info?.citizen != null && w.byId.get(info.citizen);
     const justSeen = !!person && passesTree(w, person, (app.acc || 0) * app.speed);
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}`;
+    const dispatch = run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}` : "";
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatch}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;
@@ -1393,7 +1448,7 @@ export function createUI(app) {
       return;
     }
     const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target, justSeen)
-      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips);
+      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
@@ -1526,6 +1581,11 @@ export function createUI(app) {
       el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Only plain road tiles count."),
       el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing. Upkeep per tile and walking times stay the same.`),
       el("p", "", "Vehicles travel faster on clear stretches. Cars can pass on the inside while trucks keep to the outside. Inspect any tile for combined commuter traffic and active routes."),
+      el("h3", "", "Fire and police stations (F and P)"),
+      el("p", "", `Place a 3×3 station beside a road. Each has one fire engine or police car. Teal roads show the ${RESPONSE_RANGE}-step driving range from station doors. Pale teal marks land served by those roads. Inspect a station to follow its vehicle’s route in gold.`),
+      el("p", "", `The outline marks local prevention. Fire risk falls within ${KNOBS.FIRE_RADIUS} tiles of a fire station. Police deter crime within ${KNOBS.POLICE_RADIUS} tiles, most strongly within ${KNOBS.POLICE_NEAR}. Walls block this coverage unless a tunnel lets it through.`),
+      el("p", "", "Fire crews stop a blaze from spreading when they arrive. Police on scene guard against burglary and improve the chance of an arrest on an open case. Between calls, police can patrol high-crime areas."),
+      el("p", "dim", "Stations can dispatch with vacant jobs. A vehicle returns to the station before taking another call."),
       el("h3", "", "Dump (J)"),
       el("p", "", `One 9×9 dump handles disposal for the whole city. Place it against a road away from homes. The red area shows where land value falls, by up to ${KNOBS.LV_DUMP} points over ${KNOBS.DUMP_RADIUS} tiles. The loss continues while the dump is closed.`),
       el("p", "dim", `${money(KNOBS.COST.sanitation)} to build · ${money(KNOBS.UPKEEP_SANITATION)}/year · 8 jobs`),
@@ -1831,7 +1891,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || (brush === "road" && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || STATIONS[brush] || (brush === "road" && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }
@@ -2067,7 +2127,8 @@ export function createUI(app) {
   const modalOpen = () => !!(shortcuts && !shortcuts.hidden) || !dom.newcity.hidden || !dom.choice.hidden || !!(app.title && app.title.isOpen()) || !!(app.news && app.news.isOpen());
 
   function setWorld() {
-    inspectedGreenery = null;
+    inspectedScope = null;
+    inspectedStation = null;
     // A loaded city brings its own event log and yearly reports with it, and
     // newsRows() reads them where they lie — the panel keeps no second copy,
     // so a live session and the same city reloaded read the same document.
@@ -2103,7 +2164,7 @@ export function createUI(app) {
     dismissTransient, dismissDrawers: () => drawers?.dismiss(),
     positionAtlas: () => atlas?.position(),
     overrideCoverage() { automaticCoverage = false; },
-    get coverageTool() { return automaticCoverage && !(app.camera.fit && GREENERY[brush]) ? brush : null; },
+    get coverageTool() { return automaticCoverage && !(app.camera.fit && (GREENERY[brush] || STATIONS[brush])) ? brush : null; },
     get tab() { return tab; },
   };
 }

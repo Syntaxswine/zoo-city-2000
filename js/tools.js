@@ -5,6 +5,7 @@
 
 import { ZONE, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
+import { RESPONSE_RANGE } from "./sim/response-routes.js";
 
 const row = (order, id, key, label, op, sprite, hint) => Object.freeze({
   id, key, label, op: Object.freeze(op), sprite: Object.freeze({ ...sprite, args: Object.freeze([...sprite.args]) }), order, hint,
@@ -25,8 +26,8 @@ export const TOOLS = Object.freeze([
   row(10, "park", "0", "Park", { kind: "park" }, { kind: "civic", args: ["park"] }, `1×1 park · +${KNOBS.CAP_PARK} base city capacity`),
   row(11, "zoo", "Z", "Zoo", { kind: "zoo" }, { kind: "civic", args: ["zoo", 3] }, "place a 3×3 prison zoo beside a road"),
   row(12, "centre", "V", "Pacification", { kind: "centre" }, { kind: "civic", args: ["centre", 3] }, "place a 3×3 pacification centre beside a road"),
-  row(13, "police", "P", "Police", { kind: "police" }, { kind: "civic", args: ["police", 3] }, "place a 3×3 police station beside a road"),
-  row(14, "fire", "F", "Fire station", { kind: "fire" }, { kind: "civic", args: ["fire", 3] }, "place a 3×3 fire station beside a road"),
+  row(13, "police", "P", "Police", { kind: "police" }, { kind: "civic", args: ["police", 3] }, `3×3 beside a road. One police car drives up to ${RESPONSE_RANGE} road steps. Crime deterrence reaches ${KNOBS.POLICE_RADIUS} tiles.`),
+  row(14, "fire", "F", "Fire station", { kind: "fire" }, { kind: "civic", args: ["fire", 3] }, `3×3 beside a road. One fire engine drives up to ${RESPONSE_RANGE} road steps. Fire prevention reaches ${KNOBS.FIRE_RADIUS} tiles.`),
   row(15, "inspect", "I", "Inspect", { kind: "inspect" }, { kind: "overlay", args: ["cursor"] }, "pin a lot or citizen; left-drag pans"),
   row(16, "bulldoze", "B", "Bulldoze", { kind: "bulldoze" }, { kind: "ground", args: ["rubble"] }, "clear (drag); occupied lots cannot be undone"),
   row(17, "largePark", "G", "Large park", { kind: "largePark" }, { kind: "civic", args: ["largePark", 3] }, `3×3 park · +${KNOBS.CAP_LARGE_PARK} base city capacity`),

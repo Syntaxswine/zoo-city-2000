@@ -20,6 +20,8 @@ import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { previewDepot } from "./sim/refuse.js";
 import { previewBoulevards, previewCounts } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
+import { RESPONSE_RANGE } from "./sim/response-routes.js";
+import { responseScope, STATIONS } from "./response-scope.js";
 import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
@@ -171,6 +173,12 @@ export function createInput(canvas, app) {
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (!n && op.kind === "tree") return `${name}: Drag over open grass to plant.`;
     if (!n) return `${name}: nothing to do`;
+    if (STATIONS[op.kind]) {
+      const w = world(), side = CIVIC_SIDE[op.kind];
+      const { roads } = responseScope(w, idx(w, op.tx, op.ty), op.kind);
+      const reach = roads.size ? `${roads.size} road tile${roads.size === 1 ? "" : "s"} within ${RESPONSE_RANGE} steps` : "No open road for dispatch";
+      return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${reach}`;
+    }
     if (GREENERY[op.kind]) {
       const { bonus, radius } = GREENERY[op.kind];
       const size = CIVIC_SIDE[op.kind];
@@ -538,6 +546,17 @@ export function createInput(canvas, app) {
     return plan.greenery ||= greeneryScope(w, state.tool, plan.tiles);
   }
 
+  function responseForHover(w, hover) {
+    if (app.ui.coverageTool !== state.tool || app.overlays === "health") return null;
+    if (state.tool === "inspect") {
+      if ((app.overlays && app.overlays !== "off") || hover.tx < 0 || state.pinnedCitizen != null) return null;
+      return responseScope(w, idx(w, hover.tx, hover.ty));
+    }
+    const ghost = hover.ghost;
+    if (!STATIONS[state.tool] || !ghost?.ok) return null;
+    return responseScope(w, idx(w, ghost.tx, ghost.ty), state.tool);
+  }
+
   function hoverForRenderer() {
     if (app.camera.fit) return null;
     const w = world();
@@ -566,6 +585,8 @@ export function createInput(canvas, app) {
     }
     const greenery = greeneryForHover(w, h);
     if (greenery) h.greenery = greenery;
+    const response = responseForHover(w, h);
+    if (response) h.response = response;
     return h;
   }
 

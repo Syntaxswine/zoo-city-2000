@@ -54,6 +54,9 @@ import { KNOBS } from "./sim/rules.js";
 import { tunnelAxis } from "./sim/reach.js";
 import { isWorker } from "./sim/census.js";
 import { BAG_FALL } from "./walkers.js";
+import { appendResponses, responding, spray } from "./emergency.js";
+import { fireEffect } from "./art/emergency.js";
+import { drawResponse } from "./response-overlay.js";
 import { createStreetLife } from "./street-life.js";
 import { canPaint, paintArchitecture } from "./art/paint.js";
 import { drawMist } from "./art/atmosphere.js";
@@ -160,6 +163,7 @@ export function createRenderer(canvas, initialWorld, art) {
   let zots = new Map(); // tile → zot kind, computed on rebuild
   let plazaTile = -1;
   let clock = 0;
+  let emergency = [];
   let street = null, rail = null, railDirty = true, showTrains = false;
   // Inspector and painter share one timetable, including immediately after
   // a build, before the next frame. A stopped clock still permits edits.
@@ -910,7 +914,7 @@ export function createRenderer(canvas, initialWorld, art) {
   }
 
   // ---- the frame ---------------------------------------------------------------------------
-  function draw(camera, hover, walkers, overlays, dt = 1 / 60, tool = null, ambientDt = null) {
+  function draw(camera, hover, walkers, overlays, dt = 1 / 60, tool = null, ambientDt = null, monthFraction = 0) {
     clock += dt;
     // The game supplies a separate pause-aware clock. A zero step keeps
     // the scene frozen. Static map renders can omit this layer altogether.
@@ -920,11 +924,12 @@ export function createRenderer(canvas, initialWorld, art) {
       railway().update(time);
       if (!street) street = createStreetLife(world, rail.crossing);
       else if (dirty) street.refresh();
-      street.update(time);
+      emergency=responding(world,reducedMotion?.matches ? 0 : monthFraction);
+      street.update(time,emergency);
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
-    const coverage = ["farm", "sanitation", "garbage", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
+    const coverage = ["farm", "sanitation", "garbage", "fire", "police", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
     const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
     // Surface wear is part of the street view. Static maps and analytical
     // layers retain the exact road and crossing colours from the legend.
@@ -1032,7 +1037,11 @@ export function createRenderer(canvas, initialWorld, art) {
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
 
     const range = tileRange(view);
+    const service=tool==="fire" || tool==="police";
     if (overlays === "health") drawOverlay("health", range);
+    else if (service || hover?.response) {
+      drawResponse(ctx,world,hover?.response,service ? tool : null,base,projectTile);
+    }
     else if (coverage) {
       if (!["tree","park","largePark"].includes(tool)) drawOverlay(tool, range, hover?.ghost);
     }
@@ -1053,6 +1062,9 @@ export function createRenderer(canvas, initialWorld, art) {
     showTrains = streetVisible;
     if (streetVisible || (ambientDt != null && tool === "garbage")) {
       street.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, !streetVisible, turns);
+    }
+    if (ambientDt!=null && (streetVisible || service) && emergency.length) {
+      appendResponses(items,world,emergency,art.hires ? S : 1,turns,duskAmount>.35,drift,reducedMotion?.matches);
     }
     if (showTrains) rail.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, turns);
     const fixedStart = items.length;
@@ -1082,8 +1094,10 @@ export function createRenderer(canvas, initialWorld, art) {
         if (crane) items.push({sprite:crane,tx,ty,kind:"building",alpha:1,z:Z_BUILDING+6});
       }
     }
-    const fireFrame = Math.floor(clock * 4) & 1;
-    const fire = art.overlay("fire", fireFrame);
+    const steam = new Map();
+    if (ambientDt!=null) for (const v of emergency) {
+      if (v.r.kind==="fire" && v.steam) steam.set(v.r.target,v.steam);
+    }
     const blink = Math.floor(clock * 1.5) & 1;
     const changes=hover?.drag?.boulevards;
     // Extending a single strip can reshape an entire approach without
@@ -1153,7 +1167,7 @@ export function createRenderer(canvas, initialWorld, art) {
         if (standing) {
           // Let the service colour show through occupied blocks. Keep the
           // yard and depots opaque as landmarks while choosing a site.
-          const veil = (tool === "garbage" || tool === "sanitation") && world.zone[i] && !world.civic[i];
+          const veil = (service || tool === "garbage" || tool === "sanitation") && world.zone[i] && !world.civic[i];
           if (streetVisible && standing.tags?.includes("windpump")) {
             const {garden, fan} = windpump(standing,drift+world.variant[i]*.31);
             items.push({sprite:buildingView(garden,turns), tx, ty, kind:"building"},
@@ -1184,7 +1198,17 @@ export function createRenderer(canvas, initialWorld, art) {
           const [dx,dy]=viewVector(x-.385,y+.385,-turns);
           items.push({ sprite: art.camera(world.variant[i] & 1), tx:tx+dx, ty:ty+dy, kind: "building" });
         }
-        if (world.burning[i]) items.push({ sprite: fire, tx, ty, kind: "building", z: Z_BUILDING + 1, dy: -6 });
+        if (world.burning[i] || steam.has(i)) {
+          const item={tx,ty,kind:"building",z:Z_BUILDING+1};
+          if (ambientDt==null) {
+            items.push({...item,sprite:art.overlay("fire",Math.floor(clock*4)&1),dy:-6});
+          } else {
+            const scale=art.hires ? S : 1, out=!world.burning[i];
+            const sprite=fireEffect(Math.floor(drift*10)+i,scale,out);
+            items.push({...item,sprite,ambientScale:scale,liftY:6+4*world.tier[i],
+              alpha:out ? .85*steam.get(i) : 1});
+          }
+        }
         if (i === plazaTile) items.push({ sprite: art.overlay("plaza"), tx, ty, kind: "ground", z: 3, dy: -2 });
         const zk = zots.get(i);
         if (zk && blink) items.push({ sprite: art.zot(zk), tx, ty, kind: "building", z: Z_BUILDING + 2, dy: -(standing ? standing.h - standing.anchor[1] + 14 : 18) });
@@ -1360,6 +1384,7 @@ export function createRenderer(canvas, initialWorld, art) {
         if (item.drawing) ctx.imageSmoothingEnabled = true;
         ctx.drawImage(raster(drawing, withDusk(item.tint, dusk)), -drawing.anchor[0], -drawing.anchor[1]);
         if (item.drawing) ctx.imageSmoothingEnabled = z < 1;
+        if (item.hose) spray(ctx,item,drift);
         if (item.lights && duskAmount) lanternGlass(ctx,item.ambientScale,item.lights,duskAmount);
       } else {
         // A drawing that spans nine tiles stays translucent while siting.

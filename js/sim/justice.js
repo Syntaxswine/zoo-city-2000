@@ -245,6 +245,11 @@ export function burglaryTick(world, cen, notices) {
   const p = Math.min(KNOBS.BURGLARY_MAX, KNOBS.BURGLARY_P * hot.length);
   if (!world.rng.chance(p)) return;
   const lot = world.rng.pick(hot);
+  // A squad at the chosen address deters the attempt. Picking first
+  // avoids redirecting it to an unguarded neighbour and only checks
+  // the fleet on months when a burglary would actually occur.
+  const address = anchorOf(world,lot);
+  if (world.responses.some(r=>r.kind==="police" && r.phase==="scene" && anchorOf(world,r.target)===address)) return;
   const thief = thiefPool(world, lot);
   if (!thief) return;
   const market = isMarket(world.civic[lot]);
@@ -484,7 +489,7 @@ export function arrestChance(world, cen, f, culprit) {
   if (force <= 0) return 0;
   const cov = world.camCov[f.tile] / KNOBS.CAM_EFFECT;
   const p = KNOBS.ARREST_BASE + KNOBS.ARREST_FORCE * force + KNOBS.ARREST_COVER * world.policeCov[f.tile] / KNOBS.POLICE_EFFECT + KNOBS.CAM_ARREST * cov + KNOBS.ARREST_PRIOR * (culprit.record || 0)
-    + KNOBS.ARREST_PRIORITY[f.victimClass || 0];
+    + KNOBS.ARREST_PRIORITY[f.victimClass || 0] + (f.squadArrived===world.tick ? KNOBS.SQUAD_ARREST : 0);
   return Math.min(0.95, p);
 }
 

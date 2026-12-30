@@ -448,7 +448,7 @@ function frameBody(now) {
       app.renderer.setSky(app.light.sky);
       if (phase !== app.light.sky.phase) app.ui.refreshLighting();
     }
-    app.renderer.draw(app.camera, app.input.hover(), app.walkers, app.overlays, dt, app.ui.coverageTool, ambientDt);
+    app.renderer.draw(app.camera, app.input.hover(), app.walkers, app.overlays, dt, app.ui.coverageTool, ambientDt, app.acc * app.speed / TICK_SECONDS);
     app.ui.positionAtlas();
     if (now - hoverAt > 90) { hoverAt = now; app.ui.updateHover(app.input.hoverInfo()); }
   }

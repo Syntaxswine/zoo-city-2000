@@ -73,18 +73,25 @@ function buildCity(seed, years, { withSave = null } = {}) {
   const grewWithAccess = { ok: true, mZoned: rM.ok && rM.cost > 0 };
   let saved = null;
   for (let t = 0; t < years * 12; t++) {
-    if (t === 36) apply(world, { kind: "park", tx: sx - 5, ty: sy - 5 });
-    if (t === 48) { apply(world, { kind: "zoo", tx: sx + 5, ty: sy + 1 }); apply(world, { kind: "police", tx: sx + 5, ty: sy - 2 }); apply(world, { kind: "centre", tx: sx - 3, ty: sy + 5 }); }
-    if (t === 60) apply(world, { kind: "rate", zone: "R", value: 10 });
-    if (t === 84) apply(world, { kind: "rate", zone: "R", value: 7 });
-    if (t === 100) apply(world, { kind: "tree", x0: sx + 5, y0: sy + 5, x1: sx + 7, y1: sy + 7 });
-    if (t === 120) apply(world, { kind: "bulldoze", x0: sx + 1, y0: sy + 2, x1: sx + 1, y1: sy + 2 }); // an I building mid-run; the market stays, so its invariants have a hall to read
+    cityInput(world,t);
     const before = Uint8Array.from(world.tier);
     tick(world);
     for (let i = 0; i < world.w * world.h; i++) if (world.tier[i] > before[i] && !served(world, i)) grewWithAccess.ok = false;
     if (withSave != null && t === withSave) saved = save(world);
   }
   return { world, saved, grewWithAccess: grewWithAccess.ok, mZoned: grewWithAccess.mZoned };
+}
+
+// Use the very same orders after a save. This includes the industrial
+// tile at sy + 2. An earlier copy of the script used sy + 3 here.
+function cityInput(world,t) {
+  const {tx:sx,ty:sy}=world.start;
+  if (t === 36) apply(world, { kind: "park", tx: sx - 5, ty: sy - 5 });
+  if (t === 48) { apply(world, { kind: "zoo", tx: sx + 5, ty: sy + 1 }); apply(world, { kind: "police", tx: sx + 5, ty: sy - 2 }); apply(world, { kind: "centre", tx: sx - 3, ty: sy + 5 }); }
+  if (t === 60) apply(world, { kind: "rate", zone: "R", value: 10 });
+  if (t === 84) apply(world, { kind: "rate", zone: "R", value: 7 });
+  if (t === 100) apply(world, { kind: "tree", x0: sx + 5, y0: sy + 5, x1: sx + 7, y1: sy + 7 });
+  if (t === 120) apply(world, { kind: "bulldoze", x0: sx + 1, y0: sy + 2, x1: sx + 1, y1: sy + 2 }); // an I building mid-run; the market stays, so its invariants have a hall to read
 }
 
 // ---- Part A -----------------------------------------------------------------
@@ -211,7 +218,10 @@ check("tick cost is not catastrophic (the printed number is the instrument; this
 // 153 residents before placement. Changed low-spirits departures shift
 // seed 7 from 320 to 257. Seeds 1–11 average 325.5 before, 294.5 after.
 // Keep the same ±5% alarm. Re-baselining needs a finding in the commit.
-check("the scripted city is still a town", Math.abs(world.citizens.length-257) < 257*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 257)`);
+// A squad on patrol prevents the burglary at month 66 on seed 7.
+// The subsequent simulation ends at 289. Seeds 1–11 average 294.55
+// without responders and 297.55 with them, including six unchanged.
+check("the scripted city is still a town", Math.abs(world.citizens.length-289) < 289*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 289)`);
 
 // ledger
 let sum = 0;
@@ -617,14 +627,8 @@ check("determinism: same seed + same inputs ⇒ same hash", stateHash(A.world) =
   const loaded = load(A.saved);
   check("save round-trips", stateHash(loaded) === stateHash(load(save(loaded))));
   // Continue the loaded world with the same scripted inputs as buildCity from `mid` on.
-  const sx = loaded.start.tx;
-  const sy = loaded.start.ty;
   for (let t = mid + 1; t < YEARS * 12; t++) {
-    if (t === 60) apply(loaded, { kind: "rate", zone: "R", value: 10 });
-    if (t === 84) apply(loaded, { kind: "rate", zone: "R", value: 7 });
-    if (t === 48) { apply(loaded, { kind: "zoo", tx: sx + 5, ty: sy + 1 }); apply(loaded, { kind: "police", tx: sx + 5, ty: sy - 2 }); apply(loaded, { kind: "centre", tx: sx - 3, ty: sy + 5 }); }
-    if (t === 100) apply(loaded, { kind: "tree", x0: sx + 5, y0: sy + 5, x1: sx + 7, y1: sy + 7 });
-    if (t === 120) apply(loaded, { kind: "bulldoze", x0: sx + 1, y0: sy + 3, x1: sx + 1, y1: sy + 3 });
+    cityInput(loaded,t);
     tick(loaded);
   }
   check("save at mid → load → continue hash-equals the straight run", stateHash(loaded) === stateHash(A.world), `${stateHash(loaded)} vs ${stateHash(A.world)}`);
@@ -2187,6 +2191,10 @@ function cameraJusticeWorld(){
       if (i < 0) break;
       T.fireCov.fill(cov);
       T.burning[i] = cov ? 1 : 2;
+      // Exercise the last-month rescue roll in isolation. Geographic
+      // cover alone no longer puts an engine at the fire. Actual trips
+      // from a working station are exercised in check-responses.mjs.
+      T.responses = cov ? [{ kind:"fire", target:i, phase:"scene" }] : [];
       lit++;
       for (let guard = 0; guard < 80 && anyBurning(T); guard++) {
         T.fireCov.fill(cov); // eventsTick never touches coverage; computeFields would
@@ -2205,7 +2213,7 @@ function cameraJusticeWorld(){
   check("fire: off a beat the building ALWAYS goes — that was true on a beat too until session 8",
     dark.lit >= 5 && dark.saved === 0 && dark.razed >= dark.lit,
     `${dark.lit} lit · ${dark.saved} saved · ${dark.razed} razed`);
-  check("fire: on a beat the engine saves most of them",
+  check("fire: an engine reaching the fire in its final month saves most buildings",
     beat.saved > 0 && beat.saved > beat.razed,
     `${beat.lit} lit · ${beat.saved} saved · ${beat.razed} razed (FIRE_SAVED ${KNOBS.FIRE_SAVED})`);
   const savedLine = "SAVED — the engine reached the fire at (1,2); the walls stand and a storey is gone.";
@@ -2370,10 +2378,14 @@ function cameraJusticeWorld(){
   check("the recipe: every rule renders its live line against a real city",
     RULES.length > 0 && broke.length === 0 && spoken >= RULES.length - 1,
     broke.join(" · ") || `${spoken} of ${RULES.length} rules have a figure`);
-  check("the recipe: the fire and police rules quote what a station now buys",
-    /engine SAVES|saves the building/i.test(RULES.find((r) => r.id === "S3").formula)
-    && /rolled at the town/i.test(RULES.find((r) => r.id === "S3").formula)
-    && /FORCE/.test(RULES.find((r) => r.id === "S2").formula));
+  const fireRule=RULES.find(r=>r.id==="S3").formula;
+  const policeRule=RULES.find(r=>r.id==="S2").formula;
+  check("the recipe: station rules cover citywide prevention, investigations and dispatch",
+    /saves the building in month one/i.test(fireRule) && /fewer fires start citywide/i.test(fireRule)
+    && fireRule.includes(`${KNOBS.FIRE_SAVED*100}% chance in month two`)
+    && /police force investigates open cases citywide/i.test(policeRule)
+    && policeRule.includes(`${KNOBS.SQUAD_ARREST*100} percentage points`)
+    && /squad car can drive 12 connected road steps/i.test(policeRule));
 
   check("rubble: the hover card counts the months down from the tile itself",
     /\$\{w\.rubble\[i\]\}/.test(uiRubble) && /clears itself/.test(uiRubble) && !/\b6 months\b/.test(uiRubble),

@@ -55,8 +55,10 @@ function goodsBody(panel, full, scale) {
 // A little depth buffer for the convex panels of the coachwork. u runs
 // toward the bonnet, v to the driver's right. The units are solid.js's:
 // 16 across a tile, z in vertical projection pixels.
-function drawCar(model, heading, scale) {
-  const truck = model.startsWith("tipper-");
+// A specialist body can share the same axles, lighting and depth buffer
+// as ordinary traffic. Its own factory caches the finished headings.
+export function drawCar(model, heading, scale, equipment = null) {
+  const truck = model.startsWith("tipper-") || !!equipment?.truck;
   const lorry = model === "lorry" || model === "lorry-full";
   const van = model === "van" || truck || lorry, taxi = model === "taxi";
   const angle = heading * TAU / HEADINGS;
@@ -85,6 +87,7 @@ function drawCar(model, heading, scale) {
     }
   }
   function panel(ink, ...vertices) {
+    if (equipment) ink = equipment.paint[ink] ?? ink;
     const p = vertices.map(project);
     for (let i = 2; i < p.length; i++) triangle(ink, p[0], p[i - 1], p[i]);
   }
@@ -140,7 +143,7 @@ function drawCar(model, heading, scale) {
   }
   if (truck) {
     shell("1", [-6.54, -.34, 1.56, 1.96, .12], [-6.54, -.34, 1.82, 3.61, .12, "<"]);
-    tipperBody(panel, model.slice(7), scale);
+    if (!equipment) tipperBody(panel, model.slice(7), scale);
   } else if (lorry) {
     goodsBody(panel, model === "lorry-full", scale);
   } else if (van) {
@@ -241,6 +244,7 @@ function drawCar(model, heading, scale) {
     panel("&", [4.57,y,2.91], [4.57,y+.1,2.91], [4.57,y+.1,6.02], [4.57,y,6.02]);
   }
   grille(.14, 6.5, .86, "(", 4.48);
+  equipment?.draw({ panel, shell, disc });
   return defineSprite({ name: `motor-${model}-${heading}-${scale}`,
     rows: toRows(grid), anchor: [ox, oy], tags: ["motorcar"] });
 }

@@ -1,0 +1,160 @@
+// Emergency calls are city state. Dispatch and arrival never depend on
+// frame rate, the current camera, or whether a vehicle is visible.
+import { CIVIC, anchorOf, footprintOf } from "./world.js";
+import { KNOBS } from "./rules.js";
+import { driveable } from "./refuse.js";
+import { crossable } from "./reach.js";
+import { responseMap, responsePath, RESPONSE_RANGE } from "./response-routes.js";
+
+const speed=r=>r.kind==="fire" ? 6 : 4; // road steps per month
+const type=kind=>kind==="fire" ? CIVIC.FIRE : CIVIC.POLICE;
+
+export function responseETA(r) {
+  if (r.phase==="scene") return 0;
+  const remaining=r.phase==="return" ? r.progress : r.path.length-1-r.progress;
+  return Math.max(1,Math.ceil(remaining/speed(r)));
+}
+
+// Share the exact clock between monthly resolution and interpolated travel.
+export function responseProgress(r,fraction) {
+  const delta=Math.min(1,Math.max(0,fraction))*speed(r);
+  if (r.phase==="return") return Math.max(0,r.progress-delta);
+  if (r.phase==="outbound") return Math.min(r.path.length-1,r.progress+delta);
+  return r.progress;
+}
+
+export function routeOpen(w,r) {
+  if (w.civic[r.station]!==type(r.kind)) return false;
+  const end=r.phase==="return" ? r.progress : r.path.length-1;
+  for (let k=0;k<=end;k++) {
+    const i=r.path[k];
+    if (!driveable(w,i) || (k && !crossable(w,r.path[k-1],i))) return false;
+  }
+  return true;
+}
+
+function fileFor(w,r) {
+  return w.events.files.find(f=>!f.closed && f.tile===r.target &&
+    f.opened===r.opened && f.culpritId===r.culpritId);
+}
+
+// Complete the previous interval before fire spread and investigation.
+// Returning vehicles keep their station busy until they are home again.
+export function advanceResponses(w) {
+  if (!w.responses.length) return;
+  w.responses=w.responses.filter(r=>{
+    if (w.civic[r.station]!==type(r.kind)) return false;
+    if (r.phase==="scene") {
+      r.phase="return";
+      return routeOpen(w,r);
+    }
+    if (r.phase==="return") {
+      if (!routeOpen(w,r)) return false;
+      r.progress=responseProgress(r,1);
+      return r.progress>0;
+    }
+    const file=r.kind==="police" && !r.patrol && fileFor(w,r);
+    const stillNeeded=r.kind==="fire" ? w.burning[r.target] : r.patrol ? w.tier[r.target] : file;
+    if (!stillNeeded) {
+      r.phase="return";
+      return r.progress>0 && routeOpen(w,r);
+    }
+    // A new closure can sever a dispatch. Keep only distance driven
+    // on the shared prefix of the old and new routes.
+    const map=responseMap(w,r.station);
+    if (!routeOpen(w,r) || !map.doors.includes(r.path[0]) ||
+        (map.curb.get(r.target) ?? r.target)!==r.path.at(-1)) {
+      const route=responsePath(map,r.target);
+      if (!route) return false;
+      let same=0;
+      while (same<route.length && route[same]===r.path[same]) same++;
+      r.progress=Math.max(0,Math.min(r.progress,same-1));
+      r.path=route;
+      return true;
+    }
+    r.progress=responseProgress(r,1);
+    if (r.progress===r.path.length-1) {
+      r.phase="scene";
+      if (file) file.squadArrived=w.tick;
+    }
+    return true;
+  });
+}
+
+// Resolve a block as one call, before the damage routine splits its lots.
+export function fireScenes(w) {
+  const attended=new Set();
+  for (const r of w.responses) if (r.kind==="fire" && r.phase==="scene") {
+    for (const i of footprintOf(w,anchorOf(w,r.target))) attended.add(i);
+  }
+  return attended;
+}
+
+export function dispatchResponses(w) {
+  const sites=w.responseSites;
+  if (!sites?.length) return;
+  const busy=new Set(w.responses.map(r=>r.station));
+  const reserved={fire:new Set(),police:new Set()};
+  for (const r of w.responses) if (r.phase!=="return") reserved[r.kind].add(anchorOf(w,r.target));
+  const maps=new Map();
+  function access(station) {
+    if (!maps.has(station)) maps.set(station,responseMap(w,station));
+    return maps.get(station);
+  }
+  function send(station,kind,target,extra) {
+    const path=responsePath(access(station),target);
+    w.responses.push({kind,station,target,path,progress:0,phase:"outbound",...extra});
+    busy.add(station);
+    reserved[kind].add(anchorOf(w,target));
+  }
+  // Oldest calls first. Shortest reachable route wins, ties in tile order.
+  function call(kind,target,extra) {
+    if (reserved[kind].has(anchorOf(w,target))) return;
+    let best=-1, distance=Infinity;
+    for (const station of sites) {
+      if (busy.has(station) || w.civic[station]!==type(kind)) continue;
+      const map=access(station), d=map.lots.get(target) ?? map.roads.get(target);
+      if (d<distance) { best=station; distance=d; }
+    }
+    if (best>=0) send(best,kind,target,extra);
+  }
+  if (sites.some(i=>w.civic[i]===CIVIC.FIRE && !busy.has(i))) {
+    // New fires last two months. An older blaze has only one left.
+    for (const time of [1,2]) for (let i=w.burning.indexOf(time);i>=0;i=w.burning.indexOf(time,i+1))
+      call("fire",anchorOf(w,i));
+  }
+  for (const f of w.events.files) if (!f.closed && f.squadArrived==null)
+    call("police",f.tile,{opened:f.opened,culpritId:f.culpritId});
+
+  // With no outstanding call in range, visit a real high-crime address.
+  // Stagger patrol searches across stations and avoid duplicate beats.
+  for (const station of sites) {
+    if (busy.has(station) || w.civic[station]!==CIVIC.POLICE || (w.tick+station)%4) continue;
+    let target=-1, peak=KNOBS.CRIME_HIGH;
+    for (const [i] of access(station).lots) {
+      if (w.tier[i] && !w.burning[i] && !w.rubble[i] && w.crime[i]>peak && !reserved.police.has(anchorOf(w,i))) {
+        target=i;
+        peak=w.crime[i];
+      }
+    }
+    if (target>=0) send(station,"police",target,{patrol:true});
+  }
+}
+
+// Only durable route data belongs in saves. Never trust an imported
+// index, disconnected path or duplicate dispatch for the same station.
+export function readResponses(w,entries) {
+  if (entries==null) return [];
+  const sites=new Set(), tile=i=>Number.isInteger(i) && i>=0 && i<w.w*w.h;
+  if (!Array.isArray(entries) || entries.length>w.w*w.h) throw Error("Invalid emergency fleet");
+  return entries.map(r=>{
+    if (!r || !["fire","police"].includes(r.kind) || !tile(r.target) ||
+        !tile(r.station) || sites.has(r.station) || !["outbound","scene","return"].includes(r.phase) ||
+        !Array.isArray(r.path) || r.path.length<1 || r.path.length>RESPONSE_RANGE+1 ||
+        !Number.isInteger(r.progress) || r.progress<0 || r.progress>=r.path.length ||
+        r.path.some((i,k)=>!tile(i) || (k && Math.abs(i%w.w-r.path[k-1]%w.w)+
+          Math.abs(Math.floor(i/w.w)-Math.floor(r.path[k-1]/w.w))!==1))) throw Error("Invalid emergency route");
+    sites.add(r.station);
+    return {...r,path:r.path.slice()};
+  });
+}

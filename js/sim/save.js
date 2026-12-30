@@ -1,3 +1,4 @@
+import { readResponses } from "./responses.js";
 import { POLICIES } from './governance.js';
 // save.js — JSON round trip and the state hash. SPEC §15.
 //
@@ -76,6 +77,7 @@ export function toPlain(world) {
     households: world.households.filter((h) => !h.gone).map((h) => ({ id: h.id, members: h.members.slice(), home: h.home, species: h.species, surname: h.surname, arrived: h.arrived, notice: h.notice || 0, ...(h.companions ? { companions: true } : {}), ...(h.homed != null && h.homed !== h.arrived ? { homed: h.homed } : {}), ...(h.burnedAt != null ? { burnedAt: h.burnedAt } : {}) })), // companions (SPEC §7.2) only when true, homed only when it differs from arrived, burnedAt only when set (§7.4): a town without them saves and hashes as it did
     campers: world.campers.map((c) => ({ ...c })),
     nextId: world.nextId, nextHouseholdId: world.nextHouseholdId,
+    ...(world.responses.length ? { responses:world.responses.map(r=>({...r,path:r.path.slice()})) } : {}),
     events: JSON.parse(JSON.stringify({ ...world.events, log: world.events.log.slice(-200) })),
     ledger: { ...world.ledger },
     history: world.history.slice(),
@@ -200,6 +202,7 @@ export function fromPlain(o) {
   }
   const jDefaults = world.events.justice;
   world.events = { ...world.events, ...o.events };
+  world.responses = readResponses(world,o.responses);
   if(world.events.governance){
     const g=world.events.governance;
     // `unlocked` is a legacy key (saves of 2026-09-12/13): tolerated, never read, never added — forcing it in

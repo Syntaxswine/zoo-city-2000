@@ -434,6 +434,20 @@ export function createStreetLife(world, crossing = () => false) {
     car.path = null;
   }
 
+  let priority=[];
+  // Give an approaching engine or squad car the intersection. A car
+  // already crossing finishes the move, so the way stays open.
+  function giveWay(car) {
+    const a=car.pose;
+    for (const b of priority) {
+      if (!b.priority || Math.abs(a.cos*b.cos+a.sin*b.sin)>.55) continue;
+      const dx=b.tx-a.tx, dy=b.ty-a.ty;
+      const approach=dx*a.cos+dy*a.sin, closing=-dx*b.cos-dy*b.sin;
+      if (approach>.56 && approach<1.25 && closing>-.48 && closing<2) return true;
+    }
+    return false;
+  }
+
   function move(car, seconds) {
     car.blocked = null;
     if (car.backing > 0) { backUp(car, seconds); return true; }
@@ -449,6 +463,8 @@ export function createStreetLife(world, crossing = () => false) {
       if (!car.hold) car.unloading = false;
       return true;
     }
+    // Do not stop the driver already waved through to break a jam.
+    if (priority.length && !(car.force>0) && giveWay(car)) { car.drive=0; return true; }
     let r = car.road;
     const next = nextTile(r);
     car.drive = Math.min(1, car.drive + seconds * 2.7);
@@ -539,7 +555,8 @@ export function createStreetLife(world, crossing = () => false) {
     }
   }
 
-  function update(dt) {
+  function update(dt,responders=[]) {
+    priority=responders;
     frameStart = elapsed;
     if (!(dt > 0)) return;
     // Small steps keep the collision guard valid at high speed / low fps.
@@ -579,7 +596,18 @@ export function createStreetLife(world, crossing = () => false) {
     const offset = (turns & 3) * HEADINGS / 4;
     for (const car of cars) {
       if (trucksOnly && !car.round) continue;
-      const { tx:x, ty:y, angle } = car.pose;
+      let { tx:x, ty:y, angle } = car.pose;
+      // Ease towards the kerb while the emergency vehicle passes
+      // between queues. Keep all actual stop and lane indices intact.
+      if (!car.road.turn && !car.road.flow && !car.road.inner) for (const b of priority) {
+        const dx=b.tx-x,dy=b.ty-y;
+        if (b.r.phase==="scene" || Math.abs(dx)>1.6 || Math.abs(dy)>1.6) continue;
+        const {sin,cos}=car.pose;
+        if (Math.abs(cos*b.cos+sin*b.sin)<.84 || Math.abs(dx*sin-dy*cos)>.4) continue;
+        const d=.095*Math.min(1,Math.max(0,(1.6-Math.hypot(dx,dy))*1.5));
+        x-=sin*d; y+=cos*d;
+        break;
+      }
       if (x < range.x0 - 1 || x > range.x1 + 1 || y < range.y0 - 1 || y > range.y1 + 1) continue;
       const [tx, ty] = viewTile(world, x, y, turns);
       const heading = (Math.round(angle * HEADINGS / (Math.PI * 2)) + HEADINGS + offset) % HEADINGS;

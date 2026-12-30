@@ -13,6 +13,7 @@ import { lotScore, REASON, lotReport } from '../js/sim/lots.js';
 import { mergeWindow, mergeLots, dissolve } from '../js/sim/blocks.js';
 import { openFile, arrest, filesTick, arrestChance } from '../js/sim/justice.js';
 import { tick } from '../js/sim/tick.js';
+import { dispatchResponses } from '../js/sim/responses.js';
 import { KNOBS } from '../js/sim/rules.js';
 import { CLASS, CLASS_NAME, ITEMS, attainableClass, rungsFor, classAt, classOfCitizen, computeClass, mansionWindow, waitingLine, haveLine, shopWithinRoad, siteOf, estateName, parkLevel } from '../js/sim/wealth.js';
 
@@ -267,6 +268,7 @@ export function checkWealth(check) {
     check('fire: when the rubble clears the nine are lots of their own again on an affluent address, and a mansion may rise again', again && w.mansion[a] === 1, `rubble ${w.rubble[a]} big ${w.big[a]} mansion ${w.mansion[a]} klass ${w.klass[H(w)]} · ${waitingLine(attainableClass(w, a, null, nine(w)))}`);
     const s = quarter(2, { cottages: true }); const kept = family(s, at(s, 10, 9), 'fox', 3); raise(s); const b = A(s);
     for (const j of footprintOf(s, b)) s.burning[j] = 1;
+    dispatchResponses(s); // the quarter's engine can drive to the mansion in one month
     withKnobs({ FIRE_SAVED: 1 }, () => { tick(s); });
     check('fire: on the beat — the quarter\'s own fire station, the checklist\'s — the engine saves the mansion WHOLE, it has no storey to spare, and the family stays', footprintOf(s, b).every((j) => s.fireCov[j] > 0) && s.mansion[b] === 1 && footprintOf(s, b).every((j) => s.tier[j] === 3 && !s.rubble[j]) && kept.home === b, `cover ${s.fireCov[b]} mansion ${s.mansion[b]} rubble ${s.rubble[b]} home ${kept.home}`);
     const d = quarter(2, { cottages: true }); const small = family(d, at(d, 10, 9), 'fox', 3); raise(d); const e = A(d);

@@ -1,3 +1,4 @@
+import { fireScenes } from "./responses.js";
 import { policy, governanceUnlocked } from './governance.js';
 // events.js — what the years throw at the town. SPEC §9.
 //
@@ -9,7 +10,7 @@ import { policy, governanceUnlocked } from './governance.js';
 // citizens.js (birthMult, friendMult, moodBoost) and budget.js (bear winter).
 
 import { KNOBS } from "./rules.js";
-import { ZONE, CIVIC, TERRAIN, ROAD, idx, inBounds, capacityOf, anchorOf, isMarket, setTerrain } from "./world.js";
+import { ZONE, CIVIC, TERRAIN, ROAD, idx, inBounds, capacityOf, anchorOf, footprintOf, isMarket, setTerrain } from "./world.js";
 import { marketStepDown } from "./lots.js";
 import { closeHall } from "./meat.js";
 import { post } from "./budget.js";
@@ -93,8 +94,8 @@ export const ROSTER = [
       let r = w.rng.next() * total;
       let i = lots[lots.length - 1];
       for (const l of lots) { r -= w.fireCov[l] ? KNOBS.FIRE_START_COVERED : 1; if (r <= 0) { i = l; break; } }
-      igniteTile(w, i, w.fireCov[i] ? 1 : 2); // the whole block, if it is one
-      return `FIRE at (${i % w.w},${(i / w.w) | 0})${w.fireCov[i] ? " — the fire station is on it." : " — bulldoze a firebreak."}`;
+      igniteTile(w, i, 2); // the whole block, if it is one
+      return `FIRE at (${i % w.w},${(i / w.w) | 0}) — an engine has two months to reach the scene.`;
     },
   },
   {
@@ -487,11 +488,31 @@ export function eventsTick(world, cen, dem) {
 
   // Fire spreads and burns out.
   const ignite = [];
+  const attended = fireScenes(world);
   let saved = 0;
   let razed = 0;
   let savedAt = -1;
   for (let i = 0; i < n; i++) {
     if (!world.burning[i]) continue;
+    // Once the crew arrives the fire cannot spread. An early rescue
+    // saves the structure. In its final month the fire can still gut it.
+    if (attended.has(i)) {
+      // Roll once for the address. Lowering its first storey can split
+      // a block, so keep all its tiles before changing the structure.
+      const tiles=footprintOf(world,anchorOf(world,i));
+      const early=world.burning[i]>1;
+      for (const j of tiles) world.burning[j]=0;
+      if (!world.tier[i]) continue;
+      if (early || world.rng.chance(KNOBS.FIRE_SAVED)) {
+        for (const j of tiles) saveFromFire(world,j);
+        saved++;
+        if (savedAt<0) savedAt=i;
+      } else {
+        razed++;
+        toRubble(world,i);
+      }
+      continue;
+    }
     world.burning[i]--;
     const tx = i % w;
     const ty = (i / w) | 0;
@@ -500,16 +521,13 @@ export function eventsTick(world, cen, dem) {
       const yy = ty + dy;
       if (!inBounds(world, xx, yy)) continue;
       const j = yy * w + xx;
-      if (world.tier[j] > 0 && !world.burning[j] && !world.rubble[j] && world.road[j] === ROAD.NONE && world.civic[j] !== CIVIC.PARK && world.terrain[j] !== TERRAIN.WATER) {
+      if (world.tier[j] > 0 && !world.burning[j] && !attended.has(j) && !world.rubble[j] && world.road[j] === ROAD.NONE && world.civic[j] !== CIVIC.PARK && world.terrain[j] !== TERRAIN.WATER) {
         if (world.rng.chance(world.fireCov[j] ? KNOBS.FIRE_SPREAD_COVERED : KNOBS.FIRE_SPREAD)) ignite.push(j);
       }
     }
-    // Burnt out. On a covered lot the engine is there: FIRE_SAVED of the time
-    // the walls stand and the building loses a storey. Off a beat, or on the
-    // unlucky rest, the lot goes to rubble as it always did.
-    if (world.burning[i] === 0) {
-      if (world.tier[i] > 0 && world.fireCov[i] && world.rng.chance(KNOBS.FIRE_SAVED)) { saveFromFire(world, i); saved++; if (savedAt < 0) savedAt = i; }
-      else { if (world.tier[i] > 0) razed++; toRubble(world, i); }
+    if (!world.burning[i]) {
+      if (world.tier[i]>0) razed++;
+      toRubble(world,i);
     }
   }
   // This month's fire outcome, published for instruments the way world.predations
@@ -518,8 +536,8 @@ export function eventsTick(world, cen, dem) {
   // save is to infer it from what did NOT become rubble — and a flood taking a
   // burning tier-1 lot to tier 0 looks exactly the same.
   world.fires = { saved, razed };
-  if (saved) say("saved", `SAVED — the engine reached ${saved === 1 ? `the fire at (${savedAt % w},${(savedAt / w) | 0})` : `${saved} of this month's fires`}; the walls stand and a storey is gone.${razed ? ` ${razed} beyond the beat went to rubble.` : ""}`);
-  for (const j of ignite) if (!world.burning[j] && world.tier[j] > 0) igniteTile(world, j, world.fireCov[j] ? 1 : 2);
+  if (saved) say("saved", `SAVED — the engine reached ${saved === 1 ? `the fire at (${savedAt % w},${(savedAt / w) | 0})` : `${saved} of this month's fires`}; the walls stand and a storey is gone.${razed ? ` ${razed} went to rubble.` : ""}`);
+  for (const j of ignite) if (!world.burning[j] && world.tier[j] > 0) igniteTile(world, j, 2);
   // Flood recedes.
   for (let i = 0; i < n; i++) if (world.flooded[i]) world.flooded[i]--;
   // Expire timed effects.

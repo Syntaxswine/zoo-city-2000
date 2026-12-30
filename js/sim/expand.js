@@ -38,6 +38,11 @@ export function expandedCity(source) {
     for (const event of person.life || []) if (ADDRESSES.has(event[1])) event[2] = tile(event[2]);
   }
   if (data.legacy) data.legacy = data.legacy.map(row => remapLegacy(row, tile));
+  for (const r of data.responses || []) {
+    r.station=tile(r.station);
+    r.target=tile(r.target);
+    r.path=r.path.map(tile);
+  }
   for (const group of [data.campers, data.events.files, data.events.arrests, data.events.centenaries])
     for (const entry of group || []) if ("tile" in entry) entry.tile = tile(entry.tile);
 
