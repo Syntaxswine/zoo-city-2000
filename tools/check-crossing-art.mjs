@@ -46,21 +46,31 @@ function margins(sprite) {
 }
 for (const s of scales) {
   const night=duskTable(1);
-  const letters=[];
+  const lamps=[];
   for (const walk of [true,false]) {
     const post=walkSignal(walk,s);
     assert.equal(walkSignal(+walk,s),post);
     margins(post);
-    const [x,y]=post.anchor, lamp=walk ? "5":"8";
-    assert.equal(post.rows[y-23*s][x],lamp);
-    assert.equal(night[lamp]??lamp,lamp);
-    const text=post.rows.slice(y-18*s,y-14*s+1).map(row=>row.slice(x-8*s,x+8*s+1));
-    // The two signs must remain distinguishable with no colour cues.
-    const columns=[...text[0]].map((_,i)=>text.some(r=>/[58v9]/.test(r[i])) ? "#" : ".");
-    assert.equal(columns.join("").match(/#+/g)?.length,4,post.name+" letter spacing");
-    letters.push(text.join("").replace(/[^58v9]/g,".").replace(/[58v9]/g,"#"));
+    const [x,y]=post.anchor;
+    assert.ok(post.w<=8*s+1 && post.h<=20*s+1, "a single lamp on a narrow post");
+    assert.equal(post.rows[y-14*s][x],walk ? "5":"<");
+    assert.equal(post.rows.some(row=>row.includes("5")),walk);
+    lamps.push(post);
   }
-  assert.notEqual(...letters);
+  // Only the lens switches. It remains readable in monochrome at night.
+  const [on,off]=lamps;
+  for (let j=0;j<on.h;j++) for (let i=0;i<on.w;i++) {
+    if (on.rows[j][i]!==off.rows[j][i])
+      assert.ok(Math.hypot(i-on.anchor[0],j-on.anchor[1]+14*s)<1.7*s);
+  }
+  for (const tint of [null,night]) {
+    const brightness=lamp=>{
+      const {data,w}=rasterize(lamp.rows,tint);
+      const i=((lamp.anchor[1]-14*s)*w+lamp.anchor[0])*4;
+      return (data[i]+2*data[i+1]+data[i+2])/4;
+    };
+    assert.ok(brightness(on)>brightness(off)+100);
+  }
 
   const frames=new Set();
   for (const rail of [true,false]) {
@@ -80,4 +90,4 @@ for (const s of scales) {
   }
   assert.equal(frames.size,24);
 }
-console.log("Crossing art passed. 16 path masks, four variants, WALK and WAIT, 24 road and rail frames at three scales.");
+console.log("Crossing art passed. 16 path masks, four variants, green and dark crossing lamps, 24 road and rail frames at three scales.");

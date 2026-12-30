@@ -25,6 +25,7 @@
 // is scrubbed; the figure in the sack is a record, not a citizen).
 
 import { crossingChoice, marked } from "./sim/signals.js";
+import { createCrossingQueues } from "./crossing-queues.js";
 import { crossable } from "./sim/reach.js";
 import { ROAD, TERRAIN, inBounds, anchorOf, absent, isWalkway, civicSideOf } from "./sim/world.js";
 import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, walkingPlan, timeWalking } from "./sim/walks.js";
@@ -58,6 +59,7 @@ const N4 = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W — the same fixed ord
 export function createWalkers(initialWorld) {
   let world = initialWorld;
   let active = [];
+  const arrangeQueues = createCrossingQueues();
   let penned = []; // fixed occupants have their own limit, independent of street traffic
   const activeIds = new Set(); // citizen ids with a walker (kinds bound to a citizen)
   let cursor = 0; // round-robin over world.citizens
@@ -235,13 +237,23 @@ export function createWalkers(initialWorld) {
   // visible routine walk where this resident actually is, even off camera.
   // Standalone animation clients can still play a route from its start.
   let elapsed = null, lastClock = null;
+  function signalPause(w,plan) {
+    const stop=plan.stops?.find(s=>elapsed>=s.at && elapsed<s.end);
+    w.waiting=!!stop;
+    if (stop) {
+      w.waitAt=world.tick*KNOBS.MONTH_SECONDS+stop.at-(stop.at ? 0 : world.safety.waits[w.id]||0);
+      w.waitEnd=world.tick*KNOBS.MONTH_SECONDS+stop.end;
+      w.waitTile=stop.tile;
+      w.frame=0;
+    }
+  }
+
   function beginWalk(w, path) {
     w.routine = path;
     if (elapsed != null) {
       const { period } = walkClock(path,w.speed,w.legs[0].stand);
       const route = walkingPlan(world,w.id,path,w.speed,w.legs[0].stand);
       const travel = timeWalking(route,elapsed);
-      step(w,(route.start+travel)%period);
       w.walkTime=world.tick*KNOBS.MONTH_SECONDS+travel-(world.safety?.waits[w.id]||0);
       // When cutting across a block, switch pavement and stay on the
       // other side to the next intersection instead of snapping back.
@@ -254,6 +266,8 @@ export function createWalkers(initialWorld) {
           if (side<0) (leg.across??=new Set()).add(j);
         }
       }
+      step(w,(route.start+travel)%period);
+      signalPause(w,route);
     }
     return add(w);
   }
@@ -862,18 +876,20 @@ export function createWalkers(initialWorld) {
       if (w.kind === "park") { placeVisitor(world,w,month,sidewalkStep); continue; }
       if (w.kind === "camper" || w.kind === "seller") { w.idle += dt; w.frame = w.idle > 1 ? 3 : 0; continue; }
       if (w.routine && !w.release && elapsed!=null) {
+        w.lastX=w.tx;
+        w.lastY=w.ty;
         const plan=walkingPlan(world,w.id,w.routine,w.speed,w.legs[0].stand);
         const now=world.tick*KNOBS.MONTH_SECONDS+timeWalking(plan,elapsed)-(world.safety?.waits[w.id]||0);
         step(w, w.walkTime==null ? walked : Math.max(0,now-w.walkTime));
         w.walkTime=now;
-        w.waiting=!!plan.stops?.some(s=>elapsed>=s.at && elapsed<s.end);
-        if (w.waiting) w.frame=0;
+        signalPause(w,plan);
       } else step(w, w.routine ? walked : dt);
     }
     for (let k = active.length - 1; k >= 0; k--) if (active[k].done) remove(k);
     flushPending(); // before the sampler, so a freed killer is the sack's and not a commuter's
     showVisits(vp,month);
     if (dt > 0) sample(vp);
+    arrangeQueues(world,active,clock,walked,sidewalkStep);
   }
 
   function list() {

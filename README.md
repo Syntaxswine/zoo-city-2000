@@ -256,10 +256,13 @@ Hold Shift during a drag for a straight path. Each tile costs §5 plus tree
 clearing, with no upkeep. Pedestrians and porters can use the dirt path.
 Pave it with **Road** for another §5 per tile when you need vehicle access.
 
-**Crossings.** At normal speed, marked intersections give pedestrians a
-WALK phase every six seconds. Watch for jaywalkers crossing midblock or
-against the light. In heavy traffic a driver may force the light even
-during WALK. A train can strike someone who slips past the bell.
+**Crossings.** At normal speed, a small lamp on the curb turns green for
+pedestrians every six seconds. It goes dark when their turn ends.
+Pedestrians queue on each sidewalk and step off in order. They also
+line up at closed rail crossings.
+Watch for jaywalkers crossing midblock or against the light. In heavy
+traffic a driver may push through even while the lamp is green.
+A train can strike someone who slips past the bell.
 
 Inspect a street or level crossing to see its risk and accident history.
 Open **Census** for totals or **News** for individual incidents. Survivors

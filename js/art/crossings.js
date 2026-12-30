@@ -1,5 +1,5 @@
 // Public paths, pedestrian signal and the small, wordless accident effect.
-// Ground uses the viewer's N/E/S/W mask. The signs face the reader.
+// Ground uses the viewer's N/E/S/W mask. The signal lens faces the viewer.
 import { groundSprite, TILE_ANCHOR, hash } from "./terrain.js";
 import { blank, defineSprite, toRows } from "./format.js";
 
@@ -109,95 +109,30 @@ export function pedestrianPath(mask,variant=0) {
 
 const signals = new Map();
 
-// At street-map size a full alphabet won't hold. Cut each five-pixel
-// capital by hand and switch to smoothly chamfered strokes on closer views.
-const SMALL = {
-  W:["10001","10001","10101","10101","01010"],
-  A:["010","101","111","101","101"],
-  L:["100","100","100","100","111"],
-  K:["101","101","110","101","101"],
-  I:["111","010","010","010","111"],
-  T:["111","010","010","010","010"],
-};
-const MEDIUM = {
-  W:["110000011","110000011","110000011","110010011","110111011","010111010","011101110","011101110","001000100"],
-  A:["0011100","0011100","0110110","0110110","1100011","1111111","1111111","1100011","1100011"],
-  L:["11000","11000","11000","11000","11000","11000","11000","11111","11111"],
-  K:["110011","110011","110110","111100","111000","111100","110110","110011","110011"],
-  I:["1111","1111","0110","0110","0110","0110","0110","1111","1111"],
-  T:["111111","111111","001100","001100","001100","001100","001100","001100","001100"],
-};
-const LARGE = {
-  W:[[0,0,1.52,7],[1.52,7,3.4,2.67],[3.4,2.67,5.3,7],[5.3,7,6.84,0]],
-  A:[[0,7,2.46,0],[2.46,0,4.92,7],[.93,4.54,4.02,4.54]],
-  L:[[0,0,0,7],[0,7,3.47,7]],
-  K:[[0,0,0,7],[0,4.34,4.04,0],[1.73,2.54,4.35,7]],
-  I:[[.94,0,.94,7],[0,0,1.88,0],[0,7,1.88,7]],
-  T:[[0,0,4.52,0],[2.26,0,2.26,7]],
-};
-
-function enamel(g,ox,oy,s,walk) {
-  const word=walk ? "WALK" : "WAIT", ink=walk ? "5":"8";
-  if (s<4) {
-    let x=ox-8*s;
-    for (const glyph of word) {
-      const rows=(s===1 ? SMALL : MEDIUM)[glyph];
-      for (let j=0;j<rows.length;j++) for (let i=0;i<rows[j].length;i++)
-        if (rows[j][i]==="1") g[oy-2*s+j][x+i]=ink;
-      x+=rows[0].length+s;
-    }
-    return;
-  }
-  const pitch=walk ? [0,10.21,18.46,25.18] : [0,10.83,19.55,25.18];
-  const r=.85, k=2/s;
-  for (let i=0;i<4;i++) {
-    for (const [x,y,a,b] of LARGE[word[i]]) {
-      const dx=a-x,dy=b-y,d2=dx*dx+dy*dy;
-      for (let j=-2.5*s;j<=2.5*s;j++) for (let l=-8*s;l<=8*s;l++) {
-        const u=l*k+14.82-pitch[i]-x, v=j*k+3.5-y;
-        const t=max(0,min(1,(u*dx+v*dy)/d2));
-        if ((u-t*dx)**2+(v-t*dy)**2 < r*r)
-          g[oy+j][ox+l]=s===4 && j<-1.67*s ? (walk ? "v":"9") : ink;
-      }
-    }
-  }
-}
-
+// A single hooded lens on the kerb. Dark glass when traffic has the
+// right of way, a bright green centre for the pedestrian phase.
 function signalHead(walk,s) {
-  const ox=12*s,oy=28*s, grid=blank(2*ox+1,30*s+1);
-  const radius=s===1 ? 11 : 10.11;
-  const profile=(x,w,keys)=>abs(x)>w ? "." : keys[min(keys.length-1,floor((x/w+1)*.5*keys.length))];
+  const ox=4*s, oy=18*s, grid=blank(2*ox+1,20*s+1);
   const brass="}[]V]}{", iron="_;/:;:__", cap="_;l|kljj_";
   for (let j=0;j<grid.length;j++) for(let i=0;i<=2*ox;i++) {
-    const x=(i-ox)/s,y=(oy-j)/s,u=abs(x),h=y-16;
+    const x=(i-ox)/s,y=(oy-j)/s;
+    const profile=(w,keys)=>abs(x)>w ? "." : keys[min(keys.length-1,floor((x/w+1)*.5*keys.length))];
     let k=".";
-    // Fluted post and cast base, with a little push button below the sign.
-    if(y>=-.5 && y<.77) k=profile(x,2.61,y<.05 ? "_;::___" : iron);
-    else if(y<3.65 && y>=.77) k=profile(x,2.17-y*.21,cap);
-    else if(y<4.53 && y>=3.65) k=profile(x,1.76,brass);
-    else if(y>=4.53 && y<=12) k=profile(x,.86,iron);
-    if(y>=6 && y<8.5) k=profile(x,1.21,cap);
-    if(hypot(x,y-7.23)<.6) k="]";
-    if(y>=10 && y<=11.35) k=profile(x,y<10.63 ? 2.2:3.92,brass);
-    if(y>=11.27 && y<12.1) k=profile(x,radius-2.43,cap);
-    // Porcelain sign, stepped hood, copper pinstripe and corner fasteners.
-    const d=min(radius-u,4.52-abs(h),(radius+3.36-u-abs(h))*.707);
-    if (d>=0) {
-      k=d<.52 ? "_" : d<1.14 ? (h>-.3 ? "]":"[") :
-        d<1.6 ? (walk ? "k":"A") : "<";
-      if (s>1 && abs(u-radius+.89)<.25 && abs(abs(h)-2.44)<.26) k="v";
+    if(y>=-.4 && y<.72) k=profile(2.04,y<.05 ? "_;::___" : iron);
+    else if(y>=.72 && y<3.6) k=profile(1.8-y*.21,cap);
+    else if(y>=3.6 && y<4.2) k=profile(1.4,brass);
+    else if(y>=4.2 && y<10.7) k=profile(.74,iron);
+    else if(y>=10.7 && y<11.8) k=profile(1.39,brass);
+    const r=hypot(x,y-14);
+    if (r<=2.76) {
+      k=r>2.38 ? "_" : r>1.98 ? (x<0 ? "V":"[") : r>1.65 ? "j"
+        : walk ? (r>1.32 && s>1 ? "d":"5") : "<";
+      if (s>1 && hypot(x+.57,y-14.65)<.39) k=walk ? "v":";";
     }
-    if (h>=4.3 && h<5.85) k=profile(x,radius-(h>=5.15 ? 2.7 : 1.18),h<5.15 ? iron:cap);
-    if (h>=5.66 && h<6.63) k=profile(x,5.48,brass);
-    if (h>=6.63 && h<7.43) k=profile(x,3.85,cap);
-    // Circular green jewel, octagonal red jewel, each beneath a visor.
-    const v=abs(h-7.1), lens=walk ? hypot(u,v) : max(u,v,(u+v)*.706);
-    if(lens<2.81) k=lens>2.31 ? "_" : lens>1.83 ? (x<0 ? "V":"[") :
-      lens>1.35 ? (walk ? "d":"0") : walk ? "5":"8";
-    if (s>1 && hypot(x+.49,h-7.74)<.47) k=walk ? "v":"9";
+    // The lip of the visor and a narrow strip of reflected sky.
+    if (y>=15.95 && y<16.85) k=profile(2.67,y>16.43 ? cap:iron);
     grid[j][i]=k;
   }
-  enamel(grid,ox,oy-16*s,s,walk);
   return defineSprite({name:"pedestrian-"+(walk?"walk":"wait")+"-"+s,
     anchor:[ox,oy],rows:toRows(grid),tags:["street","signal"]});
 }

@@ -117,9 +117,13 @@ Porters may walk orders along paths. Motor routes and industrial and service
 access still require roads.
 
 The pedestrian signal repeats every four months (six seconds at 1×).
-WALK lasts 2.15 seconds. Drivers normally stop 0.38 seconds before WALK
+The curb lamp glows green for 2.15 seconds and goes dark for the rest
+of the cycle. Drivers normally stop 0.38 seconds before it lights
 and hold for 0.32 seconds afterwards. Pedestrians allow time to cross before
 stepping off the curb. An empty city keeps the signal open to traffic.
+Visible walkers queue separately on each approach to a signal or rail
+gate. The walkers at the head of the line move first. Their spacing is
+visual and leaves the crossing schedule and accident checks unchanged.
 Persist waiting time across months and saves. Use the same walking clock
 for animation, exposure to trees and crossing decisions.
 

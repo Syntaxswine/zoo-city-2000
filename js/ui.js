@@ -1151,7 +1151,7 @@ export function createUI(app) {
     lines.push(band);
     if (info.rail && w.road[i]) lines.push(el("div", "dim", "Barriers close for passing trains at this level crossing."));
     else if (info.rail && info.activeRail) lines.push(el("div", "dim", "Pedestrians can be struck on active tracks."));
-    else if (info.marked) lines.push(el("div", "dim", "Traffic stops for WALK. Crossing against the light is dangerous."));
+    else if (info.marked) lines.push(el("div", "dim", "The green light is for pedestrians. Crossing while it’s dark is dangerous."));
     else if (info.danger !== "Low") lines.push(el("div", "dim", "A separate footpath can keep walkers away from traffic."));
   }
 
@@ -1913,7 +1913,7 @@ export function createUI(app) {
       el("p", "", `Drag a dirt path over dry land for ${money(KNOBS.COST.footpath)} per tile, plus any tree clearing. Hold Shift for a straight line. Paths have no upkeep. The Road tool can pave one for ${money(KNOBS.COST.road - KNOBS.COST.footpath)} per tile.`),
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross rail.`),
       el("h3", "", "Crossing safety"),
-      el("p", "", "Drivers stop for WALK at marked crossings. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
+      el("p", "", "At marked crossings, a green light tells pedestrians when to cross. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
       el("p", "", "Inspect a road or rail tile for local danger and accidents. See Census for city totals and News for fatal accidents and hit-and-runs."),
       el("h3", "", "Meat markets"),
       el("p", "", `Place the 3×3 butcher’s shop (4) beside a road for ${money(KNOBS.COST.market)}. It opens as trade grows. Before placing, press H to choose Light (stages 1–4) or Heavy (4–6). Heavy growth unlocks in Chapter 5.`),

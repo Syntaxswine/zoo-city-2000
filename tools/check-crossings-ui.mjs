@@ -107,6 +107,7 @@ for (const x of [35,37,42]) {
   const detail = card(tile);
   assert.ok(detail.includes(info.danger+" risk"));
   assert.ok(detail.includes(x===42 ? "Active rail" : x===37 ? "Marked crossing" : "Unmarked road"));
+  if (x === 37) assert.match(detail,/green light is for pedestrians/);
   if (x === 35) assert.match(detail,/Elevated risk 1 accident here/);
 }
 assert.match(tab("rules"),/Footpaths.*Crossing safety/);
