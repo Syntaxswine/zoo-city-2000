@@ -28,6 +28,9 @@ import { exposure, asksAccess, nearReach, campusReach } from "./sim/fields.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
 import { STATIONS, responseScope, stationAt } from "./response-scope.js";
+import { goodsNetwork, goodsScope, HUBS } from "./goods-scope.js";
+import { goodsReport } from "./sim/goods.js";
+import { roadTarget } from "./sim/outside.js";
 import { RESPONSE_RANGE } from "./sim/response-routes.js";
 import { responseETA } from "./sim/responses.js";
 import { boulevardMap, section, SIX } from "./boulevards.js";
@@ -109,7 +112,7 @@ export function createUI(app) {
   let tab = "overview";
   let brush = "R";
   let automaticCoverage = true;
-  let inspectedScope = null, inspectedStation = null;
+  let inspectedScope = null, inspectedStation = null, inspectedGoods = null;
   const coverage = { farm: "Floodplain", doctor: "Doctors", hospital: "Hospitals", sanitation: "Dump", garbage: "Pickup" };
   const zoneLabels = { R: "Residential", C: "Commercial", I: "Industrial" };
   const layerLabels = {
@@ -150,6 +153,7 @@ export function createUI(app) {
       ["doctors’ offices", KNOBS.UPKEEP_DOCTOR * fig.doctors], ["hospitals", KNOBS.UPKEEP_HOSPITAL * fig.hospitals],
       ["farms", KNOBS.UPKEEP_FARM * fig.farms], ["cemeteries", KNOBS.UPKEEP_CEMETERY * fig.cemeteries],
       ["dumps", KNOBS.UPKEEP_SANITATION * fig.sanitationWorks], ["garbage depots", KNOBS.UPKEEP_GARBAGE * fig.garbageDepots],
+      ["delivery depots", KNOBS.UPKEEP_DELIVERY * fig.deliveryDepots], ["warehouses", KNOBS.UPKEEP_WAREHOUSE * fig.warehouses],
       ["animals", KNOBS.UPKEEP_CITIZEN * w.citizens.length], ["roads", KNOBS.UPKEEP_ROAD * fig.roads], ["bridges", KNOBS.UPKEEP_BRIDGE * fig.bridges],
       ["buildings", KNOBS.UPKEEP_TIER * tiers], ["parks", KNOBS.UPKEEP_PARK * fig.parks], ["large parks", KNOBS.UPKEEP_LARGE_PARK * fig.largeParks], ["zoos", KNOBS.UPKEEP_ZOO * fig.zoos],
       ["fire stations", KNOBS.UPKEEP_STATION * (fig.fireStations || 0)], ["police stations", KNOBS.UPKEEP_STATION * (fig.policeStations || 0)],
@@ -358,6 +362,8 @@ export function createUI(app) {
       police: "Place a 3×3 station beside a road. Each station has one police car.",
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
+      delivery: "Place the 3×3 van depot beside a road between suppliers and shops.",
+      warehouse: "Place the 9×9 warehouse beside a road to collect, deliver and export goods.",
       passengerStation: `Centre the stop on straight rail. Riders need a road within ${KNOBS.ROAD_REACH} tiles.`,
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
       largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. Room for ${KNOBS.LARGE_PARK_GUESTS} visitors.`,
@@ -412,7 +418,9 @@ export function createUI(app) {
     const select = $("#btnOverlay");
     const scope = !app.camera.fit && (brush === "inspect" ? inspectedScope : brush);
     const green = GREENERY[scope], station = STATIONS[scope];
-    const label = green?.label || station?.label || coverage[brush];
+    const routes = HUBS[scope]?.label || (brush === "inspect" &&
+      (scope === "freightYard" ? "Export route" : scope === "shipment" ? "Deliveries" : null));
+    const label = green?.label || station?.label || routes || coverage[brush];
     const automatic = label && automaticCoverage && app.overlays !== "health" && (brush !== "inspect" || app.overlays === "off");
     const auto = select.lastElementChild;
     auto.hidden = !label;
@@ -422,6 +430,7 @@ export function createUI(app) {
     select.parentElement.classList.toggle("active", !!automatic || app.overlays !== "off");
     select.title = automatic && green ? "Teal marks land-value reach. Choose Layers off to hide it."
       : automatic && station ? "Teal shows driving range. The outline marks local prevention. Choose Layers off to hide both."
+      : automatic && routes ? "Show goods routes. Choose Layers off to hide them."
       : automatic ? `${label} highlighted while building. Choose another map layer here.` : "Choose a map layer or cycle with O";
   }
 
@@ -528,6 +537,7 @@ export function createUI(app) {
         capTick.title = `cap: V_R ≤ 1 − P/Cap = ${lim.toFixed(2)} (Cap ${Math.round(last.demand.cap)})`;
       } else capTick.style.display = "none";
       col.title = `${zoneLabels[z]} demand ${f2(v)} · ${tax.title}${z === "R" && last ? " · " + capTick.title : ""}`;
+      if (z === "I" && goodsReport(w).demand) col.title += ` · Exports ${f2(goodsReport(w).demand)}`;
     }
   }
 
@@ -586,7 +596,10 @@ export function createUI(app) {
     }
     const green = !app.camera.fit && GREENERY[brush];
     const station = !app.camera.fit && (brush === "inspect" ? app.overlays === "off" && STATIONS[inspectedScope] : STATIONS[brush]);
-    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage" || !!green || !!station);
+    const focusGoods = brush === "inspect" && app.overlays === "off" ? inspectedGoods : null;
+    const hub = HUBS[focusGoods?.kind || brush];
+    const showGoods = !app.camera.fit && (hub || focusGoods?.rail || focusGoods?.runs.length);
+    const showKey = automaticCoverage && app.overlays !== "health" && (brush === "sanitation" || brush === "garbage" || !!green || !!station || !!showGoods);
     if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
       const P = w.last?.census?.P ?? w.citizens.length;
@@ -596,7 +609,16 @@ export function createUI(app) {
     dom.banner.textContent = alerts.join(" · ");
     if (showKey) {
       const key = el("div", "service-key");
-      if (station) {
+      if (showGoods) {
+        if (hub) {
+          if (!focusGoods && goodsReport(w).hubs.size) key.append(el("span", "reach", "Existing"));
+          if (focusGoods && !focusGoods.roads.size) key.append(el("b", "", "No open road"));
+          else key.append(el("span", "proposed", `${hub.range} road steps`),
+            el("span", "supplier", "Suppliers"), el("span", "shop", "Shops"));
+        }
+        if (focusGoods?.rail || focusGoods?.runs.length)
+          key.append(el("span", "dispatch", focusGoods.rail ? (focusGoods.runs.length ? "Outside rail & deliveries" : "Outside rail") : "Active deliveries"));
+      } else if (station) {
         const focus = brush === "inspect" && inspectedStation;
         if (!focus && w.responseSites?.some(i => KIND_OF_CIVIC[w.civic[i]] === brush))
           key.append(el("span", "reach", "Existing reach"));
@@ -684,6 +706,9 @@ export function createUI(app) {
       line(brief, "Vacant homes", c.vacantR.toLocaleString());
       line(brief, "Population capacity", Math.round(w.last.demand.cap).toLocaleString());
       if (hSmall(c)) line(brief, "Zoo City index", hIndex(c));
+      const goods = goodsReport(w);
+      if (goods.shops.size) line(brief, "Shops stocked for a month", `${goods.supplied} / ${goods.shops.size}`);
+      if (goods.demand) line(brief, "Export demand · Industry", f2(goods.demand));
     }
     atlas?.paint();
   }
@@ -856,6 +881,76 @@ export function createUI(app) {
       el("div", "dim", `${money(KNOBS.UPKEEP_STATION)}/year · One ${vehicle.toLowerCase()} per station`));
   }
 
+  function goodsStatus(w, site, rep, head, lines, scope) {
+    const goods = goodsReport(w), hub = goods.hubs.get(site);
+    const shop = goods.shops.get(site), source = goods.sources.get(site), yard = goods.yards.get(site);
+    const count = (shop || source || yard) && goodsNetwork(w).stops.get(site);
+    const coverage = count ? `${plural(count, "fleet")} in range` : "No fleet in range";
+    if (hub) {
+      const large = hub.kind === "warehouse";
+      const vehicle = large ? "Trucks" : "Van";
+      head.append(el("span", "", `  jobs ${rep.staff}/${rep.jobs}`));
+      const status = !hub.open ? "Closed · Check for damage or flooding" : !hub.doors ? "Restore road access"
+        : `${vehicle} out · ${hub.active} / ${hub.fleet}`;
+      const reach = `${hub.range} road steps · ${plural(hub.suppliers, "supplier")} · ${plural(hub.shops, "shop")}`;
+      lines.push(serviceStatus(status, reach, !hub.open || !hub.doors));
+      if (large) lines.push(el("div", "", `Stock ${hub.stock}/${hub.capacity} · ${hub.incoming} incoming`));
+      if (hub.open && hub.doors) {
+        if (!hub.suppliers && !hub.stock) lines.push(el("div", "warn", "Connect a farm or factory within range."));
+        const exits = [scope?.railExit && "rail yard", scope?.road && "outside road"].filter(Boolean);
+        lines.push(el("div", "", exits.length ? "Export access · " + exits.join(" & ")
+          : large ? "For exports, connect the outside road or a commercial rail yard." : "For exports, connect a commercial rail yard."));
+      }
+      lines.push(el("div", "dim", `${money(HUBS[hub.kind].upkeep)}/year · ${large ? KNOBS.WAREHOUSE_LOAD : KNOBS.DELIVERY_LOAD} goods per trip`));
+    } else if (shop) {
+      const low = shop.stock < shop.monthly;
+      const state = !shop.open ? "Closed" : shop.shortage ? "Supply shortage" : low ? "Low stock" : "In stock";
+      lines.push(serviceStatus(`${state} · ${shop.stock}/${shop.capacity} goods`,
+        `Needs ${shop.monthly}/month · ${shop.incoming} incoming · ${coverage}`, !shop.open || !!shop.shortage || low));
+      if (shop.shortage) lines.push(el("div", "warn", `${plural(shop.shortage, "month")} short · 35% less job tax${shop.shortage >= 2 ? " · Growth score −0.22" : ""}`));
+      if (shop.open && low && !shop.incoming) lines.push(el("div", "", count
+        ? "Check suppliers and traffic on this shop’s delivery roads."
+        : "Connect this shop and a supplier to the same depot or warehouse."));
+    } else if (source) {
+      lines.push(serviceStatus(`Goods · ${source.stock}/${source.capacity} ready`, source.open
+        ? `Produces ${source.production}/month · ${coverage}${count ? "" : " · On foot up to " + KNOBS.WALK_GOODS + " tiles"}`
+        : "Production stopped · Check for damage or flooding.", !source.open));
+      if (source.stock === source.capacity) lines.push(el("div", "warn", count
+        ? "Storage full. Check local demand and export routes." : "Storage full. Connect a delivery depot or warehouse."));
+    } else if (yard) {
+      const connected = yard.connected && yard.gates;
+      const status = !yard.connected ? "Connect track to Outside rail on the minimap."
+        : !yard.gates ? "Outside rail connected. Open both truck gates."
+        : `${yard.exported} goods exported last month · Industry ${f2(KNOBS.RAIL_MARKET)} citywide`;
+      lines.push(serviceStatus(connected ? "Export market open" : "Export route closed", status, !connected));
+      if (connected) lines.push(el("div", count ? "dim" : "warn", count ? coverage : "Connect a warehouse or delivery depot to both gates."));
+    }
+    if (site === w.outside) {
+      lines.push(serviceStatus("Outside rail", w.rail[site]
+        ? "Connect this line to a commercial rail yard with two road gates."
+        : "Rebuild track here for rail exports.", !w.rail[site]));
+    }
+    if (site === roadTarget(w)) {
+      lines.push(serviceStatus("Outside road", w.road[site]
+        ? "Warehouse trucks ship surplus goods here." : "Rebuild this road for warehouse exports.", !w.road[site]));
+    }
+    if (!scope?.runs.length) return;
+    const { runs } = scope;
+    const delayed = runs.filter(r => r.delay > 0).length;
+    const purpose = { supply: "Shop", shop: "Shop", collect: "Warehouse", rail: "Rail export", road: "Road export" };
+    const xy = j => `(${j % w.w}, ${Math.floor(j / w.w)})`;
+    const first = runs[0], stop = first.stops?.find(s => s.target === site);
+    const route = first.delivered ? "Returning to " + xy(first.hub)
+      : `${purpose[first.mode]} · ${xy(first.source)} → ${xy(stop ? site : first.target)}`;
+    const active = runs.length === 1 ? (first.kind === "warehouse" ? "Truck" : "Van") : `${runs.length} vehicles`;
+    const amount = runs.reduce((total, r) => total + (r.delivered ? 0 : r.amount +
+      (r.stops || []).reduce((a, s) => a + (s.done ? 0 : s.amount), 0)), 0);
+    const detail = runs.length === 1 ? route : `${runs.filter(r => r.delivered).length} returning · ${delayed} delayed`;
+    const cargo = amount ? `${amount} goods assigned` : "Returning empty";
+    lines.push(serviceStatus(`${active} · ${cargo}`,
+      detail + (delayed && runs.length === 1 ? " · Traffic delay" : ""), !!delayed));
+  }
+
   function cardForTile(i, pinned, trips, station) {
     const w = world();
     const rep = lotReport(w, i);
@@ -875,7 +970,7 @@ export function createUI(app) {
     if (boulevard) what = w.cam[i] ? "Boulevard · Camera" : "Boulevard";
     else if (w.cam[i]) what = "Camera";
     else if (w.wall[i]) what = w.road[i] !== ROAD.NONE || w.rail[i] ? "Tunnel" : "Wall";
-    else if (railSite) what = TOOL_BY_ID[KIND_OF_CIVIC[rep.civic]].label;
+    else if (railSite || HUBS[KIND_OF_CIVIC[rep.civic]]) what = TOOL_BY_ID[KIND_OF_CIVIC[rep.civic]].label;
     else if (w.rail[i] === 2) what = "Station";
     else if (w.rail[i]) what = w.road[i] !== ROAD.NONE ? "Level crossing" : "Rail"; // the head names BOTH layers, the way a road under a wall reads "Tunnel"
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
@@ -911,6 +1006,7 @@ export function createUI(app) {
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
     if (station) stationStatus(w, station, rep, head, lines);
+    goodsStatus(w, site, rep, head, lines, inspectedGoods);
     if (boulevard) {
       const six = boulevard & SIX;
       const traffic = section(w, i, boulevard).reduce((total, tile) => total + w.traffic[tile], 0);
@@ -1401,12 +1497,15 @@ export function createUI(app) {
   function updateHover(info) {
     const key = !info ? "" : info.citizen != null ? `c${info.citizen}` : info.walker ? `w${info.walker.id}` : `t${info.tile}`;
     const w = world();
-    const feature = stationAt(w, info?.tile) || greeneryAt(w, info?.tile);
+    const goods = goodsScope(w, info?.tile, null, info?.pinned);
+    const feature = stationAt(w, info?.tile) || greeneryAt(w, info?.tile) ||
+      (goods?.roads || goods?.rail || goods?.runs.length ? goods.kind : null);
     const station = STATIONS[feature] ? responseScope(w, info.tile) : null;
     const run = station?.run;
-    if (feature !== inspectedScope || station !== inspectedStation) {
+    if (feature !== inspectedScope || station !== inspectedStation || goods !== inspectedGoods) {
       inspectedScope = feature;
       inspectedStation = station;
+      inspectedGoods = goods;
       lastHoverKey = "";
       if (brush === "inspect") {
         updateLayer();
@@ -1598,12 +1697,18 @@ export function createUI(app) {
       works.append(el("h3", "", "Chapter 4 sanitation goal"),
         el("p", "", `Waste starts after ${KNOBS.SANITATION_GRACE} months. Each missed resident adds one unit a month. Spare capacity on collection routes clears the backlog, which raises pollution. Keep the dump open, reach ${pct(KNOBS.SANITATION_GOAL)} pickup coverage and reduce the backlog to at most ${pct(KNOBS.WASTE_GOAL)} of population.`));
     }
+    works.append(el("h3", "", "Deliveries & exports"),
+      el("p", "", `Farms and factories supply shops. Porters can carry small orders up to ${KNOBS.WALK_GOODS} tiles. For longer trips, put suppliers and shops within reach of one depot or warehouse on a continuous road.`),
+      el("p", "", `Delivery depot ({) · 3×3 office and parking · ${money(KNOBS.COST.delivery)} · ${money(KNOBS.UPKEEP_DELIVERY)}/year. One van collects and delivers up to ${KNOBS.DELIVERY_LOAD} goods within ${KNOBS.DELIVERY_RANGE} road steps.`),
+      el("p", "", `Warehouse (}) · 9×9 · ${money(KNOBS.COST.warehouse)} · ${money(KNOBS.UPKEEP_WAREHOUSE)}/year. Stores ${KNOBS.WAREHOUSE_STOCK} goods and sends ${KNOBS.WAREHOUSE_TRUCKS} trucks up to ${KNOBS.WAREHOUSE_RANGE} road steps, carrying ${KNOBS.WAREHOUSE_LOAD} each.`),
+      el("p", "", "Pin a depot, warehouse, business or road to see active routes in gold. Congestion slows deliveries. A shortage cuts that shop’s job tax by 35%. After two missed months, its growth score also falls by 0.22."),
+      el("p", "", `Shops get first priority. Both fleets export surplus through a commercial rail yard. Warehouse trucks also use the outside road. Use the buttons below the minimap to find both exits. A pale sign means a missing link. One working rail export yard adds ${f2(KNOBS.RAIL_MARKET)} industrial demand. Actual shipments add more.`));
     works.append(el("h3", "", "Steam trains (7 and 8)"),
       el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. For passengers, give each platform a clear walking route to a road within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check both the line and road access.`));
     works.append(el("h3", "", "Rail yards and passenger stations"),
       el("p", "", `Each 7×9 site costs ${money(KNOBS.COST.railYard)}. Rail yard and Commercial rail yard offer the same fleet controls. Passenger station adds a central stop where riders can board and alight. Give them a clear walk to a road within ${KNOBS.ROAD_REACH} tiles of any edge.`),
       el("p", "", "Build on open ground or over straight track. The site aligns with nearby rails. For through service, connect the middle of both short ends."),
-      el("p", "", "At a Commercial rail yard, lay plain road beside tiles 3 and 7 on the highlighted long side. Keep bridges, crossings and tunnels clear of both gates. Trucks need a route from a high-density shop of tier 2 or higher to the entry and back from the exit. Inspect the yard for gate coordinates. Truck visits do not change cargo handling."),
+      el("p", "", "At a Commercial rail yard, lay plain road beside tiles 3 and 7 on the highlighted long side. Connect both gates to the delivery network. Keep bridges, crossings and tunnels clear of both gates. Connect the track to Outside rail. Inspect the yard for gate coordinates and export status."),
       el("p", "", `Inspect any tile of the site to buy a locomotive with one passenger car for ${money(KNOBS.COST.train)} or add a car to a train for ${money(KNOBS.COST.railCar)}. A longer line has room for more trains. If you shorten it, the yard stores the extras until they fit again. Demolishing a yard removes its purchases.`));
     body.append(works);
     body.append(el("p", "note", "Expand a topic for the rules and this month’s figures."));
@@ -1675,7 +1780,7 @@ export function createUI(app) {
     body.append(summary);
     const costs = el("details", "guide");
     costs.append(el("summary", "", "Income & upkeep breakdown"));
-    const cInc = w.rates.C * fig.fc * KNOBS.TAX_C_PER_JOB;
+    const cInc = w.rates.C * (fig.fc - fig.missedSales) * KNOBS.TAX_C_PER_JOB;
     const iInc = w.rates.I * fig.fi * KNOBS.TAX_I_PER_JOB;
     const mInc = fig.licence ? w.rates.C * (fig.fm || 0) * KNOBS.TAX_C_PER_JOB : 0;
     const rInc = Math.max(0, fig.incomeYr - cInc - iInc - mInc);
@@ -1687,7 +1792,7 @@ export function createUI(app) {
       tr(`— of which the modest, ×${KNOBS.TAX_CLASS[1]}`, money(fig.taxByClass[1]));
       tr(`— and the affluent, ×${KNOBS.TAX_CLASS[2]}`, money(fig.taxByClass[2]));
     }
-    tr(`C: ${w.rates.C}% × 1.5 × ${fig.fc} jobs`, money(cInc));
+    tr(`C: ${w.rates.C}% × 1.5 × ${fig.fc} jobs${fig.missedSales ? " less " + money(w.rates.C * fig.missedSales * KNOBS.TAX_C_PER_JOB) + " in lost sales" : ""}`, money(cInc));
     tr(`I: ${w.rates.I}% × 2.0 × ${fig.fi} jobs`, money(iInc));
     if (fig.fm || fig.markets) tr(fig.licence ? `M (licensed): ${w.rates.C}% × 1.5 × ${fig.fm} jobs` : `M cut (grey, untaxed): §${KNOBS.CUT_PER_JOB} × ${fig.fm} jobs`, money(fig.licence ? mInc : fig.cutYr || 0));
     tr(`Upkeep / year${winter ? " (bear winter −20%)" : ""}`, money(fig.upkeepYr), "h");
@@ -1791,6 +1896,18 @@ export function createUI(app) {
         tr("held · cells · sold at the hall", `${c.held} · ${j.cells || 0} · ${j.sold || 0}`);
         tr("litters lost last month", `${fig.littersLost || 0}`);
       } }
+    const goods = goodsReport(w);
+    if (goods.hubs.size || goods.shops.size || goods.sources.size || goods.yards.size) {
+      heading("Goods & trade");
+      tr("shops with a month’s supply", `${goods.supplied} / ${goods.shops.size}`);
+      tr("shop inventory", goods.goods.toLocaleString());
+      tr("deliveries last month", `${goods.delivered} goods · ${goods.walked} on foot`);
+      const fleet = [...goods.hubs.values()];
+      const total = key => fleet.reduce((n, h) => n + h[key], 0);
+      tr("vehicles out / fleet", `${total("active")} / ${total("fleet")} · ${goods.delayed} delayed`);
+      tr("exports last month", `${goods.railExports} rail · ${goods.exported - goods.railExports} road`);
+      tr("industrial demand from trade", f2(goods.demand));
+    }
     heading("Quality of life");
     tr("Zoo City index (cross-species share)", hIndex(c));
     if (c.fixed) tr("— of which by pacification", pct(c.hKnife));
@@ -1891,7 +2008,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || STATIONS[brush] || (brush === "road" && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (brush === "garbage" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || (brush === "road" && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }
@@ -2164,7 +2281,7 @@ export function createUI(app) {
     dismissTransient, dismissDrawers: () => drawers?.dismiss(),
     positionAtlas: () => atlas?.position(),
     overrideCoverage() { automaticCoverage = false; },
-    get coverageTool() { return automaticCoverage && !(app.camera.fit && (GREENERY[brush] || STATIONS[brush])) ? brush : null; },
+    get coverageTool() { return automaticCoverage && !(app.camera.fit && (GREENERY[brush] || STATIONS[brush] || HUBS[brush])) ? brush : null; },
     get tab() { return tab; },
   };
 }

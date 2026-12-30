@@ -6,6 +6,7 @@
 // saturating integrator; quadratic penalty above the neutral rate; industry
 // driven by the external market, not population.
 
+import { exportDemand } from "./goods.js";
 import { KNOBS } from "./rules.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -65,7 +66,7 @@ export function peekDemand(world, c) {
   const r = {
     R: clamp((J + KNOBS.JOB_SEED - W) / Math.max(W, KNOBS.JOB_SEED), -1, 1),
     C: clamp((KNOBS.C_PER_CITIZEN * P + KNOBS.C_SEED - Jc) / Math.max(Jc, 40) + 0.5 * Math.min(0, (J ? W / J : 1) - 1), -1, 1),
-    I: clamp((ext * KNOBS.I_EXT_GAIN * Lab - 1) * 2, -1, 1),
+    I: clamp((ext * KNOBS.I_EXT_GAIN * Lab - 1) * 2 + exportDemand(world), -1, 1),
     // The meat halls want carnivores to staff and feed them — not shops' customers (Jm ∉ Jc: no crowd-out).
     M: clamp((KNOBS.MEAT_PER_CARN * carnivores + KNOBS.MEAT_SEED - Jm) / Math.max(Jm, 20), -1, 1),
   };
@@ -82,7 +83,7 @@ export function updateDemand(world, c) {
   const r = {
     R: clamp((J + KNOBS.JOB_SEED - W) / Math.max(W, KNOBS.JOB_SEED), -1, 1),
     C: clamp((KNOBS.C_PER_CITIZEN * P + KNOBS.C_SEED - Jc) / Math.max(Jc, 40) + 0.5 * Math.min(0, (J ? W / J : 1) - 1), -1, 1),
-    I: clamp((ext * KNOBS.I_EXT_GAIN * Lab - 1) * 2, -1, 1),
+    I: clamp((ext * KNOBS.I_EXT_GAIN * Lab - 1) * 2 + exportDemand(world), -1, 1),
     // The meat halls want carnivores to staff and feed them — not shops' customers (Jm ∉ Jc: no crowd-out).
     M: clamp((KNOBS.MEAT_PER_CARN * carnivores + KNOBS.MEAT_SEED - Jm) / Math.max(Jm, 20), -1, 1),
   };

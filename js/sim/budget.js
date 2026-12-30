@@ -34,7 +34,7 @@ export function yearlyFigures(world) {
     baseByClass[k] += base;
   }
   const taxByClass = baseByClass.map((b) => Math.round(rates.R * b * KNOBS.TAX_R_PER_CITIZEN));
-  let fc = 0;
+  let fc = 0, missedSales = 0;
   let fi = 0;
   let fm = 0;
   for (const c of citizens) {
@@ -42,14 +42,17 @@ export function yearlyFigures(world) {
     const z = world.zone[c.job];
     if (z === ZONE.I) fi++;
     else if (isMarket(world.civic[c.job])) { if(policy(world,'meatTrade')!=='prohibited')fm++; }
-    else fc++;
+    else {
+      fc++;
+      if (z === ZONE.C && world.goods.inventory[c.job]?.shortage > 0) missedSales += .35;
+    }
   }
   // Bear winter: bears out of the workforce still counted as filled jobs? No —
   // a bear on leave holds no job for those months (citizens.js clears it).
   // Meat halls: grey means untaxed — an unlicensed hall pays the mayor a flat
   // cut per filled job (ledger "cut"); the licence puts the jobs on the books.
   const licence = !!world.events.licence;
-  const incomeYr = rates.R * baseR * KNOBS.TAX_R_PER_CITIZEN + rates.C * fc * KNOBS.TAX_C_PER_JOB + rates.I * fi * KNOBS.TAX_I_PER_JOB + (licence ? rates.C * fm * KNOBS.TAX_C_PER_JOB : 0);
+  const incomeYr = rates.R * baseR * KNOBS.TAX_R_PER_CITIZEN + rates.C * (fc - missedSales) * KNOBS.TAX_C_PER_JOB + rates.I * fi * KNOBS.TAX_I_PER_JOB + (licence ? rates.C * fm * KNOBS.TAX_C_PER_JOB : 0);
   const cutYr = licence ? 0 : KNOBS.CUT_PER_JOB * fm;
 
   let roads = 0;
@@ -66,7 +69,7 @@ export function yearlyFigures(world) {
   let stations = 0;
   let cams = 0;
   let doctors = 0, hospitals = 0;
-  let farms = 0, cemeteries = 0, sanitationWorks = 0, garbageDepots = 0;
+  let farms = 0, cemeteries = 0, sanitationWorks = 0, garbageDepots = 0, deliveryDepots = 0, warehouses = 0;
   let libraries = 0, universities = 0, galleries = 0, amphitheaters = 0; // knowledge and culture (SPEC §9e): billed whether or not a road reaches them, like every civic
   const n = world.w * world.h;
   for (let i = 0; i < n; i++) {
@@ -84,6 +87,8 @@ export function yearlyFigures(world) {
     if (world.civic[i] === CIVIC.CEMETERY) cemeteries++;
     if (world.civic[i] === CIVIC.SANITATION) sanitationWorks++;
     if (world.civic[i] === CIVIC.GARBAGE) garbageDepots++;
+    if (world.civic[i] === CIVIC.DELIVERY) deliveryDepots++;
+    if (world.civic[i] === CIVIC.WAREHOUSE) warehouses++;
     if (world.civic[i] === CIVIC.PARK) parks++;
     else if (world.civic[i] === CIVIC.LARGE_PARK) largeParks++;
     else if (world.civic[i] === CIVIC.ZOO) zoos++;
@@ -99,11 +104,12 @@ export function yearlyFigures(world) {
     + KNOBS.UPKEEP_LIBRARY * libraries + KNOBS.UPKEEP_UNIVERSITY * universities + KNOBS.UPKEEP_GALLERY * galleries + KNOBS.UPKEEP_AMPHITHEATER * amphitheaters;
   upkeepYr += doctors * KNOBS.UPKEEP_DOCTOR + hospitals * KNOBS.UPKEEP_HOSPITAL;
   upkeepYr += farms * KNOBS.UPKEEP_FARM + cemeteries * KNOBS.UPKEEP_CEMETERY + sanitationWorks * KNOBS.UPKEEP_SANITATION + garbageDepots * KNOBS.UPKEEP_GARBAGE;
+  upkeepYr += deliveryDepots * KNOBS.UPKEEP_DELIVERY + warehouses * KNOBS.UPKEEP_WAREHOUSE;
   const governance = governanceCosts(world);
   upkeepYr += Object.values(governance).reduce((a,b)=>a+b,0);
   const winter = world.events.active.find((e) => e.id === "bearWinter");
   if (winter) upkeepYr *= 0.8;
-  return { governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
+  return { governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
 }
 
 /** The monthly slice: post tax and upkeep, apply receivership rules. */

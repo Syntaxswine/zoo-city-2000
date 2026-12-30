@@ -7,6 +7,7 @@
 import { makeRng, seedFromString, hash01 } from "./rng.js";
 import { KNOBS } from "./rules.js";
 import { USE } from "./use.js";
+import { placeOutside } from "./outside.js";
 
 export { USE } from "./use.js";
 
@@ -15,7 +16,7 @@ export const ROAD = Object.freeze({ NONE: 0, ROAD: 1, BRIDGE: 2 });
 export const ZONE = Object.freeze({ NONE: 0, R: 1, C: 2, I: 3, M: 4 });
 // 9–12 are the knowledge-and-culture buildings (SPEC §9e, 2026-09-05): appended after the Zoo, never renumbered,
 // and never inferred from a footprint's size — a 2×2 Library and a legacy 2×2 Large Park share a side and nothing else.
-export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK_PART: 3, FIRE: 4, POLICE: 5, CENTRE: 6, PART: 7, ZOO: 8, LIBRARY: 9, UNIVERSITY: 10, GALLERY: 11, AMPHITHEATER: 12, FARM: 13, CEMETERY: 14, SANITATION: 15, GARBAGE: 16, DOCTOR: 17, HOSPITAL: 18, GOVERNOR: 19, MARKET: 20, RAIL_YARD: 21, FREIGHT_YARD: 22, PASSENGER_STATION: 23 });
+export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK_PART: 3, FIRE: 4, POLICE: 5, CENTRE: 6, PART: 7, ZOO: 8, LIBRARY: 9, UNIVERSITY: 10, GALLERY: 11, AMPHITHEATER: 12, FARM: 13, CEMETERY: 14, SANITATION: 15, GARBAGE: 16, DOCTOR: 17, HOSPITAL: 18, GOVERNOR: 19, MARKET: 20, RAIL_YARD: 21, FREIGHT_YARD: 22, PASSENGER_STATION: 23, DELIVERY: 24, WAREHOUSE: 25 });
 /**
  * THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): a placed 3×3 that grows. Its anchor carries the STAGE
  * in `tier` and the FORM in `maxTier` (1 Light, 3 Heavy). It is deliberately NOT a civic employer: a civic's jobs
@@ -57,10 +58,10 @@ export function marketStallTiles(world, anchor) {
 export const isStation = (c) => c === CIVIC.FIRE || c === CIVIC.POLICE; // coverage
 export const isKnowledgeCivic = (c) => c === CIVIC.LIBRARY || c === CIVIC.UNIVERSITY; // the knowledge field
 export const isCultureCivic = (c) => c === CIVIC.GALLERY || c === CIVIC.AMPHITHEATER; // the culture field
-export const isCivicEmployer = (c) => c === CIVIC.GOVERNOR || c === CIVIC.DOCTOR || c === CIVIC.HOSPITAL || c === CIVIC.FARM || c === CIVIC.SANITATION || c === CIVIC.GARBAGE || isStation(c) || c === CIVIC.CENTRE || c === CIVIC.ZOO || isKnowledgeCivic(c) || isCultureCivic(c); // jobs
+export const isCivicEmployer = (c) => c === CIVIC.GOVERNOR || c === CIVIC.DOCTOR || c === CIVIC.HOSPITAL || c === CIVIC.FARM || c === CIVIC.SANITATION || c === CIVIC.GARBAGE || c === CIVIC.DELIVERY || c === CIVIC.WAREHOUSE || isStation(c) || c === CIVIC.CENTRE || c === CIVIC.ZOO || isKnowledgeCivic(c) || isCultureCivic(c); // jobs
 /** The footprint side a kind is BUILT at (ops.js): the small services 2×2, the campuses 3×3, the park 1×1. Legacy saves carry their own side in civicSize. */
-export const CIVIC_SIDE = Object.freeze({ railYard: 7, freightYard: 7, passengerStation: 7, governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
-export const CIVIC_OF_KIND = Object.freeze({ railYard: CIVIC.RAIL_YARD, freightYard: CIVIC.FREIGHT_YARD, passengerStation: CIVIC.PASSENGER_STATION, governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
+export const CIVIC_SIDE = Object.freeze({ railYard: 7, freightYard: 7, passengerStation: 7, governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, delivery: 3, warehouse: 9, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
+export const CIVIC_OF_KIND = Object.freeze({ railYard: CIVIC.RAIL_YARD, freightYard: CIVIC.FREIGHT_YARD, passengerStation: CIVIC.PASSENGER_STATION, governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, delivery: CIVIC.DELIVERY, warehouse: CIVIC.WAREHOUSE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
 export const KIND_OF_CIVIC = Object.freeze(Object.fromEntries(Object.entries(CIVIC_OF_KIND).map(([k, v]) => [v, k])));
 /**
  * The jobs a civic anchor offers — EXPLICIT per kind. The knowledge-and-culture
@@ -74,6 +75,8 @@ export function civicJobs(c) {
     case CIVIC.DOCTOR: return KNOBS.DOCTOR_JOBS;
     case CIVIC.HOSPITAL: return KNOBS.HOSPITAL_JOBS;
     case CIVIC.FARM: return KNOBS.FARM_JOBS;
+    case CIVIC.DELIVERY: return 3;
+    case CIVIC.WAREHOUSE: return 24;
     case CIVIC.SANITATION: case CIVIC.GARBAGE: return 8;
     case CIVIC.ZOO: return KNOBS.ZOO_JOBS;
     // A Large Park offers none: parks have no workers (the owner, 2026-09-07). Its twelve were a leftover from when the garden was the zoo; save.js lets a saved city's park hands go at load.
@@ -129,6 +132,8 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     burning: new Uint8Array(n),
     responseSites: [], // derived with the station coverage fields
     responses: [],     // active dispatches, including the trip home
+    outside: -1,       // designated rail connection, even if its track is cut
+    goods: { inventory:{}, runs:[], totals:{} },
     rubble: new Uint8Array(n),
     variant: new Uint8Array(n),
     flooded: new Uint8Array(n),
@@ -194,6 +199,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
   generateTerrain(world, extendFrom);
   if (!extendFrom) placeStartingRoad(world);
   else world.start = { ...extendFrom.start };
+  placeOutside(world,extendFrom);
   rebuildTreeCover(world);
   return world;
 }

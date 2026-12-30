@@ -106,6 +106,9 @@ export function lotScore(world, i) {
   } else if (z === ZONE.C) {
     out.customers = commercialCustomers(world, i);
     local = 0.6 * clamp(out.customers.total / 80 - 0.5, -KNOBS.LOCAL_CLAMP, KNOBS.LOCAL_CLAMP) + 0.4 * ((lv - 50) / KNOBS.LOCAL_SCALE);
+    // A shop can open with starter stock. Repeated empty months
+    // discourage expansion and can drive a struggling store into decline.
+    if (tier && world.goods.inventory[i]?.shortage >= 2) local -= .22;
     if (world.crime[i] > KNOBS.CRIME_HIGH) local -= KNOBS.CRIME_C_PENALTY; // shops need safe streets
   } else {
     local = 0.4 * ((50 - lv) / KNOBS.LOCAL_SCALE);

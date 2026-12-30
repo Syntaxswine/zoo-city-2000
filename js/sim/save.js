@@ -1,3 +1,5 @@
+import { readGoods } from "./goods.js";
+import { legacyOutside } from "./outside.js";
 import { readResponses } from "./responses.js";
 import { POLICIES } from './governance.js';
 // save.js — JSON round trip and the state hash. SPEC §15.
@@ -90,6 +92,9 @@ export function toPlain(world) {
   if (world.meatStats) o.meatStats = JSON.parse(JSON.stringify(world.meatStats));
   if (world.legacy?.length) o.legacy = world.legacy.slice();
   if (Object.keys(world.names || {}).length) o.names = { ...world.names };
+  o.outside=world.outside;
+  if (world.goods.runs.length || Object.keys(world.goods.inventory).length || world.goods.totals.railExports || world.goods.totals.roadExports)
+    o.goods=JSON.parse(JSON.stringify(world.goods));
   const yards=Object.entries(world.railYards);
   if (yards.length) o.railYards=Object.fromEntries(yards.map(([i,cars])=>[i,cars.slice()]));
   for (const k of TILE_ARRAYS) if ((k !== "civicSize" && k !== "mansion") || world[k].some(Boolean)) o[k] = Array.from(world[k]); // an all-zero civicSize or mansion is left out: the save and the hash of a town without them are unchanged
@@ -149,6 +154,10 @@ export function fromPlain(o) {
   world.valves = { ...world.valves, ...o.valves }; // an old save without M keeps the default 0
   world.festivalBonus = o.festivalBonus;
   for (const k of TILE_ARRAYS) if (o[k] && k !== "use") world[k].set(o[k]); // an old save without walls keeps its zeros
+  if (!o.rail) world.rail.fill(0);
+  world.outside=Number.isInteger(o.outside) ? o.outside : legacyOutside(world);
+  if (world.outside < -1 || world.outside>=world.rail.length) throw Error("Invalid outside connection");
+  world.goods=readGoods(world,o.goods);
   if (o.railYards!=null) {
     if (typeof o.railYards!=="object" || Array.isArray(o.railYards)) throw Error("Invalid rail yard data");
     for (const [i,cars] of Object.entries(o.railYards)) {
@@ -277,6 +286,7 @@ export function stateHash(world, { news = true } = {}) {
   delete o.log;
   delete o.history;
   if (!news) delete o.events.log;
+  if (o.outside===-1) delete o.outside; // preserve the identity of pre-rail towns
   // Part K adds empty, backward-compatible save fields without changing the
   // standing simulation hash. Once Parts B/H put state in them, it is hashed.
   if (!Object.keys(o.names || {}).length) delete o.names;

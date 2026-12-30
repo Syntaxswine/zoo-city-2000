@@ -55,16 +55,12 @@ function goodsBody(panel, full, scale) {
 // A little depth buffer for the convex panels of the coachwork. u runs
 // toward the bonnet, v to the driver's right. The units are solid.js's:
 // 16 across a tile, z in vertical projection pixels.
-// A specialist body can share the same axles, lighting and depth buffer
-// as ordinary traffic. Its own factory caches the finished headings.
-export function drawCar(model, heading, scale, equipment = null) {
-  const truck = model.startsWith("tipper-") || !!equipment?.truck;
-  const lorry = model === "lorry" || model === "lorry-full";
-  const van = model === "van" || truck || lorry, taxi = model === "taxi";
+// Keep the depth samples available for parked vehicles in a civic yard.
+export function coachwork(heading, scale, halfWidth, above, below, paint = null) {
   const angle = heading * TAU / HEADINGS;
   const c = Math.cos(angle), s = Math.sin(angle);
-  const ox = (truck ? 25 : 17) * scale, oy = (truck ? 26 : 20) * scale;
-  const grid = blank(2 * ox + 1, oy + 10 * scale + 1);
+  const ox = halfWidth * scale, oy = above * scale;
+  const grid = blank(2 * ox + 1, oy + below * scale + 1);
   const depth = new Float32Array(grid.length * grid[0].length).fill(-Infinity);
   function project([u, v, z]) {
     const a = u * c - v * s, b = u * s + v * c;
@@ -87,7 +83,7 @@ export function drawCar(model, heading, scale, equipment = null) {
     }
   }
   function panel(ink, ...vertices) {
-    if (equipment) ink = equipment.paint[ink] ?? ink;
+    if (paint) ink = paint[ink] ?? ink;
     const p = vertices.map(project);
     for (let i = 2; i < p.length; i++) triangle(ink, p[0], p[i - 1], p[i]);
   }
@@ -117,6 +113,21 @@ export function drawCar(model, heading, scale, equipment = null) {
       return front ? [x, y + a, z + b] : [x + a, y, z + b];
     }));
   }
+  function finish(model) {
+    return defineSprite({ name: `motor-${model}-${heading}-${scale}`,
+      rows: toRows(grid), anchor: [ox, oy], tags: ["motorcar"] });
+  }
+  return { panel, shell, oval, disc, finish, depth };
+}
+
+// A specialist body can share the same axles, lighting and depth buffer
+// as ordinary traffic. Its own factory caches the finished headings.
+export function drawCar(model, heading, scale, equipment = null) {
+  const truck = model.startsWith("tipper-") || !!equipment?.truck;
+  const lorry = model === "lorry" || model === "lorry-full";
+  const van = model === "van" || truck || lorry, taxi = model === "taxi";
+  const { panel, shell, oval, disc, finish } = coachwork(heading,scale,
+    truck ? 25 : 17, truck ? 26 : 20, 10, equipment?.paint);
 
   // Chassis, cabin and the long narrow bonnet with its centre hinge.
   shell("N", [-4.35, 4.38, 1.35, 1.7, .35], [-4.4, 4.38, 1.56, 3.9, .4, "<"]);
@@ -245,8 +256,7 @@ export function drawCar(model, heading, scale, equipment = null) {
   }
   grille(.14, 6.5, .86, "(", 4.48);
   equipment?.draw({ panel, shell, disc });
-  return defineSprite({ name: `motor-${model}-${heading}-${scale}`,
-    rows: toRows(grid), anchor: [ox, oy], tags: ["motorcar"] });
+  return finish(model);
 }
 
 export function motorcar(model, heading, scale = 1) {
@@ -258,12 +268,12 @@ export function motorcar(model, heading, scale = 1) {
 // A contact patch hugs the axle line, even partway around a bend. The
 // two faint pools of lamplight share its ground-plane coordinates.
 const patches = new Map();
-export function roadPatch(heading, scale, lights = false) {
-  const key = (heading + (lights ? HEADINGS : 0)) * 8 + scale;
+export function roadPatch(heading, scale, lights = false, extension = 0) {
+  const key = (heading + (lights ? HEADINGS : 0)) * 8 + scale + extension*1024;
   if (patches.has(key)) return patches.get(key);
   const angle = heading * TAU / HEADINGS;
   const c = Math.cos(angle), s = Math.sin(angle);
-  const ox = (lights ? 32 : 16) * scale, oy = ox / 2;
+  const ox = ((lights ? 32 : 16) + 4*extension) * scale, oy = ox / 2;
   const g = blank(2 * ox + 1, 2 * oy + 1);
   for (let y = 0; y < g.length; y++) for (let x = 0; x < g[y].length; x++) {
     const a = ((y - oy) + (x - ox) / 2) / (2 * scale);
@@ -272,10 +282,10 @@ export function roadPatch(heading, scale, lights = false) {
     if (lights) {
       // Fade into the asphalt in small steps. A little grain hides the
       // colour boundaries where the beams overlap a pavement lantern.
-      const d = ((u - 7.55) / 4.45) ** 2 + ((Math.abs(v) - 1.24) / 1.65) ** 2;
+      const d = ((u - 7.55 - extension) / 4.45) ** 2 + ((Math.abs(v) - 1.24) / 1.65) ** 2;
       const rung = Math.floor(d * 7 + hash01(x, y, 147) * .58);
       g[y][x] = "-vVutUM"[Math.max(0, rung)] || ".";
-    } else if ((u / 4.88) ** 4 + (v / 2.08) ** 4 < 1) g[y][x] = "+";
+    } else if ((u / (4.88+extension)) ** 4 + (v / 2.08) ** 4 < 1) g[y][x] = "+";
   }
   const sprite = defineSprite({ name: `motor-${lights ? "lights" : "shadow"}-${heading}-${scale}`,
     rows: toRows(g), anchor: [ox, oy], tags: ["motorcar"] });

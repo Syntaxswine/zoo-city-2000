@@ -15,7 +15,7 @@ const frac = x => x - Math.floor(x);
 
 // Mixed consignments. Diagonal staves, recessed plank joints, binding
 // straps and paper shipping labels wrap around all four crate faces.
-function crateSkin(w,d,h,style) {
+export function crateSkin(w,d,h,style) {
   const light = style%3===0;
   const face = (a,b,top,dark) => (u,v) => {
     const x=u/a,y=v/b, seam=frac(u*.91);

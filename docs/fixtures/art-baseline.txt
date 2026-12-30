@@ -3142,6 +3142,7 @@ civic-centre-1x1-layout-2	67x66	33,48	1450	689de9d5
 civic-centre-3x3	195x151	97,101	10908	6106930c
 civic-centre-3x3-layout-1	195x151	97,101	10702	67bbb483
 civic-centre-3x3-layout-2	195x151	97,101	11172	e6ed8b38
+civic-delivery-3x3	195x119	97,69	10425	d74cc058
 civic-doctor-2x2	131x87	65,53	4627	d2f950dc
 civic-doctor-2x2-layout-1	131x110	65,76	4722	ffdccae5
 civic-doctor-2x2-layout-2	131x110	65,76	4820	c9e35fda
@@ -3189,6 +3190,7 @@ civic-sanitation-9x9-layout-2	579x359	289,213	90432	58477ff1
 civic-university-3x3	195x151	97,101	12692	4f7a4f2f
 civic-university-3x3-layout-1	195x151	97,101	12186	4bc2865d
 civic-university-3x3-layout-2	195x151	97,101	12057	a4120136
+civic-warehouse-9x9	579x311	289,165	90816	55c275a8
 civic-zoo-3x3	195x151	97,101	11248	8d3d92dd
 civic-zoo-3x3-layout-1	195x151	97,101	11397	87a60c38
 civic-zoo-3x3-layout-2	195x151	97,101	11097	61cad4fb
@@ -4055,4 +4057,4 @@ zot-nodemand	13x14	6,12	143	f5788835
 zot-nojob	13x14	6,12	143	439ab5fc
 zot-noroad	13x14	6,12	143	75554088
 zot-smog	13x14	6,12	143	42795e03
-TOTAL	3966	10f5a805
+TOTAL	3968	d9a50588

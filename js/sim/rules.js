@@ -24,6 +24,17 @@ export const KNOBS = {
   UPKEEP_CEMETERY: 60,
   UPKEEP_SANITATION: 240,
   UPKEEP_GARBAGE: 180,
+  UPKEEP_DELIVERY: 120,
+  UPKEEP_WAREHOUSE: 720,
+  WALK_GOODS: 10,          // road steps, counted from the producer's doors
+  DELIVERY_RANGE: 28,
+  WAREHOUSE_RANGE: 96,
+  WAREHOUSE_TRUCKS: 12,
+  DELIVERY_LOAD: 20,
+  WAREHOUSE_LOAD: 80,
+  WAREHOUSE_STOCK: 720,
+  RAIL_MARKET: 0.55,       // industrial demand from a working export yard
+  GOODS_CONGESTION: 18,    // trips per two-lane street before deliveries slow
   // cadence
   TICKS_PER_YEAR: 12,
   // capacities per tier (index 0..3)
@@ -211,7 +222,7 @@ export const KNOBS = {
   NO_MEDICAL_PENALTY: 0.03, // citywide, while no medical facility operates
   MAX_TRAINS: 6,
   MAX_COACHES: 6,
-  COST: { railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, road: 10, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
+  COST: { railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, road: 10, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
   // ---- knowledge and culture (the owner, 2026-09-05; docs/PROPOSAL-KNOWLEDGE-CULTURE-2026-09-05.md, its review and the owner's ruling) ----
   // Four public buildings: Library 2×2 and University 3×3 give KNOWLEDGE, Gallery 2×2 and Amphitheater 3×3 give CULTURE.
   // C-type jobs, a road touching to build, served to operate. The owner ruled the reach: five tiles for the small

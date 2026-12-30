@@ -4,6 +4,7 @@ import { TERRAIN, CIVIC, ZONE } from "./sim/world.js";
 import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
 import { restoreCamera } from "./iso/zoom.js";
 import { viewTile } from "./iso/rotation.js";
+import { outsideMarkers, drawGate } from "./goods-overlay.js";
 
 function shade(w, i) {
   if (w.burning[i]) return 0xdb382a;
@@ -28,6 +29,32 @@ export function createAtlas(app) {
   const margins = document.getElementById("margins");
   const survey = document.getElementById("survey");
   const rose = margins.firstElementChild;
+  const links = document.createElement("div");
+  links.className = "outside-links";
+  const gates = ["road", "rail"].map((name, k) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    const sign = document.createElement("canvas");
+    sign.width = sign.height = 44;
+    sign.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    button.append(sign, label);
+    links.append(button);
+    button.addEventListener("click", () => {
+      const mark = outsideMarkers(app.world)[k];
+      if (mark.i < 0) return;
+      visit(mark.i);
+      app.ui.dismissDrawers();
+      map.focus({ preventScroll: true });
+    });
+    return { name, button, sign, label };
+  });
+  atlas.after(links);
+
+  function visit(i) {
+    const w = app.world;
+    jump(...viewTile(w, i % w.w + .5, Math.floor(i / w.w) + .5, app.camera.turns, 0));
+  }
   // The small world raster is rebuilt on a month or edit. Panning only
   // moves the view frame, and never redraws the isometric sprites.
   function paint() {
@@ -57,6 +84,26 @@ export function createAtlas(app) {
     paper.imageSmoothingEnabled = false;
     paper.setTransform(k, k / 2, -k, k / 2, k * w.h, 0);
     paper.drawImage(raster, 0, 0);
+    outsideMarkers(w).forEach((mark, n) => {
+      const gate = gates[n], { button, label, sign, name } = gate;
+      button.hidden = !(mark.i >= 0);
+      if (button.hidden) return;
+      const x = mark.i % w.w, y = Math.floor(mark.i / w.w);
+      const [u,v] = viewTile(w, x, y, turns);
+      // Inset signs just enough to clear the crop at each corner.
+      gate.x = Math.max(23, Math.min(mini.width - 23, (u-v+w.h)*k));
+      gate.y = Math.max(23, Math.min(mini.height - 23, (u+v+1)*k/2));
+      gate.i = mark.i;
+      drawGate(paper, mark, gate.x, gate.y, 18);
+      const small = sign.getContext("2d");
+      small.clearRect(0,0,44,44);
+      drawGate(small, mark, 22,22,17);
+      label.textContent = `Outside ${name}`;
+      const title = `Go to outside ${name} at (${x}, ${y})${mark.missing ? " · Needs " + name : ""}`;
+      button.title = title;
+      button.setAttribute("aria-label", title);
+      button.classList.toggle("missing", mark.missing);
+    });
     position();
   }
 
@@ -112,6 +159,14 @@ export function createAtlas(app) {
   function point(event) {
     const w = app.world;
     const rect = mini.getBoundingClientRect();
+    if (event.type === "pointerdown") {
+      for (const gate of gates) {
+        if (gate.button.hidden) continue;
+        const dx = event.clientX - rect.left - gate.x * rect.width / mini.width;
+        const dy = event.clientY - rect.top - gate.y * rect.height / mini.height;
+        if (dx*dx + dy*dy < 12*12) return visit(gate.i);
+      }
+    }
     const x = (event.clientX - rect.left) / rect.width * (w.w + w.h) - w.h;
     const y = (event.clientY - rect.top) / rect.height * (w.w + w.h);
     jump(...toWorld(x * HALF_W, y * HALF_H));

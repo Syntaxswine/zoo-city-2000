@@ -221,7 +221,7 @@ function utilityStack(boxes,out,i,scale) {
 
 // Barrel vault. The ridge runs along the longer axis. A rolled seam and
 // a fan of windows over each arched gable pick out the curve from afar.
-function vault(b,scale) {
+export function vault(b,scale,finish=null) {
   const across=width(b)<depth(b), span=Math.min(width(b),depth(b));
   const length=Math.max(width(b),depth(b)), H=height(b);
   const A=1/(span*span)+1/(H*H);
@@ -233,6 +233,11 @@ function vault(b,scale) {
     const top=(Math.sqrt(det)-B)/A, q=Math.min(top,2*(length-v));
     const t=u+q*.5, s=v+q*.5, n=2*t/span-1;
     if (q<0 || t<0 || t>span || s<0 || n*n+q*q/(H*H)>1.0001) return null;
+    if (finish) {
+      const alongA = across !== !!(turns&1);
+      const l=clamp(.45+.13*q/H+(alongA ? -.34 : .34)*n);
+      return hit(Y,b.c0+q,finish(t,s,q,q<top,l),q<top ? (across ? 2 : 3) : 1,l);
+    }
     if (q<top) {
       const edge=n*n+q*q/(H*H);
       const key=edge>.78 || q<.4 ? "_" : mod(t,2)<.18 || Math.abs(q-H*.5)<.12 ? ":" : "I";

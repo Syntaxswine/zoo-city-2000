@@ -20,6 +20,19 @@ export function expandedCity(source) {
   const region = createWorld({ seed, w: LARGE_SIDE, h: LARGE_SIDE, extendFrom: source });
   const data = toPlain(source);
   data.w = data.h = LARGE_SIDE;
+  data.outside=region.outside;
+  if (data.goods) {
+    const move = rows => Object.fromEntries(Object.entries(rows).map(([i,o])=>[tile(Number(i)),o]));
+    data.goods.inventory=move(data.goods.inventory);
+    if (data.goods.totals.yards) data.goods.totals.yards=move(data.goods.totals.yards);
+    for (const r of data.goods.runs) {
+      r.source=tile(r.source);
+      r.target=tile(r.target);
+      r.hub=tile(r.hub);
+      r.path=r.path.map(tile);
+      for (const stop of r.stops||[]) stop.target=tile(stop.target);
+    }
+  }
   for (const key of TILE_ARRAYS) {
     if (!data[key]) continue;
     const layer = region[key];

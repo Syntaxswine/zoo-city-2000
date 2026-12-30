@@ -10,6 +10,8 @@ export function detailedRecipe(recipe, scale = 2) {
   return { ...recipe, boxes: recipe.boxes.map(b => {
     const height = b.c1 - b.c0;
     const faces = { ...b.faces };
+    // Parked vehicles redraw their curved panels at the requested scale.
+    if (faces.traceAt) faces.trace = faces.traceAt(scale);
     for (const face of ["top", "side", "end"]) {
       const original = b.faces[face];
       if (typeof original !== "function") continue;

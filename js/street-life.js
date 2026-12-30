@@ -86,6 +86,33 @@ function position(road, t, width) {
 
 // The car occupies an oriented rectangle. Test along the two axes of each
 // body, with room for the fenders and a fraction of a tile between bumpers.
+// Scheduled freight uses the same right-hand corners and U-turns as
+// commuters. Its clock is owned by the city, including offscreen trips.
+export function freightPose(world,path,s) {
+  const w=world.w, k=Math.round(s), i=path[k];
+  const dir=d=>d===w ? 1 : d===-1 ? 2 : d===-w ? 3 : 0;
+  const a=k ? i-path[k-1] : path[k+1]-i;
+  const b=k+1<path.length ? path[k+1]-i : a;
+  const road=segment(i,dir(a),dir(b));
+  const pose=position(road,s-k+.5,w);
+  const t=taperMap(world).get(i);
+  if (t) {
+    const ew=!!(t.end&10), row=section(world,i,boulevardMap(world)[i]);
+    const along=ew ? pose.tx-i%w : pose.ty-Math.floor(i/w);
+    const first=ew ? Math.floor(row[0]/w) : row[0]%w;
+    const size=t.toTwo ? 1 : 2;
+    const start=first+(!t.drop ? 1 : t.drop&9 ? row.length-size : 0);
+    const lateral=ew ? Math.floor(i/w) : i%w;
+    const shift=Math.max(start,Math.min(start+size-1,lateral))-lateral;
+    const p=taperProgress(t,t.end&6 ? along : -along);
+    if (ew) pose.ty+=shift*p;
+    else pose.tx+=shift*p;
+  }
+  const deck=j=>world.road[j]===ROAD.BRIDGE ? DECK_TOP : 0;
+  pose.liftY=deck(i)+(deck(path[k+Math.sign(s-k)])-deck(i))*Math.max(0,2*Math.abs(s-k)-.5);
+  return pose;
+}
+
 function overlaps(a, b, pad = 0) {
   const x = b.tx - a.tx, y = b.ty - a.ty;
   if (Math.abs(x) > .85 || Math.abs(y) > .85) return false;

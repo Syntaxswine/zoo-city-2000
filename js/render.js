@@ -57,6 +57,8 @@ import { BAG_FALL } from "./walkers.js";
 import { appendResponses, responding, spray } from "./emergency.js";
 import { fireEffect } from "./art/emergency.js";
 import { drawResponse } from "./response-overlay.js";
+import { drawGoods, drawOutside } from "./goods-overlay.js";
+import { appendGoods, parkedAt } from "./goods-traffic.js";
 import { createStreetLife } from "./street-life.js";
 import { canPaint, paintArchitecture } from "./art/paint.js";
 import { drawMist } from "./art/atmosphere.js";
@@ -164,6 +166,8 @@ export function createRenderer(canvas, initialWorld, art) {
   let plazaTile = -1;
   let clock = 0;
   let emergency = [];
+  let freightTime=0;
+  const warehouses=[];
   let street = null, rail = null, railDirty = true, showTrains = false;
   // Inspector and painter share one timetable, including immediately after
   // a build, before the next frame. A stopped clock still permits edits.
@@ -498,6 +502,9 @@ export function createRenderer(canvas, initialWorld, art) {
   // pixels so the same road edge lands on the same pixel after a pan.
   const groundScale = () => view.zoom <= .25 ? .25 : view.zoom <= .5 ? .5 : hiScaleFor(view.zoom);
   function rebuildGround(weathered) {
+    warehouses.length=0;
+    for (let i=world.civic.indexOf(CIVIC.WAREHOUSE);i>=0;i=world.civic.indexOf(CIVIC.WAREHOUSE,i+1))
+      warehouses.push(i);
     const S = groundScale();
     const unit = Math.max(1, 1 / S);
     const bounds = mapBounds(world.w, world.h);
@@ -924,12 +931,13 @@ export function createRenderer(canvas, initialWorld, art) {
       railway().update(time);
       if (!street) street = createStreetLife(world, rail.crossing);
       else if (dirty) street.refresh();
-      emergency=responding(world,reducedMotion?.matches ? 0 : monthFraction);
+      freightTime=reducedMotion?.matches ? 0 : monthFraction;
+      emergency=responding(world,freightTime);
       street.update(time,emergency);
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
-    const coverage = ["farm", "sanitation", "garbage", "fire", "police", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
+    const coverage = ["farm", "sanitation", "garbage", "delivery", "warehouse", "fire", "police", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
     const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
     // Surface wear is part of the street view. Static maps and analytical
     // layers retain the exact road and crossing colours from the legend.
@@ -1038,7 +1046,11 @@ export function createRenderer(canvas, initialWorld, art) {
 
     const range = tileRange(view);
     const service=tool==="fire" || tool==="police";
+    const cargo=tool==="delivery" || tool==="warehouse";
     if (overlays === "health") drawOverlay("health", range);
+    else if (cargo || hover?.goods) {
+      drawGoods(ctx,world,hover?.goods,cargo ? tool : null,base,projectTile);
+    }
     else if (service || hover?.response) {
       drawResponse(ctx,world,hover?.response,service ? tool : null,base,projectTile);
     }
@@ -1067,6 +1079,9 @@ export function createRenderer(canvas, initialWorld, art) {
       appendResponses(items,world,emergency,art.hires ? S : 1,turns,duskAmount>.35,drift,reducedMotion?.matches);
     }
     if (showTrains) rail.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, turns);
+    const docks=ambientDt!=null && (streetVisible || cargo) && world.goods.runs.length
+      ? appendGoods(items,world,range,art.hires ? S : 1,turns,duskAmount>.35,freightTime) : null;
+    const parking=parkedAt(world,freightTime,range);
     const fixedStart = items.length;
     const smoke = turns ? [] : items;
     // A 9×9 tip spans 576×288 projection pixels. Its back corner can
@@ -1079,6 +1094,12 @@ export function createRenderer(canvas, initialWorld, art) {
       items.push({ sprite:buildingView(sprite,turns), tx, ty, kind:"building" });
       if (streetVisible) street.steam(smoke, sprite, a, tx, ty, art.hires ? S : 1, turns);
     }
+    for (const a of warehouses) {
+      const tx=a%world.w, ty=Math.floor(a/world.w);
+      if (tx+9<=range.x0 || ty+9<=range.y0 || tx>range.x1 || ty>range.y1) continue;
+      const sprite=parking?.get(a) || art.civic("warehouse",9,world.variant[a]);
+      items.push({sprite:buildingView(sprite,turns),tx,ty,kind:"building"});
+    }
     // A close view can clip the anchor while the switches remain visible.
     for (const [a,{facing,width,height}] of railway().yards()) {
       const tx=a%world.w, ty=Math.floor(a/world.w);
@@ -1089,7 +1110,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const wing=yardFront(sprite,turns+facing);
         if (wing) items.push({sprite:wing,tx,ty,kind:"building",alpha:1,z:Z_BUILDING+3});
       }
-      if (streetVisible && street.passing(a)) {
+      if ((streetVisible && street.passing(a)) || docks?.has(a)) {
         const crane=yardFront(sprite,turns+facing,true);
         if (crane) items.push({sprite:crane,tx,ty,kind:"building",alpha:1,z:Z_BUILDING+6});
       }
@@ -1156,6 +1177,7 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.CEMETERY) standing = art.civic("cemetery", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
+        else if (world.civic[i] === CIVIC.DELIVERY) standing = parking?.get(i) || art.civic("delivery",3,world.variant[i]);
         else if (world.civic[i] === CIVIC.AMPHITHEATER) standing = art.civic("amphitheater", civicSideOf(world, i), world.variant[i]);
         else if (world.wall[i]) {
           const alongB = tunnelAxis(world,i) === "ns";
@@ -1167,7 +1189,7 @@ export function createRenderer(canvas, initialWorld, art) {
         if (standing) {
           // Let the service colour show through occupied blocks. Keep the
           // yard and depots opaque as landmarks while choosing a site.
-          const veil = (service || tool === "garbage" || tool === "sanitation") && world.zone[i] && !world.civic[i];
+          const veil = (service || cargo || hover?.goods?.roads || tool === "garbage" || tool === "sanitation") && world.zone[i] && !world.civic[i];
           if (streetVisible && standing.tags?.includes("windpump")) {
             const {garden, fan} = windpump(standing,drift+world.variant[i]*.31);
             items.push({sprite:buildingView(garden,turns), tx, ty, kind:"building"},
@@ -1397,6 +1419,7 @@ export function createRenderer(canvas, initialWorld, art) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (streetVisible && mist) drawMist(ctx, view, world.seedNum, drift, duskAmount);
     if (hover?.greenery) drawGreenery(ctx,hover.greenery,base,projectTile);
+    if (streetVisible || cargo || tool==="road" || tool==="rail" || tool==="freightYard") drawOutside(ctx,world,base,projectTile);
     return list;
   }
 

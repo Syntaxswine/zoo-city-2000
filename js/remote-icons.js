@@ -208,6 +208,21 @@ const icons = Object.freeze({
     shape(wood, "M1 21l4-5 4 1 4-4 4 2 2-1 4 7Z"),
     flat(ochre, "m5 17 3 1-3 1Zm6 0 2-3 3 2Z"),
   ],
+  delivery: [
+    shape(ivory, "M2 6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2h3l3 5q2 0 2 3v2H2Z"),
+    flat(teal, "M3 14h18v3H3Z"),
+    shape(glass, "M14 8h3l3 5h-6Z"),
+    shape(gold, "M5 7h6v5H5Z"), line("M8 7v2"),
+    disk(ink, 6, 18, 2.5), disk(ink, 18, 18, 2.5),
+    disk(ivory, 6, 18, .7), disk(ivory, 18, 18, .7),
+  ],
+  warehouse: [
+    shape(copper, "M2 8 12 2l10 6v10H2Z"), shape(ivory, "M6 18V9h12v9Z"),
+    shape(wine, "M1 8l11-6 11 6-1 2-10-5-10 5Z"),
+    shape(steel, "M1 11h12v8H1Z"), flat(ivory, "M2 12h10v2H2Z"),
+    shape(brick, "M14 12h4l4 4v3h-8Z"), flat(glass, "M15 13h2.5l2 2H15Z"),
+    line("M1 18h20"), disk(ink, 4, 19, 2), disk(ink, 9, 19, 2), disk(ink, 18, 19, 2),
+  ],
   garbage: [
     shape("#d0a756", "M1 6 4 4h9v12H3Z"),
     flat("#a87a2e", "M2 8h10v2H2zm1 4h9v2H3Z"),

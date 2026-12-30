@@ -11,7 +11,7 @@ import { remoteIcon } from "./remote-icons.js";
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
   ["land", "Land & zoning", "Zones, roads, farms & markets", ["R", "C", "I", "road", "farm", "market"]],
-  ["works", "Public works", "Rail, walls, dump & depots", ["rail", "station", "railYard", "freightYard", "passengerStation", "wall", "sanitation", "garbage"]],
+  ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
   ["safety", "Public safety", "Fire, police & justice", ["fire", "police", "camera", "zoo", "centre"]],
@@ -41,7 +41,9 @@ const PURPOSE = {
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Track carries commuters and freight. Cross water for a bridge or meet roads at right angles for a level crossing.",
   railYard: fleetPrices,
-  freightYard: `For truck trips, connect both gates to the same high-density shop (tier 2+). Trains pass through. ${fleetPrices}`,
+  freightYard: `Link both road gates and run track to the outside rail marker to export surplus goods. ${fleetPrices}`,
+  delivery: `Place between suppliers and shops. One van carries ${KNOBS.DELIVERY_LOAD} goods. §${KNOBS.UPKEEP_DELIVERY}/year.`,
+  warehouse: `Stores ${KNOBS.WAREHOUSE_STOCK} goods. Each truck carries ${KNOBS.WAREHOUSE_LOAD}. Ships surplus via the outside road or a commercial rail yard. §${KNOBS.UPKEEP_WAREHOUSE}/year.`,
   passengerStation: fleetPrices,
   station: "A steam train runs automatically when two stations share a rail line. Riders walk across the forecourt.",
   tree: `Plant beside a walk. Passersby gain up to +${KNOBS.TREE_MOOD} mood. All eight neighbors get +${KNOBS.LV_NATURE} land value. Emissions fall by ${-KNOBS.EMIT_TREE} here.`,

@@ -50,8 +50,7 @@ function truckGates(w,drive,delivery,el) {
   if (open && delivery?.drive) {
     const i=delivery.origin;
     box.append(el("div","",`Truck from (${i%w.w}, ${Math.floor(i/w.w)}) · ${delivery.route.length} steps round trip`));
-  } else if (open) box.append(el("div","","Link both roads to the same high-density shop (tier 2+)."));
-  else if (entryOpen && exitOpen) box.append(el("div","","Reopen the yard after damage clears."));
+  } else if (!open && entryOpen && exitOpen) box.append(el("div","","Reopen the yard after damage clears."));
   return box;
 }
 
@@ -63,7 +62,7 @@ export function yardPanel(app,i,pinned,el,money,plural,refresh,drive,delivery) {
   const panel=el("div","rail-panel");
   const total=running.reduce((a,n)=>a+n,0);
   const banner=el("div","service-state"+(reason?" warn":""));
-  banner.append(el("b","",reason ? "No departures" : `Line ${net.line} · ${plural(net.stations.length,"station")}`),
+  banner.append(el("b","",reason ? "No passenger departures" : `Line ${net.line} · ${plural(net.stations.length,"station")}`),
     el("div","",reason || `${plural(running.length,"train")} in service · ${plural(total,"passenger car")}`));
   if (!reason) banner.append(el("div","",info.connections===2 ? "Through track · Both ends connected" : "One end connected · Extend track from the other end for through service."));
   if (passenger) {

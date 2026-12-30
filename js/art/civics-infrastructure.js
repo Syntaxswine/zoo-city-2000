@@ -2,6 +2,7 @@
 // the existing civics. Crop rows, headstones, settling tanks and bins read
 // distinctly at the game's smallest zoom.
 import { railYardBoxes } from "./rail-yard.js";
+import { logisticsYard } from "./logistics-yard.js";
 import { box, flatSkin } from "./solid.js";
 import { solidSprite, registerCivicKind, KIT } from "./buildings.js";
 import { dress } from "./roof-furniture.js";
@@ -43,9 +44,11 @@ function plan(kind, side) {
   }
   return shapes;
 }
-export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["railYard", 7, 9], ["freightYard", 7, 9], ["passengerStation", 7, 9], ["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side, height=side]) => {
+export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["railYard", 7, 9], ["freightYard", 7, 9], ["passengerStation", 7, 9], ["delivery", 3], ["warehouse", 9], ["farm", 2], ["cemetery", 2], ["cemetery", 6], ["sanitation", 3], ["sanitation", 9], ["garbage", 2], ["doctor", 2], ["hospital", 3]].map(([kind, side, height=side]) => {
   const n = side * 16;
-  const boxes = height !== side ? railYardBoxes(kind) : kind === "farm" ? farmBoxes(0) : refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
+  const boxes = height !== side ? railYardBoxes(kind) :
+    kind === "delivery" || kind === "warehouse" ? logisticsYard(kind) :
+    kind === "farm" ? farmBoxes(0) : refuseBoxes(kind, side, 0) ?? dressCivic(plan(kind, side));
   const sprite = solidSprite(`civic-${kind}-${side}x${height}`, boxes, {
     hub: height===side ? n/2 : [n/2,height*8], footprint: [side,height], tags: ["civic", kind],
     extent: [box(0, n, 0, height*16, 0, 20, {})],
@@ -53,4 +56,19 @@ export const INFRASTRUCTURE_CIVICS = Object.freeze(Object.fromEntries([["railYar
   registerCivicKind(kind, side, sprite);
   return [`${kind}-${side}`, sprite];
 })));
+// Render only the fleet still at home. The six long parking bays
+// on the apron show the available rigs, the rest fit indoors.
+const workingYards=new Map();
+export function dispatchedSite(kind,parked) {
+  const key=kind+"-"+parked;
+  if (!workingYards.has(key)) {
+    const side=kind==="delivery" ? 3 : 9, n=side*16;
+    const sprite=solidSprite("dispatch-"+key, logisticsYard(kind,parked), {
+      hub:n/2,footprint:[side,side],tags:["civic",kind],
+      extent:[box(0,n,0,n,0,20,{})]
+    });
+    workingYards.set(key,sprite);
+  }
+  return workingYards.get(key);
+}
 export const allInfrastructureCivics = () => Object.values(INFRASTRUCTURE_CIVICS).map(sprite => ({ name: sprite.name, sprite }));

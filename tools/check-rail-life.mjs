@@ -43,6 +43,7 @@ const city = createWorld({seed:"Night mail", w:32, h:32});
 const at = (x,y) => y*city.w+x;
 city.terrain.fill(TERRAIN.GRASS);
 city.road.fill(0);
+city.rail.fill(0); // This fixture builds a closed test line without the starter spur.
 const main = [at(2,6),at(9,6),at(16,6),at(10,12),at(10,20),at(18,20)];
 const loop = [at(21,3),at(26,8)];
 const short = [at(23,17),at(24,17)];
@@ -147,6 +148,7 @@ const motion={matches:false};
 globalThis.matchMedia=()=>motion;
 const w=createWorld({seed:"Goods yard",w:24,h:24});
 w.road.fill(0); w.terrain.fill(0);
+w.rail.fill(0);
 w.rail.fill(1,7*24+3,7*24+14);
 w.rail[7*24+3]=w.rail[7*24+13]=2;
 const canvas=createCanvas(480,320), renderer=createRenderer(canvas,w,art);

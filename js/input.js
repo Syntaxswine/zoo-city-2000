@@ -22,6 +22,7 @@ import { previewBoulevards, previewCounts } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { RESPONSE_RANGE } from "./sim/response-routes.js";
 import { responseScope, STATIONS } from "./response-scope.js";
+import { goodsScope, HUBS } from "./goods-scope.js";
 import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
@@ -173,6 +174,13 @@ export function createInput(canvas, app) {
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (!n && op.kind === "tree") return `${name}: Drag over open grass to plant.`;
     if (!n) return `${name}: nothing to do`;
+    if (HUBS[op.kind]) {
+      const w = world(), side = CIVIC_SIDE[op.kind];
+      const { roads, sourceCount, shopCount, railExit, road } = goodsScope(w, idx(w, op.tx, op.ty), op.kind);
+      const reach = roads.size ? `${sourceCount} supplier${sourceCount === 1 ? "" : "s"} · ${shopCount} shop${shopCount === 1 ? "" : "s"}` : "No open road";
+      const exits = railExit ? (road ? " · Rail & road" : " · Rail export") : road ? " · Road export" : "";
+      return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${reach}${exits}`;
+    }
     if (STATIONS[op.kind]) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       const { roads } = responseScope(w, idx(w, op.tx, op.ty), op.kind);
@@ -587,6 +595,14 @@ export function createInput(canvas, app) {
     if (greenery) h.greenery = greenery;
     const response = responseForHover(w, h);
     if (response) h.response = response;
+    if (app.ui.coverageTool === state.tool && app.overlays !== "health") {
+      const proposed = HUBS[state.tool] && h.ghost?.ok;
+      const inspect = state.tool === "inspect" && (!app.overlays || app.overlays === "off") &&
+        h.tx >= 0 && state.pinnedCitizen == null;
+      const goods = proposed ? goodsScope(w, idx(w, h.ghost.tx, h.ghost.ty), state.tool)
+        : inspect && goodsScope(w, idx(w, h.tx, h.ty), null, h.pinned);
+      if (goods) h.goods = goods;
+    }
     return h;
   }
 

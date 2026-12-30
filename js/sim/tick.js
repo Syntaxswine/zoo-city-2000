@@ -11,6 +11,7 @@ import { yearlyFigures } from "./budget.js";
 import { lotsTick } from "./lots.js";
 import { citizensTick, compact, invalidatePaths, replanStale } from "./citizens.js";
 import { budgetTick } from "./budget.js";
+import { goodsTick } from "./goods.js";
 import { advanceResponses, dispatchResponses } from "./responses.js";
 import { eventsTick } from "./events.js";
 import { justiceTick } from "./justice.js";
@@ -65,6 +66,7 @@ export function tick(world) {
   finishParkMonth(world);
   recountRosters(world);
   computeClass(world); // wealth (SPEC §9f): the class every address attains this month — the census, the budget, the lots and justice read it
+  goodsTick(world);
   // 2. census
   const cen = census(world);
   // 3. valves

@@ -4372,8 +4372,8 @@ function cameraJusticeWorld(){
       const src = readFileSync(path.join(simDir, f), "utf8");
       if (src.split("\n").some((l) => WRITE.test(l) && !/^\s*(\/\/|\*)/.test(l))) groundWriters.push(f);
     }
-    check("access: exactly six modules move the ground a forecourt stands on — lots and blocks inside lotsTick, wealth's raiseMansion inside lotsTick's own loop (lots.js calls it as it calls mergeLots), events inside eventsTick (it razes buildings AND it can open new water), ops at the op, and worldgen before any of it — and the tick settles the door graph after each of the three windows; a seventh writer means a fourth settle to decide on",
-      groundWriters.join(" ") === "blocks.js events.js lots.js ops.js wealth.js world.js",
+    check("access: seven modules move the ground a forecourt stands on — lots and blocks inside lotsTick, wealth's raiseMansion inside lotsTick's own loop (lots.js calls it as it calls mergeLots), events inside eventsTick (it razes buildings AND it can open new water), ops at the op, and worldgen and the outside leads before any of it — and the tick settles the door graph after each of the three windows; an eighth writer means a fourth settle to decide on",
+      groundWriters.join(" ") === "blocks.js events.js lots.js ops.js outside.js wealth.js world.js",
       `${groundWriters.length} write terrain, tier or civic: ${groundWriters.join(" ")}`);
     const anyHasAccess = readdirSync(path.join(ROOT, "js"), { recursive: true })
       .filter((f) => typeof f === "string" && /\.js$/.test(f))
@@ -5929,23 +5929,23 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const HC = await import("./headless-canvas.mjs");
   HC.installCanvas();
 
-  const ids = ["R", "C", "I", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation"];
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Z", "V", "P", "F", "I", "B", "G", "E", "K", "Y", "M", "T", "X", "C", "J", "Q", "[", "]", ";", "'", "\\", "`"];
-  const orders = Array.from({ length: 32 }, (_, i) => i + 1);
-  check("palette: the canonical registry has the owner's exact thirty-two tools, order and unique keys",
+  const ids = ["R", "C", "I", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse"];
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Z", "V", "P", "F", "I", "B", "G", "E", "K", "Y", "M", "T", "X", "C", "J", "Q", "[", "]", ";", "'", "\\", "`", "{", "}"];
+  const orders = Array.from({ length: 34 }, (_, i) => i + 1);
+  check("palette: the canonical registry has the owner's exact thirty-four tools, order and unique keys",
     JSON.stringify(TOOLS.map((t) => t.id)) === JSON.stringify(ids)
       && JSON.stringify(TOOLS.map((t) => t.key)) === JSON.stringify(keys)
       && JSON.stringify(TOOLS.map((t) => t.order)) === JSON.stringify(orders)
-      && new Set(TOOLS.map((t) => t.key.toUpperCase())).size === 32
+      && new Set(TOOLS.map((t) => t.key.toUpperCase())).size === 34
       && TOOLS.every((t) => TOOL_BY_ID[t.id] === t && TOOL_BY_KEY[t.key.toUpperCase()] === t));
-  const expectedKinds = ["zone", "zone", "zone", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation"];
+  const expectedKinds = ["zone", "zone", "zone", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse"];
   check("palette: every ordered row carries its exact operation and the three zones keep R/C/I identity — meat is placed since 2026-09-26",
     JSON.stringify(TOOLS.map((t) => t.op.kind)) === JSON.stringify(expectedKinds)
       && JSON.stringify(TOOLS.slice(0, 3).map((t) => t.op.zone)) === JSON.stringify([ZONE.R, ZONE.C, ZONE.I])
       && TOOLS.every((t) => labelForOp(t.op) === t.label));
   check("palette: no build binding is WASD and place-tool classification is derived from the registry",
     TOOLS.every((t) => !["W", "A", "S", "D"].includes(t.key.toUpperCase()))
-      && JSON.stringify(PLACE_TOOLS) === JSON.stringify(["market", "station", "park", "zoo", "centre", "police", "fire", "largePark", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation"]));
+      && JSON.stringify(PLACE_TOOLS) === JSON.stringify(["market", "station", "park", "zoo", "centre", "police", "fire", "largePark", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse"]));
 
   const opsSrc = readFileSync(path.join(ROOT, "js", "sim", "ops.js"), "utf8");
   const costBody = opsSrc.slice(opsSrc.indexOf("export function costOf"), opsSrc.indexOf("function snapshot"));
@@ -5971,7 +5971,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       iconRows.push(`${tool.id}:${sprite.name}`);
     } catch (e) { spriteFailures++; iconRows.push(`${tool.id}:ERROR ${e.message}`); }
   }
-  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "station-ns", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9"];
+  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "station-ns", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9", "civic-delivery-3x3", "civic-warehouse-9x9"];
   const scaled = HC.createCanvas(1, 1);
   const scaledSprite = spriteForTool(art, "R");
   paintSprite(scaled, scaledSprite, 2);
@@ -5983,7 +5983,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       for (let c = 0; c < 4; c++) if (scaled._data[p + c] !== scaled._data[q + c]) nearest = false;
     }
   }
-  check("palette: all thirty-two representative sprites resolve, paint nonblank once, and scale nearest-neighbour",
+  check("palette: all thirty-four representative sprites resolve, paint nonblank once, and scale nearest-neighbour",
     spriteFailures === 0 && nearest && JSON.stringify(iconRows.map((row) => row.slice(row.indexOf(":") + 1))) === JSON.stringify(expectedSprites), iconRows.join(" · "));
 
   // A deliberately small DOM proves creation, click/focus parity and ARIA
@@ -6021,7 +6021,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const paletteApp = { world: { civic: new Uint8Array(1) }, input: fakeInput, ui: { setCost: (text, refused) => costs.push(`${text}:${refused}`), modalOpen: () => policeModal, flash: text => policeFlashes.push(text) }, art, doOp: op => policeOps.push(op) };
   const palette = createPalette(paletteApp);
   paletteRef = palette;
-  let clickParity = palette.buttons.size === 32;
+  let clickParity = palette.buttons.size === 34;
   for (const tool of TOOLS) {
     const button = palette.buttons.get(tool.id);
     button.events.pointerenter();
@@ -6052,7 +6052,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     && palette.buttons.get("bulldoze").classList.contains("on")
     && [...palette.buttons].filter(([, b]) => b.attributes["aria-pressed"] === "true").length === 1;
   globalThis.document = priorDocument;
-  check("palette: thirty-two accessible pictogram buttons; pointer, click, cost preview and active state stay synchronized",
+  check("palette: thirty-four accessible pictogram buttons; pointer, click, cost preview and active state stay synchronized",
     clickParity && semanticActive && focusHoverStable && made.filter((e) => e.tagName === "CANVAS").length === 0
       && costs.some((x) => x === "cost:bulldoze:true") && costs.filter((x) => x === "restore").length === TOOLS.length + 2,
     JSON.stringify({ buttons: palette.buttons.size, canvases: made.filter((e) => e.tagName === "CANVAS").length, selected, costs: costs.length, semanticActive, focusHoverStable }));
@@ -6127,7 +6127,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   check("palette: input, palette and generated footer all read the one registry; build buttons are gone from the strip",
     /from "\.\/tools\.js"/.test(inputSrc) && /labelForOp\(op\)/.test(inputSrc)
       && /toolHelp\(\)/.test(uiSrc) && !/for \(const t of TOOLS\)/.test(uiSrc)
-      && /id="help"/.test(html) && toolHelp().split(" · ").length === 32);
+      && /id="help"/.test(html) && toolHelp().split(" · ").length === 34);
   check("palette: WASD has no command or news binding; S/D tap timing is gone; undo/save use their modifiers",
     !/case "Key[WASD]"/.test(newsSrc) && /case "ArrowRight"/.test(newsSrc)
       && !/TAP_MS|downAt|promoteHolds/.test(inputSrc) && /case "Backspace"/.test(inputSrc)

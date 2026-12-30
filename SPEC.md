@@ -42,11 +42,10 @@ passenger car. A 7×9 rail yard (§1,200) provides nine tiles of through track. 
 converge on a single exit in the middle of each short end. The preview aligns with existing
 rails and can span a gap. All three designs use the same footprint and fleet controls.
 The commercial yard has a private U-shaped truck drive. Its two marked gates
-accept plain road at positions 3 and 7 on the same long edge. A staffed high-density
-business at tier 2 or higher can send a loaded truck to the yard if the exit
-also connects back to its door. After the stop at the crane the truck returns
-empty. These trips use the normal traffic controller. The drive never extends
-the public road graph. No inventory or income changes hands.
+accept plain road at positions 3 and 7 on the same long edge. A delivery
+depot or warehouse can send surplus goods through the entrance if the exit
+also connects back to its door. The crane receives an export at the middle
+of the private drive. The drive never extends the public road graph.
 
 The passenger station places a
 working stop on the fifth rail tile. A road is optional for construction. Riders need
@@ -64,6 +63,46 @@ Trains circle loops and reverse together on single track. Road traffic yields th
 last car at crossings. Commuters and freight can use the through route at normal rail cost.
 Buying more trains or cars does not change travel time. The station inspector
 reports the state of the line and pedestrian access.
+
+### Goods and outside trade
+
+The simulation settles consignments monthly after counting workers and before
+demand, development and taxes. Goods form one pool of interchangeable crates
+at each address. Farms produce 8 at full staffing. Factories produce 3, 6 or
+12 per tile by tier. With no workers they produce half, rounded up. Producers
+store up to six months of full output. Shops use 1, 2 or 4 per tile monthly,
+open with three months on the shelves and can hold eight. Shortages reduce
+taxable commercial employment at that shop by 35% for the month. After two
+consecutive misses its local growth score loses 0.22 until resupplied.
+
+Order by months short, then by stock including booked deliveries. Rotate ties.
+Fleets serve shops below four months of stock first and can combine stops on
+the loaded leg. A van carries 20 and serves 28 road steps from a 3×3 depot.
+A 9×9 warehouse stores 720 and has 12 trucks carrying 80 apiece with a
+96-step reach. Each trip must reach the supplier, the recipient and the same
+starting door. Equally short routes prefer quieter streets. When trucks cannot
+cover an order, each source can send one parcel of up to three crates per
+month on foot within ten steps, including both approaches.
+
+Walking speed is three road steps per month. Vans start at ten and rigs at
+fifteen. A street section carries 18 trips per tile before congestion, counting
+commuters and the coming month's van and rig routes at weights 1, 2 and 4 respectively.
+Travel cost rises with volume up to five times normal. Each extra road tile
+also raises cruising speed by 15%. Dispatch reserves cargo. Deliveries count
+at the stop and vehicles remain busy through the trip home. Broken routes
+refund unserved orders to surviving sources up to available storage. Saves
+keep shipments, all stops, departure offsets, routes, stock and receipts.
+The existing shop traffic animation has no authority to credit deliveries.
+
+The starting road and a separate six-tile edge rail serve as outside links.
+Generate the rail from the map seed without advancing simulation randomness.
+Legacy saves adopt an existing edge rail or mark an unbuilt connection.
+A commercial yard on that rail network with both truck gates open adds
+0.55 to raw industrial demand once citywide. Delivered rail exports add
+up to 0.30 at 1/80 per crate. Warehouse road exports add up to 0.15 at
+1/100 per crate. Apply the bonus before the usual demand clamp and smoothing.
+Freight capacity is independent of passenger car purchases. Exports affect
+industry through demand and have no direct cash payout.
 
 **Campaign update (2026-09-08; corrected 2026-09-13):** [Five-chapter campaign and infrastructure](docs/CAMPAIGN.md)
 defines the OPTIONAL Campaign mode — Free Play is the default new game — with riverbank farms, cemeteries,

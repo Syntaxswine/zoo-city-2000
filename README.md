@@ -97,7 +97,8 @@ toggles disasters for the current city.
 
 Use the toolbox or press `1` for Residential, `2` Commercial,
 `3` Industrial, `4` Meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `'` Rail yard,
-<kbd>\</kbd> Commercial rail yard, <kbd>&#96;</kbd> Passenger station, `9`
+<kbd>\</kbd> Commercial rail yard, <kbd>&#96;</kbd> Passenger station,
+`{` Delivery depot, `}` Warehouse, `9`
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
 `B` Bulldoze, the four public buildings — `K` Library, `Y` University, `M` Gallery, `T` Amphitheater (knowledge
 raises the town's capacity; culture lifts mood and land value; a University reaches half the map's tiles, an Amphitheater an eighth).
@@ -111,6 +112,42 @@ first and sentenced a step harder; every lot's card says which items are in rang
 arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
+
+## Supplying your shops
+
+Inspect a shop to see its shelves, monthly sales, incoming deliveries and
+nearby fleets. New shops have three months of stock. Farms and factories
+produce goods every month. Without trucks a producer can send one parcel
+of up to three goods a month on foot. The walk can be at most ten tiles,
+including the gaps between the road and both buildings.
+
+Build either facility in **Public works** alongside a road. The preview
+shows which suppliers and shops its drivers can reach along the streets.
+A depot by a factory delivers across town. A depot near the shops sends
+its van out to collect. Both ends need a continuous road route.
+
+| Building | Footprint | Fleet | Road reach | Load per vehicle | Build | Yearly upkeep |
+| --- | --- | --- | --- | --- | --- | --- |
+| Delivery depot | 3×3 | 1 van | 28 steps | 20 | §400 | §120 |
+| Warehouse | 9×9 | 12 trucks | 96 steps | 80 | §3,000 | §720 |
+
+Empty shops get priority. A truck can supply several shops along a route.
+Busy roads slow deliveries. Inspect a road for delays and try a parallel
+road to widen a bottleneck. A month of missed sales cuts the affected
+shop's tax contribution by 35%. Repeated shortages also hold back growth.
+Warehouse space for 720 goods lets a district keep selling between shipments.
+
+**Exporting surplus.** Select **Outside road** or **Outside rail** below
+the minimap to find each connection. Warehouse trucks can export directly
+by the starting road. Either fleet can take goods to a commercial rail yard.
+Connect its tracks to the outside rail and put roads at both marked gates.
+The open market adds 0.55 to industrial demand before the city's normal
+limits. Actual rail shipments can add another 0.30 and road exports up to
+0.15. Passenger trains are optional for freight.
+
+Every new city has a short rail line at a seeded map edge. Older cities keep
+their streets and buildings. If there was no existing edge track, use
+**Outside rail** to see where you can build the link.
 
 ## Trees, walks and parks
 
@@ -439,11 +476,9 @@ the line first and leaves the road.
 - **Rail yard** houses the locomotive workshops and water tower.
 - **Commercial rail yard** has a gantry crane, delivery trucks and freight cars.
   Connect plain roads to both arrowed gates on the same long side, at tiles
-  three and seven. The preview marks the two road tiles. A staffed high-density
-  commercial building at tier 2 or higher can send a truck in, pause at the
-  loading bay and return empty through the other gate. Both gates need a route
-  back to the shop. Inspect the yard for gate coordinates and the active trip.
-  Cargo transfers are visual for now.
+  three and seven. Delivery vans and warehouse trucks enter at the first gate,
+  unload at the crane and return by the second. Inspect the yard for the
+  outside rail connection, gate status and goods exported last month.
 - **Passenger station** adds a working stop under a glass vault. Animals
   can board and alight at the central platform. Provide a clear walk to a
   road within three tiles of any edge and connect another accessible station.

@@ -187,6 +187,8 @@ button.tool .label:empty { display: none; }
 .service-key .frontage::before { background: #a2dfcd; }
 .service-key .prevention::before { border: 2px solid #f8e6bd; }
 .service-key .dispatch::before { background: #ffc65b; }
+.service-key .supplier::before { background: #fa8850; }
+.service-key .shop::before { background: #6aaeff; }
 
 /* Non-modal access brush stays open while painting. */
 #usePicker {
@@ -238,6 +240,14 @@ button.tool .label:empty { display: none; }
   background-size: 32px 16px;
 }
 #mini { width: 100%; display: block; pointer-events: none; }
+.outside-links { display: flex; gap: 6px; margin: -5px 0 14px; }
+.outside-links button {
+  flex: 1; font-size: 12px; min-height: 32px; display: flex; align-items: center;
+  justify-content: center; gap: 4px; padding: 4px;
+}
+.outside-links canvas { width: 20px; height: 20px; }
+.outside-links button.missing { color: var(--warn); border-style: dashed; }
+@media (pointer: coarse) { .outside-links button { min-height: 40px; } }
 #viewFrame {
   position: absolute; transform: translate(-50%, -50%); border: 2px solid #fff7cd;
   outline: 1px solid var(--deep); box-shadow: 0 1px 5px #2c2f2870; pointer-events: none;
