@@ -11,7 +11,7 @@ import { remoteIcon } from "./remote-icons.js";
 // Keep the name, key, operation and shortcut order in tools.js. Here we only
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
-  ["land", "Land & zoning", "Zones, roads & footpaths", ["R", "C", "I", "road", "footpath", "farm", "market"]],
+  ["land", "Land & zoning", "Zones, roads & footpaths", ["R", "C", "I", "road", "footpath", "farm", "market", "largeMarket"]],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
@@ -38,7 +38,8 @@ function toolButton(id, label) {
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
-  market: "Meat supply and jobs. Open markets with room can send a cart to an accident. Grows with trade, spreads dread and attracts crime.",
+  market: `Holds ${KNOBS.MEAT_CAP} fresh cuts. The animal pen grows with trade. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
+  largeMarket: `Holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts. The animal pen has ${KNOBS.LARGE_MARKET_SCALE}× the space at each stage. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
   road: `Pave an existing footpath for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
   footpath: "Links homes, shops, parks and platforms. Vehicles stay on roads. No upkeep.",
   wall: "Blocks passage and service coverage except through road or rail tunnels.",

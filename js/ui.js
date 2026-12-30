@@ -56,7 +56,7 @@ import { toolHelp, TOOL_BY_ID } from "./tools.js";
 import { createAtlas } from "./atlas.js";
 import { icon, createDrawers } from "./controls.js";
 import { newsRows, monthFlashes, inNews } from "./news.js";
-import { hallStock, hallYear } from "./sim/meat.js";
+import { hallAnchor, hallStock, hallYear, hallCapacity, penCapacity } from "./sim/meat.js";
 import { needOf } from "./sim/needs.js";
 import { ACT, line as needLine } from "./sim/voice.js";
 import { lifeLines, memorial } from "./sim/life.js";
@@ -218,7 +218,7 @@ export function createUI(app) {
 
     const build = control(maps, "btnBuild", "build", "Build", "Show or hide build tools");
     build.setAttribute("aria-controls", "palette");
-    control(maps, "density", "density", "", "Toggle zoning density or market size (H)", () => app.input.toggleDensity());
+    control(maps, "density", "density", "", "Toggle zoning density (H)", () => app.input.toggleDensity());
     const use = control(maps, "btnUse", "use", "", "Use zoning (U) · Choose who can live, work or walk here", () => app.input.setTool("use"));
     use.setAttribute("aria-controls", "usePicker");
     control(maps, "btnUndo", "undo", "Undo", "Undo the latest change this month (Ctrl+Z or Backspace)", () => app.undo());
@@ -278,7 +278,7 @@ export function createUI(app) {
       dom.help.append(group);
     }
     keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Shift+, and Shift+. Rotate left or right · Compass Reset rotation · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
-    keys("Building", "H Density or market size · U Use zoning · Shift Draw straight lines · Ctrl+Z Undo this month · ⌫ Undo this month");
+    keys("Building", "H Zoning density or 3×3 market growth · U Use zoning · Shift Draw straight lines · Ctrl+Z Undo this month · ⌫ Undo this month");
     keys("Tools", toolHelp());
     if (shortcuts) {
       const help = $("#btnHelp");
@@ -346,10 +346,13 @@ export function createUI(app) {
     brush = id;
     if (app.palette) app.palette.setTool(id);
     const d = $("#density");
-    const level = id === "market" ? (density === 3 ? "Heavy market" : "Light market") : (density === 3 ? "High density" : "Low density");
+    const fixed = id === "largeMarket";
+    const level = fixed ? "Always Heavy" : id === "market" ? (density === 3 ? "Heavy market" : "Light market") : (density === 3 ? "High density" : "Low density");
+    d.disabled = fixed;
     d.lastElementChild.textContent = level;
-    d.setAttribute("aria-pressed", String(density === 3));
-    d.setAttribute("aria-label", level + " · Toggle with H");
+    d.setAttribute("aria-pressed", String(fixed || density === 3));
+    d.title = fixed ? "Grand meat markets are always Heavy" : level + " · Toggle with H";
+    d.setAttribute("aria-label", d.title);
     const ub = $("#btnUse");
     ub.lastElementChild.textContent = "Use · " + useShortLabel(app.input ? app.input.state.use : 0);
     ub.classList.toggle("on", id === "use");
@@ -370,7 +373,8 @@ export function createUI(app) {
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
       fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
       hospital: `3×3 beside a road · One ambulance · ${AMBULANCE_RANGE} road steps`,
-      market: "3×3 beside a road · H for Light or Heavy · Cart can race an ambulance.",
+      market: `3×3 beside a road · ${money(KNOBS.COST.market)} · H for Light or Heavy growth`,
+      largeMarket: `9×9 beside a road · ${money(KNOBS.COST.largeMarket)} · Always Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space`,
       police: "Place a 3×3 station beside a road. Each station has one police car.",
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
@@ -866,9 +870,7 @@ export function createUI(app) {
   const hTitle = (c) => `cross-species share of ${plural(c.friendships, "friendship")}${hSmall(c) ? ` — fading in until ${KNOBS.H_FLOOR}; the raw share is ${pct(hRaw(c))}` : ""}`;
 
   // ---- hover card --------------------------------------------------------------------------------------
-  // THE MEAT MARKET's stages (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md A.2): Light is 1–4, Heavy opens at 4 and grows to 6.
-  const MARKET_STAGE_NAME = ["the bare site", "one stall", "three stalls", "six stalls", "the full square", "the hall", "the exchange"];
-  const TIER_NAME = { 1: ["cottage", "shop", "shed"], 2: ["two-storey", "store", "factory"], 3: ["apartment", "tower", "works"] }; // zone 4's names went with the zone: a market names its stage (MARKET_STAGE_NAME)
+  const TIER_NAME = { 1: ["cottage", "shop", "shed"], 2: ["two-storey", "store", "factory"], 3: ["apartment", "tower", "works"] };
   // The blocks (SPEC §3b): one building on 2×2 or 3×3 tiles, named by zone and side.
   const BLOCK_NAME = { 2: ["terrace court", "arcade", "mill"], 3: ["the towers", "emporium", "foundry"] };
   function personLink(c, label = `${c.name} ${c.surname}`) {
@@ -1096,6 +1098,42 @@ export function createUI(app) {
       detail + (queued ? ` · ${queued} waiting at depot` : "") + (delayed && runs.length === 1 ? " · Traffic delay" : ""), !!delayed || !!queued));
   }
 
+  function marketStatus(w, rep, hall, head, lines) {
+    const form = rep.maxTier === 1 ? "Light" : "Heavy";
+    const stage = rep.tier ? `Stage ${rep.tier}/${KNOBS.MARKET_TOP[rep.maxTier]} · ${rep.staff}/${rep.jobs} jobs` : "Bare site";
+    head.append(el("div", "market-stage", `${form} · ${stage}`));
+    if (policy(w, "meatTrade") === "prohibited") head.append(el("div", "warn", "Closed by Governance"));
+    if (!rep.tier) return;
+
+    // The two inventories have different units and capacities. Read both at
+    // the anchor, even when the player is pointing at a far corner.
+    const pen = w.citizens.filter(c => !c.dead && c.pen && hallAnchor(w, c.heldAt) === hall).sort((a, b) => a.id - b.id);
+    const stock = el("div", "market-stock");
+    function meter(label, count, limit, partial) {
+      const state = !limit ? "Closed" : !count ? "Empty" : count >= limit ? "Full" : partial;
+      const cell = el("div");
+      const value = el("div", "market-count");
+      value.append(el("strong", "", `${count} / ${limit}`), el("span", "", state));
+      const bar = el("div", "market-track");
+      const fill = el("div");
+      fill.style.width = (limit ? Math.min(100, 100 * count / limit) : 0) + "%";
+      bar.append(fill);
+      cell.append(el("div", "", label), value, bar);
+      stock.append(cell);
+    }
+    meter("Fresh cuts", hallStock(w, hall), hallCapacity(w, hall), "On hand");
+    meter("Animal pen", pen.length, penCapacity(w, hall), "In pen");
+    head.append(stock);
+
+    const flow = hallYear(w, hall);
+    lines.push(el("div", "dim", `This year · ${flow.eaten || 0} sold · ${flow.bought || 0} bought dead · ${flow.killed || 0} killings · ${flow.convicted || 0} convicted · ${flow.slaughtered || 0} from the pen`));
+    if (!pen.length) return;
+    const list = el("details", "market-pen");
+    list.append(el("summary", "", `Animals in the pen (${pen.length})`));
+    for (const c of pen) list.append(el("div", "", `${c.name} ${c.surname}, ${ageYears(w, c)} — bought ${dateOf(w, c.penSince).label}, for market ${dateOf(w, c.held).label}`));
+    lines.push(list);
+  }
+
   function crossingStatus(w, i, lines) {
     if (w.footpath[i]) {
       lines.push(serviceStatus("Pedestrians only",
@@ -1159,7 +1197,10 @@ export function createUI(app) {
     else if (rep.civic === CIVIC.SANITATION) what = "Dump";
     else if (rep.civic === CIVIC.GARBAGE) what = "Garbage depot";
     else if (rep.civic === CIVIC.AMPHITHEATER) what = "Amphitheater";
-    else if (rep.civic === CIVIC.MARKET) what = `Meat market · ${rep.maxTier === 1 ? "Light" : "Heavy"} · ${MARKET_STAGE_NAME[rep.tier] || "the site"}${policy(w,"meatTrade")==="prohibited"?" · closed by Governance":""}`;
+    else if (rep.civic === CIVIC.MARKET) {
+      const name = rep.side === CIVIC_SIDE.largeMarket ? TOOL_BY_ID.largeMarket.label : TOOL_BY_ID.market.label;
+      what = `${name} · ${rep.side}×${rep.side}`;
+    }
     else if (rep.mansion) what = "Mansion"; // wealth and class (SPEC §9f)
     else if (rep.zone !== ZONE.NONE) what = `${ZONE_NAME[rep.zone]} ${rep.maxTier === 1 ? "Low" : "High"}`;
     else if (w.terrain[i] === TERRAIN.WATER) what = "Water";
@@ -1324,15 +1365,7 @@ export function createUI(app) {
       for (const c of held) lines.push(el("div", "", `held: ${c.name} ${c.surname} (${c.species}), home in ${c.held - w.tick} month${c.held - w.tick === 1 ? "" : "s"}${c.wrongful ? " — the wrong animal" : ""}`));
       lines.push(el("div", "dim", rep.civic === CIVIC.ZOO ? "Prison for lighter crimes. Release leaves fertility unchanged." : "Pacification for murder or a second theft. They come home calm and childless."));
     }
-    if (rep.civic === CIVIC.MARKET) head.append(el("span", "", `  jobs ${rep.staff}/${rep.jobs}`));
-    if (rep.civic === CIVIC.MARKET && rep.tier > 0) {
-      const hall = rep.ty * w.w + rep.tx; // the market's anchor holds its stock and its pens
-      const flow = hallYear(w, hall);
-      lines.push(el("div", "", `meat on hand ${hallStock(w, hall)}/${KNOBS.MEAT_CAP} · sold this year ${flow.eaten || 0}`));
-      lines.push(el("div", "dim", `bought this year: ${flow.bought || 0} dead · ${flow.killed || 0} killings · ${flow.convicted || 0} convicted · ${flow.slaughtered || 0} from the pen`));
-      const pen = w.citizens.filter((c) => !c.dead && c.pen && anchorOf(w, c.heldAt) === hall).sort((a, b) => a.id - b.id);
-      for (const c of pen) lines.push(el("div", "", `in the pen: ${c.name} ${c.surname}, ${ageYears(w, c)} — bought ${dateOf(w, c.penSince).label}; for market ${dateOf(w, c.held).label}`));
-    }
+    if (rep.civic === CIVIC.MARKET) marketStatus(w, rep, site, head, lines);
     lines.unshift(head);
 
     if (rep.zone !== ZONE.NONE || rep.civic === CIVIC.MARKET) {
@@ -1454,7 +1487,8 @@ export function createUI(app) {
       const wn = el("div", "why");
       wn.append(el("b", "", "WHY NOT: "), why);
       if (!s.grow && s.reason !== REASON.STABLE && s.reason !== REASON.GROWING) wn.classList.add("warn");
-      lines.splice(lines[1]?.classList?.contains("aid") ? 2 : 1, 0, wn);
+      if (rep.civic !== CIVIC.MARKET || why !== "—")
+        lines.splice(lines[1]?.classList?.contains("aid") ? 2 : 1, 0, wn);
     }
     const plaque = w.events.centenaries.find((c) => c.tile === i);
     if (plaque) lines.push(el("div", "dim", `plaque: ${plaque.name}, one hundred years. LV +${plaque.bonus} within ${plaque.radius}.`));
@@ -1486,7 +1520,7 @@ export function createUI(app) {
       }
       case REASON.LV_CAP: return `LV ${rep.lv} < ${rep.tier === 1 ? KNOBS.LV_TIER[0] : KNOBS.LV_TIER[1]} — parks and trees raise it`;
       case REASON.DENSITY_CAP: return "density brush: Low";
-      case REASON.LIGHT_MARKET: return "a Light market stops at the full square — a Heavy one (H, from Chapter 5) grows on to the hall and the exchange";
+      case REASON.LIGHT_MARKET: return "Light markets stop at stage 4. For stages 5 and 6, build Heavy from Chapter 5.";
       case REASON.PROHIBITED: return "the meat trade is prohibited — Governance";
       case REASON.MARKET_FULL: return `the town would not keep another stage: ${rep.jobs} meat jobs here, and the meat valve is ${f2(s.parts.valve)}`;
       case REASON.WAITING_FILL: return `waiting to fill up (${Math.round(s.fill * 100)}% of ${rep.capacity})`;
@@ -1721,8 +1755,9 @@ export function createUI(app) {
     if (pinned && !samePin) drawers?.reports();
     const scroll = samePin ? dom.card.scrollTop : 0;
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
-    // Retain focus on citizen and rail yard actions through monthly updates.
+    // Keep focus on the pinned action through monthly updates.
     const actionSelector = document.activeElement?.classList?.contains("aid-jump") ? ".aid-jump"
+      : document.activeElement?.parentElement?.classList?.contains("market-pen") ? "summary"
       : info?.citizen != null ? ".btnrow button" : ".rail-panel button";
     const activeAction = samePin
       ? Array.from(dom.card.querySelectorAll(actionSelector)).indexOf(document.activeElement) : -1;
@@ -1880,6 +1915,10 @@ export function createUI(app) {
       el("h3", "", "Crossing safety"),
       el("p", "", "Drivers stop for WALK at marked crossings. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
       el("p", "", "Inspect a road or rail tile for local danger and accidents. See Census for city totals and News for fatal accidents and hit-and-runs."),
+      el("h3", "", "Meat markets"),
+      el("p", "", `Place the 3×3 butcher’s shop (4) beside a road for ${money(KNOBS.COST.market)}. It opens as trade grows. Before placing, press H to choose Light (stages 1–4) or Heavy (4–6). Heavy growth unlocks in Chapter 5.`),
+      el("p", "", `The 9×9 Grand meat market (&) costs ${money(KNOBS.COST.largeMarket)} and needs a road. It opens at stage 4 and is always Heavy. It holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts and has ${KNOBS.LARGE_MARKET_SCALE}× the pen space of a 3×3 market at the same stage.`),
+      el("p", "", "Inspect any part of a market. Fresh cuts are ready for sale. The animal pen holds live animals separately and expands with Heavy growth."),
       el("h3", "", "Ambulance calls"),
       el("p", "", `Each operating hospital dispatches one ambulance up to ${AMBULANCE_RANGE} steps along open roads. Shorter routes and lighter traffic help crews reach a patient sooner. Preventive care covers a separate area.`),
       el("p", "", `An open meat market with room can send a cart to the same scene. If the ambulance arrives first or ties, the patient’s risk of death falls by ${pct(RISK_REDUCTION)}. If the cart arrives first, the usual risk applies. The cart can collect the patient only after a death.`),
@@ -2083,7 +2122,7 @@ export function createUI(app) {
     if (c.streetSellers) tr("the street trade", `${c.streetSellers} seller${c.streetSellers === 1 ? "" : "s"} off the kerb · ${c.streetUnserved} carnivores no market reaches`);
     if (c.markets) {
       tr("meat markets", `${c.markets} (${c.Jm} jobs) · ${c.herbNear} herbivores within the smell`);
-      tr("meat on hand · sold this year", `${c.meatOnHand || 0} · ${c.meatSold || 0}`);
+      tr("fresh cuts on hand · sold this year", `${c.meatOnHand || 0} · ${c.meatSold || 0}`);
       tr("sources this year", `${c.meatBought || 0} dead · ${c.meatKilled || 0} killings · ${c.meatConvicted || 0} convicted · ${c.meatSlaughtered || 0} pen`);
       if (c.penned) tr("in market pens", `${c.penned}`);
     }

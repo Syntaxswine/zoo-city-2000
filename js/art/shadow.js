@@ -48,6 +48,7 @@
 import { RECIPES, box, render, flatUnion, hubPoint } from "./solid.js";
 import { defineSprite } from "./format.js";
 import { canPaint, paintedPlan } from "./paint.js";
+import { buildingView } from "./building-view.js";
 
 /** The palette's near-black. The mask is painted at alpha, never at full. */
 export const SHADOW_KEY = "+";
@@ -108,6 +109,10 @@ export function shadow(sprite, { k = SHADOW_K, scale = 1, painted = false } = {}
   if (!sprite) return null;
   const recipe = RECIPES.get(sprite);
   if (!recipe || !recipe.boxes) return null;
+  // Goods sit under the canopy. All stock levels share its silhouette,
+  // including the large 4× masks at each quarter-turn.
+  const base = recipe.original?.shadowBase || recipe.shadowBase;
+  if (painted && base) return shadow(buildingView(base, recipe.turns), { k, scale, painted });
   let cache = CACHE.get(sprite);
   if (!cache) CACHE.set(sprite, (cache = new Map()));
   // All zooms share the same geometry. Project the overview solids for

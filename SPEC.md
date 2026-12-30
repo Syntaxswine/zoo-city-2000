@@ -285,7 +285,7 @@ One lot = one tile = one building. Tiers 0..3 (0 = zoned, empty).
 | I jobs | 4 | 10 | 24 |
 | Large Park (3×3 civic; legacy 2×2) | no jobs — parks have no workers (the owner, 2026-09-07); the twelve it once listed were a leftover from when the garden was the zoo | | |
 | Zoo prison (3×3 civic) | 8 C-type jobs; 24 beds | | |
-| Meat market (3×3 civic, placed; §9c) | by STAGE, not tier — Light 3 · 9 · 18 · 27 (one, three, six, nine stalls); Heavy 27 · 72 · 180 (the square, the hall, the exchange); Jm | | |
+| Meat market (3×3 or Grand 9×9 civic, §9c) | Jobs by stage (Jm). Light 3 · 9 · 18 · 27. Heavy 27 · 72 · 180. Grand is always Heavy. | | |
 
 `maxTier` is the density brush: Low = 1, High = 3 (one byte per lot; the
 species-selection lever — mice want towers, bears want cottages).
@@ -1273,10 +1273,11 @@ the rules tab has M1–M7, K1, P1–P3.
 DIET     herb = rabbit, mouse, beaver, tortoise, pig, cow · omni = bear, raccoon, skunk · carn = fox, owl, wolf, cat, hawk
          (fox and owl hunt without the `predator` flag, which stays the skunk-incident gate)
 
-MARKET   key 4, "Meat market" — PLACED, not zoned, since 2026-09-26: a 3×3 civic (CIVIC.MARKET) beside a road, §12 (a lone
-         M tile's old price); the H brush picks the FORM, Light (maxTier 1) or Heavy (maxTier 3, from Chapter 5)
-         the anchor's tier is the STAGE, jobs MARKET_JOBS [0, 3, 9, 18, 27, 72, 180]: 0 the bare site (also the ghost);
-         Light 1–4, one, three, six, nine stalls; Heavy opens at 4, the full square, then 5 the hall, 6 the exchange;
+MARKET   Both sizes use CIVIC.MARKET beside a road. civicSize on the anchor determines the building.
+         Key 4 places a 3×3 shop for §12 at stage 0. H picks Light (maxTier 1) or Heavy (maxTier 3, from Chapter 5).
+         Key & places a 9×9 Grand meat market for §600 at Heavy stage 4 from Chapter 5 or in free play.
+         The anchor's tier is the stage, with MARKET_JOBS [0, 3, 9, 18, 27, 72, 180]. Light uses stages 1–4.
+         Heavy uses stages 4–6. Both placement previews show the shop at stage 4.
          a Heavy market that falls below 4 closes to its site — it never turns Light
          a stage stands for the zone tier it replaced (MARKET_TIER [0, 1, 1, 1, 1, 2, 3]: stall · hall · cold store) wherever a
          rule read a tier — the smell and crime, the pens, a raid's fine, the licence
@@ -1290,8 +1291,8 @@ MARKET   key 4, "Meat market" — PLACED, not zoned, since 2026-09-26: a 3×3 ci
          staffed by diet JOB_M {carn 0.9, omni 0.5, herb 0.1} (a weight — pigs and beavers, jobC 0.2, will walk to one)
          closing: the bulldozer, a fire (a burnt market falls to its site, never rubble) and a prohibition close the hall first
          (meat.closeHall: stock spoiled, pens released, staff sent home, inside meatBalance)
-DREAD    world.dread (derived): a market smells from its STALL TILES (world.js MARKET_STALL_ORDER — the tiles the art stands
-         its stalls on, so the picture and the smell cannot disagree): a stall's 40 over 2 from each of its 1/3/6/9 stall tiles,
+DREAD    world.dread (derived) uses MARKET_STALL_ORDER. A 3×3 shop has up to nine sources. A Grand market
+         centres one source in each 3×3 section. Each active source gives 40 over 2 at stages 1–4 (1/3/6/9 sources),
          then the hall's 70 over 3 and the exchange's 105 over 4 from all nine, × (0.5 + 0.5·min(1, stock/8)); sources add, to
          100 (the pollution shape); LV −= 0.8·dread — land value reads world.dread ALONE
          → one tier-3 source −84/−67/−50/−34/−17 LV at d 0..4, exactly twice a works (−42/−34/−25/−17/−8)
@@ -1375,8 +1376,10 @@ THE STREET (street.js) — the hazard the market kept in one place, walking
 
 ### Meat on hand (Part H, `js/sim/meat.js`)
 
-One unit is one body. A market's anchor holds at most `MEAT_CAP` 40 at every
-stage; its other eight tiles hold none. The saved identity is:
+One unit is one body. Stock lives on the anchor. An open 3×3 shop holds
+`MEAT_CAP` (40) and an open Grand market holds four times that (160).
+Hooks and trays show zero through four filled quarters, rounded up.
+Inspect shows the exact count. The saved identity follows.
 
 ```
 stock = opening + bought + killed + convicted + PEN_YIELD·slaughtered − eaten − spoiled
@@ -1390,7 +1393,10 @@ moves. Bulldozing a stocked market is non-undoable. `meatBalance()` audits the
 identity, and stock is consolidated in Number space before entering the
 `Uint16Array`, so a block merge cannot wrap.
 
-Pens have an independent custody identity:
+Pen capacity is independent of stock. A shop holds two animals at stages
+1–4, four at stage 5 and eight at stage 6. The Grand market has four
+enclosures of that size. Each occupant has a clickable spot inside the
+ironwork. These figures are separate from the street walker limit.
 
 ```
 live penned = opening penned + penBought − slaughtered − penReleased
@@ -1848,7 +1854,7 @@ painted on the GROUND, so a building hides its own tile's band.
 - **Road:** L-drag, horizontal leg then vertical; Shift = straight; over
   water = bridge §40. Auto-join by the 4-bit N/E/S/W mask into 16 tiles;
   busy variant when traffic > 40.
-- **Park 1×1 §150, Large Park 3×3 §2,500, Zoo prison 3×3 §2,500, Meat market 3×3 §12:** click-place with a ghost; red ghost when
+- **Park 1×1 §150, Large Park 3×3 §2,500, Zoo prison 3×3 §2,500, Meat market 3×3 §12, Grand meat market 9×9 §600** use a red ghost when
   blocked. A zone-M drag is refused: "meat is no longer zoned — place a Meat market (4)".
 - **Density `H`:** toggles the brush; painting R/C/I with Low sets
   `maxTier = 1`; the chalk shows an inner diamond for High. For the Meat

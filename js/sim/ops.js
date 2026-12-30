@@ -21,7 +21,7 @@ import { resolveChoice } from "./events.js";
 import { refreshLast } from "./tick.js";
 import { computeOcclusion } from "./reach.js";
 import { computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields, computeCoverage } from "./fields.js";
-import { closeHall, hallStock, resetMeatRoutes } from "./meat.js";
+import { closeHall, hallAnchor, hallStock, resetMeatRoutes } from "./meat.js";
 import { clampUse } from "./use.js";
 import { expandedCity } from "./expand.js";
 
@@ -154,6 +154,14 @@ function refuseCrossings(world, lay, laying) {
   return candidates.filter((i) => !cur.has(i));
 }
 
+// A tile snapshot cannot restore stock, jobs or custody. Include pens
+// attached to a secondary entrance, as closeHall and penCount do.
+function busyCivic(world, a) {
+  if (isMarket(world.civic[a]) && (world.staff[a] || hallStock(world, a))) return true;
+  return world.citizens.some(c => !c.dead && (c.job === a ||
+    (c.held > world.tick && c.heldAt === a) || (c.pen && hallAnchor(world, c.heldAt) === a)));
+}
+
 /** What an op would do: { cost, tiles: [{i, cost, what}], reason }. */
 /**
  * WOULD A BUILDING PUT HERE BE REACHABLE? Asked BEFORE the tile is written, so
@@ -170,7 +178,7 @@ export function costOf(world, op) {
   const tiles = [];
   // Every footprint a tile op writes — the four knowledge-and-culture kinds included: until session 18 the list stopped at
   // the centre, so a Library could be dropped on an occupied tent (found while building the wealth arc; fixed as seen).
-  if (["zone", "road", "footpath", "rail", "station", "railYard", "freightYard", "passengerStation", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "doctor", "hospital", "governor", "market"].includes(op.kind)) {
+  if (["zone", "road", "footpath", "rail", "station", "railYard", "freightYard", "passengerStation", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "doctor", "hospital", "governor", "market", "largeMarket"].includes(op.kind)) {
     const side = yard?.width || CIVIC_SIDE[op.kind] || 1;
     const requested = op.tiles || (op.x0 != null ? rect(world, op) : Array.from({ length: side * (yard?.height || side) }, (_, k) => idx(world, op.tx + k % side, op.ty + Math.floor(k / side))));
     if (requested.some(i => campAt(world, i))) return { cost: 0, tiles, reason: "someone is camping here — provide housing before building" };
@@ -241,7 +249,7 @@ export function costOf(world, op) {
           for (const j of civicTiles(world, i)) { taken.add(j); add(j, C.bulldoze, "civic"); }
           // Jobs/custody change on demolition, so occupied sites cannot be undone — nor a market with meat on its hooks,
           // which spoils (its penned animals are custody, and count above).
-          if (world.citizens.some(c => !c.dead && (c.job === a || (c.heldAt === a && c.held > world.tick))) || (isMarket(world.civic[a]) && hallStock(world, a))) evicts++;
+          if (busyCivic(world, a)) evicts++;
           continue;
         }
         if (world.big[i]) {
@@ -268,7 +276,7 @@ export function costOf(world, op) {
       }
       break;
     }
-    case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": {
+    case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": {
       if (op.kind === "governor" && world.civic.includes(CIVIC.GOVERNOR)) return { cost: 0, tiles: [], reason: "Only one Governor’s Mansion is allowed per city" };
       if (op.kind === "sanitation" && world.civic.includes(CIVIC.SANITATION)) return { cost: 0, tiles: [], reason: "One dump serves the whole city. Add garbage depots for more pickups." };
       if (op.kind === "cemetery" && world.civic.includes(CIVIC.CEMETERY)) return { cost: 0, tiles: [], reason: "Only one cemetery is allowed per city" };
@@ -568,7 +576,7 @@ function applyOperation(world, op, { log = true } = {}) {
       case "tree":
         setTerrain(world, i, TERRAIN.TREE);
         break;
-      case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": {
+      case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": {
         setTerrain(world, i, TERRAIN.GRASS);
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : CIVIC.PART;
@@ -580,9 +588,13 @@ function applyOperation(world, op, { log = true } = {}) {
         // Both orientations fit the same nine-wide part encoding as a dump.
         world.civicSize[i] = i === a ? side : (plan.yard || side === 9) ? dy * 9 + dx
           : side > 4 ? 192 | dx | dy << 3 : 128 | dx | dy << 2;
-        // A MARKET opens as the bare site, in the form the H brush chose (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md A.1):
-        // the stage on the anchor's tier, the form on its maxTier — 1 Light, 3 Heavy, as a zone's density is written.
-        if (op.kind === "market" && i === a) { world.tier[i] = 0; world.maxTier[i] = op.density === 1 ? 1 : 3; }
+        // The smaller market starts bare. The Grand market opens on its Heavy floor.
+        // Both store a single stage and form on their anchor.
+        if (i === a && isMarket(world.civic[i])) {
+          const large = op.kind === "largeMarket";
+          world.maxTier[i] = !large && op.density === 1 ? 1 : 3;
+          world.tier[i] = large ? KNOBS.MARKET_FLOOR[3] : 0;
+        }
         civics = true;
         break;
       }
@@ -684,8 +696,11 @@ export function undo(world) {
   if (!u) return { ok: false, reason: "nothing to undo" };
   if (u.t !== world.tick) { world.undoStack = []; return { ok: false, reason: "too late — the month has turned" }; }
   if (u.snap.some(s => campAt(world, s.i))) return {ok:false, reason:"someone is camping here — cannot restore construction"};
+  // Stage four belongs to the placement itself. Other growth stays put.
+  const opened = u.op.kind === "largeMarket" ? idx(world, u.op.tx, u.op.ty) : -1;
+  if (opened >= 0 && busyCivic(world, opened)) return { ok: false, reason: "the market is in use" };
   for (const s of u.snap) {
-    if (world.tier[s.i] > 0 && s.tier === 0) continue; // something grew here since; leave it
+    if (s.i !== opened && world.tier[s.i] > 0 && s.tier === 0) continue;
     if (s.stock) world.railYards[s.i] = s.stock.slice();
     world.since[s.i] = s.since || 0;
     setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.footpath[s.i] = s.footpath; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;

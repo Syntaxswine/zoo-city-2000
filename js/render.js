@@ -37,6 +37,7 @@ import { buildingAge, wearLevel } from "./sim/building-age.js";
 import { toScreen, toWorld, pickTile, mapBounds, HALF_H, HALF_W, TILE_W, TILE_H } from "./iso/iso.js";
 import { viewTile, worldTile, viewMask, viewFacing, viewVector } from "./iso/rotation.js";
 import { buildingView } from "./art/building-view.js";
+import { appendMarkets } from "./market-display.js";
 import { drawGreenery } from "./greenery.js";
 import { paintScene, Z_BUILDING } from "./iso/painter.js";
 import { SHADOW_K, SHADOW_ALPHA, CONTACT_ALPHA } from "./art/shadow.js";
@@ -171,6 +172,7 @@ export function createRenderer(canvas, initialWorld, art) {
   let emergency = [];
   let freightTime=0;
   const warehouses=[];
+  const markets=[];
   let street = null, rail = null, railDirty = true, showTrains = false;
   // Inspector and painter share one timetable, including immediately after
   // a build, before the next frame. A stopped clock still permits edits.
@@ -215,6 +217,26 @@ export function createRenderer(canvas, initialWorld, art) {
 
   // ---- sprite cache -----------------------------------------------------------
   const cache = new WeakMap(); // let canvases go when a pose leaves the street cache
+  // The registry retains every market stage and stock level. One close
+  // view of a Grand market takes ~12 MB, before night, turns or bars.
+  // Keep at most 32 megapixels of recent market paintings, plus whatever
+  // the current frame actually needs. Removing the slot allows repaint.
+  const marketPaint = new Map();
+  let marketPixels = 0, frame = 0;
+  function keepMarket(paint, slot, key) {
+    const hit = marketPaint.get(paint);
+    if (hit) marketPaint.delete(paint);
+    else marketPixels += paint.canvas.width * paint.canvas.height;
+    marketPaint.set(paint, {slot, key, frame});
+    while (marketPixels > 32 * 1024 * 1024) {
+      const [old, entry] = marketPaint.entries().next().value;
+      if (entry.frame === frame) break;
+      entry.slot.delete(entry.key);
+      marketPaint.delete(old);
+      marketPixels -= old.canvas.width * old.canvas.height;
+    }
+    return paint;
+  }
   const tintKeys = new Map(); // tint object → its key string (tints are reused objects or tiny)
   function raster(sprite, tint = null, paintScale = 0, road = null, variant = 0, light = duskAmount) {
     let slot = cache.get(sprite);
@@ -227,7 +249,8 @@ export function createRenderer(canvas, initialWorld, art) {
     if (paintScale) key = "paint/" + paintScale + "/" + light + "/" + key;
     if (road) key = "road/" + variant + "/" + light + "/" + key;
     let c = slot.get(key);
-    if (c) return c;
+    const market = paintScale && sprite.tags.includes("market");
+    if (c) return market ? keepMarket(c, slot, key) : c;
     const img = paintScale ? paintArchitecture(sprite, paintScale, tint, light) : rasterize(sprite.rows, tint);
     if (road) weatherRoad(img, road, sprite.scale || 1, light, variant);
     c = document.createElement("canvas");
@@ -236,7 +259,7 @@ export function createRenderer(canvas, initialWorld, art) {
     c.getContext("2d").putImageData(new ImageData(img.data, img.w, img.h), 0, 0);
     const result = paintScale ? { canvas:c, anchor:img.anchor } : c;
     slot.set(key, result);
-    return result;
+    return market ? keepMarket(result, slot, key) : result;
   }
 
   // Reduce tiny sprites in powers of two. A single sample from a 64px
@@ -399,12 +422,14 @@ export function createRenderer(canvas, initialWorld, art) {
     const offset = w.legs ? .5 : 0;
     const i = Math.floor(w.ty) * world.w + Math.floor(w.tx);
     const deck = world.road[i] === ROAD.BRIDGE || (world.rail[i] && world.terrain[i] === TERRAIN.WATER);
-    return { tx:w.tx-offset, ty:w.ty-offset, dy:deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0 };
+    return { tx:w.tx-offset, ty:w.ty-offset, dy:w.penSide ? -.8 : deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0 };
   }
 
   // A saloon spans ~27 projected pixels. A 12–14 pixel adult leaves
   // space for both pavements. Keep a little extra ink at overview scale.
   function stature(w) {
+    // Small figures need to clear the crossbars in the pen.
+    if (w.penSide && w.age === "cub") return 1;
     return (view.zoom === 1 ? .75 : .65) * (w.age === "cub" ? 1.08 : 1);
   }
   function bodyOf(w) {
@@ -515,6 +540,9 @@ export function createRenderer(canvas, initialWorld, art) {
     warehouses.length=0;
     for (let i=world.civic.indexOf(CIVIC.WAREHOUSE);i>=0;i=world.civic.indexOf(CIVIC.WAREHOUSE,i+1))
       warehouses.push(i);
+    markets.length=0;
+    for (let i=world.civic.indexOf(CIVIC.MARKET);i>=0;i=world.civic.indexOf(CIVIC.MARKET,i+1))
+      markets.push(i);
     const S = groundScale();
     const unit = Math.max(1, 1 / S);
     const bounds = mapBounds(world.w, world.h);
@@ -934,6 +962,7 @@ export function createRenderer(canvas, initialWorld, art) {
 
   // ---- the frame ---------------------------------------------------------------------------
   function draw(camera, hover, walkers, overlays, dt = 1 / 60, tool = null, ambientDt = null, monthFraction = 0) {
+    frame++;
     clock += dt;
     // The game supplies a separate pause-aware clock. A zero step keeps
     // the scene frozen. Static map renders can omit this layer altogether.
@@ -969,7 +998,7 @@ export function createRenderer(canvas, initialWorld, art) {
 
     // Read the walkers once. The train, car, steam and pedestrian clocks
     // have already advanced, so both paintings show the very same moment.
-    const people = walkers && !view.fit ? walkers.list() : [];
+    const people = view.fit ? walkers?.pens?.() || [] : walkers?.list() || [];
     const pass = light => {
       palette(light);
       if (view.fit) {
@@ -1115,6 +1144,8 @@ export function createRenderer(canvas, initialWorld, art) {
       const sprite=parking?.get(a) || art.civic("warehouse",9,world.variant[a]);
       items.push({sprite:buildingView(sprite,turns),tx,ty,kind:"building"});
     }
+    appendMarkets(items, world, art, markets, range, turns, people,
+      w => figure(w, walkerGround(w), S, residentPose(w,reducedMotion?.matches)));
     // A close view can clip the anchor while the switches remain visible.
     for (const [a,{facing,width,height}] of railway().yards()) {
       const tx=a%world.w, ty=Math.floor(a/world.w);
@@ -1181,7 +1212,6 @@ export function createRenderer(canvas, initialWorld, art) {
             standing = world.mansion[i] ? art.mansion(world.variant[i], character) : art.building(world.zone[i], world.tier[i], world.variant[i], sideOf(world, i), world.theme[i], character);
           }
         } else if (world.civic[i] === CIVIC.GOVERNOR) standing = art.civic("governor", 3, world.variant[i]);
-        else if (world.civic[i] === CIVIC.MARKET) standing = art.civic("market", 3, world.tier[i]); // the family is its STAGES, not layouts: the sprite IS the growth (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md)
         else if (world.civic[i] === CIVIC.PARK) standing = art.civic("park", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.LARGE_PARK) standing = art.civic("largePark", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.ZOO) standing = art.civic("zoo", 3, world.variant[i]);
@@ -1315,7 +1345,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Walkers, tents, meeting glyphs.
     const winter = world.events.active.some((e) => e.id === "bearWinter");
-    const list = people.filter(w => !insideStation(w) && !scenes?.has(w.citizen) && !world.patients.has(w.citizen));
+    const list = people.filter(w => !w.penSide && !insideStation(w) && !scenes?.has(w.citizen) && !world.patients.has(w.citizen));
     if (scenes?.size) for (const person of scenes.values()) if (person) {
       person.look=art.look(person.id);
       list.push(person);

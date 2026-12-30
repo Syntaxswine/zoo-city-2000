@@ -311,6 +311,20 @@ button.tool .label:empty { display: none; }
 #card { padding: 0 3px 10px 0; }
 #card > div + div { margin-top: 6px; }
 #card .head b { font: bold 17px/1.25 var(--display); }
+#card .market-stage { color: var(--dim); margin-top: 2px; }
+#card .market-stock {
+  display: grid; grid-template-columns: 1fr 1fr;
+  margin-top: 6px; background: #fffaf0; border: 1px solid var(--border);
+  font: 600 12px/1.3 var(--sans); font-variant-numeric: tabular-nums;
+}
+#card .market-stock > div { --tint: #903e32; padding: 6px 8px; }
+#card .market-stock > div + div { --tint: var(--accent); border-left: 1px solid var(--border); }
+#card .market-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; color: var(--tint); }
+#card .market-count strong { font-size: 16px; }
+#card .market-pen summary { padding: 6px 0; font-weight: 600; color: var(--accent); }
+#card .market-pen > div { border-bottom: 1px dotted var(--border); padding: 4px 0; }
+#card .market-track { height: 5px; margin-top: 4px; background: #ddd6c1; }
+#card .market-track > div { height: 100%; background: var(--tint); }
 #card .coords { margin-left: 6px; font: 13px var(--mono); color: var(--dim); }
 #card .head.personhead { display: flex; align-items: center; gap: 12px; }
 #card .personname b { display: block; }

@@ -83,7 +83,7 @@ export function advanceAid(w,resolve) {
     for (const key of ["ambulance","cart"]) {
       const v=c[key];
       if (v && (!aidRouteOpen(w,v) || (key==="cart" && c.phase==="outbound" &&
-        hallStock(w,v.station)>=hallCapacity()))) c[key]=null;
+        hallStock(w,v.station)>=hallCapacity(w,v.station)))) c[key]=null;
     }
     const cancelled=!c.ambulance && !c.cart;
     if (c.phase==="outbound" && (cancelled || c.elapsed>=arrival(c))) {

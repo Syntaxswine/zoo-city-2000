@@ -41,6 +41,16 @@ const icons = Object.freeze({
     disk(ivory, 15, 7.5, 2.2),
     line("M9 10q-1 3 2 3", "#f4b38e"),
   ],
+  largeMarket: [
+    shape(ochre, "M2 10h20v11H2Z"),
+    shape(ivory, "M7 20V9h10v11Z"),
+    shape(wine, "M1 10l3-5h16l3 5Z"),
+    shape(brick, "M5 10V7l7-5 7 5v3Z"),
+    flat(ink, "M3 12h2v6H3zm16 0h2v6h-2Z"),
+    shape(brick, "M9 15q2-5 5-3t-1 6q-5 2-4-3Z"),
+    disk(ivory, 13.1, 14.2, 1),
+    flat(gold, "M12 4.5 14.2 7 12 9 9.8 7Z"),
+  ],
   road: [
     shape(slate, "M7 3h10l5 18H2Z"),
     flat(steel, "M7.5 4h1L5 20H3zm8 0h1L21 20h-2Z"),

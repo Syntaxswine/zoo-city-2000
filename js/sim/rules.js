@@ -222,7 +222,7 @@ export const KNOBS = {
   NO_MEDICAL_PENALTY: 0.03, // citywide, while no medical facility operates
   MAX_TRAINS: 6,
   MAX_COACHES: 6,
-  COST: { railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, road: 10, footpath: 5, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
+  COST: { railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, largeMarket: 600, road: 10, footpath: 5, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
   // ---- knowledge and culture (the owner, 2026-09-05; docs/PROPOSAL-KNOWLEDGE-CULTURE-2026-09-05.md, its review and the owner's ruling) ----
   // Four public buildings: Library 2×2 and University 3×3 give KNOWLEDGE, Gallery 2×2 and Amphitheater 3×3 give CULTURE.
   // C-type jobs, a road touching to build, served to operate. The owner ruled the reach: five tiles for the small
@@ -266,14 +266,14 @@ export const KNOBS = {
   // Zone M — the grey-market meat hall: stall / meat hall / cold store. Since 2026-09-26 no lot is zoned M: the
   // hall is the MEAT MARKET below, and these per-tier numbers are what one of its stages smells, fines and pens like.
   M_JOBS: [0, 3, 8, 16],
-  // THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md; the owner, 2026-09-24/26): a placed 3×3 that GROWS
-  // a stage at a time — Light 3–27 jobs, Heavy 27–180, the owner's ranges. The stage lives on the anchor's `tier`
-  // and the form on its `maxTier` (1 Light, 3 Heavy: the H brush when it was placed). Stage 0 is the bare site.
-  MARKET_JOBS: [0, 3, 9, 18, 27, 72, 180], // one, three, six, nine stalls; the hall; the exchange (nine halls, then the grown block's 180)
-  MARKET_STALLS: [0, 1, 3, 6, 9, 9, 9],    // footprint tiles that smell: a stall's per stall, all nine from the square up
-  MARKET_TIER: [0, 1, 1, 1, 1, 2, 3],      // the zone tier a stage smells, fines and pens like: stall · hall · cold store
-  MARKET_FLOOR: [0, 1, 0, 4],              // by form (maxTier 1 | 3): Light opens at one stall, Heavy as the full square
-  MARKET_TOP: [0, 4, 0, 6],                // by form: Light stops at the square, Heavy at the exchange
+  // Both sizes use the anchor's tier for stage and maxTier for form
+  // (1 Light or 3 Heavy). A 3×3 starts at stage 0, a Grand market at
+  // stage 4. A closed site reopens at the floor of its original form.
+  MARKET_JOBS: [0, 3, 9, 18, 27, 72, 180],
+  MARKET_STALLS: [0, 1, 3, 6, 9, 9, 9],    // active sources of dread and crime
+  MARKET_TIER: [0, 1, 1, 1, 1, 2, 3],      // maps growth stage to dread, fines and pen capacity
+  MARKET_FLOOR: [0, 1, 0, 4],
+  MARKET_TOP: [0, 4, 0, 6],
   // THE STREET TRADE (street.js; the proposal's Part B): meat sold off the kerb where no market reaches.
   STREET_PER_SELLER: 50,     // unserved carnivores per seller: the valve's 0.06 jobs a carnivore, at a stall's 3 jobs
   STREET_REACH: 6,           // a pitch is a road tile within this of the seller's home (Chebyshev)
@@ -282,7 +282,8 @@ export const KNOBS = {
   STREET_STOP_E: 6,          // a seller's month on a covered kerb, as trespass exposure: p = TRESPASS_P · this · cover/POLICE_EFFECT
   MEAT_PER_CARN: 0.06,      // rM = (0.06·carnivores + 10 − Jm)/max(Jm, 20): a 1,600 town wants two halls
   MEAT_SEED: 10,
-  MEAT_CAP: 40,             // integer bodies/units held by one hall
+  MEAT_CAP: 40,             // stock in a regular market
+  LARGE_MARKET_SCALE: 4,    // Grand market stock and pen capacity at each stage
   MEAT_ROAD: 60,            // paid WALK steps; Part H freight rides rail for zero distance
   MEAT_RAIL_COST: 0,        // H logistics only — citizen commutes retain RAIL_COST below
   MEAT_BUY_P: 0.6,          // a reachable natural death is bought at the door
@@ -579,7 +580,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "S1", title: "Crime",
-    formula: "crime = 40 − 0.5·LV + 0.4·animals in the 3×3 + 3·unemployed adults in the 3×3 (carnivores ×2) + 40·unemployed share + a meat market's 10/18/25 over 1/2/3 from its stall tiles (a street pitch's 10 over 1) + up to 25 within 2 of open files (their stains cap there) − police ; above 60: LV −10, shops −0.2, a shop above 70 can be robbed ; mood −0.3 per point above 40 at home",
+    formula: "crime = 40 − 0.5·LV + 0.4·animals in the 3×3 + 3·unemployed adults in the 3×3 (carnivores ×2) + 40·unemployed share + a meat market's 10/18/25 over 1/2/3 from its selling areas (a street pitch's 10 over 1) + up to 25 within 2 of open files (their stains cap there) − police ; above 60: LV −10, shops −0.2, a shop above 70 can be robbed ; mood −0.3 per point above 40 at home",
     live: (w) => `mean crime on built lots ${f1(w.last.census.meanCrime)} · max ${w.last.census.maxCrime} · unemployed share ${f2(w.last.census.W ? w.last.census.U / w.last.census.W : 0)}`,
   },
   {
@@ -598,23 +599,23 @@ export const RULES = Object.freeze([
     live: (w) => `${w.last.census.fireStations} fire station${w.last.census.fireStations === 1 ? "" : "s"} · ${w.last.census.burning} burning · fires roll at ×${f2(w.last.census.fireExposure)} of an uncovered town`,
   },
   {
-    id: "M1", title: "A meat market is grey commerce",
-    formula: "a placed 3×3 (§12, beside a road) grows from a bare site a stage at a time on its own valve rM = (0.06·carnivores + 10 − Jm)/max(Jm, 20), and only to a size the town would keep ; Light (H) 3/9/18/27 jobs, Heavy from Chapter 5 27/72/180 ; staffed by diet (carnivores 0.9, omnivores 0.5, herbivores 0.1) ; unlicensed it pays a cut of §25 per filled job, untaxed",
+    id: "M1", title: "Meat market sizes and jobs",
+    formula: "A 3×3 meat market costs §12 and grows from a bare site. Light markets offer 3, 9, 18 or 27 jobs at stages 1–4. Chapter 5 unlocks Heavy markets and the 9×9 Grand meat market (§600), which opens at stage 4. Both offer 27, 72 or 180 jobs at stages 4–6. Every market needs an adjoining road at construction and enough demand to sustain each new stage. Demand follows (0.06 × carnivores + 10 − Jm) / max(Jm, 20). Hiring weights are 0.9 for carnivores, 0.5 for omnivores and 0.1 for herbivores. Each filled, unlicensed job pays the city §25.",
     live: (w) => `${w.last.census.markets} markets · ${w.last.census.Jm} jobs · V_M ${f2(w.valves.M)} · cut §${w.last.budget.cutYr}/yr${w.events.licence ? " · LICENSED (taxed at the C rate, §400/yr each)" : ""}`,
   },
   {
     id: "M2", title: "Dread — herbivores smell it four tiles off",
-    formula: "a market smells from its stall tiles — a stall's 40 over 2 from each, then the hall's 70 over 3 and the exchange's 105 over 4 from all nine — × (0.5 + 0.5·min(stock/8,1)) ; LV −0.8·dread (twice a works) ; herbivores −0.25·dread mood (halved with a carnivore friend), −dread on the home score, and a household at dread ≥ 40 moves along the road at 3%/month ; carnivores +5 inside the smell and do not mind",
+    formula: "Stages 1–4 produce 40 dread over two tiles from up to nine selling areas. Stage 5 produces 70 over three tiles and stage 6 produces 105 over four. The Grand market spreads its nine selling areas across the site. Empty markets smell half as strong. Eight units restore full strength. Each point of dread reduces land value by 0.8 and herbivore mood by 0.25. At 40 dread, herbivore households have a 3% monthly chance to move. Carnivores gain 5 mood within reach.",
     live: (w) => `max dread ${w.last.census.maxDread} · ${w.last.census.herbNear} herbivores within the smell`,
   },
   {
     id: "M3", title: "The licence, the raid",
-    formula: "Governance licenses meat markets at the player’s direction: §2,000 + §400/yr per market, the jobs go on the books at the C rate, crime and the buyer's pull halve ; an unlicensed market under police cover with crime > 50 can be raided: a stage shut, §200 per tier it stands for (stall 1, hall 2, exchange 3) in fines",
+    formula: "Licensing costs §2,000 plus §400 a year for each operating market. Licensed jobs pay commercial tax, and crime and buying pressure around the market halve. Police can raid an unlicensed market under their coverage with crime above 50. A raid closes one stage and fines the market §200 at stages 1–4, §400 at stage 5 or §600 at stage 6.",
     live: (w) => (w.events.licence ? "licensed" : "unlicensed"),
   },
   {
     id: "M4", title: "Meat on hand is conserved",
-    formula: "stock ≤ 40 per market, at every stage ; stock = opening + bought dead + killings + convicted + 2·pen animals − meals sold − named spoilage ; a stocked market gains up to +0.20 local M score",
+    formula: "A 3×3 market holds 40 units. A 9×9 Grand market holds 160. Stock equals opening inventory plus purchases, killings, convicted sales and two units per animal raised to maturity, less meals sold and spoilage. Stock adds up to 0.20 to the local growth score.",
     live: (w) => `${w.last.census.meatOnHand || 0} on hand · ${w.last.census.meatSold || 0} meals sold this year`,
   },
   {
@@ -624,7 +625,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "M6", title: "Livestock grows in the pen",
-    formula: "a full pig or cow household may sell a cub to a reachable free pen (2 places on the stall stages, 4 at the hall, 8 at the exchange); it is absent until the exact sixteenth birthday, then yields 2 units; razing or losing the market frees it alive",
+    formula: "A full pig or cow household may sell a cub to a market with a reachable pen. Regular markets have 2 places at stages 1–4, 4 at stage 5 and 8 at stage 6. Grand markets have 8, 16 and 32 places at stages 4, 5 and 6. Each animal yields two units on its sixteenth birthday. Closure releases all animals alive, and a drop in capacity releases any surplus.",
     live: (w) => `${w.last.census.penned || 0} in pens · ${w.last.census.meatSlaughtered || 0} units from pens this year`,
   },
   {

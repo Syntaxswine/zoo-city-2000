@@ -18,12 +18,16 @@ export const ZONE = Object.freeze({ NONE: 0, R: 1, C: 2, I: 3, M: 4 });
 // and never inferred from a footprint's size — a 2×2 Library and a legacy 2×2 Large Park share a side and nothing else.
 export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK_PART: 3, FIRE: 4, POLICE: 5, CENTRE: 6, PART: 7, ZOO: 8, LIBRARY: 9, UNIVERSITY: 10, GALLERY: 11, AMPHITHEATER: 12, FARM: 13, CEMETERY: 14, SANITATION: 15, GARBAGE: 16, DOCTOR: 17, HOSPITAL: 18, GOVERNOR: 19, MARKET: 20, RAIL_YARD: 21, FREIGHT_YARD: 22, PASSENGER_STATION: 23, DELIVERY: 24, WAREHOUSE: 25 });
 /**
- * THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): a placed 3×3 that grows. Its anchor carries the STAGE
+ * THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): a 3×3 or 9×9 site. Its anchor carries the STAGE
  * in `tier` and the FORM in `maxTier` (1 Light, 3 Heavy). It is deliberately NOT a civic employer: a civic's jobs
  * count toward the shops' valve, and 48 meat jobs counted that way starved real shops (PROPOSAL-CRIME-AND-PUNISHMENT,
  * "Why a zone") — a market's jobs are the meat valve's, Jm, and `jobZone` says so.
  */
 export const isMarket = (c) => c === CIVIC.MARKET;
+export function isLargeMarket(world, i) {
+  const a = civicAnchorOf(world, i);
+  return a >= 0 && isMarket(world.civic[a]) && world.civicSize[a] === CIVIC_SIDE.largeMarket;
+}
 /**
  * The smell an animal lives in: the markets' dread and the street trade's, to the field's cap. Every herbivore and
  * carnivore reader asks this (mood, home, leaving, the census); LAND VALUE reads world.dread alone, because a seller on
@@ -31,9 +35,8 @@ export const isMarket = (c) => c === CIVIC.MARKET;
  */
 export const smellAt = (world, i) => Math.min(100, world.dread[i] + (world.streetDread?.[i] || 0));
 /**
- * The order a market's stalls go up in, as (dx, dy) inside its 3×3: the front row first (+ty is the public face, as
- * for every civic), the middle of each row before its corners. The sim smells from these tiles and the art stands its
- * stalls on them, so the two cannot disagree about where the market is.
+ * Selling areas activate from the front (+ty) to the back, starting in the
+ * middle of each row. Each area supplies one source of dread and crime.
  */
 export const MARKET_STALL_ORDER = Object.freeze([[1, 2], [0, 2], [2, 2], [1, 1], [0, 1], [2, 1], [1, 0], [0, 0], [2, 0]]);
 /**
@@ -51,7 +54,11 @@ export function clearZoneTiles(world, zone) {
 export function marketStallTiles(world, anchor) {
   const n = KNOBS.MARKET_STALLS[world.tier[anchor]] || 0;
   if (!n) return [];
-  // A site smaller than 3×3 — a hand-built or test state; a placed market is always 3×3 — smells from its one tile.
+  // Keep nine sources at full trade. The Grand market has one in the
+  // centre of each 3×3 wing, spreading the same activity across the site.
+  if (isLargeMarket(world, anchor)) return MARKET_STALL_ORDER.slice(0, n)
+    .map(([dx, dy]) => anchor + (3*dx + 1) + (3*dy + 1)*world.w);
+  // A hand-built or legacy site smaller than 3×3 smells from one tile.
   if ((world.civicSize[anchor] || 3) < 3) return [anchor];
   return MARKET_STALL_ORDER.slice(0, n).map(([dx, dy]) => anchor + dx + dy * world.w);
 }
@@ -60,9 +67,14 @@ export const isKnowledgeCivic = (c) => c === CIVIC.LIBRARY || c === CIVIC.UNIVER
 export const isCultureCivic = (c) => c === CIVIC.GALLERY || c === CIVIC.AMPHITHEATER; // the culture field
 export const isCivicEmployer = (c) => c === CIVIC.GOVERNOR || c === CIVIC.DOCTOR || c === CIVIC.HOSPITAL || c === CIVIC.FARM || c === CIVIC.SANITATION || c === CIVIC.GARBAGE || c === CIVIC.DELIVERY || c === CIVIC.WAREHOUSE || isStation(c) || c === CIVIC.CENTRE || c === CIVIC.ZOO || isKnowledgeCivic(c) || isCultureCivic(c); // jobs
 /** The footprint side a kind is BUILT at (ops.js): the small services 2×2, the campuses 3×3, the park 1×1. Legacy saves carry their own side in civicSize. */
-export const CIVIC_SIDE = Object.freeze({ railYard: 7, freightYard: 7, passengerStation: 7, governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, delivery: 3, warehouse: 9, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3 });
-export const CIVIC_OF_KIND = Object.freeze({ railYard: CIVIC.RAIL_YARD, freightYard: CIVIC.FREIGHT_YARD, passengerStation: CIVIC.PASSENGER_STATION, governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, delivery: CIVIC.DELIVERY, warehouse: CIVIC.WAREHOUSE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET });
-export const KIND_OF_CIVIC = Object.freeze(Object.fromEntries(Object.entries(CIVIC_OF_KIND).map(([k, v]) => [v, k])));
+export const CIVIC_SIDE = Object.freeze({ railYard: 7, freightYard: 7, passengerStation: 7, governor: 3, doctor: 2, hospital: 3, farm: 2, cemetery: 6, sanitation: 9, garbage: 2, delivery: 3, warehouse: 9, park: 1, fire: 3, police: 3, centre: 3, largePark: 3, zoo: 3, library: 2, university: 3, gallery: 2, amphitheater: 3, market: 3, largeMarket: 9 });
+export const CIVIC_OF_KIND = Object.freeze({ railYard: CIVIC.RAIL_YARD, freightYard: CIVIC.FREIGHT_YARD, passengerStation: CIVIC.PASSENGER_STATION, governor: CIVIC.GOVERNOR, doctor: CIVIC.DOCTOR, hospital: CIVIC.HOSPITAL, farm: CIVIC.FARM, cemetery: CIVIC.CEMETERY, sanitation: CIVIC.SANITATION, garbage: CIVIC.GARBAGE, delivery: CIVIC.DELIVERY, warehouse: CIVIC.WAREHOUSE, park: CIVIC.PARK, fire: CIVIC.FIRE, police: CIVIC.POLICE, centre: CIVIC.CENTRE, largePark: CIVIC.LARGE_PARK, zoo: CIVIC.ZOO, library: CIVIC.LIBRARY, university: CIVIC.UNIVERSITY, gallery: CIVIC.GALLERY, amphitheater: CIVIC.AMPHITHEATER, market: CIVIC.MARKET, largeMarket: CIVIC.MARKET });
+// Both market sizes share a save code. Only the stored footprint tells
+// them apart, so keep the original market as the canonical reverse lookup.
+export const KIND_OF_CIVIC = Object.freeze({
+  ...Object.fromEntries(Object.entries(CIVIC_OF_KIND).map(([k,v])=>[v,k])),
+  [CIVIC.MARKET]: "market",
+});
 /**
  * The jobs a civic anchor offers — EXPLICIT per kind. The knowledge-and-culture
  * review (F4) found that jobsOf fell through to STATION_JOBS for any employer
@@ -488,7 +500,7 @@ export function civicAnchorOf(world, i) {
   if (!c) return -1;
   if (c === CIVIC.PART) {
     const p = world.civicSize[i];
-    // For a 9×9 yard the 80 non-anchor cells use the previously unused
+    // For a 9×9 civic the 80 non-anchor cells use the previously unused
     // low byte range, in row-major order. Old saves keep their exact bytes.
     if (p > 0 && p < 81) return i - p % 9 - Math.floor(p / 9) * world.w;
     // Bit 64 selects wider offsets for 5×5 through 8×8 civics; old part bytes remain valid.

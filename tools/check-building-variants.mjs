@@ -23,6 +23,6 @@ for(const f of all){
   }
 }
 const forbiddenRandom=Math.random;Math.random=()=>{throw Error('render requested nondeterministic randomness');};
-try {const selection=all.filter(f=>['zoned','blocks','landmarks','mansion','civics','stations'].includes(f.group)).filter((f,i,a)=>a.findIndex(g=>g.group===f.group)===i).map(f=>({family:f,entry:f.entries.at(-1)}));const panel=cityPanel(selection);assert.equal(panel.before,panel.after,'render must preserve saved state');}finally{Math.random=forbiddenRandom;}
+try {const selection=all.filter(f=>['zoned','blocks','landmarks','mansion','civics','stations','staged'].includes(f.group)).filter((f,i,a)=>a.findIndex(g=>g.group===f.group)===i).map(f=>({family:f,entry:f.entries.at(-1)}));const panel=cityPanel(selection);assert.equal(panel.before,panel.after,'render must preserve saved state');}finally{Math.random=forbiddenRandom;}
 for(const file of ['building-plans.js','civic-variations.js'])assert.doesNotMatch(readFileSync(new URL(`../js/art/${file}`,import.meta.url),'utf8'),/Math\.random\s*\(/,`${file} cannot use random draws`);
 console.log(`Building variants: ${all.length} families, ${count} sprites, reachable/unique/footprint/palette/detail/render checks passed.`);

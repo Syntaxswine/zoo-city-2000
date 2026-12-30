@@ -9,7 +9,7 @@ import { policy } from './governance.js';
 // measured steps. Property value never imports this module or reads a route.
 
 import { KNOBS } from "./rules.js";
-import { CIVIC, ZONE, anchorOf, footprintOf, capacityOf, absent, isMarket, clearZoneTiles } from "./world.js";
+import { CIVIC, ZONE, anchorOf, footprintOf, capacityOf, absent, isMarket, isLargeMarket, civicAnchorOf, civicTiles, clearZoneTiles } from "./world.js";
 import { WALK, TILE, dial, motorDoorsOf, nodePath } from "./fields.js";
 import { DIET_OF } from "./species.js";
 import { removeCitizen } from "./citizens.js";
@@ -64,7 +64,7 @@ export function meatStats(world) {
 
 function hallFlow(world, hall) {
   const s = meatStats(world);
-  const key = String(anchorOf(world, hall));
+  const key = String(hallAnchor(world, hall));
   return (s.halls[key] ||= emptyFlow());
 }
 
@@ -122,25 +122,38 @@ export function hallSites(world) {
   return out;
 }
 
-/** Aggregate defensively over a block footprint; normal state keeps the units on its anchor. */
+// The original zoned markets used block offsets. A placed market uses
+// civic offsets instead, including the eighty parts of the large hall.
+export function hallAnchor(world, i) {
+  if (world.civic[i] === CIVIC.PART) {
+    const a = civicAnchorOf(world, i);
+    if (isMarket(world.civic[a])) return a;
+  }
+  return anchorOf(world, i);
+}
+const stockTiles = (world, a) => isLargeMarket(world, a) ? civicTiles(world, a) : footprintOf(world, a);
+
+/** Aggregate defensively over the footprint. Stock normally lives on its anchor. */
 export function hallStock(world, hall) {
-  const a = anchorOf(world, hall);
+  const a = hallAnchor(world, hall);
   let stock = 0;
-  for (const i of footprintOf(world, a)) stock += world.meat[i] || 0;
+  for (const i of stockTiles(world, a)) stock += world.meat[i] || 0;
   return stock;
 }
 
-export const hallCapacity = () => KNOBS.MEAT_CAP;
+const roomScale = (world, hall) => world && isLargeMarket(world, hall) ? KNOBS.LARGE_MARKET_SCALE : 1;
+// A caller with no site is asking for the original 3×3 market capacity.
+export const hallCapacity = (world, hall) => KNOBS.MEAT_CAP * roomScale(world, hall);
 
 function penCount(world, hall) {
-  const a = anchorOf(world, hall);
+  const a = hallAnchor(world, hall);
   let n = 0;
-  for (const c of world.citizens) if (!c.dead && c.pen && anchorOf(world, c.heldAt) === a) n++;
+  for (const c of world.citizens) if (!c.dead && c.pen && hallAnchor(world, c.heldAt) === a) n++;
   return n;
 }
 
 function releasePen(world, c) {
-  const hall = anchorOf(world, c.heldAt);
+  const hall = hallAnchor(world, c.heldAt);
   note(world, hall, "penReleased", 1);
   c.pen = false;
   c.penSince = 0;
@@ -153,7 +166,7 @@ function reconcilePens(world) {
   const byHall = new Map();
   for (const c of world.citizens) {
     if (c.dead || !c.pen) continue;
-    const hall = anchorOf(world, c.heldAt);
+    const hall = hallAnchor(world, c.heldAt);
     if (!isHall(world, hall)) { releasePen(world, c); continue; }
     let list = byHall.get(hall);
     if (!list) byHall.set(hall, (list = []));
@@ -167,7 +180,9 @@ function reconcilePens(world) {
 
 /** Pens by what the market's stage stands for: a stall's 2, a hall's 4, a cold store's 8 (KNOBS.MARKET_TIER). */
 export function penCapacity(world, hall) {
-  return KNOBS.PEN_CAP[KNOBS.MARKET_TIER[world.tier[anchorOf(world, hall)]] || 0] || 0;
+  const a = hallAnchor(world, hall);
+  const tier = KNOBS.MARKET_TIER[world.tier[a]] || 0;
+  return (KNOBS.PEN_CAP[tier] || 0) * roomScale(world, a);
 }
 
 /** Derived route caches are never saved or hashed. */
@@ -200,7 +215,7 @@ function hallCandidates(world, opts) {
   const sites = world.civic;
   for (let hall = sites.indexOf(CIVIC.MARKET); hall >= 0; hall = sites.indexOf(CIVIC.MARKET, hall + 1)) {
     if (!isHall(world, hall)) continue;
-    if (opts.space && hallStock(world, hall) >= KNOBS.MEAT_CAP) continue;
+    if (opts.space && hallStock(world, hall) >= hallCapacity(world, hall)) continue;
     if (opts.penSpace && penCount(world, hall) >= penCapacity(world, hall)) continue;
     // Every side of the hall is a loading bay (SPEC 6c): the cart takes the
     // one nearest wherever it is coming from. An unserved hall has no doors.
@@ -258,7 +273,7 @@ export function hallReach(world, lot, max = KNOBS.MEAT_ROAD, opts = {}) {
 
 /** The H route to a chosen hall, used to carry a body from a neighbour's door. */
 export function routeToHall(world, lot, hall, max = KNOBS.MEAT_ROAD) {
-  hall = anchorOf(world, hall);
+  hall = hallAnchor(world, hall);
   if (!isHall(world, hall)) return null;
   const from = motorDoorsOf(world, lot);
   const to = new Set(motorDoorsOf(world, hall));
@@ -271,10 +286,10 @@ export function routeToHall(world, lot, hall, max = KNOBS.MEAT_ROAD) {
 }
 
 function addStock(world, hall, source, units) {
-  hall = anchorOf(world, hall);
+  hall = hallAnchor(world, hall);
   if (!isHall(world, hall) || !(units > 0)) return 0;
   const have = hallStock(world, hall);
-  const accepted = Math.max(0, Math.min(units, KNOBS.MEAT_CAP - have));
+  const accepted = Math.max(0, Math.min(units, hallCapacity(world, hall) - have));
   const spoiled = units - accepted;
   // A doorstep buyer refuses a body when the hooks are full: rejected
   // natural/killing/convict supply is not a flow at all. A grown pen animal
@@ -294,7 +309,7 @@ function addStock(world, hall, source, units) {
 }
 
 function takeStock(world, hall, units) {
-  hall = anchorOf(world, hall);
+  hall = hallAnchor(world, hall);
   meatStats(world); // capture opening inventory before the first subtraction
   const n = Math.max(0, Math.min(world.meat[hall] || 0, Math.floor(units)));
   if (!n) return 0;
@@ -305,11 +320,11 @@ function takeStock(world, hall, units) {
 }
 
 function spoilStock(world, hall, amount = hallStock(world, hall)) {
-  hall = anchorOf(world, hall);
+  hall = hallAnchor(world, hall);
   const n = Math.max(0, Math.floor(amount));
   if (!n) return 0;
   meatStats(world); // capture opening inventory before the first destructive transition
-  for (const i of footprintOf(world, hall)) world.meat[i] = 0;
+  for (const i of stockTiles(world, hall)) world.meat[i] = 0;
   note(world, hall, "spoiled", n);
   resetMeatRoutes(world);
   return n;
@@ -352,11 +367,11 @@ export function receiveMeat(world, hall, source, units = 1) {
 
 /** Release pens and account for every unit when a hall is razed. */
 export function closeHall(world, hall) {
-  hall = anchorOf(world, hall);
+  hall = hallAnchor(world, hall);
   const spoiled = spoilStock(world, hall);
   let released = 0;
   for (const c of world.citizens) {
-    if (c.dead || !c.pen || anchorOf(world, c.heldAt) !== hall) continue;
+    if (c.dead || !c.pen || hallAnchor(world, c.heldAt) !== hall) continue;
     releasePen(world, c);
     released++;
   }
@@ -397,11 +412,11 @@ export function clearZonedMeat(world) {
 export function penMaturityTick(world) {
   const notices = [];
   // Do this before birthdays and slaughter: a hall that lost a storey cannot
-  // temporarily retain more animals than its new 2/4/8-place capacity.
+  // temporarily retain more animals than its new capacity.
   reconcilePens(world);
   for (const c of world.citizens.slice()) {
     if (c.dead || !c.pen) continue;
-    const hall = anchorOf(world, c.heldAt);
+    const hall = hallAnchor(world, c.heldAt);
     if (!isHall(world, hall)) {
       releasePen(world, c);
       continue;
@@ -430,7 +445,7 @@ function normalizeStock(world) {
   for (let i = 0; i < world.meat.length; i++) {
     const units = world.meat[i];
     if (!units) continue;
-    const hall = anchorOf(world, i);
+    const hall = hallAnchor(world, i);
     if (!isHall(world, hall)) {
       world.meat[i] = 0;
       note(world, hall, "spoiled", units);
@@ -442,7 +457,7 @@ function normalizeStock(world) {
     if (i !== hall) changed = true;
   }
   for (const [hall, units] of stock) {
-    const kept = Math.min(KNOBS.MEAT_CAP, units);
+    const kept = Math.min(hallCapacity(world, hall), units);
     world.meat[hall] = kept;
     if (units > kept) { note(world, hall, "spoiled", units - kept); changed = true; }
   }
@@ -565,7 +580,7 @@ export function meatTick(world) {
 }
 
 export function hallYear(world, hall) {
-  return { ...emptyFlow(), ...(world.meatStats?.halls?.[String(anchorOf(world, hall))] || {}) };
+  return { ...emptyFlow(), ...(world.meatStats?.halls?.[String(hallAnchor(world, hall))] || {}) };
 }
 
 export function meatCensus(world) {

@@ -24,7 +24,7 @@ import { RESPONSE_RANGE } from "./sim/response-routes.js";
 import { responseScope, STATIONS } from "./response-scope.js";
 import { goodsScope, HUBS } from "./goods-scope.js";
 import { pinTarget } from "./follow.js";
-import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp } from "./tools.js";
+import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp, spriteForTool } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
 
@@ -118,8 +118,7 @@ export function createInput(canvas, app) {
     }
   }
 
-  // A place op is a click at a corner; the MEAT MARKET's also carries the H brush, which picks its form — Light or
-  // Heavy (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md A.1). No other place op reads density, so no other one carries it.
+  // H chooses the 3×3 market's form. The Grand market always opens Heavy.
   const placeOp = (kind, tx, ty) => (kind === "market" ? { kind, tx, ty, density: state.density } : { kind, tx, ty });
 
   function clickOp(tx, ty) {
@@ -168,6 +167,11 @@ export function createInput(canvas, app) {
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (!n && op.kind === "tree") return `${name}: Drag over open grass to plant.`;
     if (!n) return `${name}: nothing to do`;
+    if (op.kind === "market" || op.kind === "largeMarket") {
+      const side = CIVIC_SIDE[op.kind];
+      const form = op.kind === "largeMarket" ? `Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space` : op.density === 1 ? "Light (H)" : "Heavy (H)";
+      return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${form}`;
+    }
     if (HUBS[op.kind]) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       const { roads, sourceCount, shopCount, railExit, road } = goodsScope(w, idx(w, op.tx, op.ty), op.kind);
@@ -257,6 +261,10 @@ export function createInput(canvas, app) {
     if (!tool) return { text: "", refused: false };
     if (tool.op.kind === "inspect") return { text: `${tool.label}: ${tool.hint}`, refused: false };
     const tile = state.hover || state.lastHover;
+    if (!tile && (id === "market" || id === "largeMarket")) {
+      const reason = lockedReason(world(), { kind: id, density: state.density });
+      return { text: `${tool.label}: ${reason || `§${KNOBS.COST[id]} · ${tool.hint}`}`, refused: !!reason };
+    }
     if (!tile) return { text: `${tool.label}: point at the map for its cost`, refused: false };
     const op = previewOp(id, tile[0], tile[1]);
     const plan = costOf(world(), op);
@@ -416,6 +424,7 @@ export function createInput(canvas, app) {
     if (tool) { setTool(tool.id); return; }
     switch (k) {
       case "h": case "H":
+        if (state.tool === "largeMarket") { app.ui.flash("Grand meat market is always Heavy. Use 4 for a 3×3 market."); break; }
         if (chapterOf(app.world) < 2) { app.ui.flash("High density unlocks in Chapter 3: The City (Chapter 5 for a Heavy meat market)."); break; }
         state.density = state.density === 3 ? 1 : 3;
         app.ui.setTool(state.tool, state.density);
@@ -510,7 +519,8 @@ export function createInput(canvas, app) {
       return;
     }
     if (e.repeat) return;
-    command(e.shiftKey && key === "5" ? "%" : key, e);
+    // Some keyboards report the shifted digit itself.
+    command(e.shiftKey && key === "5" ? "%" : e.shiftKey && key === "7" ? "&" : key, e);
   }
   function onKeyUp(e) {
     held.delete(e.code);
@@ -590,6 +600,7 @@ export function createInput(canvas, app) {
       const sprite = state.tool === "camera" ? null
         : state.tool === "tree" ? app.art.tree("round")
         : state.tool === "station" ? app.art.station("ns")
+        : state.tool === "market" || state.tool === "largeMarket" ? spriteForTool(app.art, state.tool)
         : app.art.civic(state.tool, size);
       const yard = isRailYard(CIVIC_OF_KIND[state.tool]) ? yardLayout(w,idx(w,tx,ty)) : null;
       h.ghost = { tx, ty, w: yard?.width || size, h: yard?.height || size, ok, sprite, yard };

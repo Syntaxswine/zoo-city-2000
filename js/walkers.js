@@ -26,10 +26,11 @@
 
 import { crossingChoice, marked } from "./sim/signals.js";
 import { crossable } from "./sim/reach.js";
-import { ROAD, TERRAIN, inBounds, anchorOf, absent, isWalkway } from "./sim/world.js";
+import { ROAD, TERRAIN, inBounds, anchorOf, absent, isWalkway, civicSideOf } from "./sim/world.js";
 import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, walkingPlan, timeWalking } from "./sim/walks.js";
 import { ageYears } from "./sim/census.js";
 import { SPECIES_BY_ID } from "./sim/species.js";
+import { hallAnchor } from "./sim/meat.js";
 import { hash01 } from "./sim/rng.js";
 import { walkDoorsOf, edgeRoads } from "./sim/fields.js";
 import { KNOBS } from "./sim/rules.js";
@@ -37,6 +38,7 @@ import { activeVisit, parkRoster } from "./sim/parks.js";
 import { placeVisitor } from "./park-walkers.js";
 import { boulevardMap, taperMap, taperProgress, kerbTravel, followKerb } from "./boulevards.js";
 import { art } from "./art/index.js";
+import { marketPenSlots } from "./art/market.js";
 import { BUBBLES_MAX, NEED_REACH, needOf, needsContext } from "./sim/needs.js";
 
 export const MAX_WALKERS = 150;
@@ -56,6 +58,7 @@ const N4 = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W — the same fixed ord
 export function createWalkers(initialWorld) {
   let world = initialWorld;
   let active = [];
+  let penned = []; // fixed occupants have their own limit, independent of street traffic
   const activeIds = new Set(); // citizen ids with a walker (kinds bound to a citizen)
   let cursor = 0; // round-robin over world.citizens
   let lastTick = -1;
@@ -360,11 +363,34 @@ export function createWalkers(initialWorld) {
     return add(w);
   }
 
-  /** A penned cub is a standing, clickable mirror of sim state. */
-  function spawnPenned(c) {
-    const tile = door(c.heldAt);
-    if (tile < 0) return null;
-    return add(make("penned", c, [], { tile, facing: (c.id & 1) ? "sw" : "se" }));
+  // Place each resident once, in the same 16-unit tile coordinates used
+  // to build the ironwork. Keeping the actual citizen id lets Inspect find
+  // the right name even after a rotation, a release or a reload.
+  function refreshPens() {
+    const next = new Map();
+    for (const w of penned) activeIds.delete(w.citizen);
+    penned = [];
+    for (const c of world.citizens) {
+      if (!c.pen || c.dead) continue;
+      const hall = hallAnchor(world, c.heldAt), side = civicSideOf(world, hall);
+      const tile = side === 1 ? door(hall) : hall; // old single-tile halls
+      if (tile < 0) continue;
+      const w = make("penned", c, [], { tile, facing: (c.id & 1) ? "sw" : "se" });
+      if (side > 1) {
+        const slot = next.get(hall) || 0;
+        const position = marketPenSlots(side)?.[slot];
+        if (!position) continue; // an obsolete or over-capacity imported pen
+        const [a,b] = position;
+        next.set(hall, slot + 1);
+        w.heldAt0 = hall;
+        w.tx = hall % world.w + a / 16;
+        w.ty = Math.floor(hall / world.w) + b / 16;
+        w.penSide = side;
+      }
+      w.idle = Math.max(0, world.tick - (c.penSince || 0)) * KNOBS.MONTH_SECONDS;
+      activeIds.add(c.id);
+      penned.push(w);
+    }
   }
 
   /**
@@ -514,7 +540,7 @@ export function createWalkers(initialWorld) {
       }
       if (w.citizen == null) continue;
       const c = byId.get(w.citizen);
-      if (c?.pen && w.kind !== "penned") { remove(k); continue; }
+      if (c?.pen) { remove(k); continue; }
       // A seller stands at its pitch: any other walk of that animal gives way, and a seller whose pitch moved or who
       // no longer sells is released (the sim's world.street is rebuilt every month).
       const pitch = sellers.get(w.citizen);
@@ -540,7 +566,7 @@ export function createWalkers(initialWorld) {
         w.id = nextFake--;
         continue;
       }
-      const changed = !c || c.home !== w.home0 || (w.kind === "penned" && (!c.pen || c.heldAt !== w.heldAt0)) || (w.kind === "commuter" && c.job !== w.job0) || (w.kind === "commuter" && !c.path);
+      const changed = !c || c.home !== w.home0 || (w.kind === "commuter" && c.job !== w.job0) || (w.kind === "commuter" && !c.path);
       if (w.routine && !changed && !w.release) {
         const path = !c.stale && c.path?.length > 1 ? c.path : strollPath(world,c.home);
         if (absent(world,c) || c.onLeave || w.age !== ageOf(c) || !path ||
@@ -554,15 +580,12 @@ export function createWalkers(initialWorld) {
       }
     }
 
+    // Purchases happen monthly. Demolition can release a pen while paused.
+    if (world.tick !== lastTick || penned.some(w => !byId.get(w.citizen)?.pen)) refreshPens();
+
     // Once per tick: arrivals, departures, meetings, campers.
     if (world.tick !== lastTick) {
       lastTick = world.tick;
-      // Pens and collections are state readers. Failure to draw because the
-      // cosmetic cap is full never changes stock, cash, custody or hashes.
-      for (const c of world.citizens) {
-        if (active.length >= MAX_WALKERS) break;
-        if (c.pen && !activeIds.has(c.id)) spawnPenned(c);
-      }
       for (const s of world.street?.sellers || []) {
         if (active.length >= MAX_WALKERS) break;
         const c = byId.get(s.id);
@@ -831,12 +854,13 @@ export function createWalkers(initialWorld) {
     elapsed = monthElapsed;
     const clock = elapsed == null ? null : world.tick * KNOBS.MONTH_SECONDS + elapsed;
     const walked = clock == null || lastClock == null ? dt : Math.max(0,clock-lastClock);
+    for (const w of penned) w.idle += dt;
     lastClock = clock;
     const vp = viewport || { x0: 0, y0: 0, x1: world.w, y1: world.h };
     const month = world.tick + (elapsed || 0)/KNOBS.MONTH_SECONDS;
     for (const w of active) {
       if (w.kind === "park") { placeVisitor(world,w,month,sidewalkStep); continue; }
-      if (w.kind === "camper" || w.kind === "penned" || w.kind === "seller") { w.idle += dt; w.frame = w.idle > 1 ? 3 : 0; continue; }
+      if (w.kind === "camper" || w.kind === "seller") { w.idle += dt; w.frame = w.idle > 1 ? 3 : 0; continue; }
       if (w.routine && !w.release && elapsed!=null) {
         const plan=walkingPlan(world,w.id,w.routine,w.speed,w.legs[0].stand);
         const now=world.tick*KNOBS.MONTH_SECONDS+timeWalking(plan,elapsed)-(world.safety?.waits[w.id]||0);
@@ -854,7 +878,7 @@ export function createWalkers(initialWorld) {
 
   function list() {
     refreshNeeds();
-    return active;
+    return penned.length ? active.concat(penned) : active;
   }
 
   /**
@@ -903,6 +927,7 @@ export function createWalkers(initialWorld) {
     world = nw;
     elapsed = lastClock = null;
     active = [];
+    penned = [];
     activeIds.clear();
     pending = [];
     cursor = 0;
@@ -913,5 +938,5 @@ export function createWalkers(initialWorld) {
     resize();
   }
 
-  return { update, list, notify, setCursor, setWorld, attend(id) { attended=Number.isInteger(id)&&id>=0?id:null; }, get count() { return active.length; } };
+  return { update, list, pens: () => penned, notify, setCursor, setWorld, attend(id) { attended=Number.isInteger(id)&&id>=0?id:null; }, get count() { return active.length + penned.length; } };
 }

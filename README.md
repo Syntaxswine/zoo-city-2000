@@ -96,7 +96,7 @@ toggles disasters for the current city.
 ## Controls
 
 Use the toolbox or press `1` for Residential, `2` Commercial,
-`3` Industrial, `4` Meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `'` Rail yard,
+`3` Industrial, `4` Meat market, `&` Grand meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `'` Rail yard,
 <kbd>\</kbd> Commercial rail yard, <kbd>&#96;</kbd> Passenger station,
 `{` Delivery depot, `}` Warehouse, `9`
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
@@ -512,12 +512,17 @@ or shorten the track, extra trains and cars wait in storage until they fit
 again. Bulldozing a yard removes its rolling stock and leaves the railway open.
 Removing a passenger station also converts its central stop back to plain track.
 
+**Meat markets.** Place either market beside a road. Fresh cuts disappear from the counters and hooks as the stock sells. The animals behind the bars are the actual occupants. Inspect a market to see both counts and open the pen roster, or click an animal to see its card.
+
+| Build tool | Cost | Growth | Fresh cuts | Pen places |
+| --- | ---: | --- | ---: | ---: |
+| `4` Meat market, 3×3 | §12 | One open-air shop. `H` picks Light or Heavy. Both start as a site. | 40 | 2 while Light, up to 8 when Heavy |
+| `&` Grand meat market, 9×9 | §600 | Opens at Heavy stage 4 in free play or from Chapter 5. | 160 | 8, 16 or 32 across four enclosures |
+
 **Crime and punishment.** Any adult may kill a neighbour — carnivores
 likely, the unemployed twenty times likelier ("no jobs means hungry
-wolves"), prey rarely — and a grey-market **meat market** is the buyer: placed
-with `4` as a 3×3 that grows a stall at a time from a bare site to a hall and
-an exchange (`H` picks Light, 3–27 jobs, or Heavy, 27–180), it pays the mayor
-an untaxed cut, casts a dread from its stalls that takes twice the land value
+wolves"), prey rarely — and a grey-market meat market is the buyer.
+It pays the mayor an untaxed cut, casts a dread that takes twice the land value
 a works does, and herbivores move away from it. Where no market reaches — or
 the trade is prohibited — carnivores sell meat off the kerb instead, and the
 pitch moves from street to street every month: the smell and the killing

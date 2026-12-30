@@ -71,7 +71,7 @@ function candidates(w,kind,busy,seen) {
   const doors=new Map();
   for (let station=sites.indexOf(code);station>=0;station=sites.indexOf(code,station+1)) {
     if (busy.has(station) || !aidStationOpen(w,{kind,station})) continue;
-    if (kind==="cart" && hallStock(w,station)>=hallCapacity()) continue;
+    if (kind==="cart" && hallStock(w,station)>=hallCapacity(w,station)) continue;
     // One shared curb represents the lowest numbered available anchor.
     for (const i of motorDoorsOf(w,station,seen))
       if (!doors.has(i) && driveable(w,i)) doors.set(i,station);

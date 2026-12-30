@@ -6,7 +6,7 @@
 
 import { buildingMark } from "./building-marks.js";
 import { KNOBS } from "./rules.js";
-import { ZONE, CIVIC, idx, inBounds, capacityOf, jobsOf, isPart, isMarket, civicAnchorOf, civicSideOf, anchorOf, footprintOf, sideOf, carnAtOf } from "./world.js";
+import { ZONE, CIVIC, idx, inBounds, capacityOf, jobsOf, isPart, isMarket, isLargeMarket, civicAnchorOf, civicSideOf, anchorOf, footprintOf, sideOf, carnAtOf } from "./world.js";
 import { policy } from "./governance.js";
 import { served, siteRoadDist, doorsOf, nearestRoad } from "./fields.js";
 import { evictFromLot, fireFromLot } from "./citizens.js";
@@ -38,7 +38,7 @@ export const REASON = Object.freeze({
   MANSION: "a mansion — one household of the affluent; it neither grows nor decays",
   MANSION_RISING: "a mansion is rising — the address is affluent",
   MARKET_SITE: "a bare market site, waiting for trade",
-  LIGHT_MARKET: "a Light market — the H brush stopped it at the full square",
+  LIGHT_MARKET: "Light markets reach their limit at stage 4",
   PROHIBITED: "shut — the meat trade is prohibited (Governance)",
   MARKET_FULL: "the town would not keep another stage — it holds at this size",
 });
@@ -49,8 +49,12 @@ function carnivoresNear(world, i, r = 5) {
   const tx = i % w;
   const ty = (i / w) | 0;
   let sum = 0;
-  for (let dy = -r; dy <= r; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
+  // The Grand market has a customer catchment on all four sides.
+  // Visit the expanded rectangle once so a household near a corner
+  // cannot be counted twice. Older sites retain their original window.
+  const far = r + (isLargeMarket(world, i) ? civicSideOf(world, i) - 1 : 0);
+  for (let dy = -r; dy <= far; dy++) {
+    for (let dx = -r; dx <= far; dx++) {
       const xx = tx + dx;
       const yy = ty + dy;
       if (!inBounds(world, xx, yy)) continue;

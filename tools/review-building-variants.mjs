@@ -1,5 +1,5 @@
 import { GOVERNOR_FAMILY } from '../js/art/governor.js';
-import { MARKET_FAMILY } from '../js/art/market.js';
+import { MARKET_FAMILY, LARGE_MARKET_FAMILY } from '../js/art/market.js';
 // Repeatable art evidence. Sheets use real selectors; city panels use js/render.js.
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -28,8 +28,7 @@ export function families() {
   for(const [id,sprites] of Object.entries(LANDMARK_ART)){const zone=LANDMARKS[id].zone;out.push({group:'landmarks',key:`landmark-${id}`,zone,tier:3,side:3,theme:+id,sprites,select:v=>art.building(zone,3,v,3,+id)});}
   out.push({group:'mansion',key:'mansion',zone:1,tier:3,side:3,mansion:true,sprites:MANSION,select:v=>art.mansion(v)});
   for(const f of [...CIVIC_VARIANT_FAMILIES,GOVERNOR_FAMILY])out.push({group:'civics',key:`${f.kind}-${f.side}`,kind:f.kind,side:f.side,sprites:f.sprites,select:v=>art.civic(f.kind,f.side,v)});
-  // THE MEAT MARKET's family is its STAGES, not layouts: the third argument is the stage (render.js passes the anchor's tier).
-  out.push({group:'staged',key:`${MARKET_FAMILY.kind}-${MARKET_FAMILY.side}`,kind:MARKET_FAMILY.kind,side:MARKET_FAMILY.side,sprites:MARKET_FAMILY.sprites,select:v=>art.civic(MARKET_FAMILY.kind,MARKET_FAMILY.side,v)});
+  for(const f of [MARKET_FAMILY,LARGE_MARKET_FAMILY])out.push({group:'staged',key:`${f.kind}-${f.side}`,kind:f.kind,side:f.side,sprites:f.sprites,select:v=>art.civic(f.kind,f.side,v)});
   for(const axis of ['ns','ew']){
     const table=railArt.STATION_VARIANTS || railArt.STATION_FAMILIES;
     const sprites=table?.[axis] || [railArt.STATIONS[axis]];
@@ -61,7 +60,7 @@ export function cityPanel(selection,zoom=2) {
     const tx=5+(j%3)*pitch,ty=5+Math.floor(j/3)*pitch,i=ty*w.w+tx,side=f.side;
     w.variant[i]=e.byte;
     if(f.group==='staged')w.tier[i]=e.byte; // a market draws the sprite of its STAGE, the anchor's tier (render.js) — the byte alone drew stage 0 every time
-    if(f.kind){w.civic[i]=CIVIC_OF_KIND[f.kind];w.civicSize[i]=side;for(let dy=0;dy<side;dy++)for(let dx=0;dx<side;dx++)if(dx||dy){const p=i+dx+dy*w.w;w.civic[p]=CIVIC.PART;w.civicSize[p]=side>4?192|dx|(dy<<3):128|dx|(dy<<2);}}
+    if(f.kind){w.civic[i]=CIVIC_OF_KIND[f.kind];w.civicSize[i]=side;for(let dy=0;dy<side;dy++)for(let dx=0;dx<side;dx++)if(dx||dy){const p=i+dx+dy*w.w;w.civic[p]=CIVIC.PART;w.civicSize[p]=side===9?dy*9+dx:side>4?192|dx|(dy<<3):128|dx|(dy<<2);}}
     else if(f.axis){w.rail[i]=2;const step=f.axis==='ns'?w.w:1;w.rail[i-step]=1;w.rail[i+step]=1;}
     else {w.zone[i]=f.zone;w.tier[i]=f.tier;w.theme[i]=f.theme||0;w.mansion[i]=f.mansion?1:0; if(side>1){w.big[i]=side;for(let dy=0;dy<side;dy++)for(let dx=0;dx<side;dx++)if(dx||dy){const p=i+dx+dy*w.w;w.big[p]=128|dx|(dy<<2);w.zone[p]=f.zone;w.tier[p]=f.tier;}}}
     for(let dx=-1;dx<=side;dx++)w.road[i+side*w.w+dx]=1;
@@ -71,6 +70,7 @@ export function cityPanel(selection,zoom=2) {
   const left=Math.min(...bounds.map(b=>b[0]))-64,top=Math.min(...bounds.map(b=>b[1]))-48,right=Math.max(...bounds.map(b=>b[2]))+64,bottom=Math.max(...bounds.map(b=>b[3]))+80;
   const canvas=createCanvas(Math.ceil((right-left)*zoom),Math.ceil((bottom-top)*zoom)),before=stateHash(w);
   const seen=new Set(),traced={...art};
+  traced.market=(side,stage,level)=>{seen.add(art.civic(side===9?'largeMarket':'market',side,stage).name);return art.market(side,stage,level);};
   for(const method of ['building','mansion','civic','station'])traced[method]=(...args)=>{const bare=args.slice(0,method==='building'?5:method==='mansion'?1:args.length);seen.add(art[method](...bare).name);return art[method](...args);};
   createRenderer(canvas,w,traced).draw({x:(left+right)/2,y:(top+bottom)/2,zoom},null,{list:()=>[]},'off',0);
   for(const slot of slots)if(!seen.has(slot.sprite))throw Error(`City renderer did not select ${slot.sprite}`);
