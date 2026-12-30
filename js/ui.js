@@ -1063,51 +1063,76 @@ export function createUI(app) {
     }
   }
 
-  function addDriver(w, panel, id) {
-    const driver = id > 0 && w.byId.get(id);
-    if (!driver) return;
-    const row = el("div", "route-driver"), link = personLink(driver);
-    link.classList.add("driver-link");
-    link.dataset.driver = String(driver.id);
-    row.append(el("span","dim","Driver"),link);
-    if (isRiskTaker(w,driver.id)) row.append(riskTag());
+  function addTrafficPerson(w, panel, id, role = "driver") {
+    if (!(id > 0)) return;
+    const person = w.byId.get(id);
+    // Only a recorded collision can link to the archive. Old route
+    // assignments should never imply that a former resident is driving.
+    const kept = !person && role !== "driver" ? legacyOf(w,id) : null;
+    if (!person && !kept) return;
+    const other = role === "car" || role === "pedestrian";
+    const label = { driver:"Driver", fleeing:"Fleeing driver", car:"Other driver", pedestrian:"Pedestrian" }[role];
+    const row = el("div", "route-driver"), link = personLink(person || kept,kept?.name);
+    link.classList.add("traffic-person",other ? "impact-link" : "driver-link");
+    link.dataset.trafficId = String(id);
+    row.append(el("span","dim",label),link);
+    if (!other && isRiskTaker(w,id)) row.append(riskTag());
     panel.append(row);
   }
 
-  // A stop follows the driver across cards. Use the original violation
-  // as a stable map link even while both vehicles are moving.
-  function trafficPanel(w, run, from, pinned) {
+  // Follow the original offence until a collision establishes a new scene.
+  function trafficPanel(w, run, from, pinned, roadTile) {
     const { driverId, tile, reason, phase, fled } = run.stop;
+    const impact = phase === "crash" && run.stop.impact;
+    const pedestrian = impact && impact.kind === "pedestrian";
     const xy = i => `(${i % w.w}, ${Math.floor(i / w.w)})`;
     const fine = money(fled ? PURSUIT_FINE : TRAFFIC_FINE);
-    const heading = phase === "chase" ? "Police pursuit"
+    const heading = impact ? "Pursuit crash"
+      : phase === "chase" ? "Police pursuit"
       : phase === "escape" ? "Driver escaped"
       : phase === "ticket" ? (fled ? `Caught · ${fine} fine` : `Ticket issued · ${fine}`)
       : "Traffic stop · Pulling over";
     const box = el("div","service-state traffic-stop");
-    box.classList.toggle("warn",phase === "chase" || phase === "escape");
+    box.classList.toggle("warn",phase === "chase" || phase === "escape" || !!impact);
     const top = el("div","stop-title");
     top.append(el("b","",heading));
     if (pinned) {
-      const toStation = from === "road", dest = toStation ? run.station : tile;
-      const jump = el("button","stop-jump",toStation ? "Station" : "Show road");
+      const toStation = from === "road" && (!impact || roadTile === run.target);
+      const dest = toStation ? run.station : impact ? run.target : tile;
+      const jump = el("button","stop-jump",toStation ? "Station" : impact ? "Show crash" : "Show road");
       jump.type = "button";
-      jump.title = (toStation ? "Police station" : "Traffic violation") + " at " + xy(dest);
+      jump.title = (toStation ? "Police station" : impact ? "Crash" : "Traffic violation") + " at " + xy(dest);
       jump.addEventListener("click", () => {
-        if (world() !== w || !w.responses.some(r => r.station === run.station &&
-            r.stop?.driverId === driverId && r.stop.tile === tile)) return;
-        inspectAt(w,dest);
+        if (world() !== w) return;
+        const active = w.responses.find(r => r.station === run.station &&
+          r.stop?.driverId === driverId && r.stop.tile === tile);
+        if (!active) return;
+        inspectAt(w,!toStation && active.stop.phase === "crash" ? active.target : dest);
         $("#clearPin")?.focus({preventScroll:true});
       });
       top.append(jump);
     }
-    const violation = reason === "red" ? "Ran a red light" : "Reckless driving";
-    let detail = `${violation} at ${xy(tile)}`;
-    if (phase === "escape") detail += " · Evasion case opened";
-    if ((phase === "chase" || phase === "pulling") && run.target !== tile)
-      detail += " · Heading to " + xy(run.target);
-    box.append(top,el("div","",detail));
-    if (pinned && from !== "driver") addDriver(w,box,driverId);
+    box.append(top);
+    if (impact) {
+      const scene = pedestrian ? "Pedestrian hit" : "Car collision";
+      const outcome = pedestrian ? "Violent charge filed" : money(PURSUIT_FINE) + " fine";
+      box.append(el("div","",`${scene} at ${xy(run.target)}`),el("div","","Fleeing driver caught · " + outcome));
+      // The road and patient cards already have the full dispatch panel.
+      // Elsewhere show only a confirmed outcome, never the fatality roll.
+      if (pedestrian && from !== "other" && roadTile !== run.target) {
+        const call = aidReport(w).calls.find(c => c.id === impact.id && c.tile === run.target);
+        if (call) box.append(el("div","dim",call.fatal == null ? "Help en route" : call.fatal ? "Patient died" : "Patient survived"));
+      }
+    } else {
+      const violation = reason === "red" ? "Ran a red light" : "Reckless driving";
+      let detail = `${violation} at ${xy(tile)}`;
+      if (phase === "escape") detail += " · Evasion case opened";
+      if ((phase === "chase" || phase === "pulling") && run.target !== tile)
+        detail += " · Heading to " + xy(run.target);
+      box.append(el("div","",detail));
+    }
+    if (pinned && from !== "driver") addTrafficPerson(w,box,driverId,impact ? "fleeing" : "driver");
+    if (pinned && impact && from !== "other") addTrafficPerson(w,box,impact.id,impact.kind);
     return box;
   }
 
@@ -1351,7 +1376,7 @@ export function createUI(app) {
     const greenery = inspectGreenery(w, i);
     if (greenery) greeneryStatus(greenery, lines);
     if (station) stationStatus(w, station, rep, head, lines, pinned);
-    else if (traffic) lines.push(trafficPanel(w,traffic,"road",pinned));
+    else if (traffic) lines.push(trafficPanel(w,traffic,"road",pinned,i));
     if (w.road[i] || w.rail[i] || rep.civic === CIVIC.HOSPITAL || rep.civic === CIVIC.MARKET) {
       for (const call of aidReport(w).calls) {
         if (call.tile === i || call.ambulance?.station === site || call.cart?.station === site)
@@ -1390,7 +1415,7 @@ export function createUI(app) {
         const counts=[trucks && plural(trucks,"truck"),trips.length>trucks && plural(trips.length-trucks,"car")];
         route = serviceStatus(`Active routes · ${counts.filter(Boolean).join(" · ")}`,`${run.purpose} · ${line}`);
       } else route = serviceStatus(`${title} · ${run.purpose}`,line);
-      if (onRoad && !traffic) addDriver(w,route,run.driverId);
+      if (onRoad && !traffic) addTrafficPerson(w,route,run.driverId);
       lines.push(route);
     }
     const loss = s?.refuse?.penalty[site];
@@ -1773,7 +1798,7 @@ export function createUI(app) {
       if (app.starIds) title.append(personActions(id));
       head.append(residentPortrait(w, c, y), title);
       lines.push(head);
-      if (traffic) lines.push(trafficPanel(w,traffic,"driver",pinned));
+      if (traffic) lines.push(trafficPanel(w,traffic,traffic.stop.driverId === id ? "driver" : "other",pinned));
       if (c.tickets) lines.push(el("div","dim","Lifetime traffic tickets · " + c.tickets.toLocaleString()));
       if (w.patients?.has(id)) {
         const call = aidReport(w).calls.find(c => c.id === id);
@@ -1848,6 +1873,7 @@ export function createUI(app) {
       title.append(el("b", "", kept.name), el("span", "dim", `  ${kept.species}, ${kept.age} · permanent civic record`));
       head.append(archivePortrait(kept), title);
       lines.push(head);
+      if (traffic) lines.push(trafficPanel(w,traffic,traffic.stop.driverId === id ? "driver" : "other",pinned));
       if (app.starIds) lines.push(personActions(id, false));
       lines.push(el("div", "epitaph", target?.line || "This citizen has left the living city."));
       if (risk && pinned) lines.push(el("div","risk-note",riskNote));
@@ -1908,10 +1934,12 @@ export function createUI(app) {
     // monthly settlement. Reading the inspector never changes the city.
     const person = info?.citizen != null && w.byId.get(info.citizen);
     const justSeen = !!person && passesTree(w, person, (app.acc || 0) * app.speed);
-    const traffic = run?.stop ? run : person ? w.responses?.find(r => r.stop?.driverId === person.id)
+    const traffic = run?.stop ? run : info?.citizen != null ? w.responses?.find(r => r.stop?.driverId === info.citizen ||
+      (r.stop?.phase === "crash" && r.stop.impact?.id === info.citizen))
       : info?.pinned && tile != null && w.road[tile] ? stopAt(w,tile,(app.acc || 0) * (app.speed || 1) / KNOBS.MONTH_SECONDS) : null;
     const stop = traffic?.stop;
-    const dispatchKey = stop ? [traffic.station,traffic.target,stop.tile,stop.driverId,stop.reason,stop.phase,stop.fled].join("/")
+    const dispatchKey = stop ? [traffic.station,traffic.target,stop.tile,stop.driverId,stop.reason,stop.phase,stop.fled,
+      stop.impact?.kind,stop.impact?.id].join("/")
       : run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}/${!!run.traffic}` : "";
     const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}`;
     if (stamp === lastHoverKey) return;
@@ -1930,7 +1958,7 @@ export function createUI(app) {
       : info?.citizen != null ? ".btnrow button" : ".rail-panel button";
     const activeAction = samePin
       ? Array.from(dom.card.querySelectorAll(actionSelector)).indexOf(document.activeElement) : -1;
-    const focusedDriver = samePin && document.activeElement?.dataset?.driver;
+    const focusedPerson = samePin && document.activeElement?.dataset?.trafficId;
     const expanded = samePin && $("details", dom.card)?.open;
     dom.card.dataset.pin = pinned ? key : "";
     const monument = tile != null && w.greatWork && civicAnchorOf(w,tile)===w.greatWork.site;
@@ -1963,10 +1991,8 @@ export function createUI(app) {
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
-    if (focusedDriver) {
-      const link = $(".driver-link", dom.card);
-      if (link?.dataset.driver === focusedDriver) link.focus({ preventScroll: true });
-    }
+    if (focusedPerson) for (const link of dom.card.querySelectorAll(".traffic-person"))
+      if (link.dataset.trafficId === focusedPerson) link.focus({ preventScroll: true });
     dom.card.scrollTop = scroll;
   }
 
@@ -2089,7 +2115,9 @@ export function createUI(app) {
     patrol.append(el("summary","","Traffic patrols & pursuits"),
       el("p","","Between calls, each station’s police car patrols busy junctions or high-crime areas."),
       el("p","",`Officers can spot a driver running a red light or driving recklessly up to ${SIGHT} tiles away along a straight, open road. Bends and barriers block their view.`),
-      el("p","",`Most drivers pull over and pay ${money(TRAFFIC_FINE)}. Risk-takers may flee if there’s enough open road ahead. A driver caught after a pursuit pays ${money(PURSUIT_FINE)} in total. A getaway opens an evasion case.`),
+      el("p","",`Most drivers pull over and pay ${money(TRAFFIC_FINE)}. Risk-takers may flee if there’s enough open road ahead. A getaway opens an evasion case.`),
+      el("p","",`A crash ends the chase and police catch the fleeing driver. The usual pursuit fine is ${money(PURSUIT_FINE)}, charged once even in a car collision. The city pays ${money(CLEARANCE_COST)} to clear a car wreck.`),
+      el("p","","A driver who hits a pedestrian faces the same violent charge and sentencing rules as a predator killing, even if the pedestrian survives. There’s no additional ticket. Ambulances and market carts respond under the usual accident rules."),
       el("p","","Pin the station, driver or road at the incident to follow a stop. Traffic tickets appear separately from a resident’s criminal record. Census totals include tickets issued after a pursuit."));
     body.append(patrol);
     const greenery = el("details", "guide");
@@ -2269,7 +2297,7 @@ export function createUI(app) {
     const led = el("table", "ledger");
     const lr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); led.append(r); };
     const hr = el("tr", "h"); hr.append(el("td", "", "Treasury"), el("td", "num", money(w.cash))); led.append(hr);
-    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "train crash clearance" : k === "greatWork" ? "The Great Work" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
+    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "crash clearance" : k === "greatWork" ? "The Great Work" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
     history.append(led);
     body.append(history);
     if (w.ledger.cheat) history.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));
@@ -2391,10 +2419,13 @@ export function createUI(app) {
       tr("pursuits started", (stops?.chases || 0).toLocaleString());
       tr("drivers caught / escaped", `${(stops?.caught || 0).toLocaleString()} / ${(stops?.escaped || 0).toLocaleString()}`);
     }
-    if (safety.trainCars || c.railTiles) {
-      heading("Level crossings · since founding");
-      tr("train–vehicle collisions", (safety.trainCars || 0).toLocaleString());
-      if (w.ledger.clearance) tr("clearance costs", money(-w.ledger.clearance));
+    if (stops || c.policeStations || safety.trainCars || c.railTiles || w.ledger.clearance) {
+      heading("Crashes · since founding");
+      const cars = stops?.carCrashes || 0, pedestrians = stops?.pedestrianHits || 0;
+      tr("pursuit crashes", (cars + pedestrians).toLocaleString());
+      tr("— car collisions / pedestrians hit", `${cars.toLocaleString()} / ${pedestrians.toLocaleString()}`);
+      if (safety.trainCars || c.railTiles) tr("train–vehicle collisions", (safety.trainCars || 0).toLocaleString());
+      if (w.ledger.clearance) tr("crash clearance", money(-w.ledger.clearance));
     }
     heading("Pedestrian safety · since founding");
     tr("road accidents", safety.road.toLocaleString());

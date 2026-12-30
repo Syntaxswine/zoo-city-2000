@@ -3,6 +3,7 @@
 import { crossingPlan, activeTrainCrashes, CLEARANCE_TIME } from "./sim/crossings.js";
 import { MONTH } from "./sim/signals.js";
 import { crossingImpact } from "./art/crossings.js";
+import { aidMarker } from "./art/ambulance.js";
 import { railImpact } from "./art/rail-impact.js";
 import { trainSteam } from "./art/trains.js";
 import { HEADINGS, motorcar, carPaint, roadPatch } from "./art/motorcars.js";
@@ -47,13 +48,21 @@ function strike(items,world,scene,t,turns,s,night) {
 export function accidentScenes(items,world,range,turns,scale,fraction,night) {
   const scenes=new Map();
   function add(scene,t) {
-    if (t<-.78 || t>1.05) return;
+    // A crash early in the month can finish its impact animation
+    // before dispatch. Keep the patient visible until aid takes over.
+    const waiting=scene.pursuit && world.infrastructure?.counts?.hospital &&
+      !world.incidents?.includes(scene);
+    if (t<-.78 || (t>1.05 && !waiting)) return;
     const x=scene.tile%world.w, y=Math.floor(scene.tile/world.w);
     if (x<range.x0-2 || x>range.x1+2 || y<range.y0-2 || y>range.y1+2) return;
     const {id,species,age,rail,from,car,fled}=scene;
     const dx=x-from%world.w, dy=y-Math.floor(from/world.w);
     let u=x,v=y;
-    if (car) {
+    if (scene.pursuit) {
+      // The pursuing fleet already paints the skidding car. Position
+      // the crossing pedestrian at that driver's lane on the same clock.
+      u-=scene.headingY*.18; v+=scene.headingX*.18;
+    } else if (car) {
       const ax=Math.sign(x-car.from%world.w), ay=Math.sign(y-Math.floor(car.from/world.w));
       u-=ay*.18; v+=ax*.18;
       if (!car.scheduled) {
@@ -80,6 +89,11 @@ export function accidentScenes(items,world,range,turns,scale,fraction,night) {
     const pending=world.patients.has(id) || t<.58 ||
       (!world.incidents?.includes(scene) && world.infrastructure?.counts?.hospital);
     scenes.set(id,t>.05 && (scene.fatal || pending) ? null : visitor);
+    if (waiting && t>.62) {
+      const [tx,ty]=viewTile(world,x,y,turns);
+      items.push({sprite:aidMarker(scale,false),tx:tx+.23,ty:ty+.23,keyAt:[tx+.6,ty+.6],
+        kind:"walker",ambientScale:scale,liftY:0,z:1000,alpha:Math.min(1,(t-.62)*6)});
+    }
     if (t>=0 && t<.96) {
       const [tx,ty]=viewTile(world,u,v,turns);
       items.push({tx,ty,kind:"walker",sprite:crossingImpact(Math.floor(t*12/.96),scale,rail),

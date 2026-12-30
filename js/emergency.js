@@ -2,6 +2,8 @@
 // A street edit or a camera turn never resolves an incident.
 import { ROAD } from "./sim/world.js";
 import { crossingPlan } from "./sim/crossings.js";
+import { MONTH } from "./sim/signals.js";
+import { impactResponse } from "./sim/pursuit-crashes.js";
 import { stopVehicles, paintStopVehicle } from "./traffic-stop-display.js";
 import { responseProgress, routeOpen } from "./sim/responses.js";
 import { viewTile } from "./iso/rotation.js";
@@ -101,10 +103,12 @@ export function aidPose(w,call,v,fraction) {
 
 export function responding(w,fraction) {
   const vehicles=[];
-  const sightings=w.responses.some(r=>r.patrol && !r.stop && !r.offDuty) ? crossingPlan(w).sightings : null;
+  const plan=w.responses.some(r=>r.patrol && !r.offDuty && (!r.stop || r.stop.phase==="chase"))
+    ? crossingPlan(w) : null;
   for (const r of w.responses) if (routeOpen(w,r)) {
-    const approach=sightings?.get(r.station);
-    if (r.stop || approach) vehicles.push(...stopVehicles(w,r,fraction,approach,point));
+    const approach=plan?.sightings?.get(r.station), hit=plan?.collisions.get(r.station);
+    if (hit && fraction*MONTH>=hit.at) vehicles.push(...stopVehicles(w,impactResponse(w,r,hit),fraction,null,point));
+    else if (r.stop || approach) vehicles.push(...stopVehicles(w,r,fraction,approach,point,hit));
     else vehicles.push(responsePose(w,r,fraction));
   }
   for (const call of w.aid?.calls || []) {

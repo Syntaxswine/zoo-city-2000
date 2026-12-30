@@ -176,13 +176,23 @@ export function readResponses(w,entries) {
     if (r.stop!=null) {
       const s=r.stop, integer=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
       const moving=s.phase==="chase" || s.phase==="pulling";
-      const gap=s.slipped ? 3 : 1;
+      const gap=s.slipped ? 3 : 1, hit=s.impact;
+      if (s.phase==="crash") {
+        if (!hit || !s.fled || s.slipped || !["car","pedestrian"].includes(hit.kind) ||
+            !integer(hit.id,hit.kind==="car"?0:1,Number.MAX_SAFE_INTEGER) ||
+            hit.id===s.driverId || drivers.has(hit.id) || !integer(hit.tick,0,w.tick) ||
+            !Number.isFinite(hit.at) || hit.at<0 || hit.at>=KNOBS.MONTH_SECONDS ||
+            !Number.isFinite(hit.police) || hit.police<s.start || hit.police>r.progress ||
+            (hit.kind==="car" && (!tile(hit.origin) || !chain([hit.from,r.target],2) ||
+              !["saloon","lorry"].includes(hit.model)))) throw Error("Invalid pursuit crash");
+        if (hit.id) drivers.add(hit.id);
+      } else if (hit!=null) throw Error("Unexpected pursuit crash");
       if (!r.traffic || !integer(s.driverId,1,Number.MAX_SAFE_INTEGER) || drivers.has(s.driverId) ||
           !tile(s.origin) || !["saloon","lorry"].includes(s.model) || !["red","reckless"].includes(s.reason) ||
           typeof s.fled!=="boolean" || typeof s.slipped!=="boolean" || (s.slipped && !s.fled) ||
           r.phase!==(moving?"outbound":"scene") ||
-          s.phase!==(moving ? s.fled?"chase":"pulling" : s.slipped?"escape":"ticket") ||
-          !integer(s.duration,1,6) || !integer(s.elapsed,0,moving?s.duration-1:s.slipped?0:2) ||
+          s.phase!==(moving ? s.fled?"chase":"pulling" : hit?"crash":s.slipped?"escape":"ticket") ||
+          !integer(s.duration,1,6) || !integer(s.elapsed,0,moving?s.duration-1:hit?1:s.slipped?0:2) ||
           !integer(s.start,0,Math.min(RESPONSE_RANGE,r.progress)) || !Number.isFinite(s.head) ||
           s.head<0 || s.head>3 || !chain(s.path,RUN+7) || !integer(s.cross,1,3) ||
           !integer(s.end,s.cross+Math.max(2,gap),Math.min(s.cross+RUN,s.path.length-1)) ||
@@ -190,7 +200,7 @@ export function readResponses(w,entries) {
           r.path.at(-1)!==s.path[s.end-gap] || Math.round(stopProgress(r,0).police)!==r.progress)
         throw Error("Invalid traffic stop");
       drivers.add(s.driverId);
-      return {...r,path:r.path.slice(),stop:{...s,path:s.path.slice()}};
+      return {...r,path:r.path.slice(),stop:{...s,path:s.path.slice(),...(hit ? {impact:{...hit}} : {})}};
     }
     return {...r,path:r.path.slice()};
   });

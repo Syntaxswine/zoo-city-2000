@@ -452,8 +452,19 @@ and stays off the driver’s criminal record.
 
 With room to run, a risk-taker has a 30% chance of trying to escape.
 A head start and an open road help. Traffic gives the squad time to catch
-up. A driver caught after a pursuit pays §20 in total. A getaway opens
-an evasion case. Find individual stops in **News** and totals in **Census**.
+up. A getaway opens an evasion case. If caught, the driver pays §20.
+
+**Pursuit crashes.** A fleeing driver can skid into another car or a
+pedestrian. Bends and congestion make a crash more likely. A collision
+ends the chase and traffic backs up while the police secure the scene.
+For a vehicle collision, the driver pays the usual §20 pursuit fine and
+the city spends §25 on clearance.
+
+Hitting a pedestrian during a pursuit leads to a **vehicular assault**
+case in place of the ticket. The courts apply the same sentencing law
+as for a predator killing, even when an ambulance saves the patient.
+Pin the road or station to see who was involved. Follow the outcome in
+**News** and find the totals in **Census**.
 
 **Access.** Homes, shops and passenger stations can use a road or
 footpath within three tiles of any part of the site. A station needs a clear

@@ -71,6 +71,10 @@ export function expandedCity(source) {
       r.stop.path=r.stop.path.map(tile);
       r.stop.tile=tile(r.stop.tile);
       r.stop.origin=tile(r.stop.origin);
+      if (r.stop.impact?.kind==="car") {
+        r.stop.impact.from=tile(r.stop.impact.from);
+        r.stop.impact.origin=tile(r.stop.impact.origin);
+      }
     }
   }
   for (const group of [data.campers, data.events.files, data.events.arrests, data.events.centenaries])

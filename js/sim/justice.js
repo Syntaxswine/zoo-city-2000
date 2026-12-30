@@ -51,6 +51,10 @@ const addressOf = (world, i) => { const e = estateName(world, i); return e ? `${
 /** How long a file is WORKED: a file from an affluent address runs CASE_MONTHS_RICH; everyone else's CASE_MONTHS (SPEC §9f). */
 const caseMonthsOf = (f) => ((f.victimClass || 0) === CLASS.AFFLUENT ? KNOBS.CASE_MONTHS_RICH : KNOBS.CASE_MONTHS);
 
+// A pedestrian struck in a pursuit can survive. The same violent-offence
+// laws apply, without recording a killing or a predation.
+export const VEHICULAR_ASSAULT = "vehicular assault";
+
 /** Open a file at an incident: a crime stain for FILE_MONTHS, an investigation for CASE_MONTHS. */
 export function openFile(world, { tile, culpritId, victimId = 0, cause, line = "", crime = KNOBS.FILE_CRIME, radius = KNOBS.FILE_RADIUS, victimClass = 0 }) {
   // `victimClass` (SPEC §9f): the class the burgled HOME's address attains this month, or the class at a killing's victim's home —
@@ -418,7 +422,7 @@ function exonerate(world, culprit, notices) {
 export function sentenceFor(world, f, c, opts = {}) {
   const theft = f.cause === "burglary" || f.cause === "theft";
   const thefts = (c.thefts || 0) + (theft ? 1 : 0);
-  const murder = f.cause === "killing" || f.cause === "murder";
+  const murder = f.cause === "killing" || f.cause === "murder" || f.cause === VEHICULAR_ASSAULT;
   // THE OWNER'S STEP (SPEC §9f): "any theft from the ultrawealthy gets … one step harsher punishment" — "yes harsher punishment".
   // One step up the table for a theft from an affluent address — a first theft goes to the centre, a second to the hall — and
   // murder of the affluent, already the centre, becomes the hall. The counter records what happened (thefts); the step is on the SENTENCE.
@@ -475,7 +479,11 @@ export function arrest(world, f, c, wrongful, notices, opts = {}) {
     post(world, "cut", KNOBS.SOLD_PRICE);
     receiveMeat(world, destination, "convicted", 1);
     ev.justice.sold++;
-    const because = opts.ordered ? "The collection sentence was the meat hall." : world.events.governance ? "The city’s sentencing law permits sale for this offence." : murder ? "Murder of the affluent." : thefts >= 3 ? "Third theft." : c.fixed ? "An offence after pacification." : "A second theft from the affluent.";
+    const because = opts.ordered ? "The collection sentence was the meat hall." :
+      world.events.governance ? "The city’s sentencing law permits sale for this offence." :
+      f.cause === VEHICULAR_ASSAULT ? "The affluent pedestrian’s case carried a harsher sentence." :
+      murder ? "Murder of the affluent." : thefts >= 3 ? "Third theft." :
+      c.fixed ? "An offence after pacification." : "A second theft from the affluent.";
     line = `SOLD — ${nameOf(c)} was convicted ${why} and sold at the meat hall at ${at(world, destination)}. ${because}${tail}`;
   } else {
     const months = sentence === "centre" ? KNOBS.PACIFY_MONTHS : minor ? KNOBS.TRESPASS_MONTHS : KNOBS.CELLS_MONTHS;
@@ -523,7 +531,7 @@ export function filesTick(world, cen, notices) {
     if (tick >= f.opened + caseMonths) {
       f.closed = true;
       ev.justice.cold++;
-      // A killing going cold is a headline (COLD is in TICKER_FLASH). A
+      // A killing or vehicular assault going cold is a headline. A
       // burglary going cold is the record, not the news: it printed nothing at
       // all until session 8, so a mayor watched 101 of 116 files die in silence
       // and concluded, correctly, that nothing was being done. The line does
@@ -534,11 +542,12 @@ export function filesTick(world, cen, notices) {
       // already serving its sentence, and the line has to say so. Derived from
       // the arrest record rather than flagged on the file, so it cannot go stale.
       const wrong = standingWrongful(world, f);
+      const headline = f.cause === "killing" || f.cause === VEHICULAR_ASSAULT;
       const line = wrong
-        ? (f.cause === "killing"
+        ? (headline
           ? `COLD — the file on the ${f.cause} at ${at(world, f.tile)} closed after ${caseMonths} months. ${wrong.name} was wrongly convicted for it. ${nameOf(culprit)} is still at ${at(world, culprit.home)}.`
           : `The file on the ${f.cause} at ${at(world, f.tile)} closed after ${caseMonths} months. ${wrong.name} was wrongly convicted for it and ${nameOf(culprit)} was never charged.`)
-        : (f.cause === "killing"
+        : (headline
           ? `COLD — the file on the ${f.cause} at ${at(world, f.tile)} closed without an arrest. ${nameOf(culprit)} is still at ${at(world, culprit.home)}.`
           : `The file on the ${f.cause} at ${at(world, f.tile)} closed after ${caseMonths} months. ${nameOf(culprit)} was never charged.`);
       ev.log.push({ t: tick, id: "cold", line, links: [culprit.id] });

@@ -4,6 +4,7 @@ import { absent, ROAD } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { isRiskTaker } from "./risk.js";
 import { watchTraffic } from "./traffic-stops.js";
+import { pursuitWindow, stopAtCrash } from "./pursuit-crashes.js";
 import { responseProgress, routeOpen } from "./responses.js";
 import { ageYears } from "./census.js";
 import { SPECIES_BY_ID } from "./species.js";
@@ -44,9 +45,8 @@ export function crossingInfo(w,i,fraction=0) {
     gate:level && activeRail ? gateAt(w,i,fraction*MONTH) : 0};
 }
 
-function motorPasses(w,points,watch) {
-  const occupied=new Set();
-  for (const r of w.responses) if (r.stop) occupied.add(r.stop.driverId);
+function motorPasses(w,points,watch,pursuit) {
+  const {occupied,tiles}=pursuit;
   const passes=new Map();
   function record(i,car) {
     if (!points.has(i) || w.road[i]!==ROAD.ROAD || w.wall[i] || w.flooded[i] || w.burning[i]) return;
@@ -88,6 +88,9 @@ function motorPasses(w,points,watch) {
       const car={at:(s-begin)/speed,origin,driverId:trip.driverId,from,model:freight?"lorry":"saloon"};
       if (watch && car.driverId && !w.rail[leg.i]) watch.see(trip,pos,{...car,speed});
       if (!points.has(leg.i)) continue;
+      if (tiles.has(leg.i) && !trip.drive && !leg.visit && !leg.home &&
+          Math.abs(from%w.w-leg.i%w.w)+Math.abs(Math.floor(from/w.w)-Math.floor(leg.i/w.w))===1)
+        car.speed=speed;
       if (w.rail[leg.i]) {
         // Only an ordinary through trip can run a railway gate. Private
         // drives and scheduled service vehicles keep their real itinerary.
@@ -133,6 +136,8 @@ export function crossingPlan(w) {
   if (old && old.tick===w.tick && old.edits===w.log.length && old.state===w.infrastructure &&
       old.revision===w._roadRevision && old.goods===w.goods && old.safety===w.safety && old.fleet===w.responses) return old;
   const waits={}, risks=[], crashes=[], points=new Set();
+  const pursuit=pursuitWindow(w,routeOpen);
+  for (const tile of pursuit.tiles.keys()) points.add(tile);
   const salt=w.tick^w.seedNum;
   for (const c of w.citizens) {
     if (c.dead || c.home<0 || c.onLeave || c.parkTrip || absent(w,c)) continue;
@@ -148,6 +153,8 @@ export function crossingPlan(w) {
     if (debt) waits[c.id]=debt;
     for (const entry of walk.entries||[]) {
       const {tile:i,at,jay}=entry;
+      if (pursuit.occupied.has(c.id)) continue;
+      if (pursuit.tiles.size) pursuit.walker(c,age,entry,speed);
       const rail=!!w.rail[i], busy=driverRisk(w,i);
       const roll=chance(c.id,i,salt^0x76ef);
       const risky=jay && (!marked(w,i) || !walkLight(streetTime(w)+at));
@@ -172,7 +179,7 @@ export function crossingPlan(w) {
   for (const a of arrivals) points.add(a.tile);
   const patrols=w.responses.filter(r=>r.kind==="police" && r.patrol && !r.stop && !r.offDuty && routeOpen(w,r));
   const watch=patrols.length ? watchTraffic(w,patrols,responseProgress) : null;
-  const passes=points.size || watch ? motorPasses(w,points,watch) : null;
+  const passes=points.size || watch ? motorPasses(w,points,watch,pursuit) : null;
   const drivers=new Set(), people=new Set(), locations=new Set();
   for (const {c,age,entry,at,rail=false,risky} of risks) {
     const {tile,from}=entry;
@@ -194,9 +201,10 @@ export function crossingPlan(w) {
     people.add(c.id);
   }
   const trainCrashes=railEncounters(w,arrivals,passes,drivers,locations);
+  const collisions=pursuit.match(passes,crashes,trainCrashes,locations);
   const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,
     goods:w.goods,safety:w.safety,crashes,waits,trainCrashes,fleet:w.responses,
-    sightings:watch?.choose(crashes,trainCrashes)};
+    collisions,sightings:watch?.choose(crashes,trainCrashes,collisions)};
   plans.set(w,result);
   return result;
 }
@@ -232,7 +240,7 @@ function settle(w,out,c,scene,assisted) {
 }
 
 export function crossingMonth(w) {
-  const {waits,crashes,trainCrashes,sightings}=crossingPlan(w);
+  const {waits,crashes,trainCrashes,sightings,collisions}=crossingPlan(w);
   w.safety={...w.safety,waits};
   w.incidents=crashes;
   w.trainIncidents=trainCrashes;
@@ -241,6 +249,12 @@ export function crossingMonth(w) {
   function report(kind,scene,line) {
     out.notices.push(line);
     w.events.log.push({t:w.tick,id:kind,tile:scene.tile,line,links:[scene.id],who:[scene.id]});
+  }
+  // File the charge before the ambulance, death or a household move can
+  // change the victim's address. The ordinary injury path handles care.
+  for (const r of w.responses) {
+    const hit=collisions.get(r.station);
+    if (hit && stopAtCrash(w,r,hit,out.notices) && hit.car) post(w,"clearance",-CLEARANCE_COST);
   }
   advanceAid(w,(call,c)=>{
     const hall=settle(w,out,c,call,true);
@@ -268,7 +282,8 @@ export function crossingMonth(w) {
     const heading=rail ? "LEVEL CROSSING" : fled ? "HIT AND RUN" : "ROAD ACCIDENT";
     let line=heading+" — "+name+(!call && fatal ? " was killed" : " was injured")+
       " at "+address(tile)+". ";
-    if (rail) line+="A train was passing as the pedestrian slipped past the bell.";
+    if (scene.pursuit) line+="A fleeing driver lost control during a police pursuit.";
+    else if (rail) line+="A train was passing as the pedestrian slipped past the bell.";
     else {
       line+=rash ? "A driver forced a way through traffic." :
         marked(w,tile) ? "The pedestrian crossed against the light." : "The pedestrian crossed midblock.";

@@ -1293,9 +1293,26 @@ intersection. The same events occur off camera and survive a reload.
 
 With three or more tiles left to run, a risk-taker has a 30% chance to
 flee. The patrol follows the road for up to 11 tiles. Lead, speed and
-congestion determine whether the driver can get away. A stop adds §5 to
-fines, or §20 total after a pursuit, without a criminal record. A getaway
-opens an evasion case. The squad returns to its station after the stop.
+congestion determine whether the driver can get away. A routine stop
+adds §5 to fines. Catching a driver after a pursuit usually brings §20
+without a criminal record. A getaway opens an evasion case.
+
+On a chase, the simulation compares the fleeing driver's travel time
+at each road tile with motor traffic and pedestrians already crossing
+there. Each chase has one stable roll for loss of control. At an actual
+encounter the threshold starts at 24%, with up to 11 percentage points
+for congestion and six more on a bend. A driver can hit one other party.
+Service fleets are excluded. A crash ends the chase at that tile and
+the squad stays for two months before returning. A car collision costs
+the city §25 to clear and the driver the usual §20 pursuit fine.
+
+A pedestrian hit opens a vehicular assault file at the scene. The court
+uses the murder law, including the victim's class and the city's equal
+treatment policy. The pursuing squad counts as present on the first
+investigation roll. Neither an evasion case nor a ticket is added.
+The normal ambulance and meat cart race determines the medical outcome.
+An injured survivor still has a case. This charge adds no predation or
+market stock of its own.
 
 ```
 fireCov(i)   = 1 within Chebyshev 6 of ANY TILE of a fire station — a 3×3 covers a 15×15 square centred on itself

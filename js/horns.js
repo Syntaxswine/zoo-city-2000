@@ -8,6 +8,33 @@ export function siren(pan=0,chase=false) {
   return play?.(pan,chase ? 3 : 2) ?? false;
 }
 
+export function collision(pan=0) {
+  return play?.(pan,4) ?? false;
+}
+
+// A dull chassis blow followed by a buckling panel and a loose hubcap.
+// Use a local noise sequence so playback never advances the city's RNG.
+function collisionBuffer(context) {
+  const rate=24000, buffer=context.createBuffer(1,rate*.8,rate);
+  const samples=buffer.getChannelData(0), tau=Math.PI*2;
+  let state=7243, low=0, mid=0;
+  for (let i=0;i<samples.length;i++) {
+    state=(Math.imul(state,1664525)+1013904223)>>>0;
+    const t=i/rate, noise=state/2147483648-1;
+    low+=(noise-low)*.06;
+    mid+=(noise-mid)*.37;
+    const thud=(.09*Math.sin(tau*t*(97-85*t))+.32*low)*Math.exp(-t*19);
+    const crunch=(mid-low)*(.13+.045*Math.cos(224*t))*Math.exp(-t*9);
+    let rattle=0;
+    for (const delay of [.083,.24,.36]) {
+      const u=t-delay;
+      if (u>0) rattle+=(.018*Math.sin(7205*u)+.011*Math.sin(12530*u)+.05*noise)*Math.exp(-u*27);
+    }
+    samples[i]=(thud+crunch+rattle)*Math.min(1,t*900);
+  }
+  return buffer;
+}
+
 // A hand-switched motor siren. The slotted rotor coasts as the officer
 // releases the switch. Another quick squeeze sustains a pursuit call.
 function patrolBuffer(context,chase) {
@@ -66,7 +93,7 @@ export function setupHorns(app) {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
   let available = typeof Context === "function";
   let enabled = app.prefs.get().horns !== false;
-  let context, current, next = 0, count = 0;
+  let context, current, next = 0, nextImpact = 0, count = 0;
   const clips = [];
 
   // No context or queued sounds before a real gesture. A suspended context
@@ -91,7 +118,7 @@ export function setupHorns(app) {
     quiet();
     context?.close().catch(() => {});
     context = null;
-    next = 0;
+    next = nextImpact = 0;
   }
 
   if (available) {
@@ -102,14 +129,16 @@ export function setupHorns(app) {
   }
 
   play = (pan,alert=0) => {
-    if (!enabled || context?.state !== "running" || context.currentTime < next ||
+    const impact=alert===4;
+    if (!enabled || context?.state !== "running" || context.currentTime < (impact ? nextImpact : next) ||
         document.hidden || !app.entered || app.paused || app.ui.modalOpen()) return false;
     try {
       // One cooldown for the entire visible street, independent of game speed.
       // A busy junction drops extra requests instead of playing them later.
       const variant = alert || (count % 3 === 1 ? 1 : 0);
       const source = context.createBufferSource();
-      source.buffer = clips[variant] ??= alert ? patrolBuffer(context,alert===3) : hornBuffer(context, variant);
+      source.buffer = clips[variant] ??= impact ? collisionBuffer(context) :
+        alert ? patrolBuffer(context,alert===3) : hornBuffer(context, variant);
       source.playbackRate.value = [1, .98, .89, 1.06, .93][count % 5];
       const level = context.createGain();
       source.connect(level);
@@ -125,6 +154,10 @@ export function setupHorns(app) {
         level.disconnect();
         panner?.disconnect();
       };
+      if (impact) {
+        quiet();
+        nextImpact=context.currentTime+.9;
+      }
       source.start();
       current = { source, level };
       next = context.currentTime + [3.8, 6.2, 4.6, 5.3][count++ % 4];

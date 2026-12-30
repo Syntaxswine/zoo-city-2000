@@ -140,10 +140,16 @@ export function watchTraffic(w,patrols,progress) {
       events.push({station:r.station,at,speed,lead,path:pursuit,target:path[end],stop});
     }
   }
-  function choose(crashes,trainCrashes) {
+  function choose(crashes,trainCrashes,collisions=new Map()) {
     const picked=new Map(), drivers=new Set(), origins=new Set(), scenes=new Set();
     for (const r of w.responses) if (r.stop) {
       drivers.add(r.stop.driverId); origins.add(r.stop.origin); scenes.add(r.target);
+      if (r.stop.impact?.id) drivers.add(r.stop.impact.id);
+    }
+    for (const hit of collisions.values()) {
+      if (hit.id) drivers.add(hit.id);
+      if (hit.car) origins.add(hit.car.origin);
+      scenes.add(hit.tile);
     }
     for (const c of [...crashes,...trainCrashes]) {
       if (c.id) drivers.add(c.id);
@@ -167,7 +173,7 @@ export function watchTraffic(w,patrols,progress) {
 // inspector positions and the renderer. The squad brakes a car length
 // behind the offender. Both are stationary while the officer writes.
 export function stopProgress(r,fraction) {
-  const s=r.stop, parked=s.phase==="ticket" || s.phase==="escape";
+  const s=r.stop, parked=s.phase==="ticket" || s.phase==="escape" || s.phase==="crash";
   const u=parked ? 1 : clamp((s.elapsed+fraction)/s.duration);
   const p=s.slipped ? u : u*(2-u);
   const driver=s.cross+s.head+(s.end-s.cross-s.head)*p;
@@ -180,7 +186,7 @@ export function stopProgress(r,fraction) {
 export function chaseOpen(w,r) {
   const s=r.stop;
   if (!s) return true;
-  if (!inCar(w,s.driverId)) return false;
+  if (s.phase!=="crash" && !inCar(w,s.driverId)) return false;
   for (let j=s.cross;j<=s.end;j++) if (!clear(w,s.path[j]) ||
     (j>s.cross && !crossable(w,s.path[j-1],s.path[j]))) return false;
   return true;
@@ -197,9 +203,11 @@ export function takeStop(w,r,e,notices) {
 export function advanceStop(w,r,notices) {
   const s=r.stop;
   if (!chaseOpen(w,r)) return false;
+  // crossingMonth has just committed this wreck on the same tick.
+  if (s.impact?.tick===w.tick) return true;
   s.elapsed++;
-  if (s.phase==="ticket" || s.phase==="escape") {
-    if (s.elapsed>=(s.phase==="ticket"?3:1)) {
+  if (s.phase==="ticket" || s.phase==="escape" || s.phase==="crash") {
+    if (s.elapsed>=(s.phase==="ticket"?3:s.phase==="crash"?2:1)) {
       r.phase="return";
       r.offDuty=true;
       delete r.stop;

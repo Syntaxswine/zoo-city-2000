@@ -192,7 +192,7 @@ export function createTitle(app) {
     setting("optMist", "City mist", "Let fog drift over distant rooftops. Map layers always stay clear.",
       app.prefs.get().mist !== false, (on) => { app.prefs.set({ mist:on }); app.renderer.setMist(on); });
     const sound = setting("optHorns", "Traffic horns & sirens",
-      horns.available ? "Hear occasional car horns and police sirens on visible streets." : "Traffic sounds are unavailable in this browser.",
+      horns.available ? "Hear car horns, police sirens and vehicle collisions on visible streets." : "Traffic sounds are unavailable in this browser.",
       horns.enabled, horns.setEnabled);
     sound.disabled = !horns.available;
     const disasters = setting("optNoDisasters", "No disasters",

@@ -138,7 +138,8 @@ export function createStreetLife(world, crossing = () => false) {
   const departed = new Map();
   // A driver under observation is drawn once by the shared patrol clock.
   // Free their ambient slot so an invisible duplicate cannot block traffic.
-  const detained=new Set();
+  const detained=new Set(), wreckOrigins=new Set();
+  const atScene=run=>run && (detained.has(run.driverId) || wreckOrigins.has(run.origin));
   const passing = new Set(), delivered = new Set();
   let refill = 0, elapsed = 0, requests, signalTime=0;
   let clocked=false, clearance;
@@ -268,7 +269,7 @@ export function createStreetLife(world, crossing = () => false) {
       if (active.has(source.i) || source.stranded) continue;
       const run = plan(source, busy, delivered.has(source.i));
       if (!run) { source.stranded = true; continue; }
-      if (detained.has(run.driverId)) continue;
+      if (atScene(run)) continue;
       if ((returning.size || merging.size) &&
           run.route.some(p => merging.has(p.i) || ((p.inner || p.flow?.inner) && returning.has(p.i)))) continue;
       const incoming = direction(run.route.at(-1).i, run.gate);
@@ -494,6 +495,10 @@ export function createStreetLife(world, crossing = () => false) {
   function giveWay(car) {
     const a=car.pose;
     for (const b of priority) {
+      if (b.wreck && !world.rail[car.road.i]) {
+        const x=b.tx-a.tx,y=b.ty-a.ty, distance=x*a.cos+y*a.sin;
+        if (distance>.1 && distance<1.15 && Math.abs(y*a.cos-x*a.sin)<.47) return true;
+      }
       if (b.stop && (b.stop.phase==="ticket" || b.stop.phase==="pulling")) {
         const x=b.tx-a.tx,y=b.ty-a.ty, distance=x*a.cos+y*a.sin;
         if (distance>.45 && distance<1.16 && Math.abs(y*a.cos-x*a.sin)<.29 &&
@@ -667,9 +672,19 @@ export function createStreetLife(world, crossing = () => false) {
   function update(dt,responders=[],at) {
     priority=responders;
     detained.clear();
-    for (const b of responders) if (b.offender) detained.add(b.stop.driverId);
-    if (detained.size && cars.some(c=>detained.has(c.run?.driverId)))
-      cars=cars.filter(c=>!detained.has(c.run?.driverId));
+    wreckOrigins.clear();
+    for (const b of responders) {
+      if (b.offender) detained.add(b.stop.driverId);
+      if (b.other) {
+        // An anonymous lorry still owns its depot slot. Never suppress
+        // unrelated trips just because they have no assigned driver.
+        wreckOrigins.add(b.other.origin);
+        const id=b.other.driverId || b.other.id;
+        if (id) detained.add(id);
+      }
+    }
+    if ((detained.size || wreckOrigins.size) && cars.some(c=>atScene(c.run)))
+      cars=cars.filter(c=>!atScene(c.run));
     clocked=Number.isFinite(at);
     clearance=null;
     frameStart = elapsed;

@@ -69,7 +69,7 @@ import { canPaint, paintArchitecture } from "./art/paint.js";
 import { drawMist } from "./art/atmosphere.js";
 import { weatherRoad } from "./art/asphalt.js";
 import { hornSprite } from "./art/horns.js";
-import { honk, siren } from "./horns.js";
+import { honk, siren, collision } from "./horns.js";
 import { createRailLife, ELEVATED_ORDER } from "./rail-life.js";
 import { elevatedAnchor, platformTiles, elevatedAxis, groundApproach, upperMask, rampMask, railMaskAt } from "./sim/elevated.js";
 import { railPaving } from "./art/rail-paving.js";
@@ -1581,18 +1581,27 @@ export function createRenderer(canvas, initialWorld, art) {
     return list;
   }
 
-  const sounded=new WeakSet();
+  const sounded=new WeakSet(), struck=new WeakSet();
   function drawSignals(base, streetVisible) {
     const {z}=base;
     if (streetVisible && !reducedMotion?.matches) {
       for (const v of emergency) {
-        if (!v.lights || v.offender || v.age>.22 || sounded.has(v.r) ||
-            (v.stop.phase!=="pulling" && v.stop.phase!=="chase")) continue;
-        sounded.add(v.r);
+        const crash=v.offender && v.carHit && v.wreck && v.impactTime<=.22;
+        if (crash) {
+          // The original driver path is shared across preview and tick.
+          if (struck.has(v.stop.path)) continue;
+          struck.add(v.stop.path);
+        } else {
+          if (!v.lights || v.offender || v.age>.22 || sounded.has(v.r) ||
+              (v.stop.phase!=="pulling" && v.stop.phase!=="chase")) continue;
+          sounded.add(v.r);
+        }
         const [sx,sy]=toScreen(...viewTile(world,v.tx,v.ty,view.turns));
         const x=base.tx+sx*z, y=base.ty+(sy+HALF_H)*z;
-        if (x>=0 && x<canvas.width && y>=0 && y<canvas.height)
-          siren(2*x/canvas.width-1,v.stop.fled);
+        if (x>=0 && x<canvas.width && y>=0 && y<canvas.height) {
+          if (crash) collision(2*x/canvas.width-1);
+          else siren(2*x/canvas.width-1,v.stop.fled);
+        }
       }
       street.signals(({ tx, ty, cos, sin }, lift, progress, onset) => {
         const [sx, sy] = toScreen(tx, ty);
