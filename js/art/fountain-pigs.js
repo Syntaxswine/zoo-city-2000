@@ -1,9 +1,9 @@
 // The keys are pool levels, counted from the lowest pool (0). A level
-// has at most one plinth. Coordinates share the spring's unrotated plan.
+// has at most one pig. Coordinates share the spring's unrotated plan.
 export const FOUNTAIN_PIGS=Object.freeze({
-  4:{x:-21,y:-19,yaw:33,scale:1.25,lift:5.6,tilt:-.04},
-  2:{x: 37,y:  6,yaw:158,scale:.84,lift:3.7,tilt:.07},
-  1:{x: 12,y: 36,yaw:68,scale:.76,lift:3.2,tilt:-.23}
+  4:{x:-21,y:-19,yaw:33,scale:1.25,tilt:-.04},
+  2:{x: 37,y:  6,yaw:158,scale:.84,tilt:.07},
+  1:{x: 12,y: 36,yaw:68,scale:.76,tilt:-.23}
 });
 
 const {sin,cos,max,min,PI,floor,ceil,sqrt,abs}=Math;
@@ -73,7 +73,7 @@ function pigMesh(tilt){
     // The rounded ham tapers into a forward knee and a narrow rear hock.
     // Offset the far feet slightly to open up the stance in profile.
     for(const hind of [false,true]){
-      const stride=side*(hind?-.95:.64);
+      const {stride,foot,lateral}=stance(side,hind);
       const section=hind?[
         [15.8,-9,3.28,.4,.28],[13.5,-9.28,3,3.65,2.46],[10,-9.31,3.42,4.13,2.72],
         [7.6,-9.2,3.47,3.31,2.32],[6,-8.69,3.53,2.32,1.81],[4.21,-10.2,3.55,1.49,1.26],
@@ -87,9 +87,8 @@ function pigMesh(tilt){
         x+l*cos(t)+stride*max(0,1-z/8),side*y+m*sin(t),z
       ])));
       for(const split of [-1,1]){
-        const foot=(hind?-10.03:7.93)+stride;
         surface([[1.55,.06,.63,.41],[1.08,.22,.98,.56],[.22,.61,1.29,.61],[0,.61,1.28,.6]]
-          .map(([z,x,l,m])=>ring(t=>[foot+x+l*cos(t),side*3.58+split*.53+m*sin(t),z])),"hoof");
+          .map(([z,x,l,m])=>ring(t=>[foot+x+l*cos(t),lateral+split*.53+m*sin(t),z])),"hoof");
       }
     }
     // Folded ears with a rolled leading edge and a shadow in each fold.
@@ -115,29 +114,21 @@ function pigMesh(tilt){
   return faces;
 }
 
-// An octagonal footing and two fine courses under the coping. Keep
-// the edges crisp so the cast has a clear contact surface in each view.
-export function plinthOutline({x,y,scale,yaw}) {
-  const a=cos(yaw*PI/180),b=sin(yaw*PI/180);
-  return Array.from({length:8},(_,j)=>{
-    const u=16.6*scale*cos((j+.5)*PI/4),v=10.7*scale*sin((j+.5)*PI/4);
-    return [x+a*u-b*v,y+b*u+a*v];
-  });
+// The water cuts through the lower part of each cloven hoof. The same
+// stance locates the little ripples where the bronze breaks the surface.
+const waterline=.68;
+function stance(side,hind){
+  const stride=side*(hind?-.95:.64);
+  return {stride,foot:(hind?-10.03:7.93)+stride,lateral:side*3.58};
 }
-const octagon=plinthOutline({x:0,y:0,scale:1,yaw:0});
-function plinth(faces,height) {
-  const courses=[[-height-.3,1],[-height+.7,1],[-height+1,.94],[-1.35,.94],
-    [-1,1],[-.41,1],[0,.96]];
-  const rim=(j,[z,s])=>[octagon[j%8][0]*s,octagon[j%8][1]*s,z];
-  for(let j=0;j<8;j++){
-    const end=courses.at(-1);
-    faces.push([[0,0,0],rim(j,end),rim(j+1,end),"top",true]);
-    for(let k=1;k<courses.length;k++){
-      const a=rim(j,courses[k-1]),b=rim(j+1,courses[k-1]),c=rim(j,courses[k]),d=rim(j+1,courses[k]);
-      const material=k===2||k===4?"gold":"stone";
-      faces.push([a,b,c,material,true],[b,d,c,material,true]);
-    }
+export function hoofprints({x,y,yaw,scale}){
+  const a=cos(yaw*PI/180),b=sin(yaw*PI/180),feet=[];
+  for(const side of [-1,1])for(const hind of [false,true]){
+    const {foot,lateral}=stance(side,hind);
+    const u=foot+.43;
+    feet.push([x+scale*(a*u-b*lateral),y+scale*(b*u+a*lateral)]);
   }
+  return feet;
 }
 
 const saturate=x=>max(0,min(1,x));
@@ -166,14 +157,6 @@ function shade(material,x,y,z,nx,ny,nz){
   nx*=k;ny*=k;nz*=k;
   const diffuse=saturate(-.52*nx+.36*ny+.78*nz);
   const lit=saturate(.48*nx+.52*ny-.74*nz);
-  if(material==="top"){
-    const side=y>0?1:-1,foot=x<0?-9.42-side*.95:8.54+side*.64;
-    const contact=1-((x-foot)/3)**2-((abs(y)-3.58)/1.85)**2;
-    const shadow=saturate(max(contact,1.09-(x/15)**2-((y+.8)/7)**2)+.24*fleck(x,y,z));
-    return [mix(0xb29d7b,0x30251b,shadow),mix(0xe7aa59,0x392019,shadow)];
-  }
-  if(material==="gold")return [mix(0x6f4624,0xffdb81,diffuse),0xffbc58];
-  if(material==="stone")return [mix(0x494237,0xe7d5ac,diffuse),mix(0x34241e,0xe1a455,lit)];
   if(material==="eye")return [0x211911,0x1e1510];
 
   // Patina gathers under the belly, around the feet and in hollows.
@@ -216,36 +199,33 @@ function build(p,beds){
   const {ox,oy,s,w,turn,project}=p;
   const depths=new Float32Array(p.pixels.length).fill(-Infinity);
   const visible=new Map();
-  const lights=[];
-  for(const [level,{x,y,yaw,scale,lift,tilt}] of Object.entries(FOUNTAIN_PIGS)){
+  const lights=[],ripples=[];
+  for(const [level,cast] of Object.entries(FOUNTAIN_PIGS)){
+    const {x,y,yaw,scale,tilt}=cast;
     const [cx,cy]=project((y+x)/64,(y-x)/64);
     const h=beds[level][0], angle=yaw*PI/180+turn*PI/2;
     const a=cos(angle),b=sin(angle);
-    lights.push([cx,cy-h,18*scale]);
+    lights.push([cx,cy-h,scale,a,b]);
+    for(const [u,v] of hoofprints(cast)){
+      const [px,py]=project((v+u)/64,(v-u)/64);
+      if(!hidden(beds,px,py-h,2*py))ripples.push([px,py-h,scale]);
+    }
     const faces=pigMesh(tilt);
-    plinth(faces,lift/scale);
     const projected=new Map();
     function screen(vertex) {
       if(projected.has(vertex))return projected.get(vertex);
-      const [u,v,z,nx=0,ny=0,nz=0]=vertex;
+      const [u,v,z,nx,ny,nz]=vertex;
       const X=cx+scale*(a*u-b*v),D=2*cy+scale*(b*u+a*v);
-      const Y=D*.5-h-lift-scale*z;
+      const Y=D*.5-h-scale*(z-waterline);
       const q=[(X+ox)*s,(Y+oy)*s,D,u,v,z,a*nx-b*ny,b*nx+a*ny,nz];
       projected.set(vertex,q);
       return q;
     }
-    for(const [A,B,C,material,flat] of faces){
+    for(const [A,B,C,material] of faces){
       const l=screen(A),m=screen(B),n=screen(C);
       const dx=m[0]-l[0],dy=m[1]-l[1],ex=n[0]-l[0],ey=n[1]-l[1];
       const det=dx*ey-dy*ex;
       if(abs(det)<1e-7)continue;
-      let nx,ny,nz;
-      if(flat){
-        const u=B[0]-A[0],v=B[1]-A[1],z=B[2]-A[2];
-        const r=C[0]-A[0],t=C[1]-A[1],f=C[2]-A[2];
-        const i=v*f-z*t,j=z*r-u*f;
-        nx=a*i-b*j;ny=b*i+a*j;nz=u*t-v*r;
-      }
       const left=ceil(min(l[0],m[0],n[0])-.5),right=floor(max(l[0],m[0],n[0])-.5);
       const start=ceil(min(l[1],m[1],n[1])-.5),end=floor(max(l[1],m[1],n[1])-.5);
       for(let j=start;j<=end;j++)for(let i=left;i<=right;i++){
@@ -257,8 +237,7 @@ function build(p,beds){
         if(depth<=depths[idx])continue;
         if(depths[idx]===-Infinity&&hidden(beds,(i+.5)/s-ox,(j+.5)/s-oy,depth))continue;
         depths[idx]=depth;
-        if(!flat){nx=at(6);ny=at(7);nz=at(8);}
-        visible.set(idx,shade(material,at(3),at(4),at(5),nx,ny,nz));
+        visible.set(idx,shade(material,at(3),at(4),at(5),at(6),at(7),at(8)));
       }
     }
   }
@@ -270,14 +249,26 @@ function build(p,beds){
     mask[idx>>3]|=1<<(idx&7);
     samples[offset++]=idx;samples[offset++]=day;samples[offset++]=night;
   }
-  return {samples,mask,lights};
+  return {samples,mask,lights,ripples};
 }
 
 export function drawFountainPigs(p,beds) {
   const key=p.turn+":"+p.s;
   if(!casts.has(key))casts.set(key,build(p,beds));
-  const {samples,mask,lights}=casts.get(key);
-  for(const [x,y,r] of lights)p.light(x,y,r,.68,0xffb752,.54);
+  const {samples,mask,lights,ripples}=casts.get(key);
+  const shadow=p.tone(0x122f2c,0x071520),glint=p.tone(0xe2fffa,0xffe19d);
+  for(const [x,y,s,a,b] of lights){
+    p.light(x,y,18*s,.48,0xffb752,.54);
+    // Soft shadow follows the belly. Keep the rippled pool visible through it.
+    for(let u=-8;u<=8;u+=4)p.oval(x+a*u*s,y+b*u*s*.5,6.4*s,3.2*s,shadow,.105);
+  }
+  for(const [x,y,s] of ripples){
+    p.oval(x,y,2.65*s,1.32*s,shadow,.25);
+    p.oval(x,y,1.65*s,.83*s,shadow,.46);
+    const arc=t=>[x+2.24*s*cos(t),y+1.12*s*sin(t)];
+    p.stroke([.24,.69,1.21,1.69,2.18].map(arc),.38*s,glint,.79);
+    p.stroke([2.72,3.24,3.71].map(arc),.32*s,glint,.62);
+  }
   for(let i=0;i<samples.length;i+=3)p.pixels[samples[i]]=p.tone(samples[i+1],samples[i+2]);
   return (x,y)=>{
     const idx=floor((x+p.ox)*p.s)+floor((y+p.oy)*p.s)*p.w;
