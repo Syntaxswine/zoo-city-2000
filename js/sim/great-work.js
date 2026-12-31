@@ -1,4 +1,4 @@
-// Construction is a last resort after ordinary hiring. Real employees
+// Free Play hires after other employers. Charter crews get first choice of unemployed residents. Real employees
 // occupy the site and commute there. One paid worker-month lays one unit.
 // The civic anchor is the only address, even after a city expansion.
 import { civicTiles } from "./world.js";
@@ -106,8 +106,8 @@ export function greatWorkInfo(w) {
     monthly:wages+supplies+protection,materialCap:STORAGE,mood:stage.mood,cap:stage.cap,status,reason};
 }
 
-// Keep active crew when they still qualify. New applicants come from
-// homes the ordinary job search did not place. Bound route searches and
+// Keep active crew when they still qualify. New applicants must be
+// unemployed and housed. Bound route searches and
 // rotate the starting point, so a distant housing estate cannot starve
 // out a neighbourhood beside the site. Reuse the route among siblings.
 function crewFor(w,p,limit) {
@@ -157,7 +157,7 @@ function credit(w,p,c) {
   row.last=w.tick;
 }
 
-// Run once after ordinary hiring. A worker is paid only for real work.
+// Run once per month. A worker is paid only for real work.
 // The last worker on each section is named in the opening announcement.
 export function greatWorkMonth(w) {
   const p=w.greatWork, notices=[];

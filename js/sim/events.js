@@ -422,6 +422,7 @@ const NEWS_EXTRA = Object.freeze([
   ["identified", "IDENTIFIED", "good", true, "crime"],
   ["mansion", "MANSION", "good", true], ["estate", "THE ESTATE", "good", true], // wealth and class (SPEC §9f)
   ["greatWork", "GREAT WORK", "good", true],
+  ["charter", "CITY CHARTER", "good", true], ["victory", "CAMPAIGN WON", "good", true],
   ["emptyHooks", "EMPTY HOOKS", "bad", true], ["market", "THE MARKET", "good", false], ["street", "THE STREET", "bad", true, "crime"],
   ["bought", "BOUGHT", "bad", false], ["pen", "THE PEN", "bad", false], ["trespass", "TRESPASS", "bad", false, "crime"],
   ["cold-file", "The file", "bad", false, "crime"],
@@ -442,7 +443,7 @@ const prefixRx = (rows) => (rows.length ? new RegExp(`^(?:${rows.map((r) => esc(
 export const TICKER_BAD = prefixRx(NEWS_ALL.filter((r) => r[2] === "bad"));
 export const TICKER_GOOD = prefixRx(NEWS_ALL.filter((r) => r[2] === "good"));
 const FLASH_PREFIX = prefixRx(NEWS_ALL.filter((r) => r[3]));
-export const TICKER_FLASH = new RegExp(`${FLASH_PREFIX.source}|^OBITUARY 100 —|^CHAPTER [1-5] —`);
+export const TICKER_FLASH = new RegExp(`${FLASH_PREFIX.source}|^OBITUARY 100 —|^CHAPTER [1-7] —`);
 /** The police blotter: the lines the reader keeps in their own section (SPEC §11b), and their leads in roster order. */
 export const TICKER_CRIME = prefixRx(NEWS_ALL.filter((r) => r[4] === "crime"));
 export const CRIME_LEADS = Object.freeze(NEWS_ALL.filter((r) => r[4] === "crime").map((r) => r[1]));

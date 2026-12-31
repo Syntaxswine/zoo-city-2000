@@ -64,7 +64,7 @@ assert.match(tool.title,/§2,500/);
 assert.equal(q(".work-notice").hidden,true);
 w.flags.campaign={chapter:3};
 app.palette.refresh();
-assert.match(tool.title,/Chapter 5/);
+assert.match(tool.title,/Chapter 6/);
 key();
 assert.notEqual(app.input.tool,"greatWork");
 delete w.flags.campaign;

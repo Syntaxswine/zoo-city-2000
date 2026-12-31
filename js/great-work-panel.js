@@ -171,7 +171,8 @@ export function greatWorkPanel(app, el, personLink, changed) {
     warning.textContent = ({
       access:"Clear site damage or flooding and reconnect a road to its edge.",
       funds:"The treasury cannot cover the next shift. Restore funds to resume.",
-      workers:"Hiring after other employers. Connect homes to the site so job seekers can commute.",
+      workers:w.flags.campaign ? "Hiring unemployed residents for two-year terms. Connect homes to the site by road or rail." :
+        "Hiring after other employers. Connect homes to the site so job seekers can commute.",
       paused:"Progress is safe. Completed sections stay open. Protection costs §1 a month.",
     })[info.status] || info.reason;
     funding.hidden = facts.hidden = shipping.hidden = expenses.hidden = pace.hidden = complete;

@@ -1,59 +1,55 @@
 # The river city campaign
 
-New games default to Free Play. The new-city form offers two radio options:
-Free Play (all tools, no chapter or food requirements) and Campaign;
-existing saves without campaign state remain unrestricted sandbox cities.
-The campaign introduces a citywide dump and street collection rounds in
-Chapter 4. Both services are available from the start in Free Play.
+Choose **Campaign** when founding a city. Open **Reports → Overview → City
+Charter** to see the current targets, what still needs work and which tools
+open next. Select any chapter to preview it or revisit its date. A special
+edition of *The Zoo City Gazette* marks each new chapter. Free Play remains
+the default and offers the full toolbox immediately.
 
 ## Chapters
 
-Targets are each chapter's finish line. Meet the target with enough working
-farm capacity for the chapter's **target** population (four farms carry the
-first hundred) for three consecutive months. A failed month resets the streak,
-never an earned unlock. Only one chapter advances per month. Farming
-improvements apply automatically to every existing farm. Food assistance
-(Governance) feeds mouths but never passes a chapter: a settlement is judged
-on what its fields grow.
+Meet all the goals together at month end. A missed month resets the current
+streak. You keep your completed chapters, grants, deliveries and awards.
+Chapters I–V take three consecutive months each. Chapter VI takes six.
+The harvest must cover the **target** population in every chapter with a
+population goal. New births above the target won't spoil a qualifying harvest.
 
-*Why the target and not the head-count (hostile review, 2026-09-13):* arrivals
-stop exactly at the food line, so with four farms the old "food ≥ population"
-gate held only while the town sat at precisely 100 villagers, and any birth
-reset the streak — 22 and 38 months on two seeds against 10 with a fifth farm.
+| Chapter | Residents | Food per farm | Additional goals | Grant on completion |
+| --- | ---: | ---: | --- | ---: |
+| I · The River Settlement | 100 | 25 | House 90% of residents. Supply all developed tiles with water and power. | §2,500 |
+| II · Company Town | 350 | 50 | Employ 12 shop workers and 20 factory workers. | §3,500 |
+| III · The Growing City | 650 | 100 | Open a doctor’s office and a library. Give two stops on one rail line street or footpath access. | §3,000 |
+| IV · The Industrial Age | 950 | 150 | Haul 40 goods by truck, including exports, from Chapter IV onward. Meet demand at 60% of shops. | §3,500 |
+| V · The Sanitation Crisis | 1,200 | 200 | Connect a dump, collect from 90% of residents and reduce the backlog to at most 25% of the population. | §2,500 |
+| VI · The Metropolis | 1,500 | 400 | House 90%, supply water and power in full, collect from 85%, keep cash at or above zero and lay the foundation of the Great Work. | §1,200 |
+| VII · The Great Work | — | 400 | Finish the monument. | Campaign victory |
 
-| Chapter | Population goal | Newly available tools | Villagers per farm |
-| --- | ---: | --- | ---: |
-| The River Settlement | 100 | Roads, trees, walls, Use zoning, Low residential, Light meat markets, farms, fire stations | 25 |
-| The Town | 400 | Police (with Interview and Collect), cemeteries, the Governor’s Mansion and Governance, Low commercial and industrial | 50 |
-| The City | 800 | Doctors’ offices, libraries, galleries, small and large parks, zoos, pacification centres, High R/C/I | 100 |
-| The Sanitation Crisis | 1,200 plus sanitation goals | Hospitals, the city dump and garbage depots | 200 |
-| The Metropolis | Open-ended | Rail and stations, cameras, the University, the Amphitheater, Heavy meat markets | 400 |
+Each of the first six chapters also offers a **§500 civic award**, paid once
+during that chapter. In order, run five farms, make a van delivery, carry a
+rail commuter, export by rail, operate a hospital and reach 75% approval.
+Skipping an award never blocks promotion. Tooltips and the Charter show where
+each tool opens. The heavy zoning options arrive in III, the warehouse and
+commercial rail yard in IV, garbage services in V, and nuclear power in VI.
 
-Inspection, demolition, saving, undo, taxes and game controls remain available.
-Locked tools explain their chapter on hover, on click and on keyboard
-selection. Both operation preview and application enforce the same gates.
+## The final stone
 
-**The targets were 100 → 500 → 1,500 → 3,000 until 2026-09-14.** The hostile
-review of 2026-09-13 found the 1,500 unreachable: six scripted 40-year runs at
-the demand-neutral tax rate peaked at 892–934 villagers, because §12 per animal
-of upkeep outruns Low-density residential tax around 600–900 animals and the
-town enters receivership in years 6–10. The owner: *"lets lower the target …
-that suggests implicitly that the later targets also need to be lowered"* —
-100 → 400 → 800 → 1,200. Measured before the change with two players on the
-same 64×64 maps, neutral taxes, disasters on:
+In Chapter VI, reserve a **13×13** plot by a road under **Culture → The Great
+Work**. Keep labour, funding and materials coming. Unemployed residents who
+can reach the site can sign on for two years before regular hiring. Shops
+have priority on supplies. Nearby producers can send handcarts up to 20
+steps, or delivery depots and warehouses can bring materials from farther
+away. Pause the project for §1 a month to protect progress.
 
-| rig | Chapter 3 (400) | Chapter 4 (800) | 1,200 reached |
-| --- | ---: | ---: | ---: |
-| a weak Low-density player, seed 7 | 2.8 y | 16.3 y | never (plateau ≈ 810) |
-| the same, seed zoo | 1.9 y | 4.9 y | never (≈ 805) |
-| the same, seed 3 | 1.8 y | never (receivership from year 5) | never |
-| the project's calibrated free-play mayor (High from day one, locks bypassed), seed 7 | 3.0 y | 4.3 y | 9.0 y |
-| the same, seed zoo | 3.8 y | 4.8 y | 6.1 y |
+The Charter records six openings, from the Western Steps to the crown.
+At full strength 30 workers take a century. Raising the monthly limit from
+§46 to §136 allows 90 workers, who can finish in 33 years and four months
+under ideal conditions. Interruptions extend both estimates.
 
-So 400 and 800 are a middling mayor's chapters, and 1,200 is the stretch a good
-economy reaches in six to nine years. The economy itself is unchanged: a
-Low-density town still runs a deficit past a few hundred animals, and the
-Metropolis is earned by fixing that, not by waiting.
+**The last stone wins immediately**, even if the city has yet to hold all
+six Metropolis months. The Gazette records the dedication and the game
+attempts an autosave. Choose **Keep building** to return to the same city.
+Reopen the edition from Chapter VII whenever you like. Removing the monument
+later leaves the win on record.
 
 ## Farms and food
 
@@ -68,8 +64,9 @@ placement ghost checks clear ground and road access for the whole footprint.
 Output requires the existing whole-footprint road-access rule and no flooded,
 burning or rubble footprint tile. Losing all nearby roads or flooding stops
 production. Output has no staffing gate, consistent with existing public
-services. Four farms support 100 villagers; eight support 400 after Chapter 2
-unlocks, and the same eight carry 800 once Chapter 3 doubles the yield. Farm workers participate in the normal employment and tax systems.
+services. Four farms support 100 villagers at first. Seven support 350
+in Chapter II, 700 in III and 1,050 in IV. Farm workers earn wages and pay
+taxes. Campaign farms leave room for shops in the commercial demand calculation.
 
 Campaign births and new arrivals require remaining food capacity. The final
 arriving household can be smaller to fill the remaining food places. Existing
@@ -80,10 +77,8 @@ assistance adds one place per poor resident to the mouths fed (arrivals,
 births, the mood penalty) and is shown on the status line as "+N on aid"; it
 does not count toward a chapter.
 
-Four farms employ 48 villagers and feed 100: in Chapter 1 the rest are jobless,
-and the news fills with "MOVED AWAY — no work" lines until the Town opens shops
-and workshops. That is the chapter's tension, not a fault, but the guide says
-so here because the review's players were surprised by it.
+Four farms offer 48 jobs and feed 100 villagers. A fifth farm earns the
+first civic award and provides extra jobs while you wait for Company Town.
 
 ## Cemeteries
 
@@ -107,12 +102,11 @@ operating facility count and remains visible while the overlay is selected.
 
 ## Doctors and hospitals
 
-Doctors’ offices unlock when Chapter 2 completes: sustain 400 fed villagers
-for three months. Hospitals unlock at the beginning of Chapter 4.
+Doctors’ offices open in Chapter III and hospitals in Chapter IV.
 
 | Facility | Footprint | Build | Annual upkeep | Jobs | Coverage |
 | --- | --- | ---: | ---: | ---: | --- |
-| Doctor’s office | 2×2 | §600 | §180 | 4 | Seven tiles from the footprint |
+| Doctor’s office | 2×2 | §600 | §180 | 4 | Fourteen tiles from the footprint |
 | Hospital | 3×3 | §4,000 | §1,200 | 16 | Nearest half of the map’s tiles, exactly like a university |
 
 Both require adjacent roads for placement, and road access and a dry,
@@ -153,7 +147,7 @@ The loss persists during closures. The red preview shows the affected area.
 **Connect the neighborhoods.** Each dry, undamaged depot uses the road gate
 closest to an operating dump. The gold line previews the connection. A haul
 to the dump can be any length. A truck collects from homes with a road door
-within 16 road steps of its depot. Bridges and road tunnels count. Closing
+within 32 road steps of its depot. Bridges and road tunnels count. Closing
 a link can interrupt a route. Inspect any depot for its status and stops.
 
 Teal highlights pickup coverage. Amber marks missed homes. Addresses with
@@ -162,7 +156,7 @@ overflow. Each collected resident counts once. A fully served home emits half
 its usual mess. Partial service earns a proportional reduction. The monthly
 service calculation runs independently of the animation, game speed and view.
 
-**Clear the backlog.** Chapter 4 gives six full months of grace. Each resident
+**Clear the backlog.** Chapter V gives six full months of grace. Each resident
 then generates one unit of refuse a month. A pickup removes that unit. Spare
 capacity on working rounds also removes old refuse in proportion to the share
 of people served. The backlog caps at six months of current population and
@@ -170,7 +164,7 @@ adds eight residential pollution points per unit per resident, up to 40.
 
 Reach 1,200 people, sufficient farm food, an open dump, **90% pickup coverage**
 and a backlog of at most **25% of population** for three consecutive months
-to enter Chapter 5.
+to enter Chapter VI. The grace period starts only once.
 
 Older saves retain their 3×3 works as working disposal sites without expanding
 over neighbors. If several exist, their penalties do not stack. New construction
@@ -179,29 +173,20 @@ on the next collection month.
 
 ## Persistence and verification
 
-`flags.campaign` stores chapter, stable months, chapter entry tick, garbage and
-sewage. Normal civic arrays store the four buildings using appended IDs 13–16.
-Medical buildings append IDs 17–18. The new 9×9 site uses part offsets 1–80 in
-row-major order and keeps the previous high-bit encodings for smaller sites. Coverage and food are derived.
-Save/load validates campaign values and legacy care credits and hashes
-them; older saves receive no campaign state. Replay uses the original founding
-mode and seed. New civics use code-native solids and the existing art pipeline.
+Older five-chapter cities retain their tools and farm yields. Chapters I–III
+enter their new equivalents. Their changed goals start a fresh streak.
+Sanitation Crisis cities enter V with their existing backlog and streak.
+Metropolis cities enter VII with their existing Great Work progress, or
+receive credit immediately if it was already complete. Missing historical
+dates stay blank. Cities saved before Campaign remain in Free Play.
 
-`npm run check` includes campaign tests for refused operations; river/pond
-placement; farm flooding, demolition and undo; yields and permanent unlocks;
-service grace, capacity and lost roads; citywide memorial access; the sanitation
-completion gate; real four-farm founding on two generated maps; deterministic
-save/load continuation and input replay; and legacy compatibility. Both
-generated settlements reached 100 villagers and Chapter 2 without cash cheats
-(months 16 and 12 on the latest household/migration simulation — on a **40×40
-map with disasters off, a full road grid and the whole map zoned Low
-residential**, which is the test's rig and not a player-shaped city; a
-player-shaped 64×64 founding with four farms and one residential strip took
-22–38 months under the old gate and 10–11 under the target gate). Existing
-sprite audits cover the new buildings too. `tools/check-hostile-review.mjs`
-holds the counter-assertions of the 2026-09-13 review — the gates, the bill,
-the wrongful roll, the free-play offers, the estate's undo.
+The campaign record saves chapter dates and streaks, grants earned through
+promotion, optional award history, freight progress and refuse. The
+dedication snapshot survives replacement of the monument and expiration
+of old news items. Load validates these records. Replay starts from the
+original seed and mode.
 
-The 400 / 800 / 1,200 goals (re-targeted 2026-09-14, see Chapters) and the service capacities are tuning values.
-Long-term balancing remains iterative: later chapters still require jobs,
-housing, taxes and the existing civic population-capacity system.
+Run `node tools/check-campaign.mjs` for chapter goals, actual settlement
+growth, grants, service failures, legacy migration, victory, continuing play
+and replay. The full `npm run check` suite also exercises the toolbox,
+infrastructure, budget, the Great Work and Free Play.

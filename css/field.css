@@ -327,10 +327,6 @@ button.tool .label:empty { display: none; }
 #expansion summary { color: var(--accent); cursor: pointer; font-weight: 700; padding-block: 5px; }
 #expansion p { margin: 2px 0 8px; line-height: 1.45; }
 #expansion button { min-height: 32px; }
-#goal { padding: 10px; background: #e9ebd7; border-left: 3px solid var(--accent); }
-#goal h3 { margin-top: 0; letter-spacing: .04em; }
-#goal progress { display: block; width: 100%; height: 8px; margin: 0 0 4px; }
-#goal .note { margin-top: 4px; }
 .reading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 3px 0; }
 .reading + .reading { border-top: 1px solid #ccb99160; }
 #brief ol { margin: 0; padding-left: 21px; }

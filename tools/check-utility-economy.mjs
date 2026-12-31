@@ -88,9 +88,9 @@ for (const k of ["water","power"]) {
 }
 for (const station of larger.utilities.sites.values()) assert.ok(station.active);
 
-for (const [kind,chapter] of Object.entries({well:1,wind:1,pump:2,coal:2,solar:3,oil:3,nuclear:5})) {
+for (const [kind,chapter] of Object.entries({well:1,wind:1,pump:2,coal:2,solar:3,oil:3,nuclear:6})) {
   assert.equal(lockedReason(town,{kind}),"");
-  for (let c=1;c<=5;c++) {
+  for (let c=1;c<=7;c++) {
     const city={flags:{campaign:{chapter:c-1}}};
     assert.equal(!lockedReason(city,{kind}),c>=chapter,kind+" in chapter "+c);
   }

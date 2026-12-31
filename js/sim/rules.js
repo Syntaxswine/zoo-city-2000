@@ -21,9 +21,10 @@ export const KNOBS = {
   OUTAGE_COST: { water: 2, power: 4 }, // cost per unserved tile per year
   WATER_NEAR_HOME: 6,       // local wells, fountains, rivers and ponds
   // Narrative campaign and public infrastructure.
-  FARM_CAPACITY: [25, 50, 100, 200, 400],
+  FARM_CAPACITY: [25, 50, 100, 150, 200, 400, 400],
   FARM_JOBS: 12,
   CHAPTER_MONTHS: 3,
+  CHARTER_TERM: 24, // campaign builders return to the job market after two years
   GARBAGE_STEPS: 32, // from the depot gate to a doorstep, along roads
   DUMP_RADIUS: 10,
   LV_DUMP: 50,

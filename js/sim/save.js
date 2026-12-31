@@ -1,4 +1,5 @@
 import { readGoods } from "./goods.js";
+import { readCampaign } from "./charter.js";
 import { validateGreatWork } from "./great-work.js";
 import { readSafety } from "./crossings.js";
 import { legacyOutside } from "./outside.js";
@@ -309,12 +310,7 @@ export function fromPlain(o) {
   world.log = o.log.slice();
   world.flags = { ...o.flags };
   if (o.flags?.campaign) { // a hand-built save may carry no flags at all; the old spread tolerated that
-    const p = o.flags.campaign;
-    if (!Number.isInteger(p.chapter) || p.chapter < 0 || p.chapter > 4 ||
-        !Number.isInteger(p.stable) || p.stable < 0 || p.stable >= KNOBS.CHAPTER_MONTHS ||
-        !Number.isInteger(p.entered) || p.entered < 0 || p.entered > world.tick ||
-        !Number.isFinite(p.waste) || p.waste < 0 || !Number.isFinite(p.sewage) || p.sewage < 0) throw new Error("Invalid campaign state");
-    world.flags.campaign = { ...p };
+    world.flags.campaign = readCampaign(o.flags.campaign,world);
   }
   world.rng = makeRng(o.rng.sim);
   world.rngNames = makeRng(o.rng.names);

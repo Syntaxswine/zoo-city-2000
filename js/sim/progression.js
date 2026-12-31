@@ -6,20 +6,16 @@ import { driveable, refusePlan } from "./refuse.js";
 import { forEachWithinAll, floodBudget } from "./reach.js";
 import { KNOBS } from "./rules.js";
 
-export const CHAPTERS = Object.freeze([
-  { name: "The River Settlement", target: 100, story: "A road reaches the river. Lay out cottages and working farms; one farm feeds 25 villagers." },
-  { name: "The Town", target: 400, story: "The settlement earns its name. Shops, workshops, police and cemeteries open; better tools and storage double each farm's harvest." },
-  { name: "The City", target: 800, story: "Survival becomes civic life. Doctors’ offices, libraries, galleries, parks, zoos, pacification centres and high density are available. Irrigation doubles farm capacity." },
-  { name: "The Sanitation Crisis", target: 1200, story: "Set a city dump away from homes. Connect it by road to neighborhood garbage depots. Trucks have six months before the backlog starts. Hospitals open and farm capacity doubles." },
-  { name: "The Metropolis", target: null, story: "The river city has learned to care for itself. Mechanized farms support 400 villagers each. All tools are available, including the Great Work, a monument built by generations of residents." },
-]);
-// Anything absent here waits for the Metropolis (chapter 5). Trees, walls and Use are land tools, not civic
-// progression, so they open with the road (hostile review 2026-09-13: the U key read "Unlocks in Chapter 5").
-const UNLOCK = { parkingSpot: 2, parking: 2, publicParking: 2, parkingStrip: 2, well: 0, wind: 0, pump: 1, coal: 1, oil: 2, solar: 2, nuclear: 4,
-  road: 0, footpath: 0, R: 0, market: 0, largeMarket: 4, farm: 0, fire: 0, inspect: 0, bulldoze: 0, tree: 0, bench: 0, flowers: 0, fountain: 0, grass: 0, dirt: 0, concrete: 0, wall: 0, use: 0,
-  governor: 1, governance: 1, C: 1, I: 1, police: 1, interview: 1, collect: 1, cemetery: 1, doctor: 2, hospital: 3, library: 2, gallery: 2, park: 2, largePark: 2, pond: 2, decoFountain: 2,
-  zoo: 2, centre: 2, sanitation: 3, garbage: 3 };
-export const chapterOf = w => w.flags?.campaign?.chapter ?? 4;
+import { CHAPTERS, CRISIS, FINAL, BONUS, FREIGHT_GOAL, dedication } from "./charter.js";
+import { post } from "./budget.js";
+import { railNetwork } from "./rail-fleet.js";
+import { WORK_STAGES } from "./great-work.js";
+
+export { CHAPTERS };
+const UNLOCK = new Map(CHAPTERS.flatMap((c,i)=>c.tools.map(kind=>[kind,i])));
+for (const [kind,source] of Object.entries({governance:"governor",interview:"police",collect:"police",
+  railOrder:"railYard",fundGreatWork:"greatWork"})) UNLOCK.set(kind,UNLOCK.get(source));
+export const chapterOf = w => w.flags?.campaign?.chapter ?? FINAL;
 export const farmYield = w => KNOBS.FARM_CAPACITY[chapterOf(w)];
 export function lockedReason(w, op) {
   if (!w.flags?.campaign) return "";
@@ -29,7 +25,7 @@ export function lockedReason(w, op) {
     if (chapterOf(w) < required) return `Heavy zoning unlocks in Chapter ${required + 1} · ${CHAPTERS[required].name}. Choose Light zoning.`;
   }
   const id = op.kind === "zone" ? ["", "R", "C", "I", "M"][op.zone] : marketKind(op.kind, op.density);
-  const required = UNLOCK[id] ?? 4;
+  const required = UNLOCK.get(id) ?? 0;
   return chapterOf(w) < required ? `Unlocks in Chapter ${required + 1}: ${CHAPTERS[required].name}.` : "";
 }
 
@@ -119,9 +115,9 @@ export function medicalLifespanModifier(w, home = -1) {
 
 export function sanitationTick(w) {
   const p = w.flags.campaign;
-  if (!p || p.chapter < 3) return;
+  if (!p || p.chapter < CRISIS) return;
   const s = computeInfrastructure(w);
-  if (w.tick - p.entered < KNOBS.SANITATION_GRACE) return;
+  if (graceLeft(w)>0) return;
   // One stream of refuse, including any treatment arrears from an old
   // save. Spare capacity clears older refuse on operating rounds.
   const old = p.waste + p.sewage;
@@ -130,34 +126,154 @@ export function sanitationTick(w) {
   p.sewage = 0;
 }
 
+export function graceLeft(w) {
+  const p=w.flags.campaign;
+  if (!p || p.chapter<CRISIS) return 0;
+  const start=p.chapter===CRISIS ? p.entered : p.dates[CRISIS];
+  return start==null ? 0 : Math.max(0,KNOBS.SANITATION_GRACE-(w.tick-start));
+}
+
+function linkedStops(w) {
+  if (!w._hasStationDoors) return 0;
+  let best=0;
+  for (const line of railNetwork(w).lines) {
+    const accessible=line.stations.filter(i=>w._stationDoors[i%w.rail.length]?.length);
+    best=Math.max(best,accessible.length);
+  }
+  return best;
+}
+
+const byTruck=t=>Math.max(0,(t.delivered||0)-(t.walked||0));
+const finished=w=>w.greatWork?.stage===WORK_STAGES.length-1;
+
+// Both the simulation and the Charter read these tests. Looking at the
+// Charter must never pay an award or count a shipment twice.
+export function campaignGoals(w,chapter=w.flags.campaign.chapter) {
+  const p=w.flags.campaign, ch=CHAPTERS[chapter], s=w.infrastructure;
+  const goals=[];
+  const add=(label,value,target,hint,unit="",max=false)=>{
+    goals.push({label,value,target,hint,unit,max,met:max ? value<=target : value>=target && (unit!=="tiles" || target>0)});
+  };
+  const flag=(label,ok,hint)=>add(label,ok?1:0,1,hint,"flag");
+  if (ch.target) {
+    add("Residents",s.population,ch.target,chapter===0 ? "Zone light homes near the farms and the road." :
+      "Add homes near jobs. Check demand, vacant homes and food capacity.");
+    add("Farm capacity",s.farmFood,ch.target,
+      "Place "+Math.ceil(ch.target/KNOBS.FARM_CAPACITY[chapter])+" working farms by roads on the riverbank. Each feeds "+KNOBS.FARM_CAPACITY[chapter]+".");
+  }
+  let bonus=false;
+  const percent=(n,d)=>d ? Math.floor(1000*n/d)/10 : 0;
+  if (chapter===0 || chapter===5) {
+    add("Residents housed",percent(s.housed,s.population),90,"Zone homes near the road to house at least 90% of residents.","%");
+    for (const key of ["water","power"]) {
+      const service=w.utilities[key];
+      add(key==="water"?"Water supply":"Power supply",service.supply,service.demand,
+        key==="water" ? (chapter ? "Add wells or a pump." : "Each well supplies "+KNOBS.UTILITIES.well.capacity+" developed tiles.") :
+          (chapter ? "Add generating capacity." : "Each wind turbine supplies "+KNOBS.UTILITIES.wind.capacity+" developed tiles."),"tiles");
+    }
+    bonus=s.counts.farm>=5;
+  }
+  if (chapter===1) {
+    let shops=0,factories=0;
+    for (const c of w.citizens) if (!c.dead && c.job>=0) {
+      if (w.zone[c.job]===ZONE.C) shops++;
+      if (w.zone[c.job]===ZONE.I) factories++;
+    }
+    add("Shop workers",shops,12,"Zone commercial lots near homes and keep shops supplied.");
+    add("Factory workers",factories,20,"Zone industry along a road workers can reach.");
+    bonus=byTruck(w.goods.totals)>0;
+  }
+  if (chapter===2) {
+    flag("Medical care",s.counts.doctor,"Build a doctor’s office beside a road.");
+    let library=false;
+    for (let i=w.civic.indexOf(CIVIC.LIBRARY);i>=0;i=w.civic.indexOf(CIVIC.LIBRARY,i+1))
+      if (activeInfrastructure(w,i)) { library=true; break; }
+    flag("Open library",library,"Give a library a clear route to the street.");
+    add("Stops on one line",linkedStops(w),2,"Connect two stations by rail. Give both access to a road or footpath.");
+    bonus=w.last?.census?.riders>0;
+  }
+  if (chapter===3) {
+    let shops=0,supplied=0;
+    for (const entry of Object.values(w.goods.inventory)) if (entry.type==="shop") {
+      shops++;
+      if (!entry.shortage) supplied++;
+    }
+    add("Goods hauled",p.freight,FREIGHT_GOAL,"Use a depot or warehouse. Truck deliveries and exports count from this chapter onward.");
+    add("Shops supplied",percent(supplied,shops),60,
+      "Meet monthly demand at 60% of shops. Keep suppliers and shops on connected routes.","%");
+    bonus=w.goods.totals.railExports>0;
+  }
+  if (chapter===CRISIS) {
+    flag("City dump",s.counts.sanitation,"Place a dump beside a road away from homes.");
+    add("Garbage pickup",percent(s.garbage,s.population),100*KNOBS.SANITATION_GOAL,
+      "Connect depots to the dump and keep homes within "+KNOBS.GARBAGE_STEPS+" road steps.","%");
+    add("Waste backlog",p.waste+p.sewage,Math.floor(s.population*KNOBS.WASTE_GOAL),
+      "Leave spare capacity on active pickup routes to clear old waste.","",true);
+    bonus=s.counts.hospital>0;
+  }
+  if (chapter===5) {
+    add("Garbage pickup",percent(s.garbage,s.population),85,"Keep 85% of residents on collection routes.","%");
+    add("Treasury",w.cash,0,"Restore a non-negative treasury. Review taxes and upkeep in Budget.","cash");
+    flag("Great Work site",w.greatWork,"Place the Great Work on a 13×13 site beside a road. The foundation costs §2,500.");
+    bonus=w.last?.census?.approval>=75;
+  }
+  return {goals,bonus};
+}
+
 export function progressionTick(w) {
-  const p = w.flags.campaign;
+  const p=w.flags.campaign;
   if (!p) {
-    // Free Play also needs up-to-date pickup routes after households move
-    // or a flood closes a bridge between the field pass and the next draw.
     if (w.infrastructure?.total.garbage || w.infrastructure?.total.sanitation) computeInfrastructure(w);
     return [];
   }
-  const s = computeInfrastructure(w), ch = CHAPTERS[p.chapter];
-  if (!ch.target) return [];
-  const clean = p.chapter !== 3 || (s.sanitationShare >= KNOBS.SANITATION_GOAL && s.garbageShare >= KNOBS.SANITATION_GOAL && p.waste + p.sewage <= s.population * KNOBS.WASTE_GOAL);
-  // The farms must carry the chapter's TARGET, not the month's head-count: arrivals stop exactly at the food line,
-  // so "food ≥ population" with four farms held only while the town sat at precisely 100 and any birth reset the
-  // streak (22–38 months on the four farms the guide recommends; 10 with a fifth — hostile review 2026-09-13).
-  const ready = s.population >= ch.target && s.farmFood >= ch.target && clean;
-  p.stable = ready ? p.stable + 1 : 0;
-  if (p.stable < KNOBS.CHAPTER_MONTHS) return [];
-  p.chapter++; p.stable = 0; p.entered = w.tick + 1;
-  return [`CHAPTER ${p.chapter + 1} — ${CHAPTERS[p.chapter].name.toUpperCase()}. ${CHAPTERS[p.chapter].story}`];
+  const s=computeInfrastructure(w);
+  if (p.victory) return [];
+  p.peak=Math.max(p.peak,s.population);
+  p.births+=w.last?.births||0;
+  p.deaths+=w.last?.deaths||0;
+  // A city that finishes the whole monument while still trying to hold
+  // its Metropolis targets earns the dedication on that very month too.
+  if (finished(w)) {
+    if (p.chapter!==FINAL) {
+      p.chapter=FINAL;
+      p.entered=w.tick;
+      p.dates[FINAL]=w.tick;
+      p.stable=0;
+    }
+    p.victory=dedication(w,s.population);
+    return ["CAMPAIGN WON — The Great Work is complete. "+p.victory.builders+" builders are on the roll of honour. The city lives on."];
+  }
+  if (p.chapter===FINAL) return [];
+  if (p.chapter===3) {
+    const t=w.goods.totals;
+    p.freight=Math.min(FREIGHT_GOAL,p.freight+byTruck(t)+(t.railExports||0)+(t.roadExports||0));
+  }
+  const ch=CHAPTERS[p.chapter], {goals,bonus}=campaignGoals(w), notices=[];
+  if (bonus && !p.awards.includes(p.chapter)) {
+    p.awards.push(p.chapter);
+    post(w,"charter",BONUS);
+    notices.push("CITY CHARTER — "+ch.bonus+". §"+BONUS+" civic award paid.");
+  }
+  p.stable=goals.every(g=>g.met) ? p.stable+1 : 0;
+  if (p.stable<ch.months) return notices;
+  post(w,"charter",ch.grant);
+  p.chapter++;
+  p.stable=0;
+  p.entered=w.tick+1;
+  p.dates.push(p.entered);
+  s.food+=s.counts.farm*farmYield(w)-s.farmFood;
+  s.farmFood=s.counts.farm*farmYield(w);
+  const next=CHAPTERS[p.chapter];
+  notices.unshift("CHAPTER "+(p.chapter+1)+" — "+next.name.toUpperCase()+". §"+ch.grant+" charter grant. "+next.story);
+  return notices;
 }
 
 export function campaignText(w) {
-  const p = w.flags.campaign;
+  const p=w.flags.campaign;
   if (!p) return "Free Play — all tools available.";
-  const s = computeInfrastructure(w), ch = CHAPTERS[p.chapter];
-  let text = `Chapter ${p.chapter + 1}/5 · ${ch.name} · ${s.population}${ch.target ? ` / ${ch.target}` : ""} villagers · Food ${s.population} / ${s.food} supported · ${s.counts.farm}/${s.total.farm} working farms × ${farmYield(w)}${s.food > s.farmFood ? ` (+${s.food - s.farmFood} on aid)` : ""}`;
-  if (ch.target) text += ` · Stable ${p.stable}/${KNOBS.CHAPTER_MONTHS} months`;
-  if (p.chapter >= 3) text += ` · Dump ${s.counts.sanitation ? "open" : "needed"} · Pickups ${Math.round(s.garbageShare * 100)}% · Backlog ${Math.round(p.waste + p.sewage)} (goal ≤ ${Math.floor(s.population * KNOBS.WASTE_GOAL)})`;
-  if (p.chapter === 3 && w.tick - p.entered < KNOBS.SANITATION_GRACE) text += ` · ${KNOBS.SANITATION_GRACE - (w.tick - p.entered)} months before waste accumulates`;
-  return text;
+  const s=w.infrastructure, ch=CHAPTERS[p.chapter];
+  const title=p.victory ? "Campaign won" : "Chapter "+(p.chapter+1)+"/"+CHAPTERS.length+" · "+ch.name;
+  return title+" · Food for "+s.food+" · "+s.counts.farm+"/"+s.total.farm+" working farms × "+farmYield(w)+
+    (s.food>s.farmFood ? " (+"+(s.food-s.farmFood)+" on aid)" : "")+
+    (ch.target ? " · Held "+p.stable+"/"+ch.months+" months" : "");
 }

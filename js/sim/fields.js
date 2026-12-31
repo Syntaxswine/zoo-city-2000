@@ -6,6 +6,7 @@ import { policy } from './governance.js';
 // radius²)); 4,096 tiles is microseconds.
 
 import { computeInfrastructure } from "./progression.js";
+import { CRISIS } from "./charter.js";
 import { computeUtilities } from "./utilities.js";
 import { platformTiles, railNeighbour } from "./elevated.js";
 import { groundStationAt, groundStationCenter } from "./ground-station.js";
@@ -270,7 +271,7 @@ export function computePollution(world) {
   const extra = world._plantPol || (world._plantPol = new Uint8Array(n));
   for (let i = 0; i < n; i++) {
     const campaign = world.flags.campaign;
-    const waste = campaign && campaign.chapter >= 3 && world.zone[i] === ZONE.R
+    const waste = campaign && campaign.chapter >= CRISIS && world.zone[i] === ZONE.R
       ? Math.min(40, 8 * (campaign.waste + campaign.sewage) / Math.max(1, world.infrastructure.population)) : 0;
     const raw = e[i] + smog + waste;
     const base = Math.max(0, Math.min(100, Math.round(raw)));

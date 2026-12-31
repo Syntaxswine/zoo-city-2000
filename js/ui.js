@@ -17,6 +17,8 @@ import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCo
 //                     showChoice, hideChoice, openNewCity, closeModals, modalOpen, setWorld }
 
 import { campaignText, CHAPTERS, chapterOf, farmYield, activeInfrastructure, medicalLifespanModifier } from "./sim/progression.js";
+import { CRISIS } from "./sim/charter.js";
+import { createCharter } from "./city-charter.js";
 // The chapter goals, written ONCE (progression.js CHAPTERS) and read here for the Rules tab and the new-city form.
 const GOALS = CHAPTERS.filter((c) => c.target).map((c) => c.target.toLocaleString("en-US")).join(" → ");
 import { ZONE, CIVIC, CIVIC_SIDE, KIND_OF_CIVIC, isRailYard, TERRAIN, SURFACE, DECORATION, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
@@ -126,6 +128,8 @@ export function createUI(app) {
     help: $("#help"),
   };
   const overview = $("#overview");
+  const charter = createCharter(app,el,inspectGreatWork);
+  let dedicationPending = false;
   const atlas = $("#mini") && createAtlas(app);
   const utilities = createUtilityBoard(app, service => {
     drawers?.dismiss();
@@ -143,7 +147,7 @@ export function createUI(app) {
   projectLink.title = "Visit The Great Work (!)";
   projectLink.append(el("b"),el("span"));
   projectLink.addEventListener("click",inspectGreatWork);
-  if (overview) overview.insertBefore(projectLink,$("#goal",overview));
+  if (overview) overview.insertBefore(projectLink,$("#atlas",overview));
   let incidentClocks = [];
   const expansion = $("#expansion");
   $("#expandMap")?.addEventListener("click", () => {
@@ -670,8 +674,7 @@ export function createUI(app) {
     set("index", c && c.friendships ? pct(c.H) : "—", c ? hTitle(c) : "Share of friendships across species");
     $(".cheat", dom.stats).hidden = !app.prefs?.get().cheat;
 
-    // campaignText updates current infrastructure, including road and flood changes.
-    dom.banner.title = w.flags.campaign ? campaignText(w) : "";
+    dom.banner.title = w.flags.campaign && w.infrastructure ? campaignText(w) : "";
     refreshBanner(w);
     if (overview) refreshOverview(w, c, P);
   }
@@ -701,9 +704,10 @@ export function createUI(app) {
     const showKey = otherKey || !!service || waterReach;
     if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
-      const P = w.last?.census?.P ?? w.citizens.length;
+      const P = w.infrastructure.population;
       const target = chapter.target;
-      alerts.push(`${chapter.name} · ${P.toLocaleString()}${target ? " / " + target.toLocaleString() : ""} residents · Food for ${w.infrastructure.food}`);
+      const label = w.flags.campaign.victory ? "Campaign won" : chapter.name;
+      alerts.push(`${label} · ${P.toLocaleString()}${target ? " / " + target.toLocaleString() : ""} residents · Food for ${w.infrastructure.food}`);
     }
     dom.banner.textContent = alerts.join(" · ");
     if (showKey) {
@@ -905,47 +909,27 @@ export function createUI(app) {
     const name = $("#cityName");
     name.textContent = app.cityName;
     name.title = app.cityName;
-    const mode = campaign ? `Chapter ${campaign.chapter + 1} of ${CHAPTERS.length}` : "Free play";
+    const mode = campaign?.victory ? "Campaign won" : campaign ? `Chapter ${campaign.chapter + 1} of ${CHAPTERS.length}` : "Free play";
     $("#mode").textContent = `${mode} · ${w.w} × ${w.h}`;
     if (expansion) expansion.hidden = !canExpand(w);
-    const goal = $("#goal"), brief = $("#brief");
-    goal.hidden = !campaign;
-    goal.innerHTML = "";
+    const brief = $("#brief");
     brief.innerHTML = "";
     const line = (host, label, value) => {
       const row = el("div", "reading");
       row.append(el("span", "", label), el("b", "", value));
       host.append(row);
     };
-    if (campaign) {
-      const ch = CHAPTERS[campaign.chapter];
-      const s = w.infrastructure;
-      goal.append(el("h3", "", ch.name));
-      if (ch.target) {
-        const bar = el("progress");
-        bar.max = ch.target;
-        bar.value = Math.min(ch.target, population);
-        bar.setAttribute("aria-label", "Population goal");
-        line(goal, "Residents", `${population.toLocaleString()} / ${ch.target.toLocaleString()}`);
-        goal.append(bar);
-        line(goal, "Farm capacity", `${s.farmFood.toLocaleString()} / ${ch.target.toLocaleString()}`);
-        line(goal, "Goal held", `${campaign.stable} / ${KNOBS.CHAPTER_MONTHS} months`);
+    charter.refresh();
+    if (campaign && w.infrastructure) {
+      const s=w.infrastructure;
+      brief.append(el("h3","","City services"));
+      line(brief,"Working farms",s.counts.farm+" / "+s.total.farm);
+      line(brief,"Food capacity",s.food.toLocaleString());
+      if (s.food>s.farmFood) line(brief,"Included food aid",s.food-s.farmFood);
+      if (campaign.chapter>=CRISIS) {
+        line(brief,"Garbage pickup",coveragePct(s.garbageShare));
+        line(brief,"Waste backlog",Math.round(campaign.waste+campaign.sewage).toLocaleString());
       }
-      line(goal, "Working farms", `${s.counts.farm} / ${s.total.farm}`);
-      if (s.food > s.farmFood) line(goal, "Additional food aid", s.food - s.farmFood);
-      if (campaign.chapter >= 3) {
-        line(goal, "Dump service", s.counts.sanitation ? "Citywide" : s.total.sanitation ? "Closed" : "No dump");
-        line(goal, "Garbage pickup", coveragePct(s.garbageShare));
-        const backlog = Math.round((campaign.sewage || 0) + campaign.waste);
-        line(goal, "Waste backlog", campaign.chapter === 3 ? `${backlog} (goal ≤ ${Math.floor(population * KNOBS.WASTE_GOAL)})` : backlog);
-        const grace = KNOBS.SANITATION_GRACE - (w.tick - campaign.entered);
-        if (campaign.chapter === 3) {
-          const advice = wasteAdvice(s) || `Keep the dump open and reach ${pct(KNOBS.SANITATION_GOAL)} pickup coverage.`;
-          goal.append(el("p", "note", advice + (grace > 0 ? ` Waste starts in ${plural(grace, "month")}.` : "")));
-        }
-      }
-      if (!campaign.chapter) goal.append(el("p", "note", `Place farms on the riverbank beside a road. Each can feed ${farmYield(w)} residents.`));
-      if (!ch.target) goal.append(el("p", "note", "All tools are available. Keep building freely."));
     }
     if (!population) {
       brief.append(el("h3", "", "Your first neighbourhood"));
@@ -1620,7 +1604,7 @@ export function createUI(app) {
     }
     const loss = s?.refuse?.penalty[site];
     if (loss && !waste) lines.push(el("div", "warn", `Nearby dump · −${loss} land value here`));
-    if (rep.zone === ZONE.R && rep.tier && s?.refuse && (s.total.garbage || s.total.sanitation || w.flags.campaign?.chapter >= 3)) {
+    if (rep.zone === ZONE.R && rep.tier && s?.refuse && (s.total.garbage || s.total.sanitation || w.flags.campaign?.chapter >= CRISIS)) {
       const home = s.refuse.homes.get(site);
       const residents = home?.residents ?? rep.households.reduce((n, h) => n + h.members.length, 0);
       if (residents) {
@@ -2348,8 +2332,8 @@ export function createUI(app) {
       const chapter = el("section", "campaign-guide");
       chapter.append(el("b", "", `Chapter ${chapterOf(w) + 1} · ${CHAPTERS[chapterOf(w)].name}`));
       chapter.append(el("p", "", CHAPTERS[chapterOf(w)].story));
-      chapter.append(el("p", "", `Reach ${GOALS} villagers. Hold each goal with enough farm food for its target for three consecutive months. Earned tools stay unlocked.`));
-      chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Each chapter automatically raises support: 25 → 50 → 100 → 200 → 400 villagers per farm. Food shortages pause births and new arrivals and lower mood."));
+      chapter.append(el("p", "", `Open the City Charter in Overview to see all seven chapters. Reach ${GOALS} residents. Meet the listed goals for three consecutive months, then six in the Metropolis. Earned tools stay unlocked. The Great Work’s final stone wins the campaign. Play can continue indefinitely.`));
+      chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Automatic improvements raise capacity from 25 to 50, 100, 150, 200 and finally 400 residents per farm. Food assistance does not count toward charter goals. Food shortages pause births and new arrivals and lower mood."));
       chapter.append(el("p", "", `Doctors’ offices unlock in Chapter 3. Each 2×2 office costs §600, employs four people and covers ${KNOBS.DOCTOR_RADIUS} tiles from its edge for §180 a year. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage.`));
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
       guide.append(chapter);
@@ -2395,8 +2379,8 @@ export function createUI(app) {
     const work = el("details","guide");
     const finish = WORK_STAGES.at(-1), high = WORK_BUDGETS.at(-1);
     work.append(el("summary","","The Great Work (! or Shift+1)"),
-      el("p","",`Choose The Great Work in Culture and reserve a 13×13 site against a road. One per city, available in Chapter 5 and free play. The ${money(KNOBS.COST.greatWork)} foundation includes 60 crates.`),
-      el("p","",`Residents still looking for work after ordinary hiring can join the crew. Each paid month adds one worker-month of progress. Each worker costs §1 per month. A crate covers four worker-months. After the starting stock, crates cost §2 when opened.`),
+      el("p","",`Choose The Great Work in Culture and reserve a 13×13 site against a road. One per city, available from Chapter 6 and in Free Play. The ${money(KNOBS.COST.greatWork)} foundation includes 60 crates.`),
+      el("p","",`${w.flags.campaign ? "The Charter offers unemployed residents two-year construction terms before ordinary hiring. Pausing or running out of funds or supplies releases them." : "Residents still looking for work after ordinary hiring can join the crew."} Each paid month adds one worker-month of progress. Each worker costs §1 per month. A crate covers four worker-months. After the starting stock, crates cost §2 when opened.`),
       el("p","",`A full crew with steady supplies can finish in about ${duration(finish.threshold,capacityAt(DEFAULT_BUDGET))} at the ${money(DEFAULT_BUDGET)} monthly limit, or ${duration(finish.threshold,capacityAt(high))} at ${money(high)}. Inspect to change the limit. Pausing releases the crew and protects all progress for §1 a month.`),
       el("p","",`Link a depot or warehouse by road. Producers within ${KNOBS.WALK_GOODS} steps can also send goods on foot. Shops get priority. Pin the site to follow active deliveries.`),
       el("p","",`Each opening adds room for ${KNOBS.LARGE_PARK_GUESTS} visitors. The finished monument grants +${finish.mood} citywide mood and +${finish.cap.toLocaleString()} population capacity. Visit Milestones for opening dates and Dedications for the builders’ stories.`));
@@ -2451,7 +2435,7 @@ export function createUI(app) {
       el("p", "", "Teal shows current pickup areas. Preview a depot to see its reach in bright teal and its road to the dump in gold. Inspect amber homes to check for gaps or full trucks."),
       el("p", "dim", `${money(KNOBS.COST.garbage)} to build · ${money(KNOBS.UPKEEP_GARBAGE)}/year · 8 jobs`));
     if (w.flags.campaign) {
-      works.append(el("h3", "", "Chapter 4 sanitation goal"),
+      works.append(el("h3", "", "Chapter 5 sanitation goal"),
         el("p", "", `Waste starts after ${KNOBS.SANITATION_GRACE} months. Each missed resident adds one unit a month. Spare capacity on collection routes clears the backlog, which raises pollution. Keep the dump open, reach ${pct(KNOBS.SANITATION_GOAL)} pickup coverage and reduce the backlog to at most ${pct(KNOBS.WASTE_GOAL)} of population.`));
     }
     works.append(el("h3", "", "Deliveries & exports"),
@@ -2577,7 +2561,7 @@ export function createUI(app) {
     const led = el("table", "ledger");
     const lr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); led.append(r); };
     const hr = el("tr", "h"); hr.append(el("td", "", "Treasury"), el("td", "num", money(w.cash))); led.append(hr);
-    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "crash clearance" : k === "greatWork" ? "The Great Work" : k === "parkingMeters" ? "Parking meters" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
+    for (const [k, v] of Object.entries(w.ledger)) lr(k === "charter" ? "City Charter grants" : k === "clearance" ? "crash clearance" : k === "greatWork" ? "The Great Work" : k === "parkingMeters" ? "Parking meters" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
     history.append(led);
     body.append(history);
     if (w.ledger.cheat) history.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));
@@ -2620,7 +2604,7 @@ export function createUI(app) {
     tr("Crime (mean / max)", `${Math.round(c.meanCrime)} / ${c.maxCrime}`);
     tr("emergency services", `${c.fireStations} fire · ${c.policeStations} police${c.centres ? ` · ${c.centres} pacification` : ""}`);
     const s = w.infrastructure;
-    if (s?.refuse && (s.total.sanitation || s.total.garbage || w.flags.campaign?.chapter >= 3)) {
+    if (s?.refuse && (s.total.sanitation || s.total.garbage || w.flags.campaign?.chapter >= CRISIS)) {
       const connected = [...s.refuse.depots.values()].filter(depot => depot.connected).length;
       tr("dumps open", `${s.counts.sanitation} / ${s.total.sanitation}`);
       tr("depots linked to a dump", `${connected} / ${s.total.garbage}`);
@@ -2800,14 +2784,23 @@ export function createUI(app) {
     if (weddings) body.append(el("p", "note", `${weddings} wedding${weddings === 1 ? "" : "s"} — who married whom — in their own section: R opens the reader, then weddings`));
   }
 
-  function onTick(notices) {
+  function onTick(notices,won=false) {
     // Not one flash per notice clobbering the last: the whole month's run, in
     // order. Nothing is dropped either way — every line is already in the
     // city's own event log, which is what the News tab and the reader read.
     const personal=starredNotices(world(),app.starIds?.()||[]);
     // The month's crime pops up once at most, after the news, so the blotter cannot push the rest off the map (news.js).
-    flashRun([...personal, ...monthFlashes(notices)],personal.length?"Inspect starred lives; R opens city news":"R opens the news");
+    if (notices.some(line=>line.startsWith("CHAPTER "))) {
+      // A busy news month can have dozens of stories. Give the new
+      // chapter its own illustrated dispatch, with a link to the goals.
+      flash("City Charter");
+      charter.announce(dom.flash);
+    } else flashRun([...personal, ...monthFlashes(notices)],personal.length?"Inspect starred lives; R opens city news":"R opens the news");
     refresh();
+    if (won) {
+      if (world().events.choice) dedicationPending=true;
+      else charter.edition();
+    }
   }
 
   function refresh() {
@@ -2841,7 +2834,13 @@ export function createUI(app) {
     dom.choice.append(box);
     dom.choice.hidden = false;
   }
-  function hideChoice() { dom.choice.hidden = true; }
+  function hideChoice() {
+    dom.choice.hidden = true;
+    if (dedicationPending) {
+      dedicationPending=false;
+      charter.edition();
+    }
+  }
 
   // ---- the new-city dialog -----------------------------------------------------------------------------------------------
   const WORDS = ["burrow", "hollow", "thicket", "mill", "ford", "warren", "reed", "quarry", "orchard", "gully", "heath", "hearth", "fen", "hedge", "loam", "shingle"];
@@ -2902,9 +2901,9 @@ export function createUI(app) {
       option.append(input, copy); modes.append(option); return input;
     };
     addMode("free", "Free Play", "All tools available. No chapter or food requirements.", true);
-    const campaign = addMode("campaign", "Campaign", "Grow from a river settlement through five chapters, meeting goals to unlock tools.", false);
+    const campaign = addMode("campaign", "Campaign", "Follow the City Charter through seven chapters. Finish the Great Work to win, then keep building.", false);
     box.append(modes);
-    const campaignNote = el("p", "note", `Campaign goals: ${GOALS} villagers. Farms need a road and river floodplain.`);
+    const campaignNote = el("p", "note", `Population goals · ${GOALS}. Start with four riverbank farms, homes, wells and wind power.`);
     campaignNote.hidden = true;
     modes.addEventListener("change", () => { campaignNote.hidden = !campaign.checked; });
     box.append(campaignNote);
@@ -3048,12 +3047,19 @@ export function createUI(app) {
     seed.focus();
     seed.select();
   }
-  function closeModals() { if (shortcuts) shortcuts.hidden = true; dom.newcity.hidden = true; if (app.news) app.news.close(); }
+  function closeModals() { charter.close(); if (shortcuts) shortcuts.hidden = true; dom.newcity.hidden = true; if (app.news) app.news.close(); }
   // The title screen counts: the clock stops under it (main.js) and Esc is its own (input.js).
   // So does the news reader: months must not pass while you are reading them.
-  const modalOpen = () => !!(shortcuts && !shortcuts.hidden) || !dom.newcity.hidden || !dom.choice.hidden || !!(app.title && app.title.isOpen()) || !!(app.news && app.news.isOpen());
+  const modalOpen = () => charter.isOpen() || !!(shortcuts && !shortcuts.hidden) || !dom.newcity.hidden || !dom.choice.hidden || !!(app.title && app.title.isOpen()) || !!(app.news && app.news.isOpen());
 
   function setWorld() {
+    if (dom.flash.querySelector(".charter-dispatch")) {
+      clearTimeout(flashTimer);
+      dom.flash.replaceChildren();
+      dom.flash.classList.remove("on");
+    }
+    dedicationPending=false;
+    charter.close();
     project = null;
     inspectedScope = null;
     inspectedStation = null;

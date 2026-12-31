@@ -7,6 +7,7 @@ import { createHousehold, placeHousehold, moodTerms, removeCitizen, compact } fr
 import { capacityLaw } from "../js/sim/demand.js";
 import { yearlyFigures, budgetTick } from "../js/sim/budget.js";
 import { tick } from "../js/sim/tick.js";
+import { FINAL, newCampaign } from "../js/sim/charter.js";
 import { LIFE_MAX, KIND, remember, lifeLines } from "../js/sim/life.js";
 import { save, load, toPlain, fromPlain, stateHash, rebuildDerived } from "../js/sim/save.js";
 import { expandedCity } from "../js/sim/expand.js";
@@ -293,6 +294,45 @@ for (const [budget,duration,first,mills] of [[46,1200,48,3],[90,600,24,5],[136,4
   while (w.greatWork.stage<6 && w.tick<=duration) {
     goodsTick(w);
     if (w.tick===0) assert.ok(worksDeliveryInfo(w).porters>0);
+    if (budget===136 && w.tick===duration-1) {
+      // Run the actual final shift through the monthly campaign, once
+      // straight through and once after loading a saved building site.
+      const data=toPlain(w);
+      data.flags.campaign={...newCampaign(),chapter:FINAL,dates:Array(FINAL+1).fill(0)};
+      const city=fromPlain(data), resumed=load(save(city));
+      assert.equal(city.flags.campaign.victory,null);
+      const completion=tick(city);
+      tick(resumed);
+      assert.equal(stateHash(city),stateHash(resumed));
+      const v=city.flags.campaign.victory;
+      assert.equal(v.builders,90);
+      assert.equal(v.elapsed,duration);
+      assert.equal(v.spent,56380);
+      assert.equal(v.tick,duration-1);
+      assert.equal(v.opened.length,7);
+      assert.equal(completion.notices.filter(s=>s.startsWith("CAMPAIGN WON")).length,1);
+      const stone=city.events.log.find(e=>e.id==="greatWork" && e.t===v.tick);
+      assert.equal(v.last,city.greatWork.roll[stone.who[0]].name);
+      const after=load(save(city,{compact:true}));
+      for (let i=0;i<3;i++) {
+        assert.ok(!tick(after).notices.some(s=>s.startsWith("CAMPAIGN WON")));
+        tick(city);
+      }
+      assert.equal(stateHash(city),stateHash(after));
+      assert.deepEqual(expandedCity(after).flags.campaign.victory,v);
+      assert.ok(apply(after,{kind:"bulldoze",x0:20,y0:16,x1:20,y1:16}).ok);
+      assert.equal(after.greatWork,null);
+      assert.deepEqual(load(save(after)).flags.campaign.victory,v,"dedication survives redevelopment");
+      const broken=toPlain(after);
+      broken.flags.campaign.victory.opened[6]++;
+      assert.throws(()=>fromPlain(broken),/Invalid campaign/);
+      // Even a city still working on the Metropolis streak wins on
+      // completion. A previous five-chapter city receives the same credit.
+      data.flags.campaign={...newCampaign(),chapter:FINAL-1,dates:Array(FINAL).fill(0)};
+      const early=fromPlain(data);
+      tick(early);
+      assert.equal(early.flags.campaign.victory.tick,v.tick);
+    }
     const lines=month(w);
     const info=greatWorkInfo(w);
     assert.ok(info.monthly<=budget);
@@ -321,6 +361,15 @@ for (const [budget,duration,first,mills] of [[46,1200,48,3],[90,600,24,5],[136,4
   assert.equal(capacityLaw(w,census(w)),baseline+1800);
   assert.equal(greatWorkThought(w,w.citizens[0]),"I helped lay the Western Steps");
   assert.equal(greatWorkInfo(load(save(w))).elapsed,duration);
+  if (budget===136) {
+    assert.equal(w.flags.campaign,undefined,"free play earns no campaign victory");
+    const data=toPlain(w);
+    data.flags.campaign={chapter:4,stable:0,entered:0,waste:0,sewage:0};
+    const old=fromPlain(data);
+    assert.equal(old.flags.campaign.victory.tick,duration-1);
+    assert.equal(old.flags.campaign.chapter,FINAL);
+    assert.ok(!tick(old).notices.some(s=>s.startsWith("CAMPAIGN WON")));
+  }
   month(w);
   assert.equal(w.ledger.greatWork,-info.spent);
   assert.equal(greatWorkInfo(w).monthly,0);

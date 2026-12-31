@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="css/field.css">
 <link rel="stylesheet" href="css/palette.css">
 <link rel="stylesheet" href="css/dialogs.css">
+<link rel="stylesheet" href="css/charter.css">
 </head>
 <body>
 <div id="game">
@@ -43,6 +44,7 @@
           <div><div id="mode"></div><h2 id="cityName"></h2></div>
           <button id="goStart" title="Centre the camera on the starting road">Start road</button>
         </div>
+        <button id="goal" aria-haspopup="dialog" aria-controls="charter" hidden></button>
         <div id="atlas" title="Click or drag to move the camera">
           <canvas id="mini" width="640" height="320" aria-label="City minimap. Click or drag to move the view, or use arrow keys on the main map."></canvas>
           <div id="viewFrame"></div>
@@ -52,7 +54,6 @@
           <p>Add 12,288 tiles to a copy of this city. The new map is 128 × 128. Your original saves stay intact.</p>
           <button id="expandMap">Create larger copy</button>
         </details>
-        <div id="goal"></div>
         <h3>Zone demand</h3>
         <div id="bars" title="Demand ranges from −1 to +1. The thin line is the tax effect and the triangle shows the residential limit."></div>
         <div id="brief"></div>
@@ -66,6 +67,7 @@
   </main>
 </div>
 <div id="choice" class="modal" role="dialog" aria-modal="true" aria-label="City decision" hidden></div>
+<dialog id="charter" aria-labelledby="charter-heading"></dialog>
 <div id="news" class="modal" role="dialog" aria-modal="true" aria-label="City newspaper" tabindex="-1" hidden></div>
 <div id="newcity" class="modal" role="dialog" aria-modal="true" aria-label="New city and saved cities" hidden></div>
 <div id="shortcuts" class="modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" hidden>

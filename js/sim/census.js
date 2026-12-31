@@ -153,7 +153,7 @@ export function census(world) {
   let Jc = 0;
   let Ji = 0;
   let Jm = 0;
-  let Jg = 0;
+  let Jg = 0, farmJobs = 0;
   let markets = 0;
   let centres = 0;
   let maxDread = 0;
@@ -209,7 +209,10 @@ export function census(world) {
     if (jobs) {
       J += jobs;
       const jz = jobZone(world, i);
+      // Required farms alone offer 84 jobs by Company Town. Counting
+      // these as shops leaves almost no demand for the actual shops.
       if (world.civic[i] === CIVIC.GREAT_WORK) Jg += jobs;
+      else if (world.flags.campaign && world.civic[i] === CIVIC.FARM) farmJobs += jobs;
       else if (jz === ZONE.C) Jc += jobs;
       else if (jz === ZONE.M) Jm += jobs;
       else Ji += jobs;
@@ -294,7 +297,7 @@ export function census(world) {
   }
   const K = knowledgeN ? knowledgeSum / knowledgeN : 0;
   return {
-    P, W, J, Jc, Ji, Jm, Jg, F, U, Lab,
+    P, W, J, Jc, Ji, Jm, Jg, farmJobs, F, U, Lab,
     // knowledge and culture (SPEC §9e)
     libraries, universities, galleries, amphitheaters, knowledgeNoRoad, cultureNoRoad,
     K, knowledgeN, cultureServed, cultureShare: knowledgeN ? cultureServed / knowledgeN : 0, cultureMean: knowledgeN ? cultureSum / knowledgeN : 0,

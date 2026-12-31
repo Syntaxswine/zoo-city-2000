@@ -8,6 +8,7 @@ import { makeRng, seedFromString, hash01 } from "./rng.js";
 import { KNOBS } from "./rules.js";
 import { USE } from "./use.js";
 import { placeOutside } from "./outside.js";
+import { newCampaign } from "./charter.js";
 
 export { USE } from "./use.js";
 
@@ -225,7 +226,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     hhById: new Map(),
   };
   for (let i = 0; i < n; i++) world.variant[i] = Math.floor(hash01(i % w, (i / w) | 0, seedNum) * 256);
-  if (campaign) world.flags.campaign = { chapter: 0, stable: 0, entered: 0, waste: 0, sewage: 0 };
+  if (campaign) world.flags.campaign = newCampaign();
   generateTerrain(world, extendFrom);
   if (!extendFrom) placeStartingRoad(world);
   else world.start = { ...extendFrom.start };

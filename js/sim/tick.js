@@ -168,6 +168,19 @@ export function tick(world) {
     });
     notices.push(...advisor(world, cen, dem, bud.fig));
   }
+  // Opening service determined this month's emergency provision.
+  // Show the new loads, fires and flooded plants as soon as they change.
+  const previous=world.utilities, current=computeUtilities(world);
+  // Rebuild neighbourhood fields when a generator shuts down or reopens,
+  // even if a different plant with the same output changed in the other direction.
+  for (const site of current.sites.values()) {
+    if (site.service==="power" && previous.sites.get(site.anchor)?.active!==site.active) {
+      computeFields(world);
+      break;
+    }
+  }
+  if (previous.water.shortage!==current.water.shortage || previous.power.shortage!==current.power.shortage ||
+      previous.upkeep!==current.upkeep) world.last.budget=yearlyFigures(world);
   notices.push(...progressionTick(world));
   const ms = world.flags.campaign ? null : milestone(world, cen);
   if (ms) notices.push(ms);
@@ -202,19 +215,6 @@ export function tick(world) {
   // pass over a list of clean citizens is what that insurance costs.
   replanStale(world);
   syncBuildingAge(world,buildingsBefore);
-  // Opening service determined this month's emergency provision.
-  // Show the new loads, fires and flooded plants as soon as they change.
-  const previous=world.utilities, current=computeUtilities(world);
-  // Rebuild neighbourhood fields when a generator shuts down or reopens,
-  // even if a different plant with the same output changed in the other direction.
-  for (const site of current.sites.values()) {
-    if (site.service==="power" && previous.sites.get(site.anchor)?.active!==site.active) {
-      computeFields(world);
-      break;
-    }
-  }
-  if (previous.water.shortage!==current.water.shortage || previous.power.shortage!==current.power.shortage ||
-      previous.upkeep!==current.upkeep) world.last.budget=yearlyFigures(world);
   world.tick++;
   planWalks(world);
   world.last.needs = needCensus(world); // cards and walkers now read this same tick
@@ -305,7 +305,7 @@ function advisor(world, cen, dem, fig) {
   if (notable.oldest) report += ` Oldest resident: ${notable.oldest.name}, age ${notable.oldest.age}, at ${lotAt(world, notable.oldest.home)}.`;
   if (notable.largest) report += ` Largest household: the ${notable.largest.surname} family, ${notable.largest.size} animals at ${lotAt(world, notable.largest.home)}, including ${notable.largest.name}.`;
   out.push(report);
-  if (world.flags.campaign && cen.P === 0) out.push("ADVISOR: build farms within three tiles of the river, touching a road. Zone Low residential nearby; sustain 100 fed villagers to unlock the town.");
+  if (world.flags.campaign?.chapter === 0 && cen.P === 0) out.push("ADVISOR: build four riverbank farms beside a road. Add homes, wells and wind turbines. Open the City Charter to see your goals.");
   if (!world.flags.campaign && cen.P === 0 && lots === 0) out.push(`ADVISOR: zone R, C and I within ${KNOBS.ROAD_REACH} tiles of a road. Animals arrive when there are jobs.`);
   if (world.valves.R > 0.3 && cen.vacantR < 10) out.push("ADVISOR: the animals want more housing.");
   if (chapterOf(world) >= 1 && world.valves.C > 0.3 && lotsC < lotsR / 4) out.push("ADVISOR: the town wants shops.");

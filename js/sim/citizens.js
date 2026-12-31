@@ -985,8 +985,16 @@ export function citizensTick(world, cen, dem) {
   }
 
   // 4. Job search (≤ 64 per tick, id order, rotating start). Stale paths first.
+  // A charter crew offers paid terms to residents without jobs. In a
+  // prosperous city the normal hiring pass can otherwise take every
+  // applicant for decades. Free Play keeps construction as a fallback.
+  const commission=world.flags.campaign && world.greatWork;
+  if (commission) {
+    replanStale(world);
+    out.workNotices=greatWorkMonth(world);
+  }
   jobSearch(world, out);
-  if (world.greatWork) out.workNotices = greatWorkMonth(world);
+  if (world.greatWork && !commission) out.workNotices = greatWorkMonth(world);
 
   // 5. Arrivals (or campers), the scout.
   const food = world.flags.campaign ? computeInfrastructure(world).food : Infinity;
@@ -1432,11 +1440,12 @@ function jobSearch(world, out) {
   const start = world._jobCursor || 0;
   let searches = 0;
   let looked = 0;
-  replanStale(world); // stale paths first: keep the job if the commute still exists
+  if (!world.flags.campaign || !world.greatWork) replanStale(world);
   for (let k = 0; k < N && searches < KNOBS.JOB_SEARCHES; k++) {
     const c = cs[(start + k) % N];
     looked = k + 1;
     const temporary = c.job === world.greatWork?.site;
+    if (temporary && world.flags.campaign && world.tick-c.hired<KNOBS.CHARTER_TERM) continue;
     if (c.dead || c.home < 0 || (c.job >= 0 && !temporary) || !isWorker(world, c)) continue;
     searches++;
     const doors = walkDoorsOf(world, c.home);

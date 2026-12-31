@@ -2,10 +2,12 @@
 
 **The Great Work** (2026-12-30)
 
-A city can reserve one 13×13 site beside a road in Free Play or Chapter 5.
+A city can reserve one 13×13 site beside a road in Free Play or from Chapter VI.
 The §2,500 foundation covers excavation and the first 60 crates. Construction
 takes 36,000 paid worker-months. Residents who can commute to the site take
-temporary jobs after ordinary hiring and continue looking for permanent work.
+temporary jobs after ordinary hiring in Free Play. In Campaign, unemployed
+residents can sign on before ordinary hiring for 24 months. Crew members
+can seek permanent work at the end of their term.
 The monthly limits of §18, §46, §90 and §136 support 12, 30, 60 and 90 workers.
 The default crew of 30 takes 100 years at full strength. At the highest limit
 a continuously supplied crew of 90 takes 400 months.
@@ -14,7 +16,7 @@ Each worker earns §1 a month. A crate supplies four worker-months, carrying
 unused material forward. The city pays §2 when it opens a new crate beyond
 the first 60. The site holds up to 240 unopened crates. Local shops have
 priority, then the project can claim spare output before exports. Delivery
-depots and warehouses use ordinary freight routes. Producers within ten
+depots and warehouses use ordinary freight routes. Producers within twenty
 steps can send handcarts. Dispatched loads count against space before arrival.
 A pause releases the crew and stops new orders. Goods in transit can still
 arrive. Protection costs §1 per paused month when funds allow. Completed
@@ -248,11 +250,13 @@ apply. Only a cart winning a fatal case collects the victim. Record one
 purchase at that hall and use the existing cart for the return trip.
 Outcomes, location totals and active journeys survive saves and expansion.
 
-**Campaign update (2026-09-08; corrected 2026-09-13):** [Five-chapter campaign and infrastructure](docs/CAMPAIGN.md)
-defines the OPTIONAL Campaign mode — Free Play is the default new game — with riverbank farms, cemeteries,
-sanitation, garbage, doctors’ offices and hospitals (healthcare also runs in Free Play: +2%/+3% lifespan under
-a doctor/hospital, −3% citywide while none operates). Its chapter gates layer over the simulation below;
-existing saves and Free Play games retain unrestricted tools. [Governance](docs/GOVERNANCE.md) (2026-09-13)
+**Campaign update (2026-12-31)**. The [seven-chapter City Charter](docs/CAMPAIGN.md)
+tracks food, population, jobs, public services, freight and construction. Pay grants on promotion
+and optional civic awards once per chapter. Completion of the Great Work records a permanent
+win and opens a Gazette edition with a choice to continue. Previous five-chapter campaigns
+map into chapters I, II, III, V and VII respectively. Free Play remains the unrestricted default.
+Healthcare applies in both modes (+2%/+3% lifespan under a doctor/hospital, −3% citywide
+while none operates). [Governance](docs/GOVERNANCE.md) (2026-09-13)
 is the Governor’s Mansion and its eleven policies; §9 event 16 (Scrubbers) and §9c LICENCE below still hold
 for a town with no Governor, and a governed town takes both decisions in Governance instead.
 `docs/REVIEW-HOSTILE-2026-09-13.md` is the hostile review of these nine commits and what it changed.
@@ -826,7 +830,7 @@ the road is on (art, §12.2). `ROAD_REACH` stays 3.
 
 Each developed R, C or I tile and each tile of a civic building, including farms, markets and yards, requests one unit of water and one of power. Parks, open-air parking, utility sites, transport surfaces, empty zones and vacant land have no demand. The utility footprint is part of the saved civic grid. Supply, assignments and effects are derived on load, during edits and each month. Old cities keep their existing sites and treasury.
 
-- The seven designs use `KNOBS.UTILITIES` and `KNOBS.COST`. Free play offers all seven. The campaign opens wells and wind in chapter 1, pumps and coal in 2, oil and solar in 3, and nuclear in 5.
+- The seven designs use `KNOBS.UTILITIES` and `KNOBS.COST`. Free play offers all seven. The campaign opens wells and wind in chapter 1, pumps and coal in 2, oil and solar in 3, and nuclear in 6.
 - A site works at full capacity day and night anywhere on clear land, independently of roads, staffing and other utilities. Fire, flooding or rubble anywhere on its footprint suspends its output and local effects. Its annual upkeep continues.
 - Allocate each network in expanding square rings from every active footprint. Ties go by source index and then consumer index in row order. Skip served tiles and retire full sources. There is no maximum range. Spare capacity is always available to the rest of the city. The meters read total operating capacity **of** requesting tiles. The map shows actual assignments, and a building's anchor controls its electric lights.
 - Beavers and pigs earn 15 home preference points for nearby water. A working pump qualifies every supplied home. Without a pump, a supplied home needs an active well within six tiles. A river, natural pond, garden pond, Deco fountain or plaza fountain within the same square radius qualifies independently of utility service. Neither decorative nor natural water increases utility supply.

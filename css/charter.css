@@ -1,0 +1,139 @@
+/* The charter and its commemorative newspaper share a single reader. */
+#goal {
+  display:grid; width:100%; gap:2px; padding:8px 11px; margin:10px 0;
+  background:#f1ebd6; color:var(--ink); border-left:4px solid var(--accent);
+  font-size:12px; text-align:left;
+}
+#goal strong { font: bold 17px/1.25 var(--display); }
+#flash:has(.charter-dispatch) { padding:0; border-color:var(--border); }
+#flash .charter-dispatch {
+  pointer-events:auto; display:flex; align-items:center; text-align:left; gap:12px;
+  background:var(--panel); color:var(--ink); padding:9px 16px; border:0; font-size:12px;
+}
+.charter-dispatch .charter-plate { width:84px; }
+.charter-dispatch canvas { max-height:64px; }
+.charter-dispatch small { color:#844816; letter-spacing:.1em; text-transform:uppercase; }
+.charter-dispatch strong { display:block; color:var(--deep); font:bold 20px/1.4 var(--display); }
+#goal progress { display:block; width:100%; height:6px; margin:2px 0; }
+#goal:hover { background:#e4e8d0; border-color:var(--accent); }
+#goal .charter-link { display:flex; align-items:center; justify-content:space-between; color:var(--accent); }
+#goal .charter-link b, #charter .charter-kicker {
+  text-transform:uppercase; letter-spacing:.13em; font-size:11px; font-weight:700;
+}
+#charter {
+  margin:auto; padding:0; max-width:calc(100vw - 20px); max-height:calc(100dvh - 20px);
+  border:1px solid #d5b881; border-radius:4px; box-shadow:0 12px 60px #031d1bb3;
+  color:var(--ink); background:var(--panel); overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:var(--border) var(--panel); overflow-wrap:anywhere;
+}
+#charter::backdrop { background:#071f1db0; }
+#charter button { min-height:34px; padding:6px 12px; font-weight:600; }
+#charter :focus-visible { outline:3px solid #ce8d2c; outline-offset:-3px; }
+#charter .primary { background:var(--deep); color:#fff5db; }
+#charter .primary:hover { background:var(--accent); }
+.charter-sheet { width:min(822px,calc(100vw - 24px)); }
+.charter-head {
+  display:flex; gap:16px; align-items:center; justify-content:space-between;
+  padding:13px 22px; background:var(--deep); color:#f4deb2; border-bottom:3px solid var(--gold);
+  position:sticky; top:0; z-index:1;
+}
+.charter-head h2 {
+  color:var(--panel); font-size:25px; padding-left:43px; line-height:36px; flex:none;
+  background:url("../img/crest.svg") left center/34px no-repeat;
+}
+.charter-head span { margin-left:auto; font-size:13px; text-align:right; }
+.charter-head button { color:var(--panel); border-color:#c6b58799; background:none; }
+.charter-head button:hover { background:#ffffff21; }
+.charter-body { display:grid; grid-template-columns:214px minmax(0,1fr); }
+.charter-nav { padding:13px 0; background:#eee6d1; border-right:1px solid var(--border); }
+#charter .charter-nav button {
+  display:grid; width:100%; text-align:left; grid-template-columns:32px 1fr;
+  column-gap:8px; padding:11px 10px; border:0; border-radius:0; box-shadow:none;
+  color:var(--ink); background:none; font-size:13px; line-height:1.35;
+}
+.charter-nav b {
+  grid-row:span 2; align-self:center; text-align:center; font: bold 14px/28px var(--display);
+  border:1px solid #b8ac91; border-radius:50%; color:var(--dim);
+}
+.charter-nav small { color:var(--dim); font-weight:400; margin-top:2px; }
+#charter .charter-nav button:hover { background:#faf2dc; }
+#charter .charter-nav [aria-pressed=true] { background:var(--panel); box-shadow:inset 4px 0 var(--accent); }
+.charter-nav .passed b { background:#d6dfca; color:var(--accent); border-color:#abb69c; }
+.charter-nav .current b { background:var(--deep); color:var(--gold); border-color:var(--deep); }
+.charter-nav .current small { font-weight:700; color:var(--accent); }
+.charter-page { padding:20px 24px; }
+.charter-lead { display:grid; grid-template-columns:minmax(0,1fr) 140px; gap:16px; align-items:center; }
+.charter-kicker { color:#884d18; }
+.charter-lead h2 { font-size:26px; margin:3px 0 5px; }
+.charter-lead p { font-size:14px; }
+.charter-plate { display:grid; place-items:center; min-width:0; }
+.charter-plate canvas { width:100%; max-height:136px; object-fit:contain; }
+.charter-rows { border-block:3px double var(--border); margin:15px 0 10px; }
+.charter-row {
+  display:grid; align-items:center; gap:7px; grid-template-columns:19px minmax(0,1fr) auto;
+  padding:5px 0; border-bottom:1px solid #ded6bf; font-size:14px;
+}
+.charter-row:last-child { border-bottom:0; }
+.charter-row b { font-family:var(--mono); font-size:13px; }
+.charter-row .check { font-size:16px; color:#8d692e; font-weight:700; text-align:center; }
+.charter-row.met, .charter-row.met .check { color:var(--accent); }
+.charter-streak, .charter-award { display:flex; gap:8px; justify-content:space-between; align-items:center; font-size:13px; }
+.charter-streak span { color:var(--accent); white-space:nowrap; font-weight:700; }
+.charter-hint { font-size:13px; margin:8px 0 12px; padding-left:10px; border-left:3px solid var(--gold); color:#5b5140; }
+.charter-award { padding:8px 10px; background:#f2e6c8; color:#734412; margin-top:12px; }
+.charter-award b { white-space:nowrap; }
+.charter-award span { flex:1; }
+.charter-award.earned { color:var(--accent); background:#e3ead8; }
+.charter-footer { display:flex; align-items:center; gap:15px; padding:13px 22px; border-top:1px solid var(--border); }
+.charter-footer button { flex:none; }
+.charter-footer b { color:var(--accent); }
+.charter-footer p { font-size:13px; margin-top:3px; }
+.charter-edition {
+  --print:#302d22; padding:26px 32px; width:min(720px,calc(100vw - 24px)); color:var(--print);
+  background:linear-gradient(100deg,#eadcc0,#f8efda 36%,#f6edd8 72%,#e7d9ba);
+  outline:3px double #907b56; outline-offset:-10px;
+}
+.charter-edition header { text-align:center; }
+.charter-edition h2 { text-align:center; color:inherit; }
+.charter-edition header h2 { font: bold clamp(26px,5vw,45px)/1.2 var(--display); letter-spacing:-.04em; }
+.gazette-line { display:flex; gap:12px; justify-content:space-between; border-block:3px double var(--print);
+  padding:4px 0; margin:7px 0 15px; text-transform:uppercase; font-size:12px; letter-spacing:.13em; }
+.gazette-line b:last-child { color:#8f3421; flex:none; }
+#dedication-heading { font: bold clamp(24px,4vw,34px)/1.08 var(--display); }
+.charter-edition section { display:grid; grid-template-columns:1.4fr 1fr; align-items:center; gap:18px; padding:15px 0; }
+.charter-edition canvas { max-height:260px; filter:grayscale(.82) sepia(.62) contrast(1.1); mix-blend-mode:multiply; }
+.charter-edition section p { font:16px/1.44 var(--display); }
+.charter-edition section p+p { margin-top:10px; }
+.charter-edition section p:first-of-type::first-letter { font:bold 44px/.9 var(--display); float:left; padding-right:4px; }
+.charter-stats { display:grid; grid-template-columns:repeat(4,1fr); border-block:1px solid var(--print); padding:9px 0; }
+.charter-stats div { padding:3px; text-align:center; display:grid; font-size:12px; }
+.charter-stats div+div { border-left:1px solid var(--border); }
+.charter-stats b { font:bold 19px var(--display); }
+.edition-note { text-align:center; font-size:13px; margin:14px 0 12px; }
+.charter-actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+@media (max-width:710px) {
+  .charter-body { display:block; }
+  .charter-nav { display:flex; padding:0; border:0; }
+  #charter .charter-nav button { display:block; padding:7px 0; }
+  #charter .charter-nav [aria-pressed=true] { box-shadow:inset 0 -3px var(--accent); }
+  .charter-nav b { display:block; width:30px; margin:auto; }
+  .charter-nav span, .charter-nav small { display:none; }
+  .charter-head { padding:8px 12px; gap:8px; }
+  .charter-head h2 { font-size:21px; padding-left:34px; background-size:28px; }
+  .charter-head span { display:none; }
+  .charter-page { padding:14px; }
+  .charter-lead { grid-template-columns:minmax(0,1fr) 82px; gap:6px; }
+  .charter-lead h2 { font-size:21px; }
+  .charter-lead p, .charter-row, .charter-award, .charter-streak { font-size:12px; }
+  .charter-row { gap:4px; }
+  .charter-row b { font-size:12px; }
+  .charter-footer { padding:10px 14px; flex-wrap:wrap; }
+  .charter-edition { padding:20px; }
+  .charter-edition section { grid-template-columns:1fr; gap:10px; }
+  .charter-edition section p { font-size:14px; }
+  .charter-edition canvas { max-height:170px; }
+  .charter-stats { grid-template-columns:repeat(2,1fr); gap:5px; }
+  .charter-stats div:nth-child(odd) { border:0; }
+  #charter .charter-actions .primary { width:100%; }
+  .gazette-line { font-size:10px; }
+}

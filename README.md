@@ -9,10 +9,13 @@ hundredth birthday.
 **Play:** https://syntaxswine.github.io/zoo-city-2000/
 
 New Game offers two modes. **Free Play** (the default) opens every tool at
-once. **Campaign** is a five-chapter river settlement: sustain 100 → 400 →
-800 → 1,200 villagers to open successive tools, then build freely in the
-metropolis. Riverbank farms improve from 25 to 400 villagers supported per
-farm; Chapter 4 introduces sanitation, garbage collection and a cleanup goal.
+once. **Campaign** follows seven chapters from a river settlement to the
+dedication of the Great Work. Open **Reports → Overview → City Charter** to
+track goals, civic awards, grants and upcoming tools. Grow from 100 to
+350, 650, 950, 1,200 and 1,500 residents as you establish trade, rail
+and city services. Finishing the monument wins the campaign. Read the
+special edition of *The Zoo City Gazette* and choose **Keep building** to
+continue in the same city. You can revisit the edition from Chapter VII.
 Saves from before Campaign load in Free Play. See [the campaign guide](docs/CAMPAIGN.md)
 and [Governance](docs/GOVERNANCE.md) — the Governor's Mansion, meat regulation,
 sentencing, oversight, cleaners, scrubbers, food aid and community programmes.
@@ -601,13 +604,14 @@ load any distance to the dump. Preview a depot to see pickup streets in
 teal and the haul to the dump in gold. Amber marks missed homes. Inspect
 any depot for its route, stops and workload. [Campaign details](docs/CAMPAIGN.md#sanitation-and-garbage).
 
-**The Great Work.** In Free Play or Chapter 5, choose **Culture →
+**The Great Work.** In Free Play or from Chapter VI, choose **Culture →
 The Great Work** or press `!`. Reserve a 13×13 site with one edge against a
 road. The §2,500 foundation includes 60 crates. Clearing trees costs extra.
 Once the site exists, the same shortcut takes you back to it.
 
 Inspect the site to set a monthly spending limit or pause construction.
-People who can reach the site take building jobs after regular hiring.
+In Campaign, unemployed residents within reach can take two-year terms
+before regular hiring. In Free Play, regular employers hire first.
 Supply it with nearby workshops, a delivery depot or a warehouse. Shops
 get first call on goods. At the standard §46 limit, 30 builders can open
 the plaza in four years and finish the monument in a century. At §136,

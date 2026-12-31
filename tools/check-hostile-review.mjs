@@ -105,6 +105,7 @@ const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ le
 {
   const w = flat("gate", { campaign: true });
   villagers(w, 100);
+  for (const [kind,tx] of [["well",20],["wind",22]]) assert.ok(apply(w,{kind,tx,ty:4}).ok);
   w.events.governance = { foodAid: true }; // every villager is poor (no class on the lot)
   assert.equal(computeInfrastructure(w).food, 100, "aid feeds a hundred mouths");
   assert.equal(w.infrastructure.farmFood, 0);
@@ -125,11 +126,11 @@ const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ le
   assert.match(progressionTick(w)[0], /CHAPTER 2/, "four farms and a hundred and one villagers: the chapter turns");
 }
 
-// MUTANT M17: the chapter-4 gate's backlog term could be deleted unseen (fixtures never carried a backlog).
+// MUTANT M17: the chapter-5 gate's backlog term could be deleted unseen (fixtures never carried a backlog).
 {
   const w = flat("crisis", { campaign: true });
-  w.flags.campaign.chapter = 3; w.flags.campaign.entered = 0;
-  const home = at(w, 16, 26), T = CHAPTERS[3].target;
+  w.flags.campaign.chapter = 4; w.flags.campaign.entered = 0;
+  const home = at(w, 16, 26), T = CHAPTERS[4].target;
   villagers(w, T, home);
   const depots = Math.ceil(T / KNOBS.INFRA_CAPACITY);
   assert.equal(apply(w, { kind: "sanitation", tx: 15, ty: 4 }).ok, true);
@@ -139,16 +140,16 @@ const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ le
   assert.ok(s.farmFood >= T, `the farms carry the target (${s.farmFood} ≥ ${T})`); assert.equal(s.sanitationShare, 1); assert.equal(s.garbageShare, 1);
   w.flags.campaign.waste = T * KNOBS.WASTE_GOAL + 1; w.flags.campaign.sewage = 0;
   for (let k = 0; k < 4; k++) progressionTick(w);
-  assert.equal(w.flags.campaign.chapter, 3, "one unit over the backlog goal holds the Metropolis shut");
+  assert.equal(w.flags.campaign.chapter, 4, "one unit over the backlog goal holds the Metropolis shut");
   w.flags.campaign.waste = T * KNOBS.WASTE_GOAL;
   progressionTick(w); progressionTick(w);
-  assert.match(progressionTick(w)[0], /CHAPTER 5/, "at the goal the chapter turns");
+  assert.match(progressionTick(w)[0], /CHAPTER 6/, "at the goal the chapter turns");
 }
 
 // Spare pickups can clear old refuse in proportion to actual coverage.
 {
   const w = flat("share", { campaign: true });
-  w.flags.campaign.chapter = 3; w.flags.campaign.entered = -1000; // past the grace
+  w.flags.campaign.chapter = 4; w.flags.campaign.entered = -1000; // past the grace
   assert.equal(apply(w, { kind: "sanitation", tx: 15, ty: 1 }).ok, true);
   assert.equal(apply(w, { kind: "garbage", tx: 15, ty: 17 }).ok, true);
   const near = at(w, 16, 21), far = at(w, 16, 50);
@@ -282,8 +283,8 @@ const villagers = (w, n, home = at(w, 16, 30)) => { w.citizens = Array.from({ le
 {
   const w = flat("land", { campaign: true });
   for (const op of [{ kind: "tree", x0: 20, y0: 20, x1: 20, y1: 20 }, { kind: "wall", tiles: [at(w, 22, 22)] }, { kind: "use", x0: 16, y0: 16, x1: 16, y1: 16, value: 1 }]) assert.equal(lockedReason(w, op), "", `${op.kind} is open in Chapter 1`);
-  assert.match(lockedReason(w, { kind: "station" }), /Chapter 5/, "rail stays with the Metropolis, as the guide says");
-  assert.match(lockedReason(w, { kind: "market", density: 3 }), /Chapter 5/, "a Heavy meat market waits for the Metropolis, as High meat did");
+  assert.match(lockedReason(w, { kind: "station" }), /Chapter 3/, "rail opens with the Growing City");
+  assert.match(lockedReason(w, { kind: "market", density: 3 }), /Chapter 5/, "the Grand market opens in the Sanitation Crisis");
   assert.equal(lockedReason(w, { kind: "market", density: 1 }), "", "a Light meat market is open from the start, as Low meat was");
 }
 

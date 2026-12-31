@@ -364,13 +364,16 @@ app.visitTile = (tx, ty) => {
 };
 
 function stepTick() {
+  const campaign=app.world.flags.campaign;
+  const alreadyWon=campaign?.victory;
   const { notices } = tick(app.world);
+  const won=!!campaign?.victory && !alreadyWon;
   app.renderer.invalidate();
   app.walkers.notify();
-  app.ui.onTick(notices);
+  app.ui.onTick(notices,won);
   if (app.world.events.choice) { app.paused = true; app.ui.showChoice(); }
-  if (++app.sinceSave >= AUTOSAVE_EVERY) {
-    const result = app.save(app.cityName, true, true);
+  if (++app.sinceSave >= AUTOSAVE_EVERY || won) {
+    const result = app.save(app.cityName, !won, true);
     if (result.ok) app.sinceSave = 0;
   }
 }
@@ -428,7 +431,7 @@ function frameBody(now) {
     app.acc += dt;
     const step = TICK_SECONDS / app.speed;
     let n = 0;
-    while (app.acc >= step && n < MAX_CATCHUP) { app.acc -= step; stepTick(); n++; }
+    while (app.acc >= step && n < MAX_CATCHUP && !app.paused && !app.ui.modalOpen()) { app.acc -= step; stepTick(); n++; }
     if (n === MAX_CATCHUP) app.acc = 0;
   }
   app.input.update(dt);
