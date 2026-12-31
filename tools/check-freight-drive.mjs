@@ -1,5 +1,6 @@
 // node tools/check-freight-drive.mjs
 import assert from "node:assert/strict";
+import { driveway } from "./parking-fixture.mjs";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { apply } from "../js/sim/ops.js";
@@ -114,6 +115,7 @@ for (const across of [false,true]) for (const origin of [-2,2,6]) {
   w.zone[house]=ZONE.R; w.occupants[house]=w.tier[house]=1; w.klass[house]=CLASS.AFFLUENT;
   w.zone[job]=ZONE.I; w.staff[job]=w.tier[job]=3;
   w.citizens.push({home:house,job});
+  driveway(w,at(0,9));
   const rush=createStreetLife(w);
   let pickups=0, passed=false;
   for(let f=0;f<1400;f++) {

@@ -1,5 +1,6 @@
 // node tools/check-motor-trips.mjs
 import assert from "node:assert/strict";
+import { driveway } from "./parking-fixture.mjs";
 import { createWorld, TERRAIN, ZONE, ROAD, PART } from "../js/sim/world.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { RIDE } from "../js/sim/fields.js";
@@ -69,6 +70,8 @@ for (let k=0;k<700;k++) {
 }
 assert(delivered, "cargo never made it back to the store");
 w.klass[home] = CLASS.AFFLUENT;
+count(1); // affluence alone cannot put a private car on the road
+driveway(w,at(12,9));
 count(2);
 const car = life.list().find(c => c.run.origin === home);
 assert.equal(car.model, "saloon");

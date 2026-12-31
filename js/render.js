@@ -65,6 +65,7 @@ import { walkSignal, pedestrianPath } from "./art/crossings.js";
 import { accidentScenes } from "./street-crossings.js";
 import { appendGoods, parkedAt } from "./goods-traffic.js";
 import { createStreetLife } from "./street-life.js";
+import { parkingGate } from "./sim/parking.js";
 import { canPaint, paintArchitecture } from "./art/paint.js";
 import { drawMist } from "./art/atmosphere.js";
 import { weatherRoad } from "./art/asphalt.js";
@@ -530,7 +531,7 @@ export function createRenderer(canvas, initialWorld, art) {
 
   const road = (tx, ty, roads) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && roads[ty * world.w + tx] !== ROAD.NONE;
   const waterAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.terrain[ty * world.w + tx] === TERRAIN.WATER;
-  const gateMasks=new Map();
+  const gateMasks=new Map(), motorLots=new Map();
   const roadMask = (tx, ty, roads=world.road) => (road(tx, ty - 1,roads) ? 1 : 0) | (road(tx + 1, ty,roads) ? 2 : 0) | (road(tx, ty + 1,roads) ? 4 : 0) | (road(tx - 1, ty,roads) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
   function pathSprite(i,turns,drag=null) {
     const x=i%world.w;
@@ -599,6 +600,14 @@ export function createRenderer(canvas, initialWorld, art) {
     // Paint the junctions on the street side without admitting through
     // traffic to the private loading lane, or adding roads to the save.
     gateMasks.clear();
+    motorLots.clear();
+    for (const [code,side] of [[CIVIC.PARKING,3],[CIVIC.PARKING_SPOT,1]]) {
+      for (let a=world.civic.indexOf(code);a>=0;a=world.civic.indexOf(code,a+1)) {
+        const door=parkingGate(world,a,side);
+        motorLots.set(a,door?.facing || 0);
+        if (door) gateMasks.set(door.gate,(gateMasks.get(door.gate)||0) | (1<<door.facing));
+      }
+    }
     for (const [site,{facing}] of railway().yards()) {
       const drive=freightDrive(world,site);
       if (!drive) continue;
@@ -1327,6 +1336,8 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.CEMETERY) standing = art.civic("cemetery", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
+        else if (world.civic[i]===CIVIC.PARKING || world.civic[i]===CIVIC.PARKING_SPOT)
+          standing=art.civic(KIND_OF_CIVIC[world.civic[i]],civicSideOf(world,i),world.variant[i]);
         else if (world.civic[i] === CIVIC.DELIVERY) standing = parking?.get(i) || art.civic("delivery",3,world.variant[i]);
         else if (world.civic[i] === CIVIC.AMPHITHEATER) standing = art.civic("amphitheater", civicSideOf(world, i), world.variant[i]);
         else if (world.wall[i]) {
@@ -1345,7 +1356,7 @@ export function createRenderer(canvas, initialWorld, art) {
             items.push({sprite:buildingView(garden,turns), tx, ty, kind:"building"},
               {sprite:buildingView(fan,turns), tx, ty, kind:"building", alpha:1});
           } else {
-            const sprite = world.wall[i] ? standing : buildingView(standing,turns);
+            const sprite = world.wall[i] ? standing : buildingView(standing,turns+(motorLots.get(i)||0));
             items.push({ sprite, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
           }
         }
@@ -1432,7 +1443,16 @@ export function createRenderer(canvas, initialWorld, art) {
         const g = art.overlay("ghost");
         const tint = gh.ok ? null : RED_TINT;
         for (let dy = 0; dy < gh.h; dy++) for (let dx = 0; dx < gh.w; dx++) items.push({ sprite: g, tx: gh.tx + dx, ty: gh.ty + dy, kind: "ground", z: 3, tint });
-        const facing = gh.yard?.facing || 0;
+        const facing = gh.yard?.facing ?? gh.facing ?? 0;
+        if (gh.ok && gh.sprite?.tags.includes("parking")) {
+          const door=parkingGate(world,gh.tx+gh.ty*world.w,gh.w);
+          if (door) {
+            const i=door.gate, tx=i%world.w,ty=Math.floor(i/world.w);
+            const mask=roadMask(tx,ty) | (1<<facing);
+            items.push({sprite:G.wide[i] ? wideSprite(i,mask,turns,G) : art.road(viewMask(mask,turns),false),tx,ty,kind:"ground",z:2});
+            items.push({sprite:art.overlay("cursor"),tx,ty,kind:"ground",z:3,tint:GATE_OPEN});
+          }
+        }
         if (gh.yard && gh.ok) for (const [end,i] of gh.yard.ends.entries()) {
           if (i<0) continue;
           const tx=i%world.w, ty=Math.floor(i/world.w);
@@ -1738,5 +1758,6 @@ export function createRenderer(canvas, initialWorld, art) {
   function setSky(value) { sky=value; }
 
   return { get rail() { return railway(); }, tripsAt: i => street?.tripsAt(i) || [],
+    parkingAt: a => street?.parkingAt(a), parkingSpotFor: i => street?.parkingSpotFor(i) ?? -1,
     draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setMist(on) { mist=!!on; }, setDusk, setSky, get dusk() { return sky?.night ?? duskAmount; }, get view() { return view; } };
 }

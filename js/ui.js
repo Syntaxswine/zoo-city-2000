@@ -53,6 +53,7 @@ import { createUtilityBoard, utilityState, utilityLegend, utilityGuide } from ".
 import { greatWorkPanel, greatWorkCredit, workNotice, duration } from "./great-work-panel.js";
 import { DEFAULT_BUDGET, WORK_STAGES, WORK_BUDGETS, capacityAt, greatWorkInfo } from "./sim/great-work.js";
 import { freightDrive } from "./sim/rail-fleet.js";
+import { parkingGate } from "./sim/parking.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
 // Each species' census bar is drawn in its COAT — the art's table, not the sim's.
 import { coatMap } from "./art/citizens.js";
@@ -74,7 +75,7 @@ import { buildingAge } from "./sim/building-age.js";
 import { residentSprite } from "./art/residents.js";
 import { paintPortrait, paintSprite } from "./render.js";
 import { USE, USE_OPTIONS, USE_SPECIES, useName, useShortLabel } from "./sim/use.js";
-import { CLASS_NAME, waitingLine, haveLine } from "./sim/wealth.js";
+import { CLASS, CLASS_NAME, waitingLine, haveLine } from "./sim/wealth.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -193,6 +194,7 @@ export function createUI(app) {
       ["dumps", KNOBS.UPKEEP_SANITATION * fig.sanitationWorks], ["garbage depots", KNOBS.UPKEEP_GARBAGE * fig.garbageDepots],
       ["delivery depots", KNOBS.UPKEEP_DELIVERY * fig.deliveryDepots], ["warehouses", KNOBS.UPKEEP_WAREHOUSE * fig.warehouses],
       ["water & power upkeep", fig.utilitiesYr], ["emergency water & power", fig.outagesYr],
+      ["parking lots", KNOBS.UPKEEP_PARKING * fig.parkingLots],
       ["animals", KNOBS.UPKEEP_CITIZEN * w.citizens.length], ["roads", KNOBS.UPKEEP_ROAD * fig.roads], ["bridges", KNOBS.UPKEEP_BRIDGE * fig.bridges],
       ["buildings", KNOBS.UPKEEP_TIER * tiers], ["parks", KNOBS.UPKEEP_PARK * fig.parks], ["large parks", KNOBS.UPKEEP_LARGE_PARK * fig.largeParks], ["zoos", KNOBS.UPKEEP_ZOO * fig.zoos],
       ["fire stations", KNOBS.UPKEEP_STATION * (fig.fireStations || 0)], ["police stations", KNOBS.UPKEEP_STATION * (fig.policeStations || 0)],
@@ -403,6 +405,8 @@ export function createUI(app) {
   function setCost(text, refused = false) {
     const hint = {
       footpath: `Drag a dirt path · ${money(KNOBS.COST.footpath)}/tile · Pedestrians only · Shift for straight`,
+      parkingSpot: `1×1 · ${money(KNOBS.COST.parkingSpot)} · Beside a paved road within ${KNOBS.PARKING_HOME} road steps of an affluent home.`,
+      parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} spaces · Place the middle of one edge against a paved road.`,
       tree: "Drag on grass beside a walking route to lift residents’ mood.",
       fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
       hospital: `3×3 beside a road · One ambulance · ${AMBULANCE_RANGE} road steps`,
@@ -1341,7 +1345,49 @@ export function createUI(app) {
     else if (info.danger !== "Low") lines.push(el("div", "dim", "A separate footpath can keep walkers away from traffic."));
   }
 
-  function cardForTile(i, pinned, trips, station, crossing, traffic) {
+  function parkingLink(w, tile, label) {
+    const link = el("button","parking-jump",`${label} (${tile % w.w}, ${Math.floor(tile/w.w)}) ›`);
+    link.type = "button";
+    link.addEventListener("click",()=>{ if (world() === w) inspectAt(w,tile); });
+    return link;
+  }
+
+  function parkingStatus(w, site, p, lines) {
+    const {entry,spot,parked,reserved,away,visitors,arriving,home} = p;
+    const capacity = spot ? 1 : KNOBS.PARKING_SPACES;
+    // A driver who is away still owns the space. Parked residents are
+    // included in reserved, so only visiting cars count separately.
+    const free = capacity - reserved - visitors - arriving;
+    const state = !entry ? "Closed" : spot ? (home < 0 ? "Unassigned" : away ? "Resident away" : "Reserved")
+      : parked >= capacity ? "Full" : free<=0 ? "All reserved" : `${free} free`;
+    const title = `${parked} of ${capacity} parked · ${state}`;
+    const box = el("div", !entry || (!spot && free<=0) ? "service-state warn" : "service-state");
+    box.append(el("b","",title));
+    if (entry) {
+      if (spot) {
+        if (home>=0) box.append(parkingLink(w,home,"Assigned home"));
+      } else {
+        const spaces = el("div","parking-bays");
+        spaces.setAttribute("aria-hidden","true");
+        for (let k=0;k<capacity;k++) spaces.append(el("i",k<parked ? "taken" : k<capacity-free ? "reserved" : ""));
+        box.append(spaces,el("div","",`Residents · ${reserved} reserved · ${away} away`),
+          ...(reserved ? [el("div","",`High-density homes · ${p.highDensity} of ${reserved} reservations`)] : []),
+          el("div","",`Visitors · ${visitors} parked · ${arriving} approaching`));
+      }
+      box.append(el("div","dim",`Entrance (${entry.gate % w.w}, ${Math.floor(entry.gate/w.w)}) · ${spot ? "No upkeep" : money(KNOBS.UPKEEP_PARKING)+"/year"}`));
+    } else {
+      const tiles = civicTiles(w,site);
+      const problem = tiles.some(i=>w.flooded[i]) ? "Floodwater covers the site."
+        : tiles.some(i=>w.burning[i]) ? "Fire on the site." : tiles.some(i=>w.rubble[i]) ? "Rubble blocks the site."
+        : spot ? "Needs a clear paved road beside the spot." : "Needs a clear paved road at the middle of one edge.";
+      box.append(el("div","warn",problem));
+    }
+    lines.push(box,el("div","dim",spot
+      ? `One space for an occupied affluent home within ${KNOBS.PARKING_HOME} road steps. Residents only.`
+      : `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density zones get priority. Visitors park within ${KNOBS.PARKING_WALK} steps of their destination or use the kerb.`));
+  }
+
+  function cardForTile(i, pinned, trips, station, crossing, traffic, parking, homeParking) {
     const w = world();
     const rep = lotReport(w, i);
     const utility = KNOBS.UTILITIES[KIND_OF_CIVIC[rep.civic]];
@@ -1367,6 +1413,7 @@ export function createUI(app) {
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
     else if (w.road[i] === ROAD.ROAD) what = "Road";
     else if (w.footpath[i]) what = "Dirt footpath";
+    else if (parking) what = parking.spot ? "Parking spot" : "Parking lot";
     else if (utility) what = utility.label;
     else if (rep.civic === CIVIC.PARK) what = "Park";
     else if (rep.civic === CIVIC.LARGE_PARK || rep.civic === CIVIC.LARGE_PARK_PART) what = "Large park";
@@ -1411,6 +1458,11 @@ export function createUI(app) {
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
+    if (parking) parkingStatus(w,site,parking,lines);
+    if (homeParking != null) {
+      if (homeParking >= 0) lines.push(parkingLink(w,homeParking,w.civic[homeParking]===CIVIC.PARKING ? "Reserved at parking lot" : "Reserved parking spot"));
+      else lines.push(el("div","warn",`No reserved parking. A private car needs a spot or lot within ${KNOBS.PARKING_HOME} road steps of this home.`));
+    }
     const service = utilityState(w,i);
     if (service) lines.push(service);
     if (greenery) greeneryStatus(greenery, lines);
@@ -1594,7 +1646,7 @@ export function createUI(app) {
     // Road access, in the words the rule uses (SPEC 6c). Shown for anything
     // the rule is ASKED about - a lot, a zoo, the centre, a station, a
     // platform - and never for plain ground, where the question is idle.
-    if (!utility && !waste && !railSite && asksAccess(w, i)) {
+    if (!parking && !utility && !waste && !railSite && asksAccess(w, i)) {
       const xy = (t) => `(${t % w.w},${(t / w.w) | 0})`;
       if (rep.served) {
         const doors = rep.doors.slice(0, 4).map(xy).join(" ");
@@ -1637,6 +1689,7 @@ export function createUI(app) {
     // Passenger hall entrances and truck gates may be far from the anchor.
     const roadDist = railSite || station ? rep.siteDist : rep.roadDist;
     const access = utility ? ["Size", `${utility.side}×${utility.side}`]
+      : parking ? ["Gate", parking.entry ? "Open" : "Closed"]
       : waste ? ["Gate", gate?.active ? "Open" : "Closed"]
       : drive ? ["Gates", `${Number(drive.entryOpen)+Number(drive.exitOpen)}/2`]
       : pathDoor && !w.footpath[i] ? ["walk", rep.siteDist]
@@ -1968,7 +2021,18 @@ export function createUI(app) {
     const tile = info?.tile;
     const crossing = tile != null && w.rail[tile] && w.road[tile]
       ? crossingInfo(w, tile, (app.acc || 0) * app.speed / KNOBS.MONTH_SECONDS) : null;
-    const trips = tile != null ? app.renderer?.tripsAt?.(w.civic[tile] ? civicAnchorOf(w,tile) : anchorOf(w,tile)) : null;
+    const site = tile == null ? -1 : w.civic[tile] ? civicAnchorOf(w,tile) : anchorOf(w,tile);
+    // A car can turn in or leave between ticks. Sample only the inspected
+    // lot, and rebuild the card only if the counts or entrance have changed.
+    const spot = site >= 0 && w.civic[site] === CIVIC.PARKING_SPOT;
+    const parking = spot || (site>=0 && w.civic[site]===CIVIC.PARKING)
+      ? {spot,entry:parkingGate(w,site,spot ? 1 : 3),parked:0,arriving:0,home:-1,reserved:0,highDensity:0,away:0,visitors:0,
+        ...app.renderer?.parkingAt?.(site)} : null;
+    const homeParking = site>=0 && w.zone[site]===ZONE.R && w.occupants[site] && w.klass[site]===CLASS.AFFLUENT
+      ? app.renderer?.parkingSpotFor?.(site) : null;
+    const occupancy = parking ? [parking.entry?.gate,parking.parked,parking.arriving,parking.home,
+      parking.reserved,parking.highDensity,parking.away,parking.visitors].join("/") : homeParking ?? "";
+    const trips = site >= 0 && !parking ? app.renderer?.tripsAt?.(site) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length, t.driverId].join("/")).join(",");
     // Show the exact crossing in the inspected walk before the next
     // monthly settlement. Reading the inspector never changes the city.
@@ -1981,7 +2045,7 @@ export function createUI(app) {
     const dispatchKey = stop ? [traffic.station,traffic.target,stop.tile,stop.driverId,stop.reason,stop.phase,stop.fled,
       stop.impact?.kind,stop.impact?.id].join("/")
       : run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}/${!!run.traffic}` : "";
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}`;
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}|${occupancy}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;
@@ -1991,6 +2055,7 @@ export function createUI(app) {
     if (samePin && document.activeElement?.tagName === "INPUT" && dom.card.contains(document.activeElement)) return;
     // Keep focus on the pinned action through monthly updates.
     const actionSelector = document.activeElement?.classList?.contains("aid-jump") ? ".aid-jump"
+      : document.activeElement?.classList?.contains("parking-jump") ? ".parking-jump"
       : document.activeElement?.classList?.contains("stop-jump") ? ".stop-jump"
       : document.activeElement?.classList?.contains("work-return") ? ".work-return"
       : document.activeElement?.classList?.contains("rail-manage") ? ".rail-manage"
@@ -2031,7 +2096,7 @@ export function createUI(app) {
       return;
     }
     const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target, justSeen, traffic)
-      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station, crossing, traffic);
+      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station, crossing, traffic, parking, homeParking);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
@@ -2186,7 +2251,7 @@ export function createUI(app) {
       el("p","",`Each opening adds room for ${KNOBS.LARGE_PARK_GUESTS} visitors. The finished monument grants +${finish.mood} citywide mood and +${finish.cap.toLocaleString()} population capacity. Visit Milestones for opening dates and Dedications for the builders’ stories.`));
     body.append(work);
     const works = el("details", "guide");
-    works.append(el("summary", "", "Public works · roads, paths, waste & rail"),
+    works.append(el("summary", "", "Public works · roads, parking, paths, waste & rail"),
       el("h3", "", "Roads and boulevards (5)"),
       el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Rail can cross all lanes at right angles. Build either the road or the railway first."),
       el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing, or ${money(KNOBS.COST.road - KNOBS.COST.footpath)} to pave a footpath. Upkeep per road tile and walking times stay the same.`),
@@ -2194,6 +2259,10 @@ export function createUI(app) {
       el("h3", "", "Footpaths (% or Shift+5)"),
       el("p", "", `Drag a dirt path over dry land for ${money(KNOBS.COST.footpath)} per tile, plus any tree clearing. Hold Shift for a straight line. Paths have no upkeep. The Road tool can pave one for ${money(KNOBS.COST.road - KNOBS.COST.footpath)} per tile.`),
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross rail.`),
+      el("h3", "", `Parking spot (${TOOL_BY_ID.parkingSpot.key}) & lot (${TOOL_BY_ID.parking.key})`),
+      el("p", "", `Both open in Chapter 3 under Land & zoning. Each private car needs a space within ${KNOBS.PARKING_HOME} connected road steps of its occupied affluent home. Single spots go to the closest eligible homes first. Lots give homes in high-density zones priority even if low-density homes are closer. Spaces stay reserved while drivers are away.`),
+      el("p", "", `A 1×1 resident spot costs ${money(KNOBS.COST.parkingSpot)} with no upkeep. A 3×3 lot holds ${KNOBS.PARKING_SPACES} cars and costs ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Place the middle of one edge against a paved road clear of walls, bridges and rail crossings.`),
+      el("p", "", `Visitors can use spare lot spaces up to ${KNOBS.PARKING_WALK} road steps from their destination’s doorstep. Otherwise they stop at the kerb. Freight vehicles skip parking. Pin a lot to see reservations and arrivals.`),
       el("h3", "", "Crossing safety"),
       el("p", "", "At marked crossings, a green light tells pedestrians when to cross. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
       el("p", "", `At a level crossing, gates close for passing trains. An impatient driver can run a gate and collide with a train, blocking the road briefly. Clearance costs ${money(CLEARANCE_COST)}. Elevated rail carries trains over traffic without gates.`),
@@ -2582,7 +2651,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (brush === "parking" || brush === "parkingSpot" || brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

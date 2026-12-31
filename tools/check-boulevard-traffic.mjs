@@ -1,18 +1,19 @@
 // node tools/check-boulevard-traffic.mjs
 import assert from "node:assert/strict";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
+import { driveway, onStreet } from "./parking-fixture.mjs";
 import { apply, undo } from "../js/sim/ops.js";
 import { computeRoadDist } from "../js/sim/fields.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { createStreetLife } from "../js/street-life.js";
 import { boulevardMap, taperMap, taperProgress } from "../js/boulevards.js";
 
-function district(vertical=false, paired=true, six=false) {
+function district(vertical=false, paired=true, six=false, long=false) {
   const w=createWorld({seed:"Canal Street",w:64,h:64});
   w.cash=20000; w.road.fill(0); w.terrain.fill(TERRAIN.GRASS);
   const at=(u,v=0)=>vertical ? (10+v)+w.w*u : u+w.w*(10+v);
   const second=[], third=[];
-  for(let u=3;u<=45;u++) {
+  for(let u=3;u<=(long ? 56 : 45);u++) {
     w.road[at(u)]=ROAD.ROAD;
     second.push(at(u,1));
     third.push(at(u,2));
@@ -23,12 +24,12 @@ function district(vertical=false, paired=true, six=false) {
     const i=at(u,-1);
     w.zone[i]=zone;
     w.tier[i]=tier;
-    if (zone===ZONE.R) { w.occupants[i]=2; w.klass[i]=CLASS.AFFLUENT; }
+    if (zone===ZONE.R) { w.occupants[i]=2; w.klass[i]=CLASS.AFFLUENT; driveway(w,at(u-1,-1)); }
     else w.staff[i]=3;
     return i;
   }
   const shop=address(5,ZONE.C), mill=address(43,ZONE.I);
-  const home=address(10,ZONE.R), job=address(36,ZONE.C,1);
+  const home=address(10,ZONE.R), job=address(long ? 52 : 36,ZONE.C,1);
   w.citizens.push({home,job});
   computeRoadDist(w);
   return {w,at,second,third,shop,mill,home,job,address};
@@ -44,9 +45,10 @@ function checkRoute(w,car) {
 }
 
 // Identical frontages and seed. On the wider road both round trips
-// should finish sooner and use different lanes in each direction.
+// should finish sooner and use different lanes in each direction. Allow
+// enough open road to measure cruising after backing out and re-parking.
 function time(vertical,paired,six=false) {
-  const {w,at,shop,mill,home,job,address}=district(vertical,paired,six);
+  const {w,at,shop,mill,home,job,address}=district(vertical,paired,six,true);
   const count=six ? 3 : 2;
   if (six) w.citizens.push({home:address(14,ZONE.R), job:address(32,ZONE.C,1)});
   const before=JSON.stringify(w), life=createStreetLife(w);
@@ -64,7 +66,7 @@ function time(vertical,paired,six=false) {
     if (!(f%75)) life.refresh();
     for (const car of life.list()) {
       const {tx,ty}=car.pose;
-      assert.equal(Math.round(tx)+w.w*Math.round(ty),car.road.i);
+      onStreet(w,car.road,car.pose);
       const prev=last.get(car.id);
       if (prev) assert.ok(Math.hypot(tx-prev.tx,ty-prev.ty)<.081);
       last.set(car.id,car.pose);
@@ -143,7 +145,7 @@ for (const axis of [false,true]) for (const drop of [-1,2]) for (const length of
     for(const car of life.list()) {
       const {road,pose:p}=car, q=previous.get(car.id);
       if (car.hold && !car.index) done.add(car.id);
-      assert.equal(Math.round(p.tx)+w.w*Math.round(p.ty),road.i);
+      onStreet(w,road,p);
       assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101,"jump during merge");
       for(const other of life.list()) if(other.id<car.id)
         assert.ok(Math.hypot(p.tx-other.pose.tx,p.ty-other.pose.ty)>=.25);
@@ -197,7 +199,7 @@ for(const axis of [false,true]) for(const drop of [-1,1,-2,2,0]) {
       for(const c of life.list()) {
         const p=c.pose, q=prev[c.id], t=map.get(c.road.i);
         if(c.hold && !c.index) done.add(c.id);
-        assert.equal(Math.round(p.tx)+Math.round(p.ty)*w.w,c.road.i);
+        onStreet(w,c.road,p);
         assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101);
         for(const o of life.list()) if(o.id<c.id)
           assert.ok(Math.hypot(p.tx-o.pose.tx,p.ty-o.pose.ty)>=.25);
@@ -240,7 +242,7 @@ for(const axis of [false,true]) for(const side of [-1,1]) for(const extra of [2*
       if(c.hold && !c.index) done.add(c.id);
       if(map.has(c.road.i)) assert.ok(Math.abs(axis ? p.sin : p.cos)>.5);
       assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101);
-      assert.equal(Math.round(p.tx)+Math.round(p.ty)*w.w,c.road.i);
+      onStreet(w,c.road,p);
     }
   }
   assert.equal(done.size,3);

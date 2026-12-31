@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { driveway } from "./parking-fixture.mjs";
 import { avenue } from "./crossing-town.mjs";
 import { tick } from "../js/sim/tick.js";
 import { rebuildDerived, save, load, stateHash, fromPlain, toPlain } from "../js/sim/save.js";
@@ -126,6 +127,8 @@ function fixture() {
   assert.equal(crossingInfo(upper,tile).atGrade,false);
   assert.equal(crossingInfo(idle,tile).activeRail,false);
   for (const c of affluent.citizens) affluent.klass[c.home]=CLASS.AFFLUENT;
+  for (let x=14;x<=19;x++) driveway(affluent,at(x,31));
+  for (let x=7;x<=9;x++) driveway(affluent,at(x,31));
   service.klass.fill(0);
   for (let i=0;i<service.zone.length;i++) if (service.zone[i]===ZONE.C) service.tier[i]=1;
   const path=roadL(service,24,30,26,30);

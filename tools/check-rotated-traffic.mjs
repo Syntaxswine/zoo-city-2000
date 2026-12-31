@@ -1,5 +1,6 @@
 // node tools/check-rotated-traffic.mjs
 import assert from "node:assert/strict";
+import { driveway } from "./parking-fixture.mjs";
 import { keyOf } from "../js/iso/painter.js";
 import { art } from "../js/art/index.js";
 import { HEADINGS as CAR } from "../js/art/motorcars.js";
@@ -38,6 +39,7 @@ for (const [x,y,a,b] of [[6,3,8,14],[10,3,6,14],[3,10,14,6],[3,6,14,10],[12,14,8
   city.citizens.push({home:site(x,y,ZONE.R),job:site(a,b,ZONE.I)});
 site(4,14,ZONE.C);
 site(12,3,ZONE.C);
+for (const [x,y] of [[5,3],[11,3],[3,11],[3,5],[11,14],[14,9]]) driveway(city,at(x,y));
 city.terrain[at(9,4)] = TERRAIN.WATER;
 city.road[at(9,4)] = ROAD.BRIDGE;
 for (let x=18;x<=26;x++) city.rail[at(x,4)]=1;
@@ -115,7 +117,8 @@ function draw(frame,turns) {
   return {items,signals};
 }
 
-for (let f=0;f<1200;f++) {
+// Follow a full refuse round through traffic from the six driveways.
+for (let f=0;f<2100;f++) {
   for (const actor of [rail,street,referenceRail,referenceStreet]) actor.update(.04);
   const original = draw(f);
   for (const turns of [1,2,3,0]) {

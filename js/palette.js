@@ -12,7 +12,7 @@ import { UTILITY_TOOLS, impactText } from "./utility-panel.js";
 // Keep the name, key, operation and shortcut order in tools.js. Here we only
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
-  ["land", "Land & zoning", "Zones, roads & footpaths", ["R", "C", "I", "road", "footpath", "farm", "market", "largeMarket"]],
+  ["land", "Land & zoning", "Zones, streets & parking", ["R", "C", "I", "road", "footpath", "parkingSpot", "parking", "farm", "market", "largeMarket"]],
   ["utilities", "Water & power", "Wells, pumps & generation", UTILITY_TOOLS],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
@@ -44,6 +44,8 @@ const PURPOSE = {
   largeMarket: `Holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts. The animal pen has ${KNOBS.LARGE_MARKET_SCALE}× the space at each stage. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
   road: `Pave an existing footpath for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
   footpath: "Links homes, shops, parks and platforms. Vehicles stay on roads. No upkeep.",
+  parkingSpot: "Residents only. One reserved space for a household car. No upkeep.",
+  parking: `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density homes get first choice. Visitors use spare spaces or stop at the kerb.`,
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Cross water for a bridge or meet roads of any width at right angles for a level crossing. Elevated rail avoids road collisions.",
   elevatedRail: "Holds trains above traffic without stopping vehicles below. Shift keeps the track straight.",

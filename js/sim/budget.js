@@ -69,7 +69,7 @@ export function yearlyFigures(world) {
   let stations = 0;
   let cams = 0;
   let doctors = 0, hospitals = 0;
-  let farms = 0, cemeteries = 0, sanitationWorks = 0, garbageDepots = 0, deliveryDepots = 0, warehouses = 0;
+  let farms = 0, cemeteries = 0, sanitationWorks = 0, garbageDepots = 0, parkingLots = 0, deliveryDepots = 0, warehouses = 0;
   let libraries = 0, universities = 0, galleries = 0, amphitheaters = 0; // knowledge and culture (SPEC §9e): billed whether or not a road reaches them, like every civic
   const n = world.w * world.h;
   for (let i = 0; i < n; i++) {
@@ -89,6 +89,7 @@ export function yearlyFigures(world) {
     if (world.civic[i] === CIVIC.CEMETERY) cemeteries++;
     if (world.civic[i] === CIVIC.SANITATION) sanitationWorks++;
     if (world.civic[i] === CIVIC.GARBAGE) garbageDepots++;
+    if (world.civic[i] === CIVIC.PARKING) parkingLots++;
     if (world.civic[i] === CIVIC.DELIVERY) deliveryDepots++;
     if (world.civic[i] === CIVIC.WAREHOUSE) warehouses++;
     if (world.civic[i] === CIVIC.PARK) parks++;
@@ -106,6 +107,7 @@ export function yearlyFigures(world) {
     + KNOBS.UPKEEP_LIBRARY * libraries + KNOBS.UPKEEP_UNIVERSITY * universities + KNOBS.UPKEEP_GALLERY * galleries + KNOBS.UPKEEP_AMPHITHEATER * amphitheaters;
   upkeepYr += doctors * KNOBS.UPKEEP_DOCTOR + hospitals * KNOBS.UPKEEP_HOSPITAL;
   upkeepYr += farms * KNOBS.UPKEEP_FARM + cemeteries * KNOBS.UPKEEP_CEMETERY + sanitationWorks * KNOBS.UPKEEP_SANITATION + garbageDepots * KNOBS.UPKEEP_GARBAGE;
+  upkeepYr += parkingLots * KNOBS.UPKEEP_PARKING;
   upkeepYr += deliveryDepots * KNOBS.UPKEEP_DELIVERY + warehouses * KNOBS.UPKEEP_WAREHOUSE;
   const utilitiesYr = world.utilities?.upkeep || 0;
   const outagesYr = world.utilities ? KNOBS.OUTAGE_COST.water * world.utilities.water.shortage +
@@ -120,7 +122,7 @@ export function yearlyFigures(world) {
   const project = world.greatWork;
   const greatWorkYr = !project || project.stage === 6 ? 0 : 12 * (project.paused ? 1 : project.wages + project.supplies);
   upkeepYr += greatWorkYr;
-  return { greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
+  return { greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, parkingLots, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
 }
 
 /** The monthly slice: post tax and upkeep, apply receivership rules. */

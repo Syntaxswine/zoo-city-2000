@@ -120,6 +120,21 @@ const icons = Object.freeze({
     line("M5 4v8"), shape(ivory, "M3 3h6l2 2-2 2H3Z"),
     line("M18 16l1-3m0 3 1.5-2", pine),
   ],
+  parkingSpot: [
+    shape(ivory, "M4 9 12 3l8 6v12H4Z"),
+    shape(brick, "M1 9 12 1l11 8-1.5 2L12 4 2.5 11Z"),
+    shape("#215368", "M6 11h12v10H6Z"),
+    flat(ivory, "M9 12.2h3.8a2.8 2.8 0 0 1 0 5.6H11V20H9Zm2 1.8v2h1.6a1 1 0 0 0 0-2Z"),
+    flat(gold, "M11 7h2v2h-2Z"),
+  ],
+  parking: [
+    shape(steel, "M10.5 15h3v7h-3Z"),
+    line("M7 22h10"),
+    shape(ochre, "M3 5h2V3h4V1h6v2h4v2h2v12h-2v2H5v-2H3Z"),
+    flat("#215368", "M4.5 6.5h2v-2h4v-2h3v2h4v2h2v9h-2v2h-11v-2h-2Z"),
+    flat(ivory, "M8.5 6h4.7c5.1 0 5.1 7 0 7H11v3H8.5Zm2.5 2.2v2.6h2.1c1.9 0 1.9-2.6 0-2.6Z"),
+    flat(gold, "M5 10h2v1H5zm12.5 0H19v1h-1.5Z"),
+  ],
   wall: [
     shape("#d68a5e", "M2 6h20v14H2Z"),
     flat(brick, "M3 11h5v4H3zm11-4h7v3h-7zm0 9h7v3h-7Z"),

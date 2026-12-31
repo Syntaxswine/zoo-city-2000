@@ -9,6 +9,8 @@ import { along, passingPose, tryPass } from "./overtaking.js";
 import { appendRiskWake } from "./art/risky-driving.js";
 import { isRiskTaker } from "./sim/risk.js";
 import { collectionRound, truckBody } from "./collection.js";
+import { KNOBS } from "./sim/rules.js";
+import { holdsVisitorBay, parkedPose, parkingFlow, reserveVisitor, visitorLoads } from "./parking-motion.js";
 import { motorTrips, motorGrid, RIGHT } from "./motor-trips.js";
 import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
 import { utilityFlues } from "./art/utilities.js";
@@ -137,7 +139,7 @@ export function createStreetLife(world, crossing = () => false) {
   const wide = new Uint8Array(w*h), clear = new Uint8Array(w*h);
   const through = i => clear[i];
   let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
-  const departed = new Map();
+  const departed = new Map(), vehicles = new Map(), households = new Map();
   // A driver under observation is drawn once by the shared patrol clock.
   // Free their ambient slot so an invisible duplicate cannot block traffic.
   const detained=new Set(), wreckOrigins=new Set();
@@ -217,6 +219,16 @@ export function createStreetLife(world, crossing = () => false) {
       road.flow = curb.path;
       road.length = curb.path.length;
     }
+    const space=route[index].home ? round.spot : route[index].visit ? round.parking : null;
+    if (space) {
+      // Keep the public lane endpoints, including any taper. Predictions
+      // and motion use the same cached curve through the private drive.
+      const path=route[index].driveway ??= parkingFlow(space,w,position(road,0,w),position(road,1,w));
+      road.parking=space;
+      road.turn=2;
+      road.flow=path;
+      road.length=path.length;
+    }
     return road;
   }
   function dispatch(merging) {
@@ -257,7 +269,8 @@ export function createStreetLife(world, crossing = () => false) {
       active.add(run.origin);
       busy.add(run.stop);
     }
-    const { queue, plan } = requests;
+    const { queue, plan, reserved } = requests;
+    const loads=visitorLoads(cars);
     // A busy doorstep can miss several openings. Give the longest-waiting
     // address first choice on the next pass, even across monthly refreshes.
     queue.sort((a, b) => (departed.get(a.i) ?? -1) - (departed.get(b.i) ?? -1)
@@ -269,21 +282,29 @@ export function createStreetLife(world, crossing = () => false) {
     for (const source of queue) {
       if (cars.length >= limit) break;
       if (active.has(source.i) || source.stranded) continue;
-      const run = plan(source, busy, delivered.has(source.i));
+      const run = plan(source, busy, delivered.has(source.i), loads);
       if (!run) { source.stranded = true; continue; }
       if (atScene(run)) continue;
       if ((returning.size || merging.size) &&
           run.route.some(p => merging.has(p.i) || ((p.inner || p.flow?.inner) && returning.has(p.i)))) continue;
+      if (run.parking && !reserveVisitor(run,cars,KNOBS.PARKING_SPACES,reserved.get(run.parking.anchor)||0)) continue;
       const incoming = direction(run.route.at(-1).i, run.gate);
-      const road = leg(run, 0, incoming), t = .73, pose = position(road, t, w);
-      if (cars.some(c => Math.hypot(pose.tx - c.pose.tx, pose.ty - c.pose.ty) < gap)) continue;
+      const road = leg(run, 0, incoming), t = road.flow?.parkAt ?? .73, pose = position(road, t, w);
+      if (cars.some(c => run.spot ? overlaps(pose,c.pose) :
+          Math.hypot(pose.tx-c.pose.tx,pose.ty-c.pose.ty)<gap && !resting(c))) continue;
+      if (run.parking) {
+        const lot=run.parking.anchor;
+        loads.set(lot,(loads.get(lot)||0)+1);
+      }
       const id = serial++;
       departed.set(source.i, id);
       if (run.drive) delivered.add(source.i);
       else delivered.delete(source.i);
-      const model = run.drive ? "lorry" : run.freight ? (++freight % 3 ? "lorry" : "van") : (++passengers % 5 ? "saloon" : "taxi");
+      const model = run.drive ? "lorry" : run.freight ? (++freight % 3 ? "lorry" : "van")
+        : vehicles.get(source.i)?.model ?? (++passengers % 5 ? "saloon" : "taxi");
       const speed = (run.freight ? 1.24 : 1.5) + .36 * roll(id, 53, seedNum);
-      const paint = model === "taxi" ? 2 : id + world.variant[run.origin];
+      const paint = model === "taxi" ? 2 : (run.spot ? world.variant[run.origin] : id + world.variant[run.origin]);
+      if (run.spot) vehicles.set(source.i,{model,paint});
       cars.push({ id, road, t, pose, model, speed, arrived: elapsed, trip: 0, wait: 0, drive: 0, paint,
         run, index:0, hold:0, loaded:run.freight && !run.collect });
       busy.add(run.stop);
@@ -311,6 +332,12 @@ export function createStreetLife(world, crossing = () => false) {
     }
     // Keep valid trips in flight through a monthly refresh or a distant edit.
     requests = motorTrips(world, exits, step, wide);
+    households.clear();
+    for (const [home,space] of requests.homes) {
+      if (!households.has(space.anchor)) households.set(space.anchor,[]);
+      households.get(space.anchor).push(home);
+    }
+    for (const home of vehicles.keys()) if (!requests.homes.has(home)) vehicles.delete(home);
     const depots = world.infrastructure?.refuse?.depots;
     bins.clear();
     if (depots) for (const depot of depots.values()) for (const i of depot.pickups) {
@@ -381,12 +408,32 @@ export function createStreetLife(world, crossing = () => false) {
     return false;
   }
 
+  function resting(c) {
+    return c.road.parking && c.t===c.road.flow.parkAt;
+  }
+
+  // Reserve the driveway before the turn. Leaving the waiting car at
+  // the tile edge would put its nose in the departing car's swept path.
+  const APPROACH=.64;
+  function nextSpace(c) {
+    const run=c.run;
+    if (!run?.spot) return null;
+    const next=run.route[(c.index+1)%run.route.length];
+    return next.home ? run.spot : next.visit ? run.parking : null;
+  }
+
+  function aisleBusy(car,lot) {
+    return cars.some(b=>b!==car && ((b.road.parking?.anchor===lot && !resting(b)) ||
+      (toEdge(b)<APPROACH && nextSpace(b)?.anchor===lot)));
+  }
+
   function obstruction(car, pose) {
     for (const b of cars) {
       if (car === b || Math.abs(b.pose.tx - pose.tx) > 2 || Math.abs(b.pose.ty - pose.ty) > 2) continue;
       // An impatient driver can close the courtesy gap when waved through.
       // The check on both cars' actual bodywork always comes first.
       if (overlaps(pose, b.pose)) return b;
+      if (resting(b) || b.atGate) continue;
       if (car.run && !car.pass && (b.hold>0 || b.atLight || b.wait>.3)) {
         const pass=tryPass(world,car,b,cars,step,wide,priority);
         if (pass) {
@@ -535,11 +582,16 @@ export function createStreetLife(world, crossing = () => false) {
       if (car.run?.freight && car.hold < .6) car.loaded = car.index ? car.run.collect : !car.run.collect;
       // Rotate scarce slots at the address after a complete round trip.
       // No waiting driver, even in a long jam, ever times out.
-      if (!car.hold && car.run && !car.index)
-        car.parked = requests.queue.length > target - fleet || requests.upgrade(car.run);
+      if (!car.hold && car.run && !car.index && car.trip)
+        car.parked = !!car.run.parking || requests.queue.length > target - fleet ||
+          requests.upgrade(car.run,visitorLoads(cars));
       if (!car.hold) car.unloading = false;
       return true;
     }
+    // One manoeuvre at a time in a shared aisle. Wait in the bay until
+    // an incoming car has stopped or the preceding car has cleared the gate.
+    if (resting(car) && car.road.parking.side===3 &&
+        aisleBusy(car,car.road.parking.anchor)) return true;
     if (car.passedBy) {
       const other=car.passedBy;
       if (other.pass?.target===car.id && elapsed-other.pass.started<3 &&
@@ -558,6 +610,15 @@ export function createStreetLife(world, crossing = () => false) {
     // Reserve enough speed for the lateral part of a lane change.
     const speed = (car.pass ? 1.62 : cruise ? Math.min(2, car.speed * 1.14) : car.speed) * car.drive * [1, .56, .5, .8][r.turn];
     let t = car.t + seconds * speed / r.length;
+    car.atGate=false;
+    if (toEdge(car)>=APPROACH && (1-t)*r.length<APPROACH) {
+      const entry=nextSpace(car);
+      if (entry?.side===3 && aisleBusy(car,entry.anchor)) {
+        car.atGate=true;
+        car.drive=0;
+        return true;
+      }
+    }
     // A train rings the crossing in advance. Traffic already committed
     // can finish clearing the rails. Nobody waits on the track.
     if (toEdge(car)>.06 && (1-t)*r.length<=.5 && !world.rail[r.i]) {
@@ -587,7 +648,7 @@ export function createStreetLife(world, crossing = () => false) {
     car.atLight=false;
     let round = car.round, index = car.index, stop;
     // Crossing the same curb a second time after reversing is not a new stop.
-    const curb = round || car.run?.drive && index ? .5 : .24; // align the lorry with the loading bay
+    const curb = r.parking ? r.flow.parkAt : round || car.run?.drive && index ? .5 : .24;
     if ((car.served ?? -1) < car.trip && car.t < curb && t >= curb) {
       const here = (round || car.run).route[index];
       if (here.pickup || here.unload || here.visit || here.home) {
@@ -606,6 +667,18 @@ export function createStreetLife(world, crossing = () => false) {
       history = before;
       advanced++;
       t = remaining / r.length;
+    }
+    // Two turning circles cannot share the same kerb. Hold the second
+    // arrival before its turn so the first one can clear the street.
+    if (advanced && car.run?.spot && !car.run.parking && car.run.route[index].visit) {
+      const ahead=cars.find(b=>b!==car && b.road.i===r.i && b.run?.route[b.index].visit);
+      if (ahead) { car.blocked=ahead; return false; }
+    }
+    // A short bend or taper may skip the approach line.
+    if (advanced && r.parking?.side===3 && cars.some(b=>b!==car &&
+        b.road.parking?.anchor===r.parking.anchor && !resting(b))) {
+      car.drive=0;
+      return true;
     }
     const pose = passingPose(car.pass,position(r,t,w));
     car.blocked = obstruction(car, pose);
@@ -632,7 +705,8 @@ export function createStreetLife(world, crossing = () => false) {
         cleared.set(stop.i, elapsed + 16);
       }
       car.unloading = !!stop.unload && car.loaded;
-      car.hold = car.unloading ? 1.68 : car.run?.freight ? 1.32 : .74;
+      car.hold = r.parking ? (stop.home ? 2 : 6)+4*roll(car.id,car.trip,seedNum)
+        : car.unloading ? 1.68 : car.run?.freight ? 1.32 : .74;
       car.drive = 0;
     }
     car.road = r;
@@ -728,6 +802,35 @@ export function createStreetLife(world, crossing = () => false) {
         items.push(streetMarker("bin", ...viewTile(world, x, y, turns), scale));
     }
     const offset = (turns & 3) * HEADINGS / 4;
+    // Parked cars with no active route live on the same lot as those
+    // turning in and out. Give each car the lot's depth key so it stays
+    // visible over the paving in all four views.
+    function onLot(item,space) {
+      const {anchor,side}=space;
+      item.keyAt=viewTile(world,anchor%w,Math.floor(anchor/w),turns,side);
+      item.footprint=[side,side];
+      item.z=Z_BUILDING+1+(item.tx+item.ty-item.keyAt[0]-item.keyAt[1])*.08;
+    }
+    if (!trucksOnly && households.size) {
+      const out=new Set(cars.map(c=>c.run?.origin));
+      for (const [anchor,homes] of households) {
+        const x=anchor%w,y=Math.floor(anchor/w);
+        if (x+3<=range.x0 || y+3<=range.y0 || x>range.x1 || y>range.y1) continue;
+        for (const home of homes) {
+          if (out.has(home)) continue;
+          const space=requests.homes.get(home), pose=parkedPose(space,w);
+          const [tx,ty]=viewTile(world,pose.tx,pose.ty,turns);
+          const heading=(Math.round(pose.angle*HEADINGS/(Math.PI*2))+HEADINGS+offset)%HEADINGS;
+          const vehicle=vehicles.get(home);
+          const sprite=motorcar(vehicle?.model || "saloon",heading,scale);
+          const item={tx,ty,sprite,kind:"walker",ambientScale:scale,liftY:.4,
+            tint:carPaint(vehicle?.paint ?? world.variant[home],night)};
+          onLot(item,space);
+          if (shadows) items.push({...item,sprite:roadPatch(heading,scale),alpha:.45,tint:null});
+          items.push(item);
+        }
+      }
+    }
     for (const car of cars) {
       if (trucksOnly && !car.round) continue;
       let { tx:x, ty:y, angle } = car.pose;
@@ -755,6 +858,15 @@ export function createStreetLife(world, crossing = () => false) {
       const sprite = motorcar(model, heading, scale);
       const liftY = lift(car);
       const item = { tx, ty, sprite, kind: "walker", ambientScale: scale, liftY, tint: carPaint(car.paint, night) };
+      const space=car.road.parking;
+      if (space) {
+        const {anchor,side}=space;
+        if (x>=anchor%w-.65 && x<=anchor%w+side-.35 &&
+            y>=Math.floor(anchor/w)-.65 && y<=Math.floor(anchor/w)+side-.35) {
+          onLot(item,space);
+          item.liftY=.4;
+        }
+      }
       const drive = car.run?.drive;
       if (drive) {
         const { entry, exit, lane } = drive, i = car.road.i;
@@ -826,6 +938,24 @@ export function createStreetLife(world, crossing = () => false) {
         alpha: (tint ? .68 : size>1 ? .31 : .43) * fade, tint, keyAt, footprint: standing.footprint, z: Z_BUILDING + .5 });
     }
   }
+  function parkingAt(anchor) {
+    const homes=households.get(anchor);
+    let away=0,visitors=0,arriving=0;
+    for (const car of cars) {
+      const run=car.run;
+      if (!run?.spot) continue;
+      if (run.spot.anchor===anchor && !(car.index===0 && resting(car))) away++;
+      const p=run.parking;
+      if (p?.anchor===anchor && holdsVisitorBay(car)) {
+        if (car.index===p.index && resting(car)) visitors++;
+        else arriving++;
+      }
+    }
+    const reserved=homes?.length || 0;
+    let highDensity=0;
+    if (homes) for (const i of homes) if (world.maxTier[i]===3) highDensity++;
+    return {parked:reserved-away+visitors,arriving,home:homes?.[0] ?? -1,reserved,highDensity,away,visitors};
+  }
   function tripsAt(i) {
     const trips = [];
     // Inspect the full width as one street. A driver using several
@@ -833,13 +963,13 @@ export function createStreetLife(world, crossing = () => false) {
     const side=world.road[i] && boulevardMap(world)[i];
     const row=section(world,i,side);
     for (const { run } of cars) {
-      if (run && (run.origin === i || (run.drive && run.destination === i) ||
+      if (run && (run.origin === i || run.spot?.anchor===i || run.parking?.anchor===i || (run.drive && run.destination === i) ||
         ((world.road[i] || run.drive) && run.route.some(p => row.includes(p.i))))) trips.push(run);
     }
     return trips;
   }
   refresh();
-  return { refresh, update, append, signals, steam, tripsAt, passing: site => passing.has(site), list: () => cars };
+  return { refresh, update, append, signals, steam, tripsAt, parkingAt, parkingSpotFor:i=>requests.homes.get(i)?.anchor ?? -1, passing: site => passing.has(site), list: () => cars };
 }
 
 // Look up the tallest exposed narrow stack in the actual industrial plan.

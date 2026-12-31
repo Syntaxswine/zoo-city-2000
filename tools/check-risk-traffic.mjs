@@ -1,6 +1,7 @@
 // A real commuter and a real shop lorry meet on the same street. The
 // first case passes a loading truck, the second a queue at a red light.
 import assert from "node:assert/strict";
+import { driveway } from "./parking-fixture.mjs";
 import { createWorld, ROAD, ZONE } from "../js/sim/world.js";
 import { createHousehold, placeHousehold } from "../js/sim/citizens.js";
 import { CLASS } from "../js/sim/wealth.js";
@@ -41,6 +42,7 @@ function district(light=true,vertical=false) {
   }
   w.roadsDirty=true;
   rebuildDerived(w);
+  driveway(w,tile(11,29));
   w.klass[home]=CLASS.AFFLUENT;
   return {w,home,shop,office,mill};
 }
@@ -96,7 +98,7 @@ function trace(light,fps=24,vertical=false) {
   assert.equal(truck.run.driverId,2);
   let changed=false, ahead=false, cut=false, wake=false, stopped=false, waited=false;
   const path=[];
-  for (let frame=0;frame<fps*12;frame++) {
+  for (let frame=0;frame<fps*12.5;frame++) {
     const now=frame/fps;
     const last=car.pose;
     if (Math.floor(now/MONTH)!==w.tick) {

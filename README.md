@@ -113,6 +113,15 @@ arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
 
+## Residential parking
+
+Find both tools in **Build → Land & zoning**. In the campaign they open in Chapter 3. A private car needs an occupied affluent home and a reserved space within three connected road steps of its doorstep. Allow one car per address. In an older save, add parking to get private cars back on the street. Trucks and city services keep their own vehicles.
+
+- **Parking spot** (`|`) costs §20 on clear ground. It fits a single tile beside a paved road, has no upkeep and serves one home. The nearest eligible homes take these spaces first.
+- **Parking lot** (`~`) costs §150 on clear ground plus §24 a year. Place the middle of one edge of the 3×3 lot against a paved road. Its eight spaces go to **high-density homes first**, even if another house is closer. Other eligible homes get the next choice. Residents keep their spaces while out.
+
+Visitors can park in a spare bay within six road steps of their destination or stop at the kerb. Pin a lot to check reservations, visitors and free spaces. Inspect an affluent home to find its assigned parking.
+
 ## Water & power
 
 Open **Build → Water & power**. A well and a wind turbine cost §450 together on clear ground. Place them anywhere on open land. They work immediately, even without road access, power lines or pipes.
@@ -129,7 +138,7 @@ Open **Build → Water & power**. A well and a wind turbine cost §450 together 
 | Nuclear plant | 7×7 | §6,800 | §804 | 2,400 power | −12 over 5 tiles |
 | Solar farm | 4×4 | §1,640 | §96 | 288 power | +3 over 3 tiles |
 
-Each developed tile needs one of each service. Empty zones, roads, tracks, parks and the utilities themselves use none. Facing a shortage, plants supply nearby tiles first. A building can receive partial service. Its main tile controls its night lights.
+Each developed tile needs one of each service. Empty zones, roads, tracks, parks, parking and the utilities themselves use none. Facing a shortage, plants supply nearby tiles first. A building can receive partial service. Its main tile controls its night lights.
 
 The city pays §2 per tile missing water and §4 per tile missing power each year for emergency provision. Essential services stay open. Older cities start with their existing buildings and no utility sites, so check the meters before resuming. Fire, flooding and rubble take an affected facility offline.
 
@@ -262,8 +271,8 @@ windows light up as buildings fill and the terraced towers catch the
 light from below. **Menu → Options → City mist** switches off the drifting
 fog for this browser. Planning layers always give you a clear view.
 
-**Street traffic** starts at occupied addresses. Affluent homes send
-saloons and the occasional taxi to work, shops and other destinations.
+**Street traffic** starts at occupied addresses. Affluent homes with reserved
+parking send saloons and the occasional taxi to work, shops and other destinations.
 Rail commuters keep their train journeys. Staffed tier 2 and 3 businesses
 on high-density commercial land send delivery vans and stake trucks for
 stock. Watch a truck load crates at a factory and drop them at the store.

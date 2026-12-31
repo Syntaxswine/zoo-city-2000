@@ -71,12 +71,16 @@ function motorPasses(w,points,watch,pursuit) {
   // the departures on a stable simulation clock, independent of frame rate.
   const {exits,step}=motorGrid(w);
   const {queue,plan}=motorTrips(w,exits,step,boulevardMap(w));
-  const busy=new Set();
+  const busy=new Set(), visitorBays=new Map();
   for (let k=0;k<Math.min(queue.length,64);k++) {
     const source=queue[(k+w.tick)%queue.length];
-    const trip=plan(source,busy);
+    const trip=plan(source,busy,false,visitorBays);
     if (!trip || occupied.has(trip.driverId)) continue;
     busy.add(trip.stop);
+    if (trip.parking) {
+      const lot=trip.parking.anchor;
+      visitorBays.set(lot,(visitorBays.get(lot)||0)+1);
+    }
     const {route,origin,freight}=trip;
     const speed=(freight?1.24:1.50)+.36*chance(origin,w.seedNum,53);
     const begin=chance(origin,w.seedNum,827)*route.length+streetTime(w)*speed;

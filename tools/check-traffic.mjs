@@ -1,5 +1,6 @@
 // node tools/check-traffic.mjs
 import assert from "node:assert/strict";
+import { driveway, onStreet } from "./parking-fixture.mjs";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { createStreetLife } from "../js/street-life.js";
@@ -42,6 +43,7 @@ function rushHour(w) {
     w.citizens.push({home:site(x,y,ZONE.R), job:site(a,b,ZONE.I)});
   site(4,14,ZONE.C);
   site(12,3,ZONE.C);
+  for (const [x,y] of [[5,3],[11,3],[3,11],[3,5],[11,14],[14,9]]) driveway(w,at(x,y));
 }
 
 // Check the four separating axes independently of the motion controller.
@@ -65,7 +67,9 @@ function trace(seed, grid, fps, trucks, response = null) {
   const record = (c, frame) => ({ pose: c.pose, delivered: 0, stops: new Set(), high: 0, frame });
   const stats = initial.map(c => record(c, 0));
   let honks = 0, reverses = 0, squeezes = 0;
-  for (let frame = 1; frame <= 100 * fps; frame++) {
+  // Include the drives to and from the street in the rush-hour run.
+  // The four-leg shop route needs eleven rounds to exceed 40 road legs.
+  for (let frame = 1; frame <= 110 * fps; frame++) {
     street.update(1/fps,response?.(city,frame/fps));
     street.signals((pose, lift, progress, onset) => {
       assert(progress >= 0 && progress < 1);
@@ -81,7 +85,7 @@ function trace(seed, grid, fps, trucks, response = null) {
     for (const [i, c] of cars.entries()) {
       assert.equal(c, initial[i], "lost a vehicle");
       const s = stats[i], p = c.pose;
-      assert.equal(c.road.i, at(Math.round(p.tx), Math.round(p.ty)));
+      onStreet(city,c.road,p);
       assert(city.road[c.road.i]);
       const dx = p.tx - s.pose.tx, dy = p.ty - s.pose.ty;
       assert(Math.hypot(dx, dy) <= 2.01 / fps, "jump in traffic");

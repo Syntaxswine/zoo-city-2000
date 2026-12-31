@@ -1,0 +1,155 @@
+// node tools/check-parking-ui.mjs
+import assert from "node:assert/strict";
+import {installDom,stubApp,textOf} from "./dom-shim.mjs";
+import {createWorld,TERRAIN,CIVIC,ZONE,civicTiles} from "../js/sim/world.js";
+import {CLASS} from "../js/sim/wealth.js";
+import {apply} from "../js/sim/ops.js";
+import {parkingGate} from "../js/sim/parking.js";
+import {createStreetLife} from "../js/street-life.js";
+import {createUI} from "../js/ui.js";
+import {createPalette} from "../js/palette.js";
+import {createInput} from "../js/input.js";
+import {art} from "../js/art/index.js";
+
+const doc=installDom(["palette","status","overview","cityName","mode","goal","brief","goStart"]);
+const q=s=>doc.querySelector(s),read=s=>textOf(q(s)),click=b=>b.dispatch("click");
+const w=createWorld({w:64,h:64,seed:"Valet"});
+w.terrain.fill(TERRAIN.GRASS);
+w.road.fill(0);
+w.rail.fill(0);
+w.cash=100000;
+const at=(x,y)=>x+y*w.w;
+const spot=at(8,9),lot=at(10,11),home=at(8,11);
+const counts=new Map();
+let assigned=-1, samples=0;
+const app=stubApp(w,{
+  art,walkers:{setCursor(){},list:()=>[]},
+  renderer:{
+    pick:(x,y)=>[x,y],pickWalker:()=>null,
+    parkingAt(i){ samples++; return counts.get(i); },
+    parkingSpotFor:i=>i===home ? assigned : -1,
+  },
+  doOp(op){
+    const result=apply(w,op);
+    if (result.ok) app.ui.refresh();
+    return result;
+  },
+});
+const handlers={};
+const canvas={
+  addEventListener(name,cb){ handlers[name]=cb; },
+  focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0}),
+};
+window.addEventListener=canvas.addEventListener;
+app.input=createInput(canvas,app);
+app.ui=createUI(app);
+app.palette=createPalette(app);
+const point=(type,x,y)=>handlers["pointer"+type]({button:0,clientX:x,clientY:y,preventDefault(){}});
+const key=(key,code)=>handlers.keydown({key,code,shiftKey:true,preventDefault(){}});
+const inspect=tile=>{app.ui.updateHover({tile,pinned:true});return read("#card");};
+const tab=id=>{click(q("#tabs").children.find(b=>b.dataset.tab===id));return read("#tabBody");};
+
+assert.deepEqual(q("#tools-land").children.slice(3,7).map(b=>b.dataset.tool),["road","footpath","parkingSpot","parking"]);
+const single=app.palette.buttons.get("parkingSpot"),publicLot=app.palette.buttons.get("parking");
+assert.match(textOf(single),/<svg.*Parking spot §20 \|/);
+assert.match(textOf(publicLot),/<svg.*Parking lot §150 ~/);
+assert.match(single.title,/affluent.*3 road steps/);
+assert.match(publicLot.title,/8 spaces.*§24.*6 road steps/);
+w.flags.campaign={chapter:1};
+app.palette.refresh();
+for (const button of [single,publicLot]) assert.match(button.title,/Chapter 3/);
+w.flags.campaign.chapter=2;
+app.palette.refresh();
+for (const button of [single,publicLot]) assert.equal(button.getAttribute("aria-disabled"),"false");
+delete w.flags.campaign;
+app.palette.refresh();
+assert.ok(app.doOp({kind:"road",tiles:Array.from({length:14},(_,x)=>at(x+1,10))}).ok);
+key("|","Backslash");
+assert.equal(app.input.tool,"parkingSpot");
+assert.match(read("#cost"),/§20/);
+point("move",8,7);
+assert.equal(app.input.hover().ghost.ok,false);
+assert.match(read("#cost"),/paved road/);
+point("move",8,9);
+const first=app.input.hover().ghost;
+assert.deepEqual([first.w,first.h,first.ok,first.facing],[1,1,true,parkingGate(w,spot,1).facing]);
+assert.match(read("#cost"),/1×1 · §20.*3 road steps.*Entrance \(8, 10\)/);
+const before=w.cash;
+point("down",8,9);
+assert.equal(w.civic[spot],CIVIC.PARKING_SPOT);
+assert.equal(before-w.cash,20);
+key("~","Backquote");
+assert.equal(app.input.tool,"parking");
+point("move",14,11);
+assert.equal(app.input.hover().ghost.ok,false); // road beside a corner only
+assert.match(read("#cost"),/middle.*paved road/);
+point("move",10,11);
+const second=app.input.hover().ghost;
+assert.deepEqual([second.w,second.h,second.ok,second.facing],[3,3,true,parkingGate(w,lot,3).facing]);
+assert.notEqual(first.facing,second.facing);
+assert.match(read("#cost"),/3×3 · §150 · 8 spaces · Entrance \(11, 10\)/);
+point("down",10,11);
+assert.equal(w.civic[lot],CIVIC.PARKING);
+assert.equal(before-w.cash,170);
+app.input.setTool("inspect");
+assert.match(tab("budget"),/parking lots §24/);
+assert.match(tab("rules"),/Parking spot \(\|\).*lot \(~\).*3 connected road steps.*high-density zones priority.*6 road steps.*kerb/);
+tab("overview");
+inspect(at(2,5));
+assert.equal(samples,0);
+const live={parked:3,arriving:1,reserved:4,highDensity:3,away:2,visitors:1,home:-1};
+counts.set(lot,live);
+for (const tile of civicTiles(w,lot)) {
+  assert.match(inspect(tile),/Parking lot.*3 of 8 parked · 2 free.*4 reserved · 2 away.*High-density homes · 3 of 4 reservations.*1 parked · 1 approaching.*Entrance \(11, 10\)/);
+  assert.doesNotMatch(read("#card"),/Water out|Power out|road access/);
+}
+const pin=lot+2+2*w.w;
+const old=q(".parking-bays");
+inspect(pin);
+assert.equal(q(".parking-bays"),old); // stable between changes, even while pinned
+live.highDensity=4;
+assert.match(inspect(pin),/High-density homes · 4 of 4 reservations/);
+live.arriving=3;
+assert.match(inspect(pin),/3 of 8 parked · All reserved.*3 approaching/);
+assert.notEqual(q(".parking-bays"),old);
+Object.assign(live,{parked:8,arriving:0,away:0,visitors:4});
+assert.match(inspect(pin),/8 of 8 parked · Full/);
+w.flooded[lot+1]=1;
+assert.match(inspect(pin),/Closed.*Floodwater/);
+w.flooded[lot+1]=0;
+inspect(pin);
+w.road[at(11,10)]=0;
+assert.match(inspect(pin),/Closed.*paved road at the middle/);
+w.road[at(11,10)]=1;
+const resident={parked:0,arriving:0,home:-1,reserved:0,away:0,visitors:0};
+counts.set(spot,resident);
+assert.match(inspect(spot),/Parking spot.*Unassigned.*No upkeep/);
+w.zone[home]=ZONE.R;
+w.tier[home]=w.maxTier[home]=w.occupants[home]=1;
+w.klass[home]=CLASS.AFFLUENT;
+assert.match(inspect(home),/No reserved parking.*3 road steps/);
+assigned=spot;
+Object.assign(resident,{home,reserved:1,away:1});
+assert.match(inspect(spot),/Resident away.*Assigned home \(8, 11\)/);
+resident.away=0;
+resident.parked=1;
+assert.match(inspect(spot),/1 of 1 parked.*Reserved/);
+click(q(".parking-jump"));
+assert.equal(app.input.state.pinned,home);
+assert.match(read("#card"),/Reserved parking spot \(8, 9\)/);
+click(q(".parking-jump"));
+assert.equal(app.input.state.pinned,spot);
+assigned=lot;
+assert.match(inspect(home),/Reserved at parking lot \(10, 11\)/);
+
+// Exercise the same card against the game's live street simulation too.
+const street=createStreetLife(w);
+app.renderer.parkingAt=street.parkingAt;
+app.renderer.parkingSpotFor=street.parkingSpotFor;
+assert.match(inspect(home),/Reserved parking spot \(8, 9\)/);
+assert.match(inspect(spot),/Assigned home \(8, 11\)/);
+w.flooded[spot]=1;
+street.refresh();
+assert.match(inspect(home),/Reserved at parking lot \(10, 11\)/);
+assert.match(inspect(lot),/1 reserved.*High-density zones get priority/);
+console.log("Parking UI passed. Tools, costs, chapter, facing, pinned occupancy, reservations, home links, closures, budget and Rules.");

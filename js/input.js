@@ -20,6 +20,7 @@ import { costOf, roadL } from "./sim/ops.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { elevatedAxis } from "./sim/elevated.js";
 import { previewDepot } from "./sim/refuse.js";
+import { parkingGate } from "./sim/parking.js";
 import { previewBoulevards, previewCounts } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { RESPONSE_RANGE } from "./sim/response-routes.js";
@@ -29,6 +30,7 @@ import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp, spriteForTool } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
+const isParking = kind => kind === "parking" || kind === "parkingSpot";
 
 export function createInput(canvas, app) {
   const state = {
@@ -172,7 +174,7 @@ export function createInput(canvas, app) {
     return op.kind === "bulldoze" && work && plan.tiles.some(t => t.i === work.site);
   }
 
-  function costLabel(op, plan, boulevards) {
+  function costLabel(op, plan, boulevards, entry) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
@@ -184,6 +186,13 @@ export function createInput(canvas, app) {
       return `${name}: Removes The Great Work and its dedications · §${plan.cost.toLocaleString()}`;
     if (op.kind === "elevatedStation")
       return `${name}: 3×3 · §${plan.cost.toLocaleString()} · Road or footpath within ${KNOBS.ROAD_REACH} tiles`;
+    if (isParking(op.kind)) {
+      const w = world(), side = CIVIC_SIDE[op.kind];
+      if (entry === undefined) entry = parkingGate(w,idx(w,op.tx,op.ty),side);
+      const gate = entry ? `Entrance (${entry.gate % w.w}, ${Math.floor(entry.gate / w.w)})` : "Road needed at edge centre";
+      const purpose = side===1 ? `Home within ${KNOBS.PARKING_HOME} road steps` : `${KNOBS.PARKING_SPACES} spaces`;
+      return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${purpose} · ${gate}`;
+    }
     if (op.kind === "elevatedRail") {
       const skipped = op.tiles.length - n;
       return `${name}: ${n} tile${n === 1 ? "" : "s"} · §${plan.cost.toLocaleString()}${skipped ? ` · ${skipped} skipped` : ""}`;
@@ -285,7 +294,9 @@ export function createInput(canvas, app) {
     state.cost = { op, cost: plan.cost, tiles: plan.tiles.map((t) => t.i), refused, reason: plan.reason };
     // The price and the painted ghost share one preview of the buildable tiles.
     if (op.kind === "road") state.cost.boulevards = previewBoulevards(world(), plan.tiles);
-    const label = costLabel(op, plan, state.cost.boulevards);
+    // One frontage check for the price and ghost, even on a corner site.
+    if (isParking(op.kind)) state.cost.entry = parkingGate(world(),idx(world(),op.tx,op.ty),CIVIC_SIDE[op.kind]);
+    const label = costLabel(op, plan, state.cost.boulevards, state.cost.entry);
     app.ui.setCost(refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label, refused);
   }
 
@@ -296,7 +307,7 @@ export function createInput(canvas, app) {
       return { text: "The Great Work: Visit the site to check progress, funding and dedications.", refused: false };
     if (tool.op.kind === "inspect") return { text: `${tool.label}: ${tool.hint}`, refused: false };
     const tile = state.hover || state.lastHover;
-    if (!tile && (id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
+    if (!tile && (isParking(id) || id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
       return { text: `${tool.label}: ${reason || `${price} · ${tool.hint}`}`, refused: !!reason };
@@ -658,6 +669,7 @@ export function createInput(canvas, app) {
         : app.art.civic(state.tool, size);
       const yard = isRailYard(CIVIC_OF_KIND[state.tool]) ? yardLayout(w,idx(w,tx,ty)) : null;
       h.ghost = { tx, ty, w: yard?.width || size, h: yard?.height || size, ok, sprite, yard };
+      if (isParking(state.tool)) h.ghost.facing = state.cost?.entry?.facing ?? 0;
     }
     const greenery = greeneryForHover(w, h);
     if (greenery) h.greenery = greenery;

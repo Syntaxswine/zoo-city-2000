@@ -1,6 +1,7 @@
 // node tools/check-risk-ui.mjs
 import assert from "node:assert/strict";
 import { El, installDom, stubApp, textOf } from "./dom-shim.mjs";
+import { driveway } from "./parking-fixture.mjs";
 import { createWorld, TERRAIN, ROAD, ZONE } from "../js/sim/world.js";
 import { createHousehold, placeHousehold, removeCitizen, compact } from "../js/sim/citizens.js";
 import { load, save } from "../js/sim/save.js";
@@ -42,6 +43,7 @@ removeCitizen(w,elder,"left");
 compact(w);
 const stars = [risk.id,other.id,elder.id,99999];
 const street = risk.home+w.w;
+driveway(w,street+w.w); // The assigned spot is directly across the street from the home.
 let trips = [];
 const app = stubApp(w,{
   art, starIds: () => stars,
