@@ -8,6 +8,7 @@ import { expandedCity } from "../js/sim/expand.js";
 import { save, load, exportSlot, stateHash } from "../js/sim/save.js";
 import { tick } from "../js/sim/tick.js";
 import { ROSTER } from "../js/sim/events.js";
+import { isPavedGround, plazaTiles } from "../js/sim/sidewalk.js";
 
 const rect=(kind,x0,y0,x1=x0,y1=y0)=>({kind,x0,y0,x1,y1});
 function build(w,op) {
@@ -26,7 +27,7 @@ function fresh(campaign=false) {
 }
 
 // All three brushes work with an empty treasury, even over trees.
-// Grass and dirt leave trees and their shade in place.
+// Every finish leaves existing trees and their shade in place.
 {
   const w=fresh(true), i=12*w.w+14;
   assert.ok(w.surface instanceof Uint8Array && w.surface.every(v=>!v));
@@ -51,13 +52,23 @@ function fresh(campaign=false) {
   assert.equal(build(w,concrete),0);
   assert.equal(w.cash,0);
   assert.deepEqual(w.ledger,ledger);
-  assert.equal(w.treeCover[i+1],1);
-  assert.equal(w.terrain[i],TERRAIN.GRASS);
+  assert.deepEqual(w.treeCover,shade);
+  assert.equal(w.terrain[i],TERRAIN.TREE);
   assert.equal(w.terrain[i+2],TERRAIN.TREE);
   assert.equal(w.surface[i],SURFACE.CONCRETE);
+  assert.ok(isPavedGround(w,i));
+  assert.deepEqual(plazaTiles(w,14,12,15,12),[i+1]);
+  assert.equal(costOf(w,{kind:"footpath",tiles:[i]}).cost,KNOBS.COST.footpath+KNOBS.COST.bulldozeTree);
+  for (const compact of [true,false]) {
+    const copy=load(save(w,{compact}));
+    assert.equal(copy.terrain[i],TERRAIN.TREE);
+    assert.equal(copy.surface[i],SURFACE.CONCRETE);
+    assert.deepEqual(copy.treeCover,shade);
+  }
   assert.equal(yearlyFigures(w).upkeepYr,upkeep);
   assert.equal(costOf(w,concrete).tiles.length,0);
   assert.ok(!apply(w,rect("tree",14,12)).ok);
+  assert.ok(!apply(w,rect("tree",15,12)).ok);
   assert.ok(undo(w).ok);
   assert.equal(w.cash,0);
   assert.deepEqual(w.ledger,ledger);
@@ -69,6 +80,29 @@ function fresh(campaign=false) {
   for (const kind of ["concrete","dirt","grass"]) assert.equal(build(w,rect(kind,15,12)),0);
   assert.deepEqual(w.ledger,ledger);
   assert.equal(stateHash(w),before);
+}
+
+// Removing a mature tree closes its soil opening. Planting another one
+// requires an explicit return to grass or dirt first.
+{
+  const w=fresh(), i=w.w*20+22;
+  build(w,rect("tree",22,20));
+  build(w,rect("concrete",22,20));
+  assert.equal(w.treeCover[i-1],1);
+  const city=expandedCity(w), j=LARGE_SIDE*20+22;
+  assert.equal(city.surface[j],SURFACE.CONCRETE);
+  assert.equal(city.terrain[j],TERRAIN.TREE);
+  assert.equal(city.treeCover[j-1],1);
+  build(w,rect("bulldoze",22,20));
+  assert.equal(w.treeCover[i-1],0);
+  assert.equal(w.surface[i],SURFACE.CONCRETE);
+  assert.ok(!apply(w,rect("tree",22,20)).ok);
+  assert.ok(undo(w).ok);
+  assert.equal(w.terrain[i],TERRAIN.TREE);
+  build(w,rect("bulldoze",22,20));
+  build(w,rect("grass",22,20));
+  build(w,rect("tree",22,20));
+  assert.equal(w.treeCover[i-1],1);
 }
 
 // A path can be refinished. The rest of a mixed drag skips occupied
@@ -196,7 +230,7 @@ function fresh(campaign=false) {
   for (const v of [3,-1,1.25,256,257,"1",null,false]) { layer[0]=v; invalid(layer); }
   layer[0]=SURFACE.CONCRETE;
   data.terrain[0]=TERRAIN.TREE;
-  invalid(layer);
+  assert.equal(load(JSON.stringify({...data,surface:layer})).terrain[0],TERRAIN.TREE);
   data.terrain[0]=TERRAIN.WATER;
   invalid(layer);
   layer[0]=SURFACE.DIRT;

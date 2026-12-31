@@ -174,6 +174,48 @@ for(const [kind,skin] of [["dirt",dirtSkin],["concrete",concreteSkin]]){
 
 export const surfaceSprite=(kind,variant)=>brushed[kind][variant&15];
 
+// Pour the usual four slabs around a tree. Measure the cut in plan, so
+// its lip follows a true circle and the trunk sits at the same anchor
+// at every zoom. Lower the soil slightly to reveal the far cut face.
+const treePours=[];
+export function treeConcrete(variant=0){
+  const seed=variant&15;
+  if(treePours[seed])return treePours[seed];
+  const concrete=RECIPES.get(surfaceSprite("concrete",seed)).diamond;
+  const salt=733+seed*31;
+  // A few stones with sunlit ridges and buried feet around the roots.
+  const stones=Array.from({length:8},(_,i)=>{
+    const t=(i+hash(i,0,salt)*.61)*Math.PI/4;
+    const r=1.94+hash(i,1,salt)*.87;
+    return {a:r*cos(t),b:r*sin(t),size:.18+.23*hash(i,2,salt)};
+  });
+  const sample=(x,y,px,py,scale)=>{
+    const a=x-8,b=y-8,r=Math.sqrt(a*a+b*b);
+    if(r>=3.85)return concrete(x,y,px,py,scale);
+    const grit=hash(floor(x*4.2),floor(y*4.2),salt+1);
+    const fleck=hash(px,py,salt+2);
+    const cut=r+(grit-.5)*.09;
+    if(cut>3.49){
+      if(cut>3.72&&grit<.38)return "R";
+      return 2*a-b>-.4 ? (fleck<.22?"S":"(") : (fleck<.45?"R":"O");
+    }
+    const base=Math.sqrt((a-.33)**2+(b-.33)**2);
+    if(base>3.49)return base<3.64?"Q":(fleck<.22?"R":"N");
+    if(cut>3.2||base>3.3)return grit<.36?"q":"r";
+    for(const p of stones){
+      const u=a-p.a,v=b-p.b;
+      if(u*u+v*v*1.28>p.size*p.size*(.84+.36*grit))continue;
+      if(u+v>.59*p.size)return "r";
+      return 2*u-v<-.3*p.size?"S":grit<.35?"N":"u";
+    }
+    const value=.49*grit+.51*fleck+.11*sin(a*4+b)-.28*(r<1.85);
+    return value<.08?"q":value<.23?"r":value<.54?"s":value<.88?"t":"u";
+  };
+  return treePours[seed]=groundSprite({
+    name:`concrete-tree-${seed}`,anchor:TILE_ANCHOR,tags:["ground","concrete","tree-well"]
+  },sample);
+}
+
 // --------------------------------------------------------------------- grass
 
 /**

@@ -24,6 +24,8 @@ export function expandedCity(source) {
   if (data.meterVisits) data.meterVisits=data.meterVisits.map(month=>month.map(tile));
   if (data.safety) for (const key of ["spots","trainSpots"])
     data.safety[key]=Object.fromEntries(Object.entries(data.safety[key]).map(([i,n])=>[tile(+i),n]));
+  for (const rest of Object.values(data.safety?.rests || {}))
+    for (const key of ["tile","seat","from","to"]) rest[key]=tile(rest[key]);
   for (const entry of data.events.log) if (entry.id==="accident" || entry.id==="ambulance" || entry.id==="trainCollision" || entry.id==="greatWork" ||
       ["trafficChase","trafficTicket","trafficEscape"].includes(entry.id)) entry.tile=tile(entry.tile);
   for (const call of data.aid?.calls || []) {

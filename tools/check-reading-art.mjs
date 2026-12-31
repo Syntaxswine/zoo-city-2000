@@ -29,8 +29,11 @@ for(const scale of [1,2,4]){
       const standing=residentSprite(null,p,scale,"still",source);
       const before=standing.rows.join("");
       const poses=new Set();
-      for(let phase=0;phase<5;phase++){
+      for(let phase=0;phase<8;phase++){
         const sprite=benchSprite(facing,scale,standing,phase);
+        const resting=phase>=5;
+        assert.equal(sprite.tags.includes("resting"),resting);
+        assert.equal(sprite.tags.includes("reader"),!resting);
         assert.equal(sprite,benchSprite(facing,scale,standing,phase));
         assert.equal(sprite.w,bare.w);
         assert.equal(sprite.h,bare.h);
@@ -44,19 +47,29 @@ for(const scale of [1,2,4]){
           assert.equal(row.at(-1),T);
         }
         assert.equal(ink([sprite.rows[0],sprite.rows.at(-1)]),0);
-        let changed=0,paper=0;
+        let changed=0,paper=0,last=-1;
         for(let i=0;i<pixels.length;i++)if(pixels[i]!==empty[i]){
           changed++;
+          last=i;
           if("Z1%(&2".includes(pixels[i]))paper++;
         }
-        assert.ok(changed>25*area,"missing reader");
-        if(phase===2){
-          assert.ok(paper>=4*area,"missing newspaper");
+        assert.ok(changed>(resting?20:25)*area,"missing sitter");
+        if(resting){
+          assert.ok(!pixels.includes("1"),"unexpected newspaper ink");
+          if(facing[0]==="s"){
+            // In front views the lowest changed pixel is the near shoe.
+            // A cub's feet dangle, even while the near leg swings out.
+            const shoe=(Math.floor(last/sprite.w)-sprite.anchor[1])/scale;
+            assert.ok(age==="cub" ? shoe>1&&shoe<2.5 : shoe>=3&&shoe<=4.5,"seated foot height");
+          }
+        }
+        if(phase===2)assert.ok(paper>=4*area,"missing newspaper");
+        if(phase===2||resting){
           for(const key of new Set(pixels))if(key!==T)assert.ok(hasKey(dusk[key]??key));
         }
         count++;
       }
-      assert.equal(poses.size,5,"five poses for "+standing.name);
+      assert.equal(poses.size,8,"five reading and three resting poses for "+standing.name);
       assert.equal(standing.rows.join(""),before);
     }
     assert.equal(bare.rows.join(""),empty);

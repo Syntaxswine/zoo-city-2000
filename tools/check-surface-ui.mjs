@@ -40,7 +40,7 @@ window.addEventListener=canvas.addEventListener;
 app.input=createInput(canvas,app);
 app.ui=createUI(app);
 app.palette=createPalette(app);
-const point=(type,x,y)=>handlers["pointer"+type]({button:0,clientX:x,clientY:y,preventDefault(){}});
+const point=(type,x,y,extra={})=>handlers["pointer"+type]({button:0,clientX:x,clientY:y,preventDefault(){},...extra});
 const drag=()=>app.input.hover().drag;
 const tap=(x,y)=>{point("down",x,y);point("up",x,y);};
 const inspect=tile=>{app.ui.updateHover({tile,pinned:true});return read("#card");};
@@ -63,6 +63,10 @@ for (const [n,id] of SURFACE_TOOLS.entries()) {
   assert.match(button.title,/Free · No upkeep.*drag a rectangle/);
   assert.doesNotMatch(button.title,/§|extra/);
   assert.match(textOf(button),/<svg.*Free/);
+  if (id==="concrete") {
+    assert.match(textOf(button),/Keeps trees · No new planting/);
+    assert.match(button.title,/Keeps existing trees.*exposed soil/);
+  }
   assert.equal(spriteForTool(art,id).name,id+"-0");
   assert.ok(GHOST_TOOLS.includes(id) && !PLACE_TOOLS.includes(id));
   assert.equal(key(shortcut,{target:{tagName:"INPUT",type:"text"}}),false);
@@ -107,17 +111,20 @@ assert.equal(calls.length,2);
 point("down",11,11);
 point("move",9,10);
 assert.deepEqual(drag(),{tiles:[a,b,c],surface:"concrete",refused:false});
-assert.match(read("#cost"),/3 tiles · Free · Clears 2 trees · 3 skipped/);
+assert.match(read("#cost"),/3 tiles · Free · Keeps 2 trees · 3 skipped/);
 point("up",9,10);
 assert.deepEqual(calls.at(-1),{kind:"concrete",x0:11,y0:11,x1:9,y1:10});
 assert.equal(w.cash,-10);
 assert.deepEqual([a,b,c].map(i=>w.surface[i]),Array(3).fill(SURFACE.CONCRETE));
-assert.equal(w.terrain[a],TERRAIN.GRASS);
+assert.equal(w.terrain[a],TERRAIN.TREE);
+assert.equal(w.terrain[b],TERRAIN.TREE);
+assert.match(inspect(a),/Tree · Concrete.*Exposed soil.*New trees need grass or dirt/);
 assert.match(read("#cost"),/Already concrete · No change/);
 assert.deepEqual(drag(),{tiles:[],surface:"concrete",refused:false});
 assert.ok(undo(w).ok);
 app.ui.refresh();
 assert.equal(w.terrain[a],TERRAIN.TREE);
+assert.equal(w.surface[a],SURFACE.GRASS);
 assert.deepEqual(drag(),{tiles:[a],surface:"concrete",refused:false});
 
 // A paid tool must still be refused. Concrete stays beneath later construction.
@@ -130,6 +137,22 @@ assert.match(read("#cost"),/Repaint concrete with grass or dirt/);
 point("move",8,11);
 assert.equal(app.input.hover().ghost.ok,false);
 w.cash=1000;
+// Concrete blocks planting even with money in the treasury. A mixed
+// rectangle charges for the one tree actually planted on open grass.
+const attempts=calls.length;
+point("move",9,11);
+assert.equal(app.input.hover().ghost.ok,false);
+tap(9,11);
+assert.equal(calls.length,attempts);
+assert.equal(w.terrain[c],TERRAIN.GRASS);
+point("down",8,11);
+point("move",9,11);
+assert.deepEqual(drag().tiles,[at(8,11)]);
+assert.match(read("#cost"),/1 new tree · §4 · 1 skipped/);
+point("up",9,11);
+assert.equal(w.cash,996);
+assert.equal(w.terrain[at(8,11)],TERRAIN.TREE);
+assert.equal(w.terrain[c],TERRAIN.GRASS);
 app.doOp({kind:"road",tiles:[c]});
 assert.match(inspect(c),/Ground underneath · Concrete/);
 point("move",9,11);
@@ -145,6 +168,36 @@ app.input.setTool("tree");
 tap(9,11);
 assert.equal(w.terrain[c],TERRAIN.TREE);
 assert.equal(w.surface[c],SURFACE.DIRT);
+
+// Pave around the new tree. Filling paths keeps it, while an explicit
+// single-tile path shows the clearing charge and creates a sidewalk.
+const beforePaving=w.cash;
+key("F9");
+point("down",9,11);
+point("move",9,12);
+assert.match(read("#cost"),/2 tiles · Free · Keeps 1 tree/);
+point("up",9,12);
+assert.equal(w.cash,beforePaving);
+assert.equal(w.terrain[c],TERRAIN.TREE);
+app.input.setTool("tree");
+point("move",9,11);
+assert.match(read("#cost"),/tree already grows here/);
+app.input.setTool("footpath");
+point("down",9,11,{ctrlKey:true});
+point("move",9,12,{ctrlKey:true});
+assert.deepEqual(drag().tiles,[at(9,12)]);
+assert.match(read("#cost"),/1 tile · §5 · 1 skipped/);
+point("up",9,12);
+assert.equal(w.footpath[c],0);
+assert.equal(w.terrain[c],TERRAIN.TREE);
+point("move",9,11);
+assert.match(read("#cost"),/Paved sidewalk.*§9.*clears 1 tree/);
+tap(9,11);
+assert.equal(w.cash,beforePaving-14);
+assert.match(inspect(c),/Paved sidewalk/);
+assert.ok(undo(w).ok);
+app.ui.refresh();
+assert.match(inspect(c),/Tree · Concrete.*Exposed soil/);
 
 // An ordinary path keeps its walking access through free changes of finish.
 const path=at(15,12);
@@ -168,5 +221,6 @@ for (const [shortcut,newGround,finish] of [
   assert.doesNotMatch(inspect(path),/plant trees|before planting/);
 }
 q("#tabs").children.find(b=>b.dataset.tab==="rules").dispatch("click");
-assert.match(read("#tabBody"),/All three brushes are free and have no upkeep.*Concrete \(F9\) clears trees for free.*Bulldozing a building leaves/s);
+assert.match(read("#tabBody"),/All three brushes are free and have no upkeep.*Concrete \(F9\) keeps existing trees.*exposed soil.*Bulldozing a building leaves/s);
+assert.match(read("#tabBody"),/plaza skips trees.*regular Footpath line.*clears it/);
 console.log("Ground brush UI checks passed.");

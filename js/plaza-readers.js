@@ -1,6 +1,6 @@
-// The timetable owns the pause. This display layer borrows its slack for
-// a round trip to one free seat, without altering a route or the saved clock.
-import { nearbyBenches, skirtFurniture } from "./plaza-layout.js";
+// The walk plan owns the pause. Animate its detour without altering the
+// original route or the saved clock. Train passengers use spare seats.
+import { BENCH_OFFSET, nearbyBenches, plazaLayout, skirtFurniture } from "./plaza-layout.js";
 
 function paperPhase(sitting,left) {
   if (left<.22 || sitting<.17) return 0; // folded
@@ -10,9 +10,16 @@ function paperPhase(sitting,left) {
   return t>2 && t<2.32 ? 3 : 2;          // turn a page
 }
 
+function restPhase(sitting,left) {
+  if (sitting<.45 || left<.45) return 5;  // hands on knees
+  if (left<1.25) return 7;                  // stretch before setting off
+  return sitting%2.3<1.32 ? 6 : 5;        // breathe and glance up
+}
+
 function pose(world,w,trip,now) {
   const {seat,start,speed,distance}=trip;
-  const elapsed=now-start, left=w.trainWait.release-now;
+  const stop=w.benchBreak || w.trainWait;
+  const elapsed=now-start, left=stop.release-now;
   const along=Math.min(elapsed,left)*speed;
   if (along>=distance) {
     w.tx=seat.tx;
@@ -20,13 +27,15 @@ function pose(world,w,trip,now) {
     w.facing=seat.facing;
     w.frame=0;
     const walk=distance/speed;
-    w.reading={i:seat.i,phase:paperPhase(elapsed-walk,left-walk)};
+    const phase=stop.resting ? restPhase : paperPhase;
+    w.reading={i:seat.i,phase:phase(elapsed-walk,left-walk),resting:!!stop.resting};
     return;
   }
   // Run the same path backwards after folding the paper. The final
   // fraction of a step moves from the centre of the tile to the seat.
   const k=Math.max(0,Math.floor(along)), i=seat.path[k], j=seat.path[k+1];
-  const x=i%world.w+.5, y=Math.floor(i/world.w)+.5;
+  const kerb=world.road[i];
+  const x=kerb ? w.tx : i%world.w+.5, y=kerb ? w.ty : Math.floor(i/world.w)+.5;
   const dx=(j==null ? seat.tx : j%world.w+.5)-x;
   const dy=(j==null ? seat.ty : Math.floor(j/world.w)+.5)-y;
   const f=Math.max(0,along-k)/(j==null ? distance-k : 1), dir=left<elapsed ? -1 : 1;
@@ -39,10 +48,23 @@ function pose(world,w,trip,now) {
 
 export function createPlazaReaders() {
   const trips=new WeakMap();
-  return function arrangeReaders(world,active,now) {
+  return function arrangeReaders(world,active,now,breaks) {
     const occupied=new Set(), waiting=[];
+    if (breaks?.size) for (const stop of breaks.values()) {
+      if (now>=stop.startAt && now<stop.release) occupied.add(stop.seat);
+    }
     for (const w of active) {
       if (w.reading) w.reading=null;
+      const visit=w.benchBreak;
+      if (visit && !w.release) {
+        trips.delete(w);
+        const piece=plazaLayout(world).benches.get(visit.seat);
+        if (!piece) continue;
+        const path=visit.tile===visit.seat ? [visit.seat] : [visit.tile,visit.seat];
+        const seat={...piece,path};
+        pose(world,w,{seat,start:visit.startAt,speed:w.speed,distance:path.length-1+BENCH_OFFSET},now);
+        continue;
+      }
       const stop=w.trainWait;
       if (!stop || now==null || now>=stop.release || w.release) {
         if (trips.has(w)) trips.delete(w);
@@ -69,7 +91,7 @@ export function createPlazaReaders() {
       const seat=options.find(s=>!occupied.has(s.i));
       const speed=w.speed, tile=stop.tile;
       if (seat) {
-        const distance=seat.steps+Math.hypot(seat.tx-seat.i%world.w-.5,seat.ty-Math.floor(seat.i/world.w)-.5);
+        const distance=seat.steps+BENCH_OFFSET;
         if (stop.release-now>=2*distance/speed+1.5) {
           const trip={seat,speed,distance,tile,station:stop.station,start:now,release:stop.release};
           occupied.add(seat.i);

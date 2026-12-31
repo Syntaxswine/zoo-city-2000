@@ -28,7 +28,7 @@ import { crossingChoice, marked } from "./sim/signals.js";
 import { createCrossingQueues } from "./crossing-queues.js";
 import { crossable } from "./sim/reach.js";
 import { ROAD, TERRAIN, inBounds, anchorOf, absent, isWalkway, civicSideOf } from "./sim/world.js";
-import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, walkingPlan, timeWalking } from "./sim/walks.js";
+import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, walkingPlan, timeWalking, benchBreaks } from "./sim/walks.js";
 import { ageYears } from "./sim/census.js";
 import { createPlazaReaders } from "./plaza-readers.js";
 import { skirtFurniture } from "./plaza-layout.js";
@@ -243,8 +243,9 @@ export function createWalkers(initialWorld) {
   function signalPause(w,plan) {
     const stop=plan.stops?.find(s=>elapsed>=s.at && elapsed<s.end);
     w.trainWait=stop?.train ? stop : null;
-    w.waiting=!!stop && !w.trainWait;
-    if (w.trainWait) { w.riding=false; w.frame=0; return; }
+    w.benchBreak=stop?.bench ? stop : null;
+    w.waiting=!!stop && !w.trainWait && !w.benchBreak;
+    if (w.trainWait || w.benchBreak) { w.riding=false; w.frame=0; return; }
     if (stop) {
       w.waitAt=world.tick*KNOBS.MONTH_SECONDS+stop.at-(stop.at ? 0 : world.safety.waits[w.id]||0);
       w.waitEnd=world.tick*KNOBS.MONTH_SECONDS+stop.end;
@@ -589,6 +590,7 @@ export function createWalkers(initialWorld) {
       if (w.routine && !changed && !w.release) {
         const path = !c.stale && c.path?.length > 1 ? c.path : strollPath(world,c.home);
         if (absent(world,c) || c.onLeave || w.age !== ageOf(c) || !path ||
+            (w.kind==="commuter")!==(!c.stale && c.path?.length>1) ||
             (path !== w.routine && (path.length !== w.routine.length || path.some((p,i)=>p !== w.routine[i])))) {
           w.release = true;
         } else w.routine = path;
@@ -668,7 +670,7 @@ export function createWalkers(initialWorld) {
 
   function makeRoom(priority = true) {
     if (active.length >= MAX_WALKERS) {
-      let spare = active.findIndex(w=>w.routine && w.citizen!==attended);
+      let spare = active.findIndex(w=>w.routine && !w.benchBreak && !w.reading && w.citizen!==attended);
       // Fast-forward can leave the visual pool full of old arrivals.
       // Give a guest already inside a park precedence over such scenes.
       if (priority && spare<0) spare = active.findIndex(w=>w.citizen!==attended &&
@@ -698,6 +700,20 @@ export function createWalkers(initialWorld) {
         placeVisitor(world,w,month,sidewalkStep);
         add(w);
       }
+    }
+  }
+
+  // A long walk often starts off-screen. When its seat is visible,
+  // use the actual resident and current phase, including on a reload.
+  function showBreaks(vp,breaks) {
+    if (!breaks.size) return;
+    const winter=world.events.active.some(e=>e.id==="bearWinter");
+    for (const {id,seat,end} of breaks.values()) {
+      if (elapsed>=end || activeIds.has(id) || (id!==attended && !inView(seat,vp))) continue;
+      const c=world.byId.get(id);
+      if (!c || (winter && c.species==="bear") || !makeRoom(false)) continue;
+      if (c.path?.length>=2 && !c.stale) spawnCommuter(c);
+      else spawnStroll(c);
     }
   }
 
@@ -891,15 +907,18 @@ export function createWalkers(initialWorld) {
         signalPause(w,plan);
       } else {
         w.trainWait=null;
+        w.benchBreak=null;
         step(w, w.routine ? walked : dt);
       }
     }
     for (let k = active.length - 1; k >= 0; k--) if (active[k].done) remove(k);
     flushPending(); // before the sampler, so a freed killer is the sack's and not a commuter's
     showVisits(vp,month);
+    const breaks=elapsed==null ? null : benchBreaks(world);
+    if (breaks) showBreaks(vp,breaks);
     if (dt > 0) sample(vp);
     arrangeQueues(world,active,clock,walked,sidewalkStep);
-    arrangeReaders(world,active,clock);
+    arrangeReaders(world,active,clock,breaks);
   }
 
   function list() {

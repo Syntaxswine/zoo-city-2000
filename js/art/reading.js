@@ -1,4 +1,4 @@
-// Park benches and the illustrated evening edition. The projection works
+// Park benches, a quiet rest and the illustrated evening edition. The projection works
 // in plan units along the sitter's gaze (f), across the seat (v) and
 // vertical screen pixels (z), as in the coachwork painter.
 import { coachwork } from "./motorcars.js";
@@ -143,6 +143,7 @@ function seated(frame,facing,s,resident,phase,name){
   const sx=facing[1]==="e"?1:-1,sy=facing[0]==="s"?1:-1;
   const cub=resident.tags.includes("cub"),build=BUILDS[resident.tags[1]];
   const wide=!cub&&build!=="small",size=cub ? .69:1;
+  const resting=phase>=5,inhale=phase===6,stretch=phase===7;
   const hip=cub?10:14,ratio=(s===1 ? .73:.65)*(cub?1.07:1);
   const top=resident.anchor[1]-(cub?11:19)*s;
   const sample=(x,y)=>{
@@ -179,22 +180,34 @@ function seated(frame,facing,s,resident,phase,name){
   const near=sx;
   for(const side of [-near,near]){
     const v=side*(cub ? .42:wide ? .74:.59);
-    const cloth=sample(-sy*side*1.54,cub?10.45:16.7)||":";
-    const ankle=cub?1.89:.72;
-    const p=[-.24,v,3.98],k=[1.75,v*1.11,3.86],a=[1.99,v*1.14,ankle];
-    seam(p,k,(wide ? 1:.89)*size,cloth);
+    const leg=-sy*side;
+    let cloth=sample(leg*1.54,cub?10.45:16.7);
+    // On a rear elevation a tail can cover a trouser leg. Where the
+    // knees are exposed, borrow the hem or the opposite leg's cloth.
+    if(resting&&!cub){
+      cloth=[cloth,sample(leg*2.42,17.42),sample(-leg*1.54,16.7),sample(-leg*2.42,17.42)]
+        .find(key=>"_:;/jkl|<>?&LMNO".includes(key));
+    }
+    cloth||=":";
+    // A planted heel slides along the paving as the leg straightens.
+    // A cub swings the foot instead, leaving both shoes clear of grade.
+    const slide=stretch&&side===near ? (cub ? .69:.54):0;
+    const ankle=cub ? 1.89+slide*.64:.72;
+    const p=[-.24,v,3.98],k=[1.75,v*1.11,3.86],a=[1.99+slide,v*1.14,ankle];
+    const shorts=resting&&cub&&sample(leg*1.31,9.46);
+    seam(p,k,(wide ? 1:.89)*size,shorts||cloth);
     seam(k,a,.77*size,cloth);
     const shoe=sample(-sy*side*1.64,cub?11.52:19.24)||"q";
-    const toe=[2.67,v*1.21,ankle-.22];
+    const toe=[2.67+slide,v*1.21,ankle-.22];
     line(a,toe,.73*size,"<");
     line(a,[toe[0],toe[1],ankle],.59*size,shoe);
-    if(s>1)line([2.42,v,ankle+.39],[2.59,v,ankle+.29],.14,shift(shoe,1));
+    if(s>1)line([2.42+slide,v,ankle+.39],[2.59+slide,v,ankle+.29],.14,shift(shoe,1));
   }
   // Keep the face, ears, hat and fitted upper coat at street scale.
   // Replace just the hanging forearms, using their original fur below.
   const home=-.27,hipY=sy*home-3.81;
-  const lean=[.16,.19,.28,.24,-.02][phase];
-  const dip=[.36,.2,.24,.13,-.24][phase]*size;
+  const lean=[.16,.19,.28,.24,-.02,.08,-.17,-.86][phase];
+  const dip=[.36,.2,.24,.13,-.24,.08,-.45,-.19][phase]*size;
   function portrait(){
     for(let j=-oy;j<=ceil(hipY*s);j++){
       const y=hip+(j/s-hipY-dip*clamp((hipY-j/s)/4))/ratio;
@@ -217,6 +230,57 @@ function seated(frame,facing,s,resident,phase,name){
     }
   }
 
+  function sleeve(side){
+    const screen=-sy*side;
+    const edge=screen*(cub?2.41:wide?5.42:3.44);
+    const coat=sample(edge,cub?7.5:10.5)||sample(screen*1.6,cub?8.26:10.02)||":";
+    const fur=sample(edge,cub?8.49:12.43)||sample(edge,cub?8.43:11.39)||sample(1.44,6.18)||"t";
+    const shoulder=[home,side*(wide?1.32:1.05)*size,cub?5.41:6.53];
+    const elbow=[.47,side*1.44*size,cub?4.56:5.02];
+    return {coat,fur,shoulder,elbow,side};
+  }
+  function arm({shoulder,elbow,hand,coat}){
+    seam(shoulder,elbow,.69*size,coat);
+    seam(elbow,hand,.58*size,coat);
+  }
+  function paw({hand,fur,side}){
+    const [f,v,z]=hand;
+    line([f,v,z-.21],hand,.63*size,shift(fur,-1));
+    line(hand,[f+.13,v,z+.22],.49*size,fur);
+    if(s>1)line([f+.12,v,z+.31],[f+.12,v-.27*side,z+.22],.17,shift(fur,1));
+  }
+  if(resting){
+    // Lay both palms along the thighs. On a stretch one hand takes the
+    // sitter's weight on a slat while their other hand stays on the knee.
+    const sleeves=[sleeve(-near),sleeve(near)];
+    for(const limb of sleeves){
+      const {side,shoulder}=limb;
+      const planted=stretch&&side===near;
+      const breadth=wide ? 1.53:1.22;
+      shoulder[0]+=lean*.25;
+      if(inhale)shoulder[2]+=.23*size;
+      limb.elbow=planted
+        ? [-.52,side*(breadth+.43)*size,3.96+1.13*size]
+        : [.04,side*breadth*size,3.96+(inhale?1.14:1.02)*size];
+      limb.hand=planted
+        ? [-.21,side*(breadth+.82)*size,3.91]
+        : [1.14*size,side*(wide ? .73:.56)*size,3.93+.96*size];
+    }
+    function palm({hand,side,fur}){
+      const [f,v,z]=hand,tip=[f+.32*size,v-side*.06,z-.06];
+      line(hand,tip,.54*size,shift(fur,-1));
+      line([f,v,z+.12],tip,.43*size,fur);
+      if(s>1)line([f+.08,v,z+.29],[f+.23,v-side*.14,z+.23],.14,shift(fur,1));
+    }
+    const [far,close]=sleeves;
+    arm(far);
+    palm(far);
+    portrait();
+    arm(close);
+    palm(close);
+    return defineSprite({name,rows:toRows(grid),anchor:sprite.anchor,tags:["street","bench","resting"]});
+  }
+
   // The centre fold swings out first. The two leaves hinge around it,
   // a third triangular curl catches the light on a page turn.
   const spread=[.59,.79,1,.96,.88][phase];
@@ -230,23 +294,7 @@ function seated(frame,facing,s,resident,phase,name){
     const r=side*half,outer=phase===0 ? .16:.58;
     const b=[reach-outer,r,bottom+.22],a=[reach-outer+.47,r,bottom+height+.18];
     const hand=b.map((x,i)=>mix(x,a[i],.39));
-    const screen=-sy*side;
-    const edge=screen*(cub?2.41:wide?5.42:3.44);
-    const coat=sample(edge,cub?7.5:10.5)||sample(screen*1.6,cub?8.26:10.02)||":";
-    const fur=sample(edge,cub?8.49:12.43)||sample(edge,cub?8.43:11.39)||sample(1.44,6.18)||"t";
-    const shoulder=[home,side*(wide?1.32:1.05)*size,cub?5.41:6.53];
-    const elbow=[.47,side*1.44*size,cub?4.56:5.02];
-    sleeves.push({a,b,hand,coat,fur,shoulder,elbow,side});
-  }
-  function arm({shoulder,elbow,hand,coat}){
-    seam(shoulder,elbow,.69*size,coat);
-    seam(elbow,hand,.58*size,coat);
-  }
-  function paw({hand,fur,side}){
-    const [f,v,z]=hand;
-    line([f,v,z-.21],hand,.63*size,shift(fur,-1));
-    line(hand,[f+.13,v,z+.22],.49*size,fur);
-    if(s>1)line([f+.12,v,z+.31],[f+.12,v-.27*side,z+.22],.17,shift(fur,1));
+    sleeves.push({a,b,hand,...sleeve(side)});
   }
   if(sy>0)portrait();
   for(const sleeve of sleeves)arm(sleeve);
@@ -265,6 +313,8 @@ function seated(frame,facing,s,resident,phase,name){
   return defineSprite({name,rows:toRows(grid),anchor:sprite.anchor,tags:["street","bench","reader"]});
 }
 
+// 0–4 folded, opening, reading, turning, lowered. 5–7 resting, taking
+// a breath and stretching. All phases share one seat and ground anchor.
 export function benchSprite(facing,scale,resident=null,phase=0){
   const frame=bench(facing,scale);
   if(!resident)return frame.sprite;

@@ -2,8 +2,9 @@
 // screen. The camera samples these trips. It never decides who took one.
 import { crossingChoice, waitForPassage, MONTH } from "./signals.js";
 import { boardingPlaces, trainStop } from "./train-wait.js";
+import { scheduleBreaks } from "./bench-breaks.js";
 import { KNOBS } from "./rules.js";
-import { ZONE, absent, isWalkway } from "./world.js";
+import { DECORATION, ZONE, absent, isWalkway } from "./world.js";
 import { crossable } from "./reach.js";
 import { activeVisit, approach, scheduleParks } from "./parks.js";
 import { walkDoorsOf, RIDE, TILE } from "./fields.js";
@@ -129,20 +130,61 @@ export function timeWalking(plan,elapsed) {
   return t;
 }
 
+// Seat assignments and street encounters must use the same residents,
+// including those whose home is outside the current viewport.
+export function* routineWalks(world) {
+  for (const c of world.citizens) {
+    if (c.dead || c.home<0 || c.onLeave || c.parkTrip || absent(world,c)) continue;
+    const years=Math.floor((world.tick-c.born)/12);
+    if (years<KNOBS.ADULT_AGE) continue;
+    const stroll=c.stale || !(c.path?.length>1);
+    const path=stroll ? strollPath(world,c.home) : c.path;
+    if (!path) continue;
+    const age=years>=SPECIES_BY_ID[c.species].retire ? "elder":"adult";
+    yield {c,path,age,stroll,speed:walkSpeed(c.species,age),stop:stroll ? STROLL_STAND : JOB_STAND};
+  }
+}
+
 const trips=new WeakMap();
-export function walkingPlan(world,id,path,speed,stop) {
+function walkBatch(world) {
   let batch=trips.get(world);
   if (!batch || batch.tick!==world.tick || batch.edits!==world.log.length ||
-      batch.revision!==world._roadRevision || batch.plaza!==world._plazaRevision || batch.state!==world.infrastructure) {
+      batch.revision!==world._roadRevision || batch.plaza!==world._plazaRevision ||
+      batch.state!==world.infrastructure || batch.safety!==world.safety) {
     batch={tick:world.tick,edits:world.log.length,revision:world._roadRevision,plaza:world._plazaRevision,
-      state:world.infrastructure,plans:new Map()};
+      state:world.infrastructure,safety:world.safety,plans:new Map(),breaks:new Map(),
+      hasSeats:!!world.decoration?.includes(DECORATION.BENCH)};
     trips.set(world,batch);
+    if (batch.hasSeats) scheduleBreaks(world,batch,routineWalks(world),
+      (id,path,speed,stop,pause)=>planRoute(world,batch,id,path,speed,stop,pause));
   }
+  return batch;
+}
+
+export function benchBreaks(world) {
+  return walkBatch(world).breaks;
+}
+
+export function walkingPlan(world,id,path,speed,stop) {
+  const batch=walkBatch(world);
   const old=batch.plans.get(id);
   if (old?.path===path && old.speed===speed && old.stop===stop) return old;
+  return planRoute(world,batch,id,path,speed,stop);
+}
+
+function planRoute(world,batch,id,path,speed,stop,rest=null) {
   const {times,period,duration}=walkClock(path,speed,stop);
   const start=streetPhase(world,id,period), home=2*duration+stop;
   const plan={path,speed,stop,start,held:0};
+  if (batch.hasSeats) {
+    plan.times=times;
+    const elapsed=world.tick*MONTH+phaseAt(0,id,period)-(world.safety?.waits[id]||0);
+    plan.cycle=Math.round((elapsed-start)/period);
+  }
+  // A continuing break may finish early enough for another crossing.
+  // A new one always extends beyond the end of this short interval.
+  if (rest?.at===0) { plan.stops=[rest]; plan.held=rest.end; }
+  const limit=rest?.at || MONTH;
   batch.plans.set(id,plan);
   const boarding=times && stop===JOB_STAND && boardingPlaces(world,batch,path);
   // The kerb is half a step before a crossing tile. Binary search the
@@ -187,7 +229,7 @@ export function walkingPlan(world,id,path,speed,stop) {
       const t=(times?times[k]:k)-d*.5;
       if (seats) boardBefore(t);
       let at=base+d*t/speed+plan.held;
-      if (at>=MONTH-1e-8) break;
+      if (at>=limit-1e-8) break;
       if (at< -1e-7 || (path[k]|path[k-d])&RIDE) continue;
       const tile=path[k], choice=crossingChoice(world,id,tile);
       if (!choice) continue;
@@ -207,6 +249,10 @@ export function walkingPlan(world,id,path,speed,stop) {
   if (start<=duration) pass(false,0);
   if (start+MONTH>=duration+stop && start<=home) pass(true,0);
   if (start+MONTH>=period) pass(false,period);
+  if (rest?.at>0) {
+    (plan.stops??=[]).push(rest);
+    plan.held+=rest.end-rest.at;
+  }
   return plan;
 }
 

@@ -185,8 +185,11 @@ export function createInput(canvas, app) {
       if (SURFACE_TOOLS.includes(op.kind) && !canPaint(w,i))
         return {...plan,reason:isPavedGround(w,i) && (w.elevated[i] || elevatedAnchor(w,i)>=0)
           ? "The slab under elevated rail stays paved." : "Paint open land or ordinary footpaths."};
-      if (op.kind==="tree" && w.surface[i]===SURFACE.CONCRETE && canPaint(w,i))
+      if (op.kind==="tree" && w.surface[i]===SURFACE.CONCRETE && canPaint(w,i)) {
+        if (w.terrain[i]===TERRAIN.TREE) return {...plan,reason:"A tree already grows here in exposed soil."};
+        if (w.footpath[i]) return {...plan,reason:"Remove the path and paint grass or dirt before planting."};
         return {...plan,reason:"Repaint concrete with grass or dirt before planting."};
+      }
     }
     return plan;
   }
@@ -213,12 +216,12 @@ export function createInput(canvas, app) {
         if (w.footpath[i] && isPavedGround(w,i)!==(op.kind==="concrete")) paths++;
       }
       const repaint = paths ? ` · ${paths} ${op.kind==="concrete" ? "paved sidewalk" : "dirt path"}${paths===1 ? "" : "s"}` : "";
-      const impact = trees ? ` · ${op.kind==="concrete" ? "Clears" : "Keeps"} ${trees} tree${trees===1 ? "" : "s"}` : "";
+      const impact = trees ? ` · Keeps ${trees} tree${trees===1 ? "" : "s"}` : "";
       const skipped = area>n ? ` · ${area-n} skipped` : "";
       const charge = plan.cost ? `§${plan.cost.toLocaleString()}` : "Free";
       return `${name}: ${n} tile${n===1 ? "" : "s"} · ${charge}${impact}${repaint}${skipped}`;
     }
-    if (!n && op.kind === "tree") return `${name}: Drag over open grass or dirt to plant.`;
+    if (!n && op.kind === "tree") return `${name}: New trees need open grass or dirt.`;
     if (!n) return `${name}: nothing to do`;
     if (op.kind==="bulldoze" && plan.tiles.every(t=>world().decoration[t.i]))
       return `${name}: Remove ${n} decoration${n===1 ? "" : "s"} · §${plan.cost} · Sidewalk stays`;
@@ -270,6 +273,10 @@ export function createInput(canvas, app) {
     if (GREENERY[op.kind]) {
       const { bonus, radius } = GREENERY[op.kind];
       const size = CIVIC_SIDE[op.kind];
+      if (op.kind==="tree") {
+        const skipped = (Math.abs(op.x1-op.x0)+1)*(Math.abs(op.y1-op.y0)+1)-n;
+        if (skipped>0) return `${name}: ${n} new tree${n===1 ? "" : "s"} · §${plan.cost.toLocaleString()} · ${skipped} skipped`;
+      }
       const count = size ? `${size}×${size} · ` : n > 1 ? `×${n} · ` : "";
       const cleared = size ? plan.tiles.filter(tile => world().terrain[tile.i] === TERRAIN.TREE).length : 0;
       const reach = size ? `+${bonus} land value within ${radius} tiles` : `+${bonus} land value per adjacent tree`;

@@ -846,8 +846,9 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 In **Build → Ground**, click a tile or drag a rectangle with **Grass (F7)**,
 **Dirt (F8)** or **Concrete (F9)**. All three are free and have no upkeep.
 The preview counts only changes, skips water and buildings, and shows
-how many trees concrete will clear. Grass and dirt preserve trees and allow
-planting. Repaint concrete with either one before planting a tree.
+how many trees the brush preserves. Concrete leaves a circular opening of
+soil beneath each existing tree. Clearing the tree removes the opening.
+Repaint concrete with grass or dirt before planting a new tree.
 
 The finish stays under roads, zones and buildings. Bulldozing exposes it
 again. Use Grass to restore the original meadow. A dirt finish does not
@@ -862,7 +863,8 @@ onto streets, dirt paths and passenger stations. The same footpath costs
 preserves its access rules. Grass or dirt restores a dirt path.
 
 Start a Footpath drag with Ctrl (Cmd on Mac) to fill a rectangle of open
-concrete, skipping existing paths, zones and obstructions. The operation
+concrete, skipping existing paths, zones, trees and obstructions. A direct
+footpath stroke through a tree still charges for clearing. The operation
 uses the same cost, route, undo and save rules as a regular path.
 Pedestrians and porters can use the whole plaza. Vehicles require a road.
 
@@ -886,6 +888,15 @@ to the platform. A visible passenger uses a free bench if there is time
 to walk both ways and sit for at least 1.5 seconds. Others wait standing.
 Each bench seats one reader. The simulation keeps the wait in the existing
 saved commute offset. Drawing a seat or turning a page cannot delay the train.
+
+On a walk of at least five steps to work or a shop, a resident may take
+one voluntary break each way. Longer trips, shopping and slower walking
+increase the chance of stopping. A bench must be on the route or one
+step beside it. On a straight road, walkers only use their own side.
+If the seat is busy they keep going. A short rest lasts about three to
+five seconds, reading the paper about five to seven, plus the walk to
+and from the seat. Unfinished stops are saved. Train trips keep their
+own departure schedule and never add these extra breaks.
 
 ## 7. Citizens (`js/sim/citizens.js`, `js/sim/species.js`)
 

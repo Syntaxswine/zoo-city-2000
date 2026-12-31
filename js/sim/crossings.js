@@ -1,6 +1,6 @@
 // At the close of each month settle only encounters on the road network.
 // Neither the camera nor the number of sampled walkers can decide an injury.
-import { absent, CIVIC, ROAD } from "./world.js";
+import { CIVIC, ROAD } from "./world.js";
 import { policy } from "./governance.js";
 import { KNOBS } from "./rules.js";
 import { isRiskTaker } from "./risk.js";
@@ -8,12 +8,12 @@ import { watchTraffic } from "./traffic-stops.js";
 import { pursuitWindow, stopAtCrash } from "./pursuit-crashes.js";
 import { responseProgress, routeOpen } from "./responses.js";
 import { ageYears } from "./census.js";
-import { SPECIES_BY_ID } from "./species.js";
 import { removeCitizen, holdFuneral } from "./citizens.js";
 import { openFile } from "./justice.js";
 import { purchaseAccident, receiveAccident } from "./meat.js";
 import { advanceAid, dispatchAid } from "./aid.js";
-import { walkSpeed, walkingPlan, strollPath, JOB_STAND, STROLL_STAND } from "./walks.js";
+import { walkingPlan, routineWalks, benchBreaks } from "./walks.js";
+import { pendingBreaks } from "./bench-breaks.js";
 import { goodsRouteOpen } from "./goods.js";
 import { post } from "./budget.js";
 import { boulevardMap, section } from "../boulevards.js";
@@ -149,16 +149,8 @@ export function crossingPlan(w) {
   const pursuit=pursuitWindow(w,routeOpen);
   for (const tile of pursuit.tiles.keys()) points.add(tile);
   const salt=w.tick^w.seedNum;
-  for (const c of w.citizens) {
-    if (c.dead || c.home<0 || c.onLeave || c.parkTrip || absent(w,c)) continue;
-    const years=ageYears(w,c);
-    if (years<KNOBS.ADULT_AGE) continue;
-    const commute=!c.stale && c.path?.length>1;
-    const path=commute ? c.path : strollPath(w,c.home);
-    if (!path) continue;
-    const age=years>=SPECIES_BY_ID[c.species].retire ? "elder":"adult";
-    const speed=walkSpeed(c.species,age);
-    const walk=walkingPlan(w,c.id,path,speed,commute ? JOB_STAND : STROLL_STAND);
+  for (const {c,path,speed,age,stop} of routineWalks(w)) {
+    const walk=walkingPlan(w,c.id,path,speed,stop);
     const debt=(w.safety.waits[c.id]||0)+walk.held;
     if (debt) waits[c.id]=debt;
     for (const entry of walk.entries||[]) {
@@ -224,7 +216,7 @@ export function crossingPlan(w) {
     }
   }
   const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,plaza:w._plazaRevision,
-    goods:w.goods,safety:w.safety,crashes,waits,trainCrashes,fleet:w.responses,
+    goods:w.goods,safety:w.safety,crashes,waits,rests:pendingBreaks(w,benchBreaks(w)),trainCrashes,fleet:w.responses,
     collisions,sightings,meterVisits};
   plans.set(w,result);
   return result;
@@ -243,6 +235,7 @@ function settle(w,out,c,scene,assisted) {
   const friends=c.friends.slice(), family=w.hhById.get(c.household)?.members.slice()||[];
   removeCitizen(w,c,rail ? "train accident" : fled ? "hit-and-run" : "road accident");
   delete w.safety.waits[id];
+  if (w.safety.rests) delete w.safety.rests[id];
   holdFuneral(w,friends,out);
   for (const member of family) {
     const relative=w.byId.get(member);
@@ -261,8 +254,10 @@ function settle(w,out,c,scene,assisted) {
 }
 
 export function crossingMonth(w) {
-  const {waits,crashes,trainCrashes,sightings,collisions,meterVisits}=crossingPlan(w);
+  const {waits,rests,crashes,trainCrashes,sightings,collisions,meterVisits}=crossingPlan(w);
   w.safety={...w.safety,waits};
+  if (rests) w.safety.rests=rests;
+  else delete w.safety.rests;
   w.incidents=crashes;
   w.trainIncidents=trainCrashes;
   const out={notices:[],deaths:0,funerals:0,meetings:[],sightings,meterVisits};
@@ -351,6 +346,18 @@ export function readSafety(w,data) {
     for (const [i,v] of Object.entries(rows)) {
       valid(count(+i) && String(+i)===i);
       valid(key!=="waits" ? +i<w.w*w.h && count(v) : Number.isFinite(v) && v>=0);
+    }
+  }
+  if (data.rests!==undefined) {
+    valid(data.rests && typeof data.rests==="object" && !Array.isArray(data.rests));
+    const seats=new Set();
+    for (const [key,r] of Object.entries(data.rests)) {
+      valid(r && count(r.id) && String(r.id)===key && data.waits[key]>0);
+      valid([r.seat,r.tile,r.from,r.to,r.k].every(i=>count(i) && i<w.w*w.h));
+      valid(typeof r.back==="boolean" && typeof r.resting==="boolean" && !seats.has(r.seat));
+      valid(Number.isFinite(r.startAt) && r.startAt>=0 && Number.isFinite(r.release) &&
+        r.release>r.startAt && r.release-r.startAt<=16);
+      seats.add(r.seat);
     }
   }
   valid(Object.values(trainSpots).reduce((n,x)=>n+x,0)===trainCars);

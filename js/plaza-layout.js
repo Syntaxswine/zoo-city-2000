@@ -4,6 +4,7 @@ import { isPavedGround } from "./sim/sidewalk.js";
 // Coordinates here use the walker's convention, with (.5,.5) at tile centre.
 // Choose an outside edge and face into the square, leaving its centre free.
 const sides = [[-1,0,"se"],[0,-1,"sw"],[1,0,"nw"],[0,1,"ne"]];
+export const BENCH_OFFSET=.29; // walk from the tile centre to the seat
 function neighbour(w,i,dx,dy) {
   const x=i%w.w+dx, j=i+dy*w.w+dx;
   return x>=0 && x<w.w && j>=0 && j<w.footpath.length ? j : -1;
@@ -23,7 +24,7 @@ export function plazaPiece(w,i,kind) {
     const sx=weights[0]<=weights[2] ? -1 : 1, sy=weights[1]<=weights[3] ? -1 : 1;
     return {i,kind,tx:x+.5+.23*sx,ty:y+.5+.23*sy,facing};
   }
-  return {i,kind,tx:x+.5+.29*dx,ty:y+.5+.29*dy,facing};
+  return {i,kind,tx:x+.5+BENCH_OFFSET*dx,ty:y+.5+BENCH_OFFSET*dy,facing};
 }
 
 const kinds=[null,"bench","flowers","fountain"];

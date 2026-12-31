@@ -49,7 +49,7 @@ import { defineSprite, part, rasterize } from "./art/format.js";
 import { floodplain } from "./sim/progression.js";
 import { ZONE, CIVIC, TERRAIN, SURFACE, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
 import { DECK_TOP } from "./art/roads.js";
-import { hash, WORN_WALKS } from "./art/terrain.js";
+import { hash, treeConcrete, WORN_WALKS } from "./art/terrain.js";
 import { lotScore, REASON } from "./sim/lots.js";
 import { siteRoadDist, asksAccess, served } from "./sim/fields.js";
 import { useTint } from "./sim/use.js";
@@ -463,6 +463,13 @@ export function createRenderer(canvas, initialWorld, art) {
     return { tx:w.tx-offset, ty:w.ty-offset, dy:workElevations.get(w) ?? (w.penSide ? -.8 : deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0) };
   }
 
+  // The opening follows the live trunk. Repainting or clearing the tree
+  // needs no separate saved tile and the preview uses the same artwork.
+  function paintedGround(i,kind) {
+    return kind==="concrete" && world.terrain[i]===TERRAIN.TREE
+      ? treeConcrete(world.variant[i]) : art.ground(kind,world.variant[i]);
+  }
+
   // A saloon spans ~27 projected pixels. A 12–14 pixel adult leaves
   // space for both pavements. Keep a little extra ink at overview scale.
   function stature(w) {
@@ -670,7 +677,7 @@ export function createRenderer(canvas, initialWorld, art) {
             sprite=railPaving(world.variant[i],edge,tracks,sprite);
           } else if (world.surface[i] && (!sprite || hasRoad || world.rail[i])) {
             const kind = world.surface[i] === SURFACE.CONCRETE ? "concrete" : "dirt";
-            const finish = art.ground(kind,world.variant[i]);
+            const finish = paintedGround(i,kind);
             if (sprite) {
               items.push({sprite:finish,tx,ty,kind:"ground",z:-1});
               sprite = withoutGrass(sprite);
@@ -1168,7 +1175,7 @@ export function createRenderer(canvas, initialWorld, art) {
         if (sx<=vl || sx>=vr || sy<=vt || sy>=vb) return;
         if (selected && brush.surface) {
           ctx.globalAlpha=world.footpath[i] ? 1 : .88;
-          blitScaled(ctx,base,S,art.ground(brush.surface,world.variant[i]),sx-HALF_W,sy,null,true);
+          blitScaled(ctx,base,S,paintedGround(i,brush.surface),sx-HALF_W,sy,null,true);
         }
         if (brush.path || world.footpath[i]) {
           ctx.globalAlpha=selected ? .93 : 1;
@@ -1227,7 +1234,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const fixedStart = items.length;
     const placed=[], seated=new Set(), detail=art.hires ? S : 1;
     function furnish(kind,at,preview=false,person=null) {
-      const phase=person ? (reducedMotion?.matches ? 2 : person.reading.phase) :
+      const phase=person ? (reducedMotion?.matches ? (person.reading.resting ? 5 : 2) : person.reading.phase) :
         kind==="fountain" && !reducedMotion?.matches ? (Math.floor(drift*9)+at.i)%12 : 0;
       const reader=person ? residentSprite(world,person,detail,"still",bodyOf(person)) : null;
       const facing=viewFacing(at.facing,turns);

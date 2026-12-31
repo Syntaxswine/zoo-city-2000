@@ -694,7 +694,6 @@ function applyOperation(world, op, { log = true } = {}) {
         break;
       case "grass": case "dirt": case "concrete":
         world.surface[i] = ground[op.kind];
-        if (op.kind === "concrete" && world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
         break;
       case "tree":
         setTerrain(world, i, TERRAIN.TREE);

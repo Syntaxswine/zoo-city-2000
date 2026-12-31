@@ -108,6 +108,7 @@ export function toPlain(world) {
   const safety=world.safety;
   if (safety.road || safety.rail || safety.trainCars || Object.keys(safety.waits).length)
     o.safety={...safety,spots:{...safety.spots},trainSpots:{...safety.trainSpots},waits:{...safety.waits}};
+  if (o.safety && safety.rests) o.safety.rests=structuredClone(safety.rests);
   if (world.goods.runs.length || Object.keys(world.goods.inventory).length || world.goods.totals.railExports || world.goods.totals.roadExports)
     o.goods=JSON.parse(JSON.stringify(world.goods));
   if (world.greatWork) o.greatWork=structuredClone(world.greatWork);
@@ -194,16 +195,15 @@ export function fromPlain(o) {
   world.valves = { ...world.valves, ...o.valves }; // an old save without M keeps the default 0
   world.festivalBonus = o.festivalBonus;
   // Validate the original numbers before Uint8Array.set could truncate
-  // them. Later buildings may cover paint. Water cannot, nor can a tree
-  // grow through concrete.
+  // them. Concrete may have been poured around an existing tree.
   if (Object.hasOwn(o, "surface")) {
     if (!Array.isArray(o.surface) || o.surface.length !== world.surface.length) throw Error("Invalid surface layer");
     for (let i = 0; i < o.surface.length; i++) {
       const s = o.surface[i];
       if (s === SURFACE.GRASS) continue;
       const terrain = o.terrain?.[i];
-      if (s === SURFACE.DIRT && terrain === TERRAIN.TREE) continue;
-      if ((s !== SURFACE.DIRT && s !== SURFACE.CONCRETE) || terrain !== TERRAIN.GRASS) throw Error("Invalid surface layer");
+      if ((s !== SURFACE.DIRT && s !== SURFACE.CONCRETE) ||
+          (terrain !== TERRAIN.GRASS && terrain !== TERRAIN.TREE)) throw Error("Invalid surface layer");
     }
   }
   if (Object.hasOwn(o,"decoration") && (!Array.isArray(o.decoration) || o.decoration.length!==world.decoration.length ||

@@ -11,6 +11,7 @@ import { createRenderer } from "../js/render.js";
 import { art } from "../js/art/index.js";
 import { colourOf, rampOf } from "../js/art/palette.js";
 import { withoutGrass } from "../js/art/verges.js";
+import { treeConcrete } from "../js/art/terrain.js";
 
 installCanvas();
 const w=createWorld({seed:"Foundry square"});
@@ -72,6 +73,37 @@ for (const kind of ["road","rail","footpath"]) {
 }
 paint("grass");
 assert.ok(frame().equals(original),"Grass must restore the original meadow");
+// Compare actual ground pixels below the trunk, outside the crown.
+// The final tree well and its preview must agree in all four views.
+renderer.setShadows(false);
+renderer.setMist(false);
+assert.ok(apply(w,{kind:"tree",x0:x,y0:y,x1:x,y1:y}).ok);
+renderer.invalidate();
+const before=stateHash(w), preview=frame(0,2,{drag:{tiles:[i],surface:"concrete"}});
+assert.equal(stateHash(w),before);
+paint("concrete");
+const one=treeConcrete(w.variant[i]);
+for (const zoom of [1,2,4]) {
+  const sprite=zoom===1 ? one : art.hires(one,zoom);
+  for (let turns=0;turns<4;turns++) {
+    const pixels=frame(turns,zoom);
+    let soil=0;
+    for(let r=17*zoom;r<20*zoom;r++) for(let c=25*zoom;c<39*zoom;c++) {
+      const key=sprite.rows[r][c];
+      if (rampOf(key)?.name!=="earth") continue;
+      const off=(r*sprite.w+c)*4;
+      const [red,green,blue]=colourOf(key);
+      if (pixels[off]!==red || pixels[off+1]!==green || pixels[off+2]!==blue) continue;
+      soil++;
+      if (zoom===2 && !turns) for (let ch=0;ch<3;ch++)
+        assert.ok(Math.abs(preview[off+ch]-pixels[off+ch])<35);
+    }
+    assert.ok(soil>=12*zoom*zoom,"Missing tree well at "+zoom+"×, rotation "+turns);
+  }
+}
+assert.ok(apply(w,{kind:"bulldoze",x0:x,y0:y,x1:x,y1:y}).ok);
+renderer.invalidate();
+assert.ok(frame().equals(slab),"Removing the tree must leave unbroken concrete");
 for (const source of [art.rail(10), art.road(5,false), art.crossing(5,10,false)]) {
   const layer=withoutGrass(source);
   assert.equal(layer,withoutGrass(source));

@@ -59,6 +59,7 @@ app.doOp({kind:"concrete",x0:12,y0:15,x1:16,y1:15});
 app.doOp({kind:"footpath",tiles:[11,12,13,14,15,17].map(x=>at(x,15))});
 app.doOp({kind:"elevatedRail",tiles:[at(17,15),at(18,15),at(19,15)]});
 assert.deepEqual(PLAZA_TOOLS,["bench","flowers","fountain"]);
+assert.match(app.palette.buttons.get("bench").title,/longer walks.*rest or read.*waiting for a train/);
 assert.deepEqual(q("#tools-parks").children.slice(0,5).map(b=>b.dataset.tool),["tree",...PLAZA_TOOLS,"park"]);
 assert.match(read("#help"),/F3 Bench F4 Flower bed F6 Fountain/);
 const prices=[12,8,40], labels=["Bench","Flower bed","Fountain"];
@@ -153,12 +154,54 @@ assert.match(inspect(walker.tile),/Reading here/);
 q("#card").querySelector(".personlink").dispatch("click");
 assert.match(read("#card"),/Reading the paper/);
 delete walker.reading;
+assert.match(profile(),/Waiting for the train/);
+assert.doesNotMatch(profile(),/Reading the paper/);
 delete walker.trainWait;
 walker.riding=true;
 assert.doesNotMatch(profile(),/Reading the paper|Waiting for the train/);
 assert.match(profile(),/on the train/i);
 assert.doesNotMatch(inspect(walker.tile),/Reading here/);
+
+// Follow a pedestrian off the train. The same walker and seat may show
+// both kinds of break within a single stamp of the simulation clock.
+const month=w.tick;
+walker.riding=false;
+walker.kind="stroller";
+walker.reading={i:walker.tile,phase:0,resting:true};
+assert.match(inspect(walker.tile),/Resting here/);
+assert.doesNotMatch(read("#card"),/Reading here/);
+const link=()=>q("#card").querySelector(".personlink");
+link().dispatch("click");
+assert.match(read("#card"),/Resting on a bench/);
+assert.doesNotMatch(read("#card"),/the paper|waiting for the train|out for a stroll/i);
+walker.reading.resting=false;
+assert.match(profile(),/Reading the paper on a bench/);
+assert.doesNotMatch(profile(),/Resting on a bench|waiting for the train/i);
+delete walker.reading;
+assert.match(profile(),/out for a stroll/i);
+assert.doesNotMatch(profile(),/Reading the paper|Resting on a bench/);
+
+// A pinned bench changes its label with the activity, but page turns
+// should leave the focused person link alone.
+walker.reading={i:walker.tile,phase:0,resting:true};
+assert.match(inspect(walker.tile),/Resting here/);
+walker.reading.resting=false;
+assert.match(inspect(walker.tile),/Reading here/);
+const readingLink=link();
+walker.reading.phase=3;
+inspect(walker.tile);
+assert.equal(link(),readingLink);
+readingLink.dispatch("click");
+assert.match(read("#card"),/Reading the paper on a bench/);
+walker.reading.resting=true;
+assert.match(profile(),/Resting on a bench/);
+assert.match(inspect(walker.tile),/Resting here/);
+delete walker.reading;
+assert.doesNotMatch(inspect(walker.tile),/Resting here|Reading here/);
+assert.equal(link(),null);
+assert.equal(w.tick,month);
 q("#tabs").children.find(b=>b.dataset.tab==="rules").dispatch("click");
 assert.match(read("#tabBody"),/Pedestrian plazas.*Bench \(§12\).*Flower bed \(§8\).*Fountain \(§40\).*no upkeep.*Bulldoze once/s);
+assert.match(read("#tabBody"),/longer walks.*rest or read the paper.*three connected sidewalk steps.*waiting passengers/);
 for (const kind of PLAZA_TOOLS) assert.ok(spriteForTool(art,kind).w>0);
-console.log("Plaza UI passed. Tools, prices, ghosts, protected paving, undo, inspection, waiting and reading.");
+console.log("Plaza UI passed. Tools, prices, ghosts, protected paving, undo, inspection, train waits, resting and reading.");

@@ -1,7 +1,7 @@
 // node tools/check-surface-art.mjs
 import assert from "node:assert/strict";
 import { art } from "../js/art/index.js";
-import { allTerrain,diamond,GRASS } from "../js/art/terrain.js";
+import { allTerrain,diamond,GRASS,treeConcrete } from "../js/art/terrain.js";
 import { RECIPES } from "../js/art/solid.js";
 import { ink,T } from "../js/art/format.js";
 import { colourOf } from "../js/art/palette.js";
@@ -69,12 +69,54 @@ function patch(kind,s){
   return [day,dusk].map(v=>v/(16384*s*s));
 }
 
+// A tree well replaces only the middle of a poured tile. On a zoom
+// change its rim should stay put and no seam may cross the exposed soil.
+function treeWells(s){
+  const detail=base=>s===1?base:art.hires(base,s);
+  const area=s*s,variants=new Set();
+  for(let v=0;v<16;v++){
+    const base=treeConcrete(v),tile=detail(base),ordinary=detail(art.ground("concrete",v));
+    assert.equal(base,treeConcrete(v+16));
+    assert.deepEqual(tile.anchor,ordinary.anchor);
+    assert.deepEqual(tile.footprint,[1,1]);
+    assert.deepEqual(tile.rows,diamond(RECIPES.get(base).diamond,s));
+    variants.add(tile.rows.join(""));
+    let soil=0,stones=0,rim=0,day=0,dusk=0;
+    for(let y=0;y<tile.h;y++)for(let x=0;x<tile.w;x++){
+      const key=tile.rows[y][x],plain=ordinary.rows[y][x];
+      const dx=(x+.5)/s-32,dy=(y+.5)/s-16;
+      const radius2=(dx*dx+4*dy*dy)/8;
+      if(radius2>=3.85**2){
+        assert.equal(key,plain,"outside of cut must match poured tile");
+        continue;
+      }
+      assert.notEqual(key,T);
+      // Exclude the inner face visible at the far edge of the pour.
+      if(radius2<3**2){
+        assert.ok("qrstuSN".includes(key),"expansion seam inside soil");
+        if("SNu".includes(key))stones++;
+      }
+      if(radius2>3.5**2&&key!==plain)rim++;
+      if("qrstu".includes(key)){
+        soil++;
+        day+=light(plain)-light(key);
+        dusk+=light(night[plain])-light(night[key]);
+      }
+    }
+    assert.ok(soil>125*area&&soil<145*area,"small circle at ground centre");
+    assert.ok(stones>2*area&&rim>10*area,"visible gravel and cut rim");
+    assert.ok(day>55*soil&&dusk>18*soil,"soil distinct in both lighting conditions");
+  }
+  assert.equal(variants.size,16);
+}
+
 let overview;
 for(const s of [1,2,4]){
+  treeWells(s);
   const dirt=patch("dirt",s),concrete=patch("concrete",s);
   assert.ok(concrete[0]>dirt[0]+35 && concrete[1]>dirt[1]+15);
   const current=dirt.concat(concrete);
   overview??=current;
   assert.ok(current.every((l,i)=>Math.abs(l-overview[i])<5),"brightness jump on zoom");
 }
-console.log("Packed earth and concrete passed. 32 textures, three scales, daylight and dusk, fully covered swatches.");
+console.log("Packed earth, concrete and tree wells passed. 48 textures, three scales, daylight and dusk, fully covered swatches.");

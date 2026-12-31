@@ -129,7 +129,7 @@ export function createPalette(app) {
     prices.set(tool.id, price);
     button.append(price, el("kbd", "palette-key", tool.key));
     if (SURFACE_TOOLS.includes(tool.id)) {
-      const note = {grass:"Restores grass · Keeps trees", dirt:"Bare earth · Keeps trees", concrete:"Clears trees · Blocks planting"};
+      const note = {grass:"Restores grass · Keeps trees", dirt:"Bare earth · Keeps trees", concrete:"Keeps trees · No new planting"};
       button.append(el("span","surface-note",note[tool.id]));
     }
     const spec = KNOBS.UTILITIES[tool.id];
