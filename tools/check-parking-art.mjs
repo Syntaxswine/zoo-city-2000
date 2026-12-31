@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { art } from "../js/art/index.js";
 import { buildingView } from "../js/art/building-view.js";
 import { motorcar } from "../js/art/motorcars.js";
+import { parkingFront } from "../js/art/parking.js";
 import { RECIPES } from "../js/art/solid.js";
 import { T,ink } from "../js/art/format.js";
 import { paintArchitecture } from "../js/art/paint.js";
@@ -31,11 +32,33 @@ function checkCars(site,bays,turn,scale){
       occupied.add(key);
     }
   }
+  return occupied;
 }
 
-for(const [kind,side,bays] of [["parking",3,publicBays],["parkingSpot",1,homeBay]]){
+function checkForeground(site,front,occupied,t,scale){
+  assert.deepEqual(front.anchor,site.anchor);
+  assert.equal(front.w,site.w);
+  assert.equal(front.h,site.h);
+  let letters=0,restored=0,signInFront=0;
+  for(let y=0;y<site.h;y++)for(let x=0;x<site.w;x++){
+    const pixel=site.rows[y][x],cover=front.rows[y][x];
+    if(pixel==="9")letters++;
+    if(cover===T)continue;
+    // The redraw should leave an empty court unaltered. With a full
+    // house it should put the near meters back in front of the cars.
+    assert.equal(cover,pixel,"foreground paints over other fittings");
+    if(occupied.has(y*site.w+x))restored++;
+    if(cover==="9")signInFront++;
+  }
+  assert.ok(letters>80*scale*scale,"illuminated PUBLIC and P");
+  assert.equal(signInFront,t===0||t===3?letters:0);
+  assert.ok(restored>0,"fittings behind a parked saloon");
+}
+
+for(const [kind,side,bays] of [["parking",3,publicBays],["publicParking",3,publicBays],["parkingSpot",1,homeBay]]){
   const base=art.civic(kind,side,0),plan=RECIPES.get(base);
   assert.equal(art.civic(kind,side,7),base);
+  assert.ok(base.tags.includes("parking"),"ghost gate facing");
   assert.equal(base.name,`civic-${kind}-${side}x${side}`);
   assert.equal(plan.hub,8*side);
   assert.deepEqual(base.footprint,[side,side]);
@@ -57,6 +80,13 @@ for(const [kind,side,bays] of [["parking",3,publicBays],["parkingSpot",1,homeBay
   const views=new Set();
   for(let t=0;t<4;t++){
     const sp=buildingView(base,t);
+    const front=parkingFront(base,t);
+    if(kind==="publicParking"){
+      assert.ok(front);
+      assert.equal(front,parkingFront(base,t+4));
+      assert.notEqual(front,parkingFront(art.civic("parkingStrip",3),t));
+      assert.notDeepEqual(sp.rows,buildingView(art.civic("parking",3),t).rows);
+    }else assert.equal(front,null);
     assert.equal(buildingView(sp,4-t),base);
     assert.ok(art.shadow(sp,{painted:true}));
     views.add(sp.rows.join(""));
@@ -68,9 +98,15 @@ for(const [kind,side,bays] of [["parking",3,publicBays],["parkingSpot",1,homeBay
       const sheet=scale===1?sp:art.hires(sp,scale);
       assert.ok(ink(sheet.rows)>1000*side**2*scale**2);
       assert.ok(sheet.rows.some(r=>r.includes("9")),sp.name+" readable letter");
-      checkCars(sheet,bays,t,scale);
+      const occupied=checkCars(sheet,bays,t,scale);
+      if(front)checkForeground(sheet,scale===1?front:art.hires(front,scale),occupied,t,scale);
       const day=paintArchitecture(sp,scale,null,0);
       const night=paintArchitecture(sp,scale,duskTable(1,true),1);
+      if(front){
+        const overlay=paintArchitecture(front,scale,duskTable(1,true),1);
+        assert.deepEqual(overlay.anchor,night.anchor);
+        assert.equal(overlay.data.length,night.data.length);
+      }
       assert.deepEqual(day.anchor,sheet.anchor);
       assert.deepEqual(night.anchor,sheet.anchor);
       assert.equal(day.data.length,night.data.length);
@@ -84,4 +120,4 @@ for(const [kind,side,bays] of [["parking",3,publicBays],["parkingSpot",1,homeBay
   }
   assert.equal(views.size,4);
 }
-console.log("Parking art passed for 8 public stalls and 1 home drive, four angles, three scales, day and night.");
+console.log("Parking art passed for both eight-bay lots and one home drive, four angles, three scales, day and night.");

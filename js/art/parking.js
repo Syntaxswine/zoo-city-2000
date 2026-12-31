@@ -55,6 +55,21 @@ function pavement(x,y){
   return wear<.23 || dist<2.49?">":"3";
 }
 
+// Cool seal coat, paired yellow end marks and a chequered threshold.
+// The same joints, tyre paths and stall mouths serve both motor courts.
+function visitorPavement(x,y){
+  const key=pavement(x,y),a=min(x,48-x);
+  if(a>throat&&y>46.57&&y<47.63){
+    const i=floor((x-throat)/1.52);
+    return (i+floor((y-46.57)*1.89))%2?"S":"2";
+  }
+  if(a>12.78&&a<throat&&y>start&&y<last){
+    const dy=abs(frac((y-start)/pitch+.5)-.5)*pitch;
+    if(dy>.55&&dy<.97 || a>throat-.56&&dy>1.14&&dy<2.17)return "]";
+  }
+  return key==="3"?";":key===">"?"?":key==="2"?":":key;
+}
+
 function stops({put}){
   for(const x of [3.37,43.39])for(let row=0;row<4;row++){
     const y=first+row*pitch;
@@ -247,8 +262,7 @@ function stripSurface(x,y){
 
 // Die-cast coin meter with an arched dial, a brass winding handle
 // and a little glass pane over the red expiry flag.
-function meter({put,drum},x){
-  const y=1.7;
+function meter({put,drum},x,y=1.7,across=false){
   drum(x,y,.74,floorZ,.58,nickel);
   drum(x,y,.33,.98,4.37,dark);
   drum(x,y,.48,4.89,.46,gold);
@@ -262,20 +276,107 @@ function meter({put,drum},x){
     return u>1.32?"~":u<.54?"=":"-";
   };
   const rim=(u,k)=>k<.26?"V":k<1.93?"k":k<2.3?"[":"j";
-  put(x-.97,y-.52,1.94,1.04,5.35,3.37,{...copper,side:dial,back:dial,end:rim});
+  if(across)put(x-.52,y-.97,1.04,1.94,5.35,3.37,{...copper,side:rim,end:dial,left:dial});
+  else put(x-.97,y-.52,1.94,1.04,5.35,3.37,{...copper,side:dial,back:dial,end:rim});
   drum(x,y,.93,8.72,.84,patina,1,1,true);
-  put(x-.45,y+.52,.91,.24,5.77,.39,brass);
+  if(across)put(x+(x<24?.52:-.76),y-.45,.24,.91,5.77,.39,brass);
+  else put(x-.45,y+.52,.91,.24,5.77,.39,brass);
+}
+
+// An attendant's circular kiosk with a waist-high brass shelf, curved
+// leaded windows and a fluted enamel canopy over the whole counter.
+function pavilion({drum}){
+  const x=8.08,y=43.9;
+  drum(x,y,3.43,floorZ,.87,nickel);
+  drum(x,y,2.86,1.27,4.41,(cap,l,t,z,k)=>{
+    if(k<.33||k>3.89)return "T";
+    if(k<.88||k>3.4)return "~";
+    return abs(sin(t*12))<.23?"U":l>.63?"v":l>.32?"V":"U";
+  });
+  drum(x,y,3.29,5.68,.35,dark);
+  drum(x,y,3.33,6.03,.41,gold);
+  drum(x,y,2.74,6.44,5.23,(cap,l,t,z,k)=>{
+    const pane=frac(t*6/Math.PI);
+    if(k<.36||k>4.89||pane<.106)return "_";
+    if(pane<.19||abs(k-1.61)<.12)return "]";
+    if(k<1.61)return "-";
+    if(pane<.39)return "H";
+    return frac(t*.72)<.27?"=":k>4.16?"T":"-";
+  });
+  drum(x,y,3.91,11.67,.36,dark);
+  drum(x,y,3.98,12.03,1.41,(cap,l,t,z,k)=>{
+    if(k<.25||k>1.13)return "V";
+    return abs(sin(t*15))<.36?"-":")";
+  });
+  drum(x,y,3.98,13.44,2.36,(cap,l,t)=>{
+    const seam=sin(t*9);
+    if(abs(seam)<.11)return "V";
+    return l>.65?"$":l>.33?"~":")";
+  },1,.64);
+  drum(x,y,2.64,15.8,.47,gold);
+  drum(x,y,2.34,16.27,.78,"!)~$");
+  drum(x,y,1.47,17.05,.37,gold);
+  drum(x,y,1.08,17.42,1.38,()=>"-");
+  drum(x,y,1.21,18.8,.71,gold,1,1,true);
+}
+
+// Each panel is lettered in enamel on both approaches. Keep the face
+// square to the camera like the porcelain P, including on quarter turns.
+const publicLetters=[
+  "##. #.# ##. #.. ### .##",
+  "#.# #.# #.# #.. .#. #..",
+  "##. #.# ##. #.. .#. #..",
+  "#.. #.# #.# #.. .#. #..",
+  "#.. ### ##. ### ### .##"
+];
+function publicSign({put,drum}){
+  const x=38,y=44.5,z=16.5;
+  drum(x,y,2.09,floorZ,.76,nickel);
+  drum(x,y,1.48,1.16,3.54,dark,1,.67);
+  drum(x,y,.78,4.7,3.17,dark);
+  for(const c of [3.75,4.57,6.61])drum(x,y,1.1,c,.4,gold);
+  const trace=(h,Y)=>{
+    const u=(h-x+y)*2,v=Y-x-y+z,d=abs(u);
+    const r=hypot(u,v-1.18);
+    let key;
+    if(v< -5.6&&v> -14.5&&d<13.5){
+      const rim=min(13.5-d,v+14.5,-5.6-v);
+      if(rim<.5)return;
+      if(rim<1.27)key=u<0?"V":"]";
+      else key=publicLetters[floor(v+12.5)]?.[floor(u+11.5)]==="#"?"9":")";
+    }else if(r<8.34){
+      const bowl=hypot(u-.48,v+.48);
+      const stem=u> -3.05&&u< -1.05&&v> -3.63&&v<5.83;
+      const loop=u>.48?bowl<3.12&&bowl>1.17:
+        u> -1.42&&(abs(v+2.62)<1.01||abs(v-1.67)<1.01);
+      if(r>7.88)key="_";
+      else if(r>7.22)key=v+u<0?"V":"[";
+      else if(r>6.49)key="-";
+      else key=stem||loop?"9":v< -2?":":"_";
+    }else if(v> -4.6&&v<3.42&&d<13.8-1.86*floor((v+4.6)/2.7)){
+      // Three brass speed lines, stepped back towards the shaft.
+      const row=frac((v+4.6)/2.7);
+      key=row<.23?"V":row<.61?"]":row<.84?"[":"_";
+    }else return;
+    return {key,face:2,depth:Y+3*(z-v+.6),light:.56-u*.008};
+  };
+  put(x-3.5,y-3.5,7,7,z-9.75,24.5,{trace});
+}
+
+// A bit for each camera angle in which the fitting stands between
+// the viewer and its neighbouring car, in local quarter-turn order.
+function foreground(ctx,above=0){
+  return (mask,draw)=>{
+    const first=ctx.boxes.length;
+    draw();
+    for(let j=first;j<ctx.boxes.length;j++){
+      if(ctx.boxes[j].c0>above)ctx.boxes[j].frontMask=mask;
+    }
+  };
 }
 
 function strip(ctx){
-  const {put,drum}=ctx;
-  // A bit for each camera angle in which the fitting stands between
-  // the viewer and its neighbouring car, in local quarter-turn order.
-  function inFront(mask,draw){
-    const first=ctx.boxes.length;
-    draw();
-    for(let j=first;j<ctx.boxes.length;j++)ctx.boxes[j].frontMask=mask;
-  }
+  const {put,drum}=ctx,inFront=foreground(ctx);
   inFront(0b0110,()=>put(.27,.11,47.46,.72,floorZ,.64,{...steel,top:x=>x%3.1<.16?"Q":"&"}));
   for(let i=0;i<5;i++){
     const x=stripFirst+stripPitch*i;
@@ -306,17 +407,26 @@ function strip(ctx){
 const cache=new Map();
 export function parkingSprite(kind){
   if(cache.has(kind))return cache.get(kind);
-  const privateDrive=kind==="parkingSpot",row=kind==="parkingStrip";
+  const privateDrive=kind==="parkingSpot",row=kind==="parkingStrip",publicLot=kind==="publicParking";
   const width=privateDrive?1:3,depth=row?1:width,ctx=yard(width*16);
   Object.assign(ctx.boxes[0],{b1:depth*16,c1:floorZ,
-    faces:{...iron,top:privateDrive?driveway:row?stripSurface:pavement}});
+    faces:{...iron,top:privateDrive?driveway:row?stripSurface:publicLot?visitorPavement:pavement}});
   if(privateDrive)home(ctx);
   else if(row)strip(ctx);
   else{
     stops(ctx);
     perimeter(ctx);
-    office(ctx);
-    roundel(ctx,38.36,45.62,12.1,.96);
+    if(publicLot){
+      // The plinths sit behind the low rail and flower boxes.
+      const inFront=foreground(ctx,floorZ);
+      inFront(0b1001,()=>{pavilion(ctx);publicSign(ctx);});
+      for(const x of [2.39,45.61])for(const i of [1,3]){
+        inFront(x<24?0b1100:0b0011,()=>meter(ctx,x,start+i*pitch,true));
+      }
+    }else{
+      office(ctx);
+      roundel(ctx,38.36,45.62,12.1,.96);
+    }
     entrance(ctx);
   }
   const name=`civic-${kind}-${width}x${depth}`;
@@ -328,19 +438,21 @@ export function parkingSprite(kind){
 
 // Redraw only the near fittings over the street layer. The blank
 // extents reserve the full site's crop at every scale and orientation.
-const fronts=[];
+const fronts=new Map();
 export function parkingFront(sprite,turns=0){
-  if(!sprite || sprite!==cache.get("parkingStrip"))return null;
-  const t=turns&3;
-  if(fronts[t])return fronts[t];
+  if(!sprite || sprite!==cache.get("parkingStrip")&&sprite!==cache.get("publicParking"))return null;
+  const t=turns&3,name=sprite.name+"-front-"+t;
+  if(fronts.has(name))return fronts.get(name);
   const plan=RECIPES.get(sprite);
   const parts=plan.boxes.filter(p=>p.frontMask & (1<<t));
   if(!parts.length)return null;
   const extent=plan.boxes.map(p=>({...p,faces:{}}));
-  const name=sprite.name+"-front-"+t,footprint=sprite.footprint;
+  const footprint=sprite.footprint;
   const source={name,boxes:parts,extent,hub:plan.hub,footprint,stamps:[]};
   const {rows,anchor}=renderRecipe(source);
   const face=defineSprite({name,rows,anchor,footprint,tags:["civic","parking-front"]});
   RECIPES.set(face,source);
-  return fronts[t]=buildingView(face,t);
+  const view=buildingView(face,t);
+  fronts.set(name,view);
+  return view;
 }

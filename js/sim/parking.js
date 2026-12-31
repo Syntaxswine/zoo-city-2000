@@ -1,4 +1,4 @@
-// Both a municipal lot and a residential space have one central gate.
+// Shared and public lots and individual spaces have one central gate.
 // Placement, the completed building and route planning use the same test.
 import { CIVIC, ROAD, TERRAIN, inBounds } from "./world.js";
 import { KNOBS } from "./rules.js";
@@ -60,9 +60,11 @@ export function parkingGate(w,anchor,side=3) {
 
 export function parkingLots(w) {
   const lots = new Map();
-  for (let a=w.civic.indexOf(CIVIC.PARKING);a>=0;a=w.civic.indexOf(CIVIC.PARKING,a+1)) {
-    const entry = parkingGate(w,a);
-    if (entry) lots.set(a,entry);
+  for (const code of [CIVIC.PARKING,CIVIC.PUBLIC_PARKING]) {
+    for (let a=w.civic.indexOf(code);a>=0;a=w.civic.indexOf(code,a+1)) {
+      const entry = parkingGate(w,a);
+      if (entry) lots.set(a,entry);
+    }
   }
   return lots;
 }

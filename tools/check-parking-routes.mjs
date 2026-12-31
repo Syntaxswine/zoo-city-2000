@@ -7,6 +7,7 @@ import { CLASS } from "../js/sim/wealth.js";
 import { KNOBS } from "../js/sim/rules.js";
 import { parkingGate, parkingLots } from "../js/sim/parking.js";
 import { motorTrips, motorGrid } from "../js/motor-trips.js";
+import { createStreetLife } from "../js/street-life.js";
 import { boulevardMap } from "../js/boulevards.js";
 
 const at = (x,y=30)=>x+y*64;
@@ -91,6 +92,87 @@ function address(w,i,zone,tier=1) {
 }
 function commute(w,home,job) {
   w.citizens.push({id:w.citizens.length+1,born:-360,home,job,species:"fox"});
+}
+
+// A single bay produces one car. A wealthy neighbour gets first refusal
+// even if a low-density family lives closer. After that, follow road
+// distance, not wealth, current building height or straight-line distance.
+{
+  const w=street(), spot=build(w,at(12,29),1);
+  const high=address(w,at(12,31),ZONE.R), near=address(w,at(13,31),ZONE.R);
+  const far=address(w,at(10,31),ZONE.R), rich=address(w,at(15,31),ZONE.R);
+  const outside=address(w,at(16,31),ZONE.R);
+  w.klass[high]=w.klass[far]=CLASS.MODEST;
+  w.klass[near]=CLASS.POVERTY;
+  w.maxTier[near]=w.maxTier[far]=w.maxTier[outside]=1;
+  const first=network(w);
+  assert.deepEqual([...first.homes.keys()],[rich]);
+  const trip=journey(first,rich);
+  w.occupants[rich]=0;
+  assert.ok(!network(w).current(trip));
+  assert.deepEqual([...network(w).homes.keys()],[near]);
+  w.flooded[at(13)]=1;
+  assert.deepEqual([...network(w).homes.keys()],[far]);
+  w.occupants[far]=0;
+  assert.equal(network(w).homes.size,0);
+  w.flooded[at(13)]=0;
+  const extra=build(w,at(11,29),1);
+  assert.deepEqual([...network(w).homes.values()].map(s=>s.anchor),[spot]);
+  w.occupants[rich]=w.occupants[far]=1;
+  const both=network(w);
+  assert.equal(both.homes.get(rich).anchor,spot);
+  assert.equal(both.homes.get(far).anchor,extra);
+  assert.equal(both.queue.length,2);
+}
+
+// A public court can receive the car, never generate it. Drive from
+// the exact single bay, park off street and return to that same space.
+for (const width of [1,2,3]) {
+  const w=street(width), lot=at(24,27);
+  assert.ok(apply(w,{kind:"publicParking",tx:24,ty:27}).ok);
+  const neighbour=address(w,at(25,30+width),ZONE.R);
+  assert.equal(network(w).queue.length,0);
+  assert.equal(network(w).reserved.has(lot),false);
+  const spot=build(w,at(8,29),1);
+  const home=address(w,at(6,29),ZONE.R), job=address(w,at(27,29),ZONE.C);
+  w.klass[home]=CLASS.MODEST;
+  w.maxTier[home]=1;
+  commute(w,home,job);
+  const routes=network(w), run=journey(routes,home);
+  assert.equal(routes.homes.has(neighbour),false);
+  assert.deepEqual([run.driverId,run.gate,run.stop,run.purpose],[1,at(8),at(25),"Work"]);
+  assert.equal(run.parking.anchor,lot);
+  assert.ok(run.parking.publicLot && !run.parking.strip && routes.current(run));
+  legal(w,run);
+  assert.equal(journey(routes,home,new Map([[lot,7]])).parking.anchor,lot);
+  assert.equal(journey(routes,home,new Map([[lot,8]])).parking,undefined);
+  const life=createStreetLife(w);
+  assert.equal(life.parkingAt(spot).parked,1);
+  assert.equal(life.parkingAt(lot).arriving,1);
+  let visited=false,returned=false;
+  for (let i=0;i<1500 && !returned;i++) {
+    life.update(.05);
+    if (i%37===0) life.refresh();
+    const s=life.parkingAt(lot);
+    assert.equal(s.reserved,0);
+    if (s.visitors) {
+      visited=true;
+      assert.equal(life.parkingAt(spot).away,1);
+      assert.ok(life.list()[0].road.parking.publicLot);
+    }
+    returned=visited && life.parkingAt(spot).parked===1;
+  }
+  assert.ok(returned);
+  w.burning[lot+1]=1;
+  assert.ok(!network(w).current(run));
+  assert.equal(journey(network(w),home).parking,undefined);
+  w.burning[lot+1]=0;
+  w.civic[lot]=CIVIC.PARKING;
+  assert.ok(!network(w).current(run),"a shared lot is a different type of booking");
+  assert.deepEqual([...network(w).homes.keys()],[home,neighbour]);
+  w.klass[neighbour]=CLASS.MODEST;
+  w.maxTier[neighbour]=1;
+  assert.ok(!network(w).homes.has(neighbour),"the low-density fallback is for single spaces");
 }
 
 for (const width of [1,2,3]) {

@@ -197,7 +197,7 @@ export function costOf(world, op) {
   const locked = lockedReason(world, op);
   if (locked) return { cost: 0, tiles: [], reason: locked };
   const utility = KNOBS.UTILITIES[op.kind];
-  const parking = op.kind==="parking" || op.kind==="parkingSpot" || op.kind==="parkingStrip";
+  const parking = op.kind==="publicParking" || op.kind==="parking" || op.kind==="parkingSpot" || op.kind==="parkingStrip";
   if ((utility || parking) && (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)))
     return { cost: 0, tiles: [], reason: "Select clear land for the whole site." };
   const strip=op.kind==="parkingStrip" && inBounds(world,op.tx,op.ty)
@@ -338,7 +338,7 @@ export function costOf(world, op) {
       break;
     }
     case "well": case "pump": case "coal": case "oil": case "wind": case "nuclear": case "solar":
-    case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
+    case "publicParking": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
       if (op.kind === "greatWork") {
         if (world.greatWork) return {cost:0,tiles:[],reason:"The city already has a Great Work. Inspect it to fund the next section."};
         if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)) return {cost:0,tiles:[],reason:"Select a 13×13 site beside a road."};
@@ -699,7 +699,7 @@ function applyOperation(world, op, { log = true } = {}) {
         setTerrain(world, i, TERRAIN.TREE);
         break;
       case "well": case "pump": case "coal": case "oil": case "wind": case "nuclear": case "solar":
-      case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
+      case "publicParking": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
         setTerrain(world, i, TERRAIN.GRASS);
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : op.kind === "greatWork" ? CIVIC.GREAT_WORK_PART : CIVIC.PART;

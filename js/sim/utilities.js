@@ -109,7 +109,7 @@ export function computeUtilities(w) {
       if (w.tier[i] && (w.zone[i]===ZONE.R || w.zone[i]===ZONE.C || w.zone[i]===ZONE.I)) need[i]=1;
       continue;
     }
-    if (code===CIVIC.PARKING || code===CIVIC.PARKING_SPOT || code===CIVIC.PARKING_STRIP || code===CIVIC.PARK || code===CIVIC.LARGE_PARK || code===CIVIC.LARGE_PARK_PART ||
+    if (code===CIVIC.PUBLIC_PARKING || code===CIVIC.PARKING || code===CIVIC.PARKING_SPOT || code===CIVIC.PARKING_STRIP || code===CIVIC.PARK || code===CIVIC.LARGE_PARK || code===CIVIC.LARGE_PARK_PART ||
         code===CIVIC.PART || code===CIVIC.GREAT_WORK_PART) continue;
     const kind=KIND_OF_CIVIC[code], spec=KNOBS.UTILITIES[kind];
     const tiles=civicTiles(w,i);

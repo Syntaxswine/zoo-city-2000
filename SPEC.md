@@ -834,12 +834,13 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 ### 6e. Residential and public parking (`js/sim/parking.js`, `js/motor-trips.js`, `js/parking-motion.js`)
 
 - A 1×1 spot costs §20 with no upkeep. A 3×3 lot holds eight cars for §150 plus §24 per year. Both open in Chapter 3. Save the civic footprint and derive the front gate, reservations and traffic on load. The centre of one side must touch a functioning paved road clear of walls and rails. Damage on the site closes it. Prefer the better connected street at a corner.
-- Match occupied affluent residential addresses to at most one space each, up to three connected road steps from a doorstep. Assign single spaces by proximity before allocating shared bays. On shared lots, high-density zoning takes precedence over distance even before the building grows. Next serve other residents. Break ties within each group by road distance, then home and parking site indices.
+- Each reserved bay creates one car, up to one per occupied address within three connected road steps. Assign single spots to affluent homes first, then to unserved low-density homes of any income. Allocate shared bays to the remaining affluent homes, with high-density zoning first even before the building grows. Within each group use road distance, then home and parking site indices.
 - A private trip requires a reservation and leaves from that gate. Both the street renderer and crossing simulation use this rule. An absent resident keeps the bay. Freight, emergency services, sanitation and logistics operate independently. Old cities gain private trips as players add parking.
 - Visitors can claim a spare bay within six road steps of their destination. Keep the original trip purpose and use the kerb if there is no suitable bay. Drivers take turns on the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
-- **Public parking** (`parkingStrip`) opens in Chapter 3. The §75 strip costs §12 per year and automatically aligns its 1×3 footprint with three consecutive paved road tiles. Store the width on the anchor so removing the road cannot change the footprint. If neither long edge has a working frontage, the strip closes. Open-air parking has no utility demand.
+- **Public lot** (`publicParking`) opens in Chapter 3. It has the same cost, 3×3 footprint, central driveway and eight bays as a shared lot. Every space serves existing visitors. Neither public facility creates cars or accepts resident reservations.
+- **Public strip** (`parkingStrip`) opens in Chapter 3. The §75 strip costs §12 per year and automatically aligns its 1×3 footprint with three consecutive paved road tiles. Store the width on the anchor so removing the road cannot change the footprint. If neither long edge has a working frontage, the strip closes. Open-air parking has no utility demand.
 - Each strip has five visitor bays and no residential reservations. They serve existing private trips within the same six-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Drivers still at home may switch a planned kerb stop to a newly opened bay. Moving cars finish their planned journeys.
-- **Parking meters** in Governance start off. When enabled, each arrival at a public strip pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, kerb stops, residential spots and shared lots stay free. Occupancy animations and camera movement have no effect on receipts.
+- **Parking meters** in Governance start off. When enabled, each arrival at a public strip or public lot pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, kerb stops, residential spots and shared lots stay free. Occupancy animations and camera movement have no effect on receipts.
 
 ### 6f. Ground
 
@@ -1259,8 +1260,8 @@ monthly: post('tax', round(income/12)); post('upkeep', −round(upkeep/12))
 ```
 The city posts actual parking fees under `parkingMeters` at month’s end.
 While meters are on, the net annual estimate includes paid visits during
-the last 12 months at existing public strips. Saves retain those monthly
-visits by strip address. The lifetime ledger survives repeal and demolition.
+the last 12 months at existing public strips and public lots. Saves retain
+those monthly visits by site. The lifetime ledger survives repeal and demolition.
 
 Costs: zone R §5 / C §8 / I §8 per tile; road §10; bridge §40; bulldoze §2
 (tree §4); plant tree §4; park §150; zoo §2,500. Cash < 0: no building.

@@ -32,7 +32,7 @@ import { pinTarget } from "./follow.js";
 import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, PLAZA_TOOLS, labelForOp, spriteForTool } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
-const isParking = kind => kind === "parking" || kind === "parkingSpot";
+const isParking = kind => kind === "parking" || kind === "parkingSpot" || kind === "publicParking";
 const emptyPlaza = "No clear paving. Drag over unused concrete (F9) or a rail slab.";
 
 export function createInput(canvas, app) {
@@ -239,7 +239,8 @@ export function createInput(canvas, app) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       if (entry === undefined) entry = parkingGate(w,idx(w,op.tx,op.ty),side);
       const gate = entry ? `Entrance (${entry.gate % w.w}, ${Math.floor(entry.gate / w.w)})` : "Road needed at edge centre";
-      const purpose = side===1 ? `Home within ${KNOBS.PARKING_HOME} road steps` : `${KNOBS.PARKING_SPACES} spaces`;
+      const purpose = side===1 ? `Home within ${KNOBS.PARKING_HOME} road steps`
+        : op.kind==="publicParking" ? `${KNOBS.PARKING_SPACES} visitor bays` : `${KNOBS.PARKING_SPACES} shared spaces`;
       return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${purpose} · ${gate}`;
     }
     if (op.kind === "elevatedRail") {

@@ -20,11 +20,12 @@ export function post(world, kind, amount) {
 }
 
 // Use a full year of receipts for the estimate. One busy month shouldn't
-// multiply the takings by twelve. A demolished strip leaves the forecast.
+// multiply the takings by twelve. Demolished public parking leaves the forecast.
 export function paidVisits(world, site) {
   let visits=0;
   for (const month of world.meterVisits) for (const i of month) {
-    if (site===undefined ? world.civic[i]===CIVIC.PARKING_STRIP : i===site) visits++;
+    const active=world.civic[i]===CIVIC.PARKING_STRIP || world.civic[i]===CIVIC.PUBLIC_PARKING;
+    if (site===undefined ? active : i===site) visits++;
   }
   return visits;
 }
@@ -79,7 +80,7 @@ export function yearlyFigures(world) {
   let stations = 0;
   let cams = 0;
   let doctors = 0, hospitals = 0;
-  let farms = 0, cemeteries = 0, sanitationWorks = 0, garbageDepots = 0, parkingLots = 0, parkingStrips = 0, deliveryDepots = 0, warehouses = 0;
+  let farms = 0, cemeteries = 0, sanitationWorks = 0, garbageDepots = 0, parkingLots = 0, publicParkingLots = 0, parkingStrips = 0, deliveryDepots = 0, warehouses = 0;
   let libraries = 0, universities = 0, galleries = 0, amphitheaters = 0; // knowledge and culture (SPEC §9e): billed whether or not a road reaches them, like every civic
   const n = world.w * world.h;
   for (let i = 0; i < n; i++) {
@@ -100,6 +101,7 @@ export function yearlyFigures(world) {
     if (world.civic[i] === CIVIC.SANITATION) sanitationWorks++;
     if (world.civic[i] === CIVIC.GARBAGE) garbageDepots++;
     if (world.civic[i] === CIVIC.PARKING) parkingLots++;
+    if (world.civic[i] === CIVIC.PUBLIC_PARKING) publicParkingLots++;
     if (world.civic[i] === CIVIC.PARKING_STRIP) parkingStrips++;
     if (world.civic[i] === CIVIC.DELIVERY) deliveryDepots++;
     if (world.civic[i] === CIVIC.WAREHOUSE) warehouses++;
@@ -118,7 +120,7 @@ export function yearlyFigures(world) {
     + KNOBS.UPKEEP_LIBRARY * libraries + KNOBS.UPKEEP_UNIVERSITY * universities + KNOBS.UPKEEP_GALLERY * galleries + KNOBS.UPKEEP_AMPHITHEATER * amphitheaters;
   upkeepYr += doctors * KNOBS.UPKEEP_DOCTOR + hospitals * KNOBS.UPKEEP_HOSPITAL;
   upkeepYr += farms * KNOBS.UPKEEP_FARM + cemeteries * KNOBS.UPKEEP_CEMETERY + sanitationWorks * KNOBS.UPKEEP_SANITATION + garbageDepots * KNOBS.UPKEEP_GARBAGE;
-  upkeepYr += parkingLots * KNOBS.UPKEEP_PARKING + parkingStrips * KNOBS.UPKEEP_PARKING_STRIP;
+  upkeepYr += (parkingLots + publicParkingLots) * KNOBS.UPKEEP_PARKING + parkingStrips * KNOBS.UPKEEP_PARKING_STRIP;
   upkeepYr += deliveryDepots * KNOBS.UPKEEP_DELIVERY + warehouses * KNOBS.UPKEEP_WAREHOUSE;
   const utilitiesYr = world.utilities?.upkeep || 0;
   const outagesYr = world.utilities ? KNOBS.OUTAGE_COST.water * world.utilities.water.shortage +
@@ -133,9 +135,9 @@ export function yearlyFigures(world) {
   const project = world.greatWork;
   const greatWorkYr = !project || project.stage === 6 ? 0 : 12 * (project.paused ? 1 : project.wages + project.supplies);
   upkeepYr += greatWorkYr;
-  const meterYr = parkingStrips && policy(world,"parkingMeters") ? paidVisits(world)*KNOBS.PARKING_FEE : 0;
+  const meterYr = (parkingStrips || publicParkingLots) && policy(world,"parkingMeters") ? paidVisits(world)*KNOBS.PARKING_FEE : 0;
   const netYr = Math.round(incomeYr) + Math.round(cutYr) + meterYr - Math.round(upkeepYr);
-  return { netYr, meterYr, greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, parkingLots, parkingStrips, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
+  return { netYr, meterYr, greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, parkingLots, publicParkingLots, parkingStrips, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
 }
 
 /** The monthly slice: post tax and upkeep, apply receivership rules. */

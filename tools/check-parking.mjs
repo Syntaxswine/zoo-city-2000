@@ -1,10 +1,11 @@
 // node tools/check-parking.mjs
 import assert from "node:assert/strict";
-import { createWorld, ROAD, ZONE, CIVIC } from "../js/sim/world.js";
-import { apply, undo } from "../js/sim/ops.js";
+import { createWorld, ROAD, ZONE, CIVIC, civicAnchorOf, civicTiles, jobsOf } from "../js/sim/world.js";
+import { apply, costOf, replay, undo } from "../js/sim/ops.js";
+import { KNOBS } from "../js/sim/rules.js";
 import { computeRoadDist } from "../js/sim/fields.js";
 import { CLASS } from "../js/sim/wealth.js";
-import { load, save, rebuildDerived } from "../js/sim/save.js";
+import { load, save, rebuildDerived, stateHash } from "../js/sim/save.js";
 import { yearlyFigures } from "../js/sim/budget.js";
 import { computeUtilities } from "../js/sim/utilities.js";
 import { createStreetLife } from "../js/street-life.js";
@@ -30,8 +31,62 @@ function homes(w) {
   }
 }
 const owner=at(9,27), visitor=at(31,27);
-function lots(w) {
-  for (const tx of [9,31]) assert.ok(apply(w,{kind:"parking",tx,ty:27}).ok);
+function lots(w,visitorKind="parking") {
+  assert.ok(apply(w,{kind:"parking",tx:9,ty:27}).ok);
+  assert.ok(apply(w,{kind:visitorKind,tx:31,ty:27}).ok);
+}
+
+// The public 3×3 lot has the same driveway and upkeep as a residential
+// lot. It grants no private car, even to affluent households at its gate.
+{
+  const w=town(), op={kind:"publicParking",tx:9,ty:27};
+  const gate=at(10), corner=at(11,29);
+  w.flags.campaign={chapter:1};
+  assert.match(costOf(w,op).reason,/Chapter 3/);
+  w.flags.campaign.chapter=2;
+  assert.equal(costOf(w,op).cost,150);
+  delete w.flags.campaign;
+  for (const field of ["burning","flooded","rubble"]) {
+    w[field][corner]=1;
+    assert.ok(!apply(w,op).ok);
+    w[field][corner]=0;
+  }
+  for (const blocked of [ROAD.NONE,ROAD.BRIDGE]) {
+    w.road[gate]=blocked;
+    assert.match(costOf(w,op).reason,/middle/);
+  }
+  w.road[gate]=ROAD.ROAD;
+  w.rail[gate]=1;
+  assert.match(costOf(w,op).reason,/middle/);
+  w.rail[gate]=0;
+  const before=yearlyFigures(w), cash=w.cash, copy=load(save(w));
+  assert.equal(costOf(w,op).tiles.length,9);
+  assert.ok(apply(w,op).ok);
+  assert.ok(replay(copy,w.log.at(-1)).ok);
+  assert.equal(stateHash(copy),stateHash(w));
+  assert.equal(w.cash,cash-150);
+  assert.equal(w.civic[owner],CIVIC.PUBLIC_PARKING);
+  assert.equal(civicAnchorOf(w,corner),owner);
+  assert.equal(civicTiles(w,corner).length,9);
+  assert.equal(jobsOf(w,owner),0);
+  const fig=yearlyFigures(w);
+  assert.deepEqual([fig.publicParkingLots,fig.parkingLots,fig.parkingStrips],[1,0,0]);
+  assert.equal(fig.upkeepYr,before.upkeepYr+24);
+  for (const utility of ["power","water"]) assert.equal(computeUtilities(w)[utility].demand,0);
+  const loaded=load(save(w));
+  assert.equal(yearlyFigures(loaded).publicParkingLots,1);
+  assert.ok(apply(loaded,{kind:"bulldoze",x0:11,y0:29,x1:11,y1:29}).ok);
+  assert.ok(civicTiles(w,owner).every(i=>!loaded.civic[i]));
+  assert.equal(yearlyFigures(loaded).publicParkingLots,0);
+  assert.ok(undo(loaded).ok);
+  assert.deepEqual(loaded.civic,w.civic);
+  assert.deepEqual(loaded.civicSize,w.civicSize);
+  homes(loaded);
+  const life=createStreetLife(loaded);
+  assert.equal(life.list().length,0);
+  assert.equal(life.parkingAt(owner).reserved,0);
+  assert.ok(undo(w).ok);
+  assert.equal(w.cash,cash);
 }
 
 {
@@ -64,12 +119,12 @@ function lots(w) {
   assert.equal(yearlyFigures(w).parkingLots,1);
 }
 
-{
+for (const visitorKind of ["parking","publicParking"]) {
   const w=town();
   homes(w);
   const life=createStreetLife(w);
   assert.equal(life.list().length,0,"no private cars without a home space");
-  lots(w);
+  lots(w,visitorKind);
   // Placement can recompute rosters. Restore the test city's occupants.
   w.citizens.length=0;
   homes(w);
@@ -78,7 +133,9 @@ function lots(w) {
   assert.equal(life.parkingAt(owner).parked,8);
   assert.equal(life.parkingAt(owner).highDensity,8);
   assert.equal(life.parkingAt(visitor).arriving,8);
-  assert.equal(new Set(life.list().map(c=>c.run.parking.bay)).size,8);
+  assert.equal(life.parkingAt(visitor).reserved,0);
+  assert.ok(life.list().every(c=>!!c.run.parking.publicLot===(visitorKind==="publicParking")));
+  assert.equal(new Set(life.list().map(c=>c.run.parking.bay)).size,KNOBS.PARKING_SPACES);
   const start=life.list().map(c=>c.pose);
   life.update(0);
   assert.deepEqual(life.list().map(c=>c.pose),start);

@@ -614,7 +614,7 @@ export function createRenderer(canvas, initialWorld, art) {
       motorLots.set(a,strip?.facing ?? (width===1 ? 1 : 0));
       if (strip) for (const i of strip.gates) stripKerbs.set(i,(stripKerbs.get(i)||0) | (1<<strip.facing));
     }
-    for (const [code,side] of [[CIVIC.PARKING,3],[CIVIC.PARKING_SPOT,1]]) {
+    for (const [code,side] of [[CIVIC.PARKING,3],[CIVIC.PUBLIC_PARKING,3],[CIVIC.PARKING_SPOT,1]]) {
       for (let a=world.civic.indexOf(code);a>=0;a=world.civic.indexOf(code,a+1)) {
         const door=parkingGate(world,a,side);
         motorLots.set(a,door?.facing || 0);
@@ -1406,7 +1406,7 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i]===CIVIC.PARKING_STRIP) standing=art.civic("parkingStrip",3);
-        else if (world.civic[i]===CIVIC.PARKING || world.civic[i]===CIVIC.PARKING_SPOT)
+        else if (world.civic[i]===CIVIC.PARKING || world.civic[i]===CIVIC.PUBLIC_PARKING || world.civic[i]===CIVIC.PARKING_SPOT)
           standing=art.civic(KIND_OF_CIVIC[world.civic[i]],civicSideOf(world,i),world.variant[i]);
         else if (world.civic[i] === CIVIC.DELIVERY) standing = parking?.get(i) || art.civic("delivery",3,world.variant[i]);
         else if (world.civic[i] === CIVIC.AMPHITHEATER) standing = art.civic("amphitheater", civicSideOf(world, i), world.variant[i]);
@@ -1429,7 +1429,7 @@ export function createRenderer(canvas, initialWorld, art) {
             const facing=turns+(motorLots.get(i)||0);
             const sprite = world.wall[i] ? standing : buildingView(standing,facing);
             items.push({ sprite, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
-            if (world.civic[i]===CIVIC.PARKING_STRIP && streetVisible && !veil) {
+            if ((world.civic[i]===CIVIC.PARKING_STRIP || world.civic[i]===CIVIC.PUBLIC_PARKING) && streetVisible && !veil) {
               const front=parkingFront(standing,facing);
               if (front) items.push({sprite:front,tx,ty,kind:"building",z:Z_BUILDING+2,alpha:1});
             }

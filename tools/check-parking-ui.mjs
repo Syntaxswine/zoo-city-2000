@@ -50,17 +50,17 @@ const inspect=tile=>{app.ui.updateHover({tile,pinned:true});return read("#card")
 const tab=id=>{click(q("#tabs").children.find(b=>b.dataset.tab===id));return read("#tabBody");};
 
 assert.deepEqual(q("#tools-land").children.slice(3,7).map(b=>b.dataset.tool),["road","footpath","parkingSpot","parking"]);
-const single=app.palette.buttons.get("parkingSpot"),publicLot=app.palette.buttons.get("parking");
-assert.match(textOf(single),/<svg.*Parking spot §20 \|/);
-assert.match(textOf(publicLot),/<svg.*Parking lot §150 ~/);
-assert.match(single.title,/affluent.*3 road steps/);
-assert.match(publicLot.title,/8 spaces.*§24.*6 road steps/);
+const single=app.palette.buttons.get("parkingSpot"),sharedLot=app.palette.buttons.get("parking");
+assert.match(textOf(single),/<svg.*Parking spot §20 · 1×1 \|/);
+assert.match(textOf(sharedLot),/<svg.*Shared lot §150 · 3×3 ~/);
+assert.match(single.title,/3 road steps.*Affluent homes first.*nearest occupied low-density home/);
+assert.match(sharedLot.title,/8 spaces.*§24.*6 road steps/);
 w.flags.campaign={chapter:1};
 app.palette.refresh();
-for (const button of [single,publicLot]) assert.match(button.title,/Chapter 3/);
+for (const button of [single,sharedLot]) assert.match(button.title,/Chapter 3/);
 w.flags.campaign.chapter=2;
 app.palette.refresh();
-for (const button of [single,publicLot]) assert.equal(button.getAttribute("aria-disabled"),"false");
+for (const button of [single,sharedLot]) assert.equal(button.getAttribute("aria-disabled"),"false");
 delete w.flags.campaign;
 app.palette.refresh();
 assert.ok(app.doOp({kind:"road",tiles:Array.from({length:14},(_,x)=>at(x+1,10))}).ok);
@@ -87,20 +87,20 @@ point("move",10,11);
 const second=app.input.hover().ghost;
 assert.deepEqual([second.w,second.h,second.ok,second.facing],[3,3,true,parkingGate(w,lot,3).facing]);
 assert.notEqual(first.facing,second.facing);
-assert.match(read("#cost"),/3×3 · §150 · 8 spaces · Entrance \(11, 10\)/);
+assert.match(read("#cost"),/3×3 · §150 · 8 shared spaces · Entrance \(11, 10\)/);
 point("down",10,11);
 assert.equal(w.civic[lot],CIVIC.PARKING);
 assert.equal(before-w.cash,170);
 app.input.setTool("inspect");
-assert.match(tab("budget"),/parking lots §24/);
-assert.match(tab("rules"),/Parking spot \(\|\).*lot \(~\).*3 connected road steps.*high-density zones priority.*6 road steps.*kerb/);
+assert.match(tab("budget"),/shared parking lots §24/);
+assert.match(tab("rules"),/Parking spot \(\|\).*lot \(~\).*3 connected road steps.*nearest occupied low-density home.*High-density homes get priority.*6 connected road steps.*kerb/);
 tab("overview");
 inspect(at(2,5));
 assert.equal(samples,0);
 const live={parked:3,arriving:1,reserved:4,highDensity:3,away:2,visitors:1,home:-1};
 counts.set(lot,live);
 for (const tile of civicTiles(w,lot)) {
-  assert.match(inspect(tile),/Parking lot.*3 of 8 parked · 2 free.*4 reserved · 2 away.*High-density homes · 3 of 4 reservations.*1 parked · 1 approaching.*Entrance \(11, 10\)/);
+  assert.match(inspect(tile),/Shared parking lot.*3 of 8 parked · 2 free.*4 reserved · 2 away.*High-density homes · 3 of 4 reservations.*1 parked · 1 approaching.*Entrance \(11, 10\)/);
   assert.doesNotMatch(read("#card"),/Water out|Power out|road access/);
 }
 const pin=lot+2+2*w.w;
@@ -140,7 +140,7 @@ assert.match(read("#card"),/Reserved parking spot \(8, 9\)/);
 click(q(".parking-jump"));
 assert.equal(app.input.state.pinned,spot);
 assigned=lot;
-assert.match(inspect(home),/Reserved at parking lot \(10, 11\)/);
+assert.match(inspect(home),/Reserved at shared lot \(10, 11\)/);
 
 // Exercise the same card against the game's live street simulation too.
 const street=createStreetLife(w);
@@ -150,6 +150,20 @@ assert.match(inspect(home),/Reserved parking spot \(8, 9\)/);
 assert.match(inspect(spot),/Assigned home \(8, 11\)/);
 w.flooded[spot]=1;
 street.refresh();
-assert.match(inspect(home),/Reserved at parking lot \(10, 11\)/);
+assert.match(inspect(home),/Reserved at shared lot \(10, 11\)/);
 assert.match(inspect(lot),/1 reserved.*High-density zones get priority/);
+// A low-density household of modest means can have its own spot, but
+// cannot reserve a bay in the shared lot. The inspector follows the car.
+w.klass[home]=CLASS.MODEST;
+w.flooded[spot]=0;
+street.refresh();
+assert.match(inspect(home),/Reserved parking spot \(8, 9\)/);
+assert.match(inspect(spot),/Assigned home \(8, 11\).*nearest occupied low-density home/);
+w.flooded[spot]=1;
+street.refresh();
+assert.match(inspect(home),/1×1 parking spot within 3 road steps/);
+assert.doesNotMatch(read("#card"),/Reserved at shared lot/);
+w.maxTier[home]=3;
+street.refresh();
+assert.doesNotMatch(inspect(home),/1×1 parking spot|Reserved at shared lot|No reserved parking/);
 console.log("Parking UI passed. Tools, costs, chapter, facing, pinned occupancy, reservations, home links, closures, budget and Rules.");

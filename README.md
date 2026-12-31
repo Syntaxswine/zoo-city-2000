@@ -115,13 +115,14 @@ keyboard reference, including pause, speed, layers, news, zoom and city manageme
 
 ## Residential and public parking
 
-Find all three tools in **Build → Land & zoning**. In the campaign they open in Chapter 3. A private car needs an occupied affluent home and a reserved space within three connected road steps of its doorstep. Allow one car per address. In an older save, add parking to get private cars back on the street. Trucks and city services keep their own vehicles.
+Find all four tools in **Build → Land & zoning**. In the campaign they open in Chapter 3. A reserved space gives one occupied address a car within three connected road steps of its doorstep. Each address can have one car, which leaves from its bay and returns there. Trucks and city services keep their own vehicles.
 
-- **Parking spot** (`|`) costs §20 on clear ground. It fits a single tile beside a paved road, has no upkeep and serves one home. The nearest eligible homes take these spaces first.
-- **Parking lot** (`~`) costs §150 on clear ground plus §24 a year. Place the middle of one edge of the 3×3 lot against a paved road. Its eight spaces go to **high-density homes first**, even if another house is closer. Other eligible homes get the next choice. Residents keep their spaces while out.
-- **Public parking** (`F2`) costs §75 on clear ground plus §12 a year. Place a 1×3 strip along three consecutive paved road tiles. It turns to follow the street. Its five metered spaces are for existing visitors only. Homes cannot reserve them or use them to send out cars.
+- **Parking spot** (`|`) costs §20 on clear ground and has no upkeep. Place it on a single tile beside a paved road. The nearest affluent home gets first choice. If none needs a space, the spot gives a car to the nearest occupied low-density home of any income.
+- **Shared lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. The eight spaces serve affluent homes, with high-density zoning first. Visitors can use spare spaces. Residents keep their spaces while out.
+- **Public strip** (`F2`) costs §75 plus §12 a year. The 1×3 strip turns to follow three consecutive paved road tiles and holds five visiting cars.
+- **Public lot** (`F10`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. All eight spaces are for visitors, even beside homes.
 
-Visitors can park in a spare shared or public bay within six road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars have parked, how many are on their way and how many spaces are still free. Inspect an affluent home to find its assigned parking.
+Public parking never generates cars. Turn on **Governance → Parking meters** to collect §2 per visit at either public facility. Visitors can park within six road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars are parked, how many are on their way and how many spaces are still free. Inspect a home to find its assigned parking.
 
 ## Water & power
 
@@ -272,8 +273,8 @@ windows light up as buildings fill and the terraced towers catch the
 light from below. **Menu → Options → City mist** switches off the drifting
 fog for this browser. Planning layers always give you a clear view.
 
-**Street traffic** starts at occupied addresses. Affluent homes with reserved
-parking send saloons and the occasional taxi to work, shops and other destinations.
+**Street traffic** includes saloons and the occasional taxi leaving their
+reserved parking spaces for work, shops and other destinations.
 Rail commuters keep their train journeys. Staffed tier 2 and 3 businesses
 on high-density commercial land send delivery vans and stake trucks for
 stock. Watch a truck load crates at a factory and drop them at the store.

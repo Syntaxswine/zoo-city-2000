@@ -81,7 +81,7 @@ function motorPasses(w,points,watch,pursuit,meters) {
     busy.add(trip.stop);
     if (trip.parking) bookVisitor(visitorBays,trip.parking);
     const {route,origin,freight}=trip;
-    const metered=meters && trip.parking?.strip;
+    const metered=meters && (trip.parking?.strip || trip.parking?.publicLot);
     if (!metered && !watch && !points.size) continue;
     const speed=(freight?1.24:1.50)+.36*chance(origin,w.seedNum,53);
     const phase=chance(origin,w.seedNum,827)*route.length;
@@ -181,7 +181,8 @@ export function crossingPlan(w) {
   for (const a of arrivals) points.add(a.tile);
   const patrols=w.responses.filter(r=>r.kind==="police" && r.patrol && !r.stop && !r.offDuty && routeOpen(w,r));
   const watch=patrols.length ? watchTraffic(w,patrols,responseProgress) : null;
-  const meters=policy(w,"parkingMeters") && w.civic.includes(CIVIC.PARKING_STRIP) ? [] : null;
+  const meters=policy(w,"parkingMeters") &&
+    (w.civic.includes(CIVIC.PARKING_STRIP) || w.civic.includes(CIVIC.PUBLIC_PARKING)) ? [] : null;
   const passes=points.size || watch || meters ? motorPasses(w,points,watch,pursuit,meters) : null;
   const drivers=new Set(), people=new Set(), locations=new Set();
   for (const {c,age,entry,at,rail=false,risky} of risks) {

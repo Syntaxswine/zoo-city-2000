@@ -69,10 +69,10 @@ export const TOOLS = Object.freeze([
   utility(45, "nuclear", ":"),
   utility(46, "solar", "\""),
   row(47, "parkingSpot", "|", "Parking spot", { kind:"parkingSpot" }, { kind:"civic", args:["parkingSpot", 1] },
-    `1×1 · An affluent home needs a space within ${KNOBS.PARKING_HOME} road steps to send out a car. Place beside a paved road.`),
-  row(48, "parking", "~", "Parking lot", { kind:"parking" }, { kind:"civic", args:["parking", CIVIC_SIDE.parking] },
-    `3×3 · ${KNOBS.PARKING_SPACES} spaces · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. High-density homes get priority. Visitors walk up to ${KNOBS.PARKING_WALK} road steps.`),
-  row(49, "parkingStrip", "F2", "Public parking", { kind:"parkingStrip" }, { kind:"civic", args:["parkingStrip", CIVIC_SIDE.parkingStrip] },
+    `1×1 · One household car within ${KNOBS.PARKING_HOME} road steps. Place beside a paved road. Affluent homes first, then the nearest occupied low-density home.`),
+  row(48, "parking", "~", "Shared lot", { kind:"parking" }, { kind:"civic", args:["parking", CIVIC_SIDE.parking] },
+    `3×3 · ${KNOBS.PARKING_SPACES} spaces · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. Visitors walk up to ${KNOBS.PARKING_WALK} road steps.`),
+  row(49, "parkingStrip", "F2", "Public strip", { kind:"parkingStrip" }, { kind:"civic", args:["parkingStrip", CIVIC_SIDE.parkingStrip] },
     `1×3 · ${KNOBS.PARKING_STRIP_SPACES} visitor spaces · §${KNOBS.UPKEEP_PARKING_STRIP}/year. Build along three paved road tiles. Only existing cars park here.`),
   row(50, "grass", "F7", "Grass", {kind:"grass"}, {kind:"ground",args:["grass",0]},
     "Restore grass or turn a sidewalk back into a dirt path. Keeps trees."),
@@ -86,6 +86,8 @@ export const TOOLS = Object.freeze([
     "Plant a flower bed on an open outdoor sidewalk. The path stays walkable."),
   row(55, "fountain", "F6", "Fountain", {kind:"fountain"}, {kind:"decoration",args:["fountain"]},
     "Set a fountain on an open outdoor sidewalk. The path stays walkable."),
+  row(56, "publicParking", "F10", "Public lot", { kind:"publicParking" }, { kind:"civic", args:["publicParking", CIVIC_SIDE.publicParking] },
+    `3×3 · ${KNOBS.PARKING_SPACES} visitor bays · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. Visitors walk up to ${KNOBS.PARKING_WALK} road steps.`),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".
@@ -95,7 +97,7 @@ export const TOOL_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((tool) => 
 export const SURFACE_TOOLS = Object.freeze(["grass","dirt","concrete"]);
 export const PLAZA_TOOLS = Object.freeze(TOOLS.filter(t=>t.sprite.kind==="decoration").map(t=>t.id));
 export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => PLAZA_TOOLS.includes(tool.id) || KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
-  ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
+  ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "publicParking", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
  * Tools that get a GHOST under the cursor — the ground diamond
  * (`art.overlay("ghost")`), green where the tile will take the thing and red

@@ -12,7 +12,7 @@ import { UTILITY_TOOLS, impactText } from "./utility-panel.js";
 // Keep the name, key, operation and shortcut order in tools.js. Here we only
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
-  ["land", "Land & zoning", "Zones, streets & parking", ["R", "C", "I", "road", "footpath", "parkingSpot", "parking", "parkingStrip", "farm", "market", "largeMarket"]],
+  ["land", "Land & zoning", "Zones, streets & parking", ["R", "C", "I", "road", "footpath", "parkingSpot", "parking", "parkingStrip", "publicParking", "farm", "market", "largeMarket"]],
   ["ground", "Ground", "Grass, dirt & concrete", SURFACE_TOOLS],
   ["utilities", "Water & power", "Wells, pumps & generation", UTILITY_TOOLS],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
@@ -39,15 +39,17 @@ function toolButton(id, label) {
 }
 
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
+const parkingSize = {parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3"};
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
   market: `Holds ${KNOBS.MEAT_CAP} fresh cuts. The animal pen grows with trade. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
   largeMarket: `Holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts. The animal pen has ${KNOBS.LARGE_MARKET_SCALE}× the space at each stage. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
   road: `Convert a footpath into a road for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
   footpath: "Paved sidewalk on concrete and under elevated rail. Dirt path elsewhere. Links homes, shops, parks and platforms. Pedestrians only. No upkeep.",
-  parkingSpot: "Residents only. One reserved space for a household car. No upkeep.",
-  parking: `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density homes get first choice. Visitors use spare spaces or stop at the kerb.`,
-  parkingStrip: `Visitors only, within ${KNOBS.PARKING_WALK} road steps of their destination. Homes need a parking spot or a space in a parking lot.`,
+  parkingSpot: "Residents only. No upkeep.",
+  parking: `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density homes get first choice. Visitors use spare spaces for free.`,
+  parkingStrip: `Visitors only, within ${KNOBS.PARKING_WALK} road steps of their destination. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
+  publicParking: `Visitors only. No home reservations. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Cross water for a bridge or meet roads of any width at right angles for a level crossing. Elevated rail avoids road collisions.",
   elevatedRail: "Holds trains above traffic without stopping vehicles below. Shift keeps the track straight.",
@@ -270,7 +272,7 @@ export function createPalette(app) {
       button.setAttribute("aria-label", button.title);
       const unlock = reason.match(/Chapter \d+/);
       const spec = KNOBS.UTILITIES[tool.id];
-      const size = spec ? ` · ${spec.side}×${spec.side}` : "";
+      const size = spec ? ` · ${spec.side}×${spec.side}` : parkingSize[tool.id] ? ` · ${parkingSize[tool.id]}` : "";
       prices.get(tool.id).textContent = tool.id === "greatWork" && founded ? "Visit site" : unlock ? unlock[0] : basePrice(tool) + size;
     }
     // A saved game can replace a free-play city with a locked tool selected.
