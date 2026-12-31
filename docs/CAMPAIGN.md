@@ -27,8 +27,20 @@ population goal. New births above the target won't spoil a qualifying harvest.
 ## Civic assignments
 
 Choose **Civic assignments** on a chapter page. Each request has a story,
-a checklist and a one-time reward of §100–500. You can skip all 29 and still
+a checklist and a fixed, one-time reward. You can skip all 29 and still
 win. Revisit earlier requests at any time, even after the dedication.
+
+The Charter pays **three times the estimated cost** of the work requested.
+Five farms cost §500 at the standard price and earn §1,500. A well and a
+wind turbine together earn §1,350. The council estimates §400 for a fleet
+expansion, so a coach and a locomotive each qualify for the same §1,200.
+The offer stays the same if you already own the buildings, choose an upgrade,
+clear trees or lay a longer road. Goals without a purchase, such as reaching
+75% approval, keep a fixed bonus.
+
+For the Great Work, the estimates count one paid shift per name on the roll,
+the price of 100 additional crates, and the wages and materials needed to open
+the first three sections. The 25th anniversary earns a flat §500.
 
 Choose **Show me how** to start at the first unfinished step. The guide can
 open a report, find a resident, select a tool or show a coverage layer. For
@@ -50,8 +62,9 @@ to the white dot and search again. You decide where to build and what to buy.
 **Earlier work counts automatically.** Future chapters can show **Ready**.
 Rewards are paid at month end once the chapter is open. You can earn the
 steps of an assignment in different months. Undoing a new placement also
-undoes the credit for it. The six original §500 awards count toward the 29.
-An award already paid keeps its check mark and pays nothing further.
+undoes the credit for it. The six original awards count toward the 29.
+Earlier payments keep their original amounts and cannot be collected twice.
+Any outstanding work qualifies for the new rates.
 
 When you load an older campaign, the game checks its city, saved actions,
 annual records, awards and monument history. Loading itself never changes

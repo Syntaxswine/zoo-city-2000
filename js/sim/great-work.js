@@ -20,7 +20,8 @@ export const WORK_STAGES=Object.freeze([
 ].map(Object.freeze));
 
 const FINISHED=WORK_STAGES.length-1, TOTAL=WORK_STAGES[FINISHED].threshold;
-const STARTING_STOCK=60, STORAGE=240, PER_CRATE=4, PRICE=2;
+export const STARTING_STOCK=60, PRICE=2;
+const STORAGE=240, PER_CRATE=4;
 const crates=work=>Math.ceil(work/PER_CRATE);
 export const WORK_BUDGETS=Object.freeze([18,46,90,136]);
 export const DEFAULT_BUDGET=WORK_BUDGETS[1];
@@ -71,6 +72,11 @@ export function setGreatWork(w,{budget,paused}) {
 // The first 60 crates are included in the foundation. Later deliveries
 // are paid for once, when opened, even if a crew only uses part of one.
 const materialsCost=used=>PRICE*Math.max(0,used-STARTING_STOCK);
+// One paid worker-month per unit, plus materials beyond the foundation stock.
+export function sectionCost(stage) {
+  const progress=WORK_STAGES[stage].threshold;
+  return progress+materialsCost(crates(progress));
+}
 function allowance(w,p) {
   if (w.flags.receivership || p.paused || p.stage===FINISHED) return 0;
   const cap=Math.min(p.budget,w.cash);

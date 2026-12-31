@@ -34,6 +34,7 @@
 .civic-step { display:flex; gap:8px; font-size:13px; border-top:1px solid #daccac; padding:6px 0; }
 .civic-step b { margin-left:auto; font-family:var(--mono); white-space:nowrap; }
 .civic-benefit { border-left:3px solid var(--gold); padding-left:9px; margin:6px 0 12px; }
+.civic-price { font-size:13px; font-weight:600; color:#744617; margin-bottom:9px; }
 .civic-actions { justify-content:space-between; }
 #civic-guide { background:#f9f1dc; border-top:3px solid #bd8234; padding:8px 14px;
   max-height:36dvh; overflow:auto; color:var(--deep); }

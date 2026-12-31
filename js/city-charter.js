@@ -6,7 +6,7 @@ import { dateOf } from "./sim/tick.js";
 import { KNOBS } from "./sim/rules.js";
 import { TOOL_BY_ID, spriteForTool } from "./tools.js";
 import { paintSprite } from "./render.js";
-import { BY_CHAPTER, earned, complete, totals } from "./sim/civic-assignments.js";
+import { BY_CHAPTER, earned, complete, totals, rewardFor, REWARD_MULTIPLIER } from "./sim/civic-assignments.js";
 import { createCivicGuide } from "./civic-guide.js";
 
 const roman=["I","II","III","IV","V","VI","VII"];
@@ -178,7 +178,7 @@ export function createCharter(app,el,actions) {
     const board=el("div","civic-board");
     const buttons=[];
     for (const a of tasks) {
-      const paid=earned(p,a), ready=complete(best,a), selected=chosen===a;
+      const paid=earned(p,a), ready=complete(best,a), selected=chosen===a, prize=money(rewardFor(p,a));
       const state=paid?"Awarded":ready?(unlocked?"Due next month":"Ready"):"";
       const box=el("section","civic-item"+(selected?" chosen":"")+(paid?" paid":""));
       const summary=button("",()=>open(index,true,a.id),"civic-heading");
@@ -186,7 +186,7 @@ export function createCharter(app,el,actions) {
       const count=a.steps.filter(s=>best[s.key]>=s.target).length;
       summary.append(el("span","civic-check",paid?"✓":ready?"★":"○"),
         el("b","",a.title),el("small","",state||(a.steps.length>1?count+" / "+a.steps.length:"")),
-        el("strong","",money(a.reward)));
+        el("strong","",prize));
       buttons.push(summary);
       box.append(summary);
       if (selected) {
@@ -208,10 +208,13 @@ export function createCharter(app,el,actions) {
           detail.append(row);
         }
         detail.append(el("p","civic-benefit",paid||ready?a.impact:a.steps[first].how));
+        if (!paid && a.baseCost!=null) {
+          detail.append(el("p","civic-price","Estimated cost "+money(a.baseCost)+" × "+REWARD_MULTIPLIER+" = "+prize+" fixed reward"));
+        }
         const controls=el("div","civic-actions");
         if (unlocked) {
           controls.append(button("Show me how",()=>{close();guide.start(a,first);},"primary"));
-          controls.append(el("span","",paid?"✓ "+money(a.reward)+" paid":ready?"Credit earned · Paid next month":"One-time reward · "+money(a.reward)));
+          controls.append(el("span","",paid?"✓ "+prize+" paid":ready?"Credit earned · Paid next month":"Paid once at month end"));
         } else controls.append(el("span","","Guidance opens with this chapter."));
         detail.append(controls);
         box.append(detail);

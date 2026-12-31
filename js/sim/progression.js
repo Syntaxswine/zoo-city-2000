@@ -6,7 +6,9 @@ import { driveable, refusePlan } from "./refuse.js";
 import { forEachWithinAll, floodBudget } from "./reach.js";
 import { KNOBS } from "./rules.js";
 
-import { CHAPTERS, CRISIS, FINAL, BONUS, FREIGHT_GOAL, dedication } from "./charter.js";
+import { CHAPTERS, CRISIS, FINAL, FREIGHT_GOAL, dedication } from "./charter.js";
+import { CHAPTER_AWARD } from "./civic-assignments.js";
+import { payAssignment } from "./civic-progress.js";
 import { post } from "./budget.js";
 import { railNetwork } from "./rail-fleet.js";
 import { WORK_STAGES } from "./great-work.js";
@@ -249,10 +251,9 @@ export function progressionTick(w) {
     p.freight=Math.min(FREIGHT_GOAL,p.freight+byTruck(t)+(t.railExports||0)+(t.roadExports||0));
   }
   const ch=CHAPTERS[p.chapter], {goals,bonus}=campaignGoals(w), notices=[];
-  if (bonus && !p.awards.includes(p.chapter)) {
-    p.awards.push(p.chapter);
-    post(w,"charter",BONUS);
-    notices.push("CITY CHARTER — "+ch.bonus+". §"+BONUS+" civic award paid.");
+  if (bonus) {
+    const message=payAssignment(w,CHAPTER_AWARD[p.chapter]);
+    if (message) notices.push(message);
   }
   p.stable=goals.every(g=>g.met) ? p.stable+1 : 0;
   if (p.stable<ch.months) return notices;

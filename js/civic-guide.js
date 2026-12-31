@@ -1,5 +1,5 @@
 import { suggestSite, farmApproach } from "./civic-sites.js";
-import { earned, complete } from "./sim/civic-assignments.js";
+import { earned, complete, rewardFor } from "./sim/civic-assignments.js";
 import { CIVIC, isRailYard } from "./sim/world.js";
 import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
 import { viewTile } from "./iso/rotation.js";
@@ -200,7 +200,8 @@ export function createCivicGuide(app,el,actions) {
     const done=earned(p,a),ready=complete(best,a),met=best[s.key]>=s.target;
     lastState=[done,...a.steps.map(t=>best[t.key]||0)].join("/");
     const head=el("div","civic-bar-head");
-    const badge=done?"✓ Awarded · §"+a.reward:ready?"✓ Due next month":a.steps.length>1?"Step "+(index+1)+" of "+a.steps.length:"Optional";
+    const status=done?"✓ Awarded":ready?"✓ Due next month":a.steps.length>1?"Step "+(index+1)+" of "+a.steps.length:"Optional";
+    const badge=status+" · §"+rewardFor(p,a).toLocaleString("en-US");
     head.append(button(a.title,()=>actions.back(a),"civic-back"),el("b","",badge),button("Dismiss",()=>stop(),"civic-end"));
     const finished=done && !active.review;
     const copy=el("p","",finished ? a.impact : s.how);

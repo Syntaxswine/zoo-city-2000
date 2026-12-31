@@ -7,7 +7,8 @@ import { save, load, stateHash } from "../js/sim/save.js";
 import { computeInfrastructure, progressionTick, sanitationTick, farmYield, floodplain, lockedReason, CHAPTERS, campaignGoals, graceLeft } from "../js/sim/progression.js";
 import { yearlyFigures } from "../js/sim/budget.js";
 import { citizenDefaults } from "../js/sim/citizens.js";
-import { newCampaign, FINAL, BONUS, CRISIS } from "../js/sim/charter.js";
+import { newCampaign, FINAL, CRISIS } from "../js/sim/charter.js";
+import { KNOBS } from "../js/sim/rules.js";
 import { TOOLS } from "../js/tools.js";
 
 // Controlled terrain exercises exact boundaries without depending on a seed's
@@ -119,7 +120,7 @@ for (const stage of [1,2,3]) {
   assert.equal(JSON.stringify(p),snapshot,"reading the charter is free of side effects");
   for(let i=0;i<3;i++) turn(town);
   assert.equal(p.chapter,stage+1,"chapter "+(stage+1)+" completes");
-  assert.equal(town.cash,start+CHAPTERS[stage].grant+(stage===1 ? BONUS : 0));
+  assert.equal(town.cash,start+CHAPTERS[stage].grant+(stage===1 ? 3*KNOBS.COST.delivery : 0));
   if(stage===1) assert.deepEqual(p.awards,[1],"three delivery months pay only one award");
   assert.equal(p.dates.at(-1),town.tick);
 }

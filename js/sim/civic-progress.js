@@ -4,6 +4,7 @@ import { ASSIGNMENTS, LIMITS, earned, complete, validRecord } from "./civic-assi
 import { CIVIC, ZONE, DECORATION, SURFACE } from "./world.js";
 import { boulevardMap } from "../boulevards.js";
 import { post } from "./budget.js";
+import { STARTING_STOCK } from "./great-work.js";
 
 function remember(best,key,n=1) {
   const value=Math.min(LIMITS.get(key),Math.floor(n));
@@ -88,7 +89,7 @@ function observe(w,best) {
   const work=w.greatWork,v=p.victory;
   if (work) {
     if (!(best.builders>=LIMITS.get("builders"))) remember(best,"builders",Object.keys(work.roll).length);
-    remember(best,"crates",work.used-60);
+    remember(best,"crates",work.used-STARTING_STOCK);
     remember(best,"sections",work.stage);
     remember(best,"years",(w.tick-work.started)/12);
   }
@@ -139,22 +140,32 @@ export function restoreCivic(w,legacy) {
     for (const a of ASSIGNMENTS) if (a.award && earned(p,a))
       for (const s of a.steps) remember(p.civic.best,s.key,s.target);
   }
-  if (!validRecord(p.civic) || p.civic.paid.some(id=>!ASSIGNMENTS.some(a=>a.id===id && a.chapter<=p.chapter)))
+  if (!validRecord(p.civic,p) || p.civic.paid.some(id=>!ASSIGNMENTS.some(a=>a.id===id && a.chapter<=p.chapter)))
     throw Error("Invalid civic assignment record");
+}
+
+// A current chapter award can also be earned through earlier evidence.
+// Both paths settle the identical offer, and only one can issue a receipt.
+export function payAssignment(w,a) {
+  const p=w.flags.campaign;
+  if (earned(p,a) || a.chapter>p.chapter) return;
+  const amount=post(w,a.award?"charter":"assignments",a.reward);
+  if (a.award) p.awards.push(a.chapter);
+  else p.civic.paid.push(a.id);
+  (p.civic.receipts??={})[a.id]=amount;
+  return "CITY CHARTER — "+a.title+". §"+amount.toLocaleString("en-US")+" received. "+a.impact;
 }
 
 export function civicTick(w) {
   const p=w.flags.campaign;
   if (!p?.civic) return [];
-  const {best,paid}=p.civic;
+  const {best}=p.civic;
   observe(w,best);
   const rewards=[];
   for (const a of ASSIGNMENTS) {
-    if (a.chapter>p.chapter || earned(p,a) || !complete(best,a)) continue;
-    if (a.award) p.awards.push(a.chapter);
-    else paid.push(a.id);
-    post(w,a.award?"charter":"assignments",a.reward);
-    rewards.push("CITY CHARTER — "+a.title+". §"+a.reward+" received. "+a.impact);
+    if (!complete(best,a)) continue;
+    const message=payAssignment(w,a);
+    if (message) rewards.push(message);
   }
   return rewards;
 }

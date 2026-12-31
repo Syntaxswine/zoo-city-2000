@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createCity} from "../js/sim/world.js";
-import {ASSIGNMENTS,BY_ID,BY_CHAPTER,LIMITS,complete,earned,totals} from "../js/sim/civic-assignments.js";
+import {ASSIGNMENTS,BY_ID,BY_CHAPTER,LIMITS,complete,earned,totals,rewardFor} from "../js/sim/civic-assignments.js";
+import {KNOBS} from "../js/sim/rules.js";
 import {civicTick} from "../js/sim/civic-progress.js";
 import {lockedReason} from "../js/sim/progression.js";
 import {CHAPTERS,FINAL} from "../js/sim/charter.js";
@@ -22,6 +23,24 @@ const record=w=>w.flags.campaign.civic;
 const run=(w,op)=>assert.equal(apply(w,op).ok,true,op.kind);
 assert.equal(ASSIGNMENTS.length,29);
 assert.equal(BY_ID.size,ASSIGNMENTS.length);
+// Every posted price is a single amount. Include quantities, two-item jobs,
+// rounded estimates, and the five goals that ask for no specific expenditure.
+const C=KNOBS.COST;
+const expected={
+  harvest:5*C.farm, shade:C.tree, utilities:C.well+C.wind, delivery:C.delivery,
+  beat:C.police, trade:C.market+C.wall, firstTrain:2*C.station,
+  parking:C.parkingSpot+C.parkingStrip, plaza:C.bench+C.footpath, district:C.zoneR+C.park,
+  export:C.freightYard, avenue:3*C.road, fleet:400, bridge:3*C.elevatedRail+C.elevatedStation,
+  hospital:C.hospital, rounds:C.sanitation+C.garbage, safety:C.camera+C.fire+C.police,
+  garden:800, law:C.governor, cleanPower:C.wind+C.solar, arts:C.university+1900,
+  roll:50, crates:200, openings:10800+(10800/4-60)*2
+};
+const flat={neighbour:100,books:200,rush:350,approval:500,legacy:500};
+for (const a of ASSIGNMENTS) {
+  assert.equal(a.baseCost,expected[a.id],a.id);
+  assert.equal(a.reward,flat[a.id]??3*expected[a.id],a.id);
+  assert.ok(Number.isSafeInteger(a.reward));
+}
 for (const [index,chapter] of CHAPTERS.entries()) {
   const w=fixture(index);
   assert.ok(BY_CHAPTER[index].length>=4,chapter.name);
@@ -107,7 +126,7 @@ for(const size of [64,128]) for (const seed of ["7","Riverbend","zoo"]) {
   assert.equal(civicTick(w).length,0);
   assert.equal(record(w).best.riders,10);
   assert.equal(w.ledger.assignments,350);
-  assert.equal(w.ledger.charter,1000);
+  assert.equal(w.ledger.charter,3*2*C.station+flat.approval);
   assert.equal(p.stable,0);
 }
 
@@ -128,11 +147,19 @@ for(const size of [64,128]) for (const seed of ["7","Riverbend","zoo"]) {
   assert.equal(copy.cash,w.cash);
   const after=load(save(copy,{compact:true}));
   civicTick(after);
-  assert.equal(after.ledger.assignments,300);
+  const amount=3*(C.parkingSpot+C.parkingStrip+expected.fleet);
+  assert.equal(after.ledger.assignments,amount);
   assert.deepEqual(after.flags.campaign.awards,[0,2]);
   const once=load(save(after));
   assert.deepEqual(civicTick(once),[]);
-  assert.equal(once.cash,w.cash+300);
+  assert.equal(once.cash,w.cash+amount);
+  assert.equal(rewardFor(once.flags.campaign,BY_ID.get("harvest")),500,"preserve the old receipt");
+  assert.equal(rewardFor(once.flags.campaign,BY_ID.get("fleet")),1200);
+  for (const receipts of [{fleet:0},{bogus:900},{hospital:12000}]) {
+    const data=JSON.parse(save(once));
+    data.flags.campaign.civic.receipts=receipts;
+    assert.throws(()=>fromPlain(data),/Invalid civic assignment/);
+  }
   for (const bad of [{best:{stock:1},paid:["fleet","fleet"]},{best:{riders:11},paid:[]},
       {best:{},paid:["fleet"]},{best:{builders:50},paid:["roll"]},
       {best:{},paid:["bogus"]},{best:{well:-1},paid:[]},{best:{},paid:["roll"]}]) {
@@ -142,12 +169,43 @@ for(const size of [64,128]) for (const seed of ["7","Riverbend","zoo"]) {
   }
 }
 
+// Both fleet options and both water gardens earn the same advertised amount.
+// The purchase is proved by the old log, even when the asset is long gone.
+for (const [train,kind] of [[0,"pond"],[-1,"decoFountain"]]) {
+  const saved=JSON.parse(save(fixture(4)));
+  delete saved.flags.campaign.civic;
+  saved.log=[{t:0,op:{kind:"railOrder",train}},{t:0,op:{kind}}];
+  const w=fromPlain(saved), before=w.cash;
+  civicTick(w);
+  assert.equal(w.cash-before,1200+2400);
+  assert.deepEqual(record(w).receipts,{fleet:1200,garden:2400});
+  const reloaded=load(save(w,{compact:true}));
+  assert.deepEqual(civicTick(reloaded),[]);
+  assert.deepEqual(record(reloaded).receipts,record(w).receipts);
+}
+
+// An existing assignment-era city can have both past payments and unclaimed work.
+{
+  const old=JSON.parse(save(fixture(4)));
+  old.flags.campaign.civic={best:{stock:1,hospital:1},paid:["fleet"]};
+  const w=fromPlain(old), p=w.flags.campaign, before=w.cash;
+  assert.equal(rewardFor(p,BY_ID.get("fleet")),150);
+  assert.equal(rewardFor(p,BY_ID.get("hospital")),12000);
+  civicTick(w);
+  assert.equal(w.cash-before,12000);
+  const saved=load(save(w));
+  assert.equal(rewardFor(saved.flags.campaign,BY_ID.get("fleet")),150);
+  assert.equal(rewardFor(saved.flags.campaign,BY_ID.get("hospital")),12000);
+  assert.deepEqual(civicTick(saved),[]);
+}
+
 {
   const w=fixture(FINAL);
   Object.assign(record(w).best,Object.fromEntries(LIMITS));
   const before=w.cash;
   assert.equal(civicTick(w).length,ASSIGNMENTS.length);
   assert.equal(w.cash-before,ASSIGNMENTS.reduce((n,a)=>n+a.reward,0));
+  for (const a of ASSIGNMENTS) assert.equal(rewardFor(w.flags.campaign,a),a.reward);
   assert.deepEqual(totals(w.flags.campaign),{done:29,total:29});
   assert.equal(w.flags.campaign.victory,null,"the monument alone determines victory");
   assert.deepEqual(civicTick(load(save(w))),[]);

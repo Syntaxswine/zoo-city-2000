@@ -253,6 +253,9 @@ Outcomes, location totals and active journeys survive saves and expansion.
 **Campaign update (2026-12-31)**. The [seven-chapter City Charter](docs/CAMPAIGN.md)
 tracks food, population, jobs, public services, freight and construction. Pay grants on promotion
 and 29 optional [civic assignments](docs/CAMPAIGN.md#civic-assignments) once each at month end.
+Price each spending assignment at three times a fixed estimate for the requested work.
+Apply the same amount to all qualifying alternatives and to work done before a chapter opened.
+Preserve prior receipts. Goals without a purchase and chapter grants keep their fixed amounts.
 Track achievements from the beginning and keep past chapters available. Guidance can select
 tools, show a placement preview or open a report. The player makes every purchase.
 Completion of the Great Work records a permanent

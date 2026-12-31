@@ -1,14 +1,45 @@
 // A task is a standing invitation. Each step has a measurable outcome
 // and a map, tool or report to take the player to. The first six charter
 // awards keep their original identities, even in cities that already won.
-import { CHAPTERS, BONUS, FINAL } from "./charter.js";
+import { CHAPTERS, FINAL } from "./charter.js";
 import { KNOBS } from "./rules.js";
+import { PRICE as CRATE_PRICE, sectionCost } from "./great-work.js";
+
+// The council prices a standard job once for everyone. Route length,
+// clearance, earlier construction and a player's choice of upgrade never
+// change the offer. Where the brief explicitly offers two purchases, use
+// their midpoint rounded to the nearest hundred as the estimated cost.
+export const REWARD_MULTIPLIER=3;
+const estimate=(a,b)=>100*Math.round((a+b)/200);
+const C=KNOBS.COST;
+const costs={
+  harvest:n=>n*C.farm, shade:C.tree, utilities:C.well+C.wind,
+  delivery:C.delivery, beat:C.police, trade:C.market+C.wall,
+  firstTrain:2*C.station, parking:C.parkingSpot+C.parkingStrip,
+  plaza:C.footpath+C.bench, district:C.zoneR+C.park,
+  export:C.freightYard, avenue:3*C.road, fleet:estimate(C.railCar,C.train),
+  bridge:3*C.elevatedRail+C.elevatedStation,
+  hospital:C.hospital, rounds:C.sanitation+C.garbage,
+  safety:C.police+C.fire+C.camera, garden:estimate(C.pond,C.decoFountain),
+  law:C.governor, cleanPower:C.wind+C.solar,
+  arts:C.university+estimate(C.gallery,C.amphitheater),
+  roll:n=>n, // One paid shift per name on the roll.
+  crates:n=>n*CRATE_PRICE, openings:n=>sectionCost(n)
+};
 
 const step=(key,label,how,action,target=1)=>({key,label,how,...action,target});
-const task=(chapter,id,title,by,story,impact,reward,...steps)=>
-  ({chapter,id,title,by,story,impact,reward,steps});
+// Retain the old amount for receipts in existing cities. Goals with no
+// requested expenditure (such as following a resident) keep their award.
+const task=(chapter,id,title,by,story,impact,original,...steps)=>({
+  chapter,id,title,by,story,impact,original,steps,
+  get baseCost() {
+    const cost=costs[id];
+    return typeof cost==="function" ? cost(steps[0].target) : cost;
+  },
+  get reward() { return this.baseCost==null ? original : this.baseCost*REWARD_MULTIPLIER; }
+});
 const award=(chapter,id,by,story,impact,first)=>
-  ({...task(chapter,id,CHAPTERS[chapter].bonus,by,story,impact,BONUS,first),award:true});
+  Object.assign(task(chapter,id,CHAPTERS[chapter].bonus,by,story,impact,500,first),{award:true});
 
 export const ASSIGNMENTS=[
   award(0,"harvest","Growers’ union",
@@ -149,18 +180,22 @@ export const ASSIGNMENTS=[
 
 export const BY_ID=new Map(ASSIGNMENTS.map(a=>[a.id,a]));
 export const BY_CHAPTER=CHAPTERS.map((_,i)=>ASSIGNMENTS.filter(a=>a.chapter===i));
+export const CHAPTER_AWARD=BY_CHAPTER.map(group=>group.find(a=>a.award));
 export const LIMITS=new Map();
 for (const a of ASSIGNMENTS) for (const s of a.steps)
   LIMITS.set(s.key,Math.max(LIMITS.get(s.key)||0,s.target));
 
-export function validRecord(r) {
+export function validRecord(r,p) {
   return !!r && !!r.best && typeof r.best==="object" && !Array.isArray(r.best) &&
     Object.entries(r.best).every(([k,n])=>LIMITS.has(k) && Number.isSafeInteger(n) && n>0 && n<=LIMITS.get(k)) &&
     Array.isArray(r.paid) && r.paid.length<=ASSIGNMENTS.length && new Set(r.paid).size===r.paid.length &&
-    r.paid.every(id=>BY_ID.has(id) && !BY_ID.get(id).award && complete(r.best,BY_ID.get(id)));
+    r.paid.every(id=>BY_ID.has(id) && !BY_ID.get(id).award && complete(r.best,BY_ID.get(id))) &&
+    (r.receipts===undefined || (!!r.receipts && typeof r.receipts==="object" && !Array.isArray(r.receipts) &&
+      Object.entries(r.receipts).every(([id,n])=>BY_ID.has(id) && earned(p,BY_ID.get(id)) && Number.isSafeInteger(n) && n>0)));
 }
 
 export const earned=(p,a)=>a.award ? p.awards.includes(a.chapter) : !!p.civic?.paid.includes(a.id);
+export const rewardFor=(p,a)=>earned(p,a) ? p.civic?.receipts?.[a.id]??a.original : a.reward;
 export const complete=(best,a)=>a.steps.every(s=>best[s.key]>=s.target);
 export function totals(p,index=FINAL) {
   const available=ASSIGNMENTS.filter(a=>a.chapter<=Math.min(index,p.chapter));

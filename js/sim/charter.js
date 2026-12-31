@@ -27,7 +27,6 @@ export const CHAPTERS = Object.freeze([
     tools:"" },
 ].map(c=>Object.freeze({months:KNOBS.CHAPTER_MONTHS,...c,tools:Object.freeze(c.tools.split(" ").filter(Boolean))})));
 export const FINAL = CHAPTERS.length-1;
-export const BONUS = 500;
 export const FREIGHT_GOAL = 40;
 
 export function newCampaign() {
