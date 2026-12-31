@@ -10,6 +10,7 @@ import { DECK_TOP } from "./art/roads.js";
 import { trainSprite, trainTint, trainSteam, HEADINGS, STACK } from "./art/trains.js";
 import { viewTile, viewVector } from "./iso/rotation.js";
 import { Z_BUILDING } from "./iso/painter.js";
+import { groundStationAt, groundStationCenter } from "./sim/ground-station.js";
 
 export const ELEVATED_ORDER=1510;
 const TAU = 2 * Math.PI;
@@ -134,6 +135,10 @@ export function createRailLife(world) {
     update(0);
   }
   function info(i,raised=false) {
+    if (!raised) {
+      const center=groundStationCenter(world,i);
+      if (center>=0) i=center;
+    }
     const layer=raised?world.elevated:world.rail;
     if (!layer[i]) return null;
     const node=raised?i+n:i;
@@ -182,21 +187,27 @@ export function createRailLife(world) {
     }
     // A buffer crosses the platform edge before the centre of the car.
     // Keep the same order from the first buffer to the last one.
-    if (world.rail[p.i] !== 2) {
+    if (groundStationCenter(world,p.i)<0) {
       const dx = p.tx - x, dy = p.ty - y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) + GAP/2 <= .5) return;
       if (Math.abs(dx) > Math.abs(dy)) x += Math.sign(dx);
       else y += Math.sign(dy);
-      if (x < 0 || x >= w || world.rail[y*w+x] !== 2 || world.wall[y*w+x]) return;
+      if (x < 0 || x >= w || groundStationCenter(world,y*w+x)<0 || world.wall[y*w+x]) return;
     }
     // The shelter stands east of a north/south line or south of an
     // east/west one. Turn that normal to find the camera-facing side.
-    const i = y*w+x, ns = world.rail[i-w] || world.rail[i+w];
+    const i=y*w+x, platform=groundStationAt(world,i);
+    const ns=platform ? platform.axis==="ns" : world.rail[i-w] || world.rail[i+w];
     const [nx, ny] = viewVector(ns ? 1 : 0, ns ? 0 : 1, turns);
-    const anchor = item.keyAt = viewTile(world, x, y, turns);
+    if (platform) {
+      x=platform.anchor%w;
+      y=Math.floor(platform.anchor/w);
+      item.footprint=turns&1 ? [platform.height,platform.width] : [platform.width,platform.height];
+    }
+    const anchor=item.keyAt=viewTile(world,x,y,turns,platform?.width,platform?.height);
     // Preserve the relative order of the two cars sharing this key.
     const along = (item.tx-anchor[0]) + (item.ty-anchor[1]);
-    item.z = Z_BUILDING + (nx + ny < 0 ? 2 : -2) + along;
+    item.z = Z_BUILDING + (nx + ny < 0 ? 2 : -2) + (platform ? along*.1 : along);
   }
 
   function append(items, range, scale, night, shadows, turns = 0) {

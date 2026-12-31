@@ -29,6 +29,7 @@ import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess } from "
 import { crossingInfo, CLEARANCE_COST } from "./sim/crossings.js";
 import { isRiskTaker, RISK_SHARE, RISK_CRIME_WEIGHT } from "./sim/risk.js";
 import { elevatedAnchor, rampMask, groundApproach, underpassBlocked } from "./sim/elevated.js";
+import { groundStationAt } from "./sim/ground-station.js";
 import { isPavedGround } from "./sim/sidewalk.js";
 import { aidReport, RISK_REDUCTION } from "./sim/aid.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
@@ -424,6 +425,7 @@ export function createUI(app) {
       largeMarket: `9×9 beside a road · ${money(KNOBS.COST.largeMarket)} · Always Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space`,
       police: "Place a 3×3 station beside a road. Each station has one police car.",
       greatWork: `13×13 beside a road · ${money(KNOBS.COST.greatWork)} · Up to ${money(DEFAULT_BUDGET)} a month`,
+      station: `1×3 · ${money(KNOBS.COST.station)} · Click a stretch of three straight rail tiles.`,
       elevatedRail: `${money(KNOBS.COST.elevatedRail)}/tile · Drag over roads · Align ends with ground rail for a ramp`,
       elevatedStation: `${money(KNOBS.COST.elevatedStation)} · Centre on three straight elevated tracks · Keep stairs clear`,
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
@@ -1083,13 +1085,13 @@ export function createUI(app) {
     if (!route) return;
     const label = upper ? "Elevated" : w.elevated[i] || elevatedAnchor(w, i) >= 0 ? "Ground" : "Steam service";
     const walk = route.station && !route.accessible;
-    const access = `Give riders a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles${upper ? " of the station edge" : ""}.`;
+    const access = `Give riders a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles${upper || groundStationAt(w,i) ? " of the station edge" : ""}.`;
     if (route.status === "closed") {
       lines.push(serviceStatus(`${label} · Closed`, w.flooded[i] ? "Flooding has cut the line here." : "Fire has cut the line here.", true));
     } else if (!route.active) {
       const action = route.stations ? "Connect a second station to this line."
         : upper ? "Add two elevated stations (*) or connect to an existing line by ramp."
-        : "Add two stops using Station (8) or Passenger station.";
+        : "Add two stops using Ground station (8) or Passenger station.";
       lines.push(serviceStatus(`${label} · No steam train`, action + (walk ? " " + access : ""), true));
     } else {
       const service = `${label} · Line ${route.line} · ${plural(route.trains,"train")}`;
@@ -1433,7 +1435,11 @@ export function createUI(app) {
 
   function cardForTile(i, pinned, trips, station, crossing, traffic, parking, homeParking, sitter) {
     const w = world();
-    const rep = lotReport(w, i);
+    // All three tiles lead to the same boarding point and doors. Keep
+    // the clicked tile for incident reports and the layer directly above.
+    const platform = w.rail[i] ? groundStationAt(w,i) : null;
+    const railTile = platform?.center ?? i;
+    const rep = lotReport(w, railTile);
     const utility = KNOBS.UTILITIES[KIND_OF_CIVIC[rep.civic]];
     const railSite = isRailYard(rep.civic);
     const boulevard = w.road[i] === ROAD.ROAD && boulevardMap(w)[i];
@@ -1455,7 +1461,8 @@ export function createUI(app) {
     else if (w.cam[i]) what = "Camera";
     else if (w.wall[i]) what = w.road[i] !== ROAD.NONE || w.rail[i] ? "Tunnel" : "Wall";
     else if (railSite || HUBS[KIND_OF_CIVIC[rep.civic]]) what = TOOL_BY_ID[KIND_OF_CIVIC[rep.civic]].label;
-    else if (w.rail[i] === 2) what = "Station";
+    else if (platform) what = `Ground station · ${platform.width}×${platform.height}`;
+    else if (w.rail[i] === 2) what = "Ground station · 1×1";
     else if (w.rail[i]) what = w.road[i] !== ROAD.NONE ? "Level crossing" : "Rail"; // the head names BOTH layers, the way a road under a wall reads "Tunnel"
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
     else if (w.road[i] === ROAD.ROAD) what = "Road";
@@ -1541,7 +1548,7 @@ export function createUI(app) {
           lines.push(incidentPanel(w, call, site, pinned));
       }
     }
-    if (!railSite) crossingStatus(w, i, lines, crossing);
+    if (!railSite && !platform) crossingStatus(w, i, lines, crossing);
     goodsStatus(w, site, rep, head, lines, inspectedGoods);
     if (boulevard) {
       const six = boulevard & SIX;
@@ -1558,7 +1565,8 @@ export function createUI(app) {
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
     const drive = rep.civic === CIVIC.FREIGHT_YARD ? freightDrive(w,site) : null;
     if (railSite) lines.push(yardPanel(app,i,pinned,el,money,plural,()=>updateHover(app.input.hoverInfo()),drive,trips?.[0]));
-    else if (w.rail[i]) railStatus(w, i, lines, pinned);
+    else if (w.rail[i]) railStatus(w, railTile, lines, pinned);
+    if (platform) lines.push(el("div","dim",`Board at the centre · ${money(KNOBS.UPKEEP_STATION_RAIL)}/year. Bulldoze any tile to remove the stop and keep the rails.`));
     if (!drive && trips?.length) {
       // tripsAt lists routes using this street. Show a single named route
       // when possible, without implying the vehicle is on this tile now.
@@ -1715,12 +1723,14 @@ export function createUI(app) {
     // Road access, in the words the rule uses (SPEC 6c). Shown for anything
     // the rule is ASKED about - a lot, a zoo, the centre, a station, a
     // platform - and never for plain ground, where the question is idle.
-    if (!parking && !utility && !waste && !railSite && asksAccess(w, i)) {
+    if (!parking && !utility && !waste && !railSite && asksAccess(w, railTile)) {
       const xy = (t) => `(${t % w.w},${(t / w.w) | 0})`;
       if (rep.served) {
         const doors = rep.doors.slice(0, 4).map(xy).join(" ");
         const access = pathDoor ? (rep.doors.some(j => w.road[j]) ? "road & footpath" : "footpath") : "road";
-        lines.push(el("div", "", rep.siteDist === 0
+        lines.push(el("div", "", platform
+          ? `Nearest ${access} · ${plural(rep.siteDist,"tile")} to the platform · ${plural(rep.doors.length,"entrance")} ${doors}${rep.doors.length>4 ? " …" : ""}`
+          : rep.siteDist === 0
           ? `road access: on the road · ${rep.doors.length === 1 ? "its tile" : `${rep.doors.length} road tiles`} ${doors}`
           : `${access} access: ${rep.siteDist} tile${rep.siteDist === 1 ? "" : "s"} · ${rep.doors.length === 1 ? "door" : `${rep.doors.length} doors, every side counts:`} ${doors}${rep.doors.length > 4 ? " …" : ""}`));
       } else if (rep.nearest && rep.nearest.doors.length) {
@@ -1756,7 +1766,7 @@ export function createUI(app) {
     }
     const env = el("div", "environment");
     // Passenger hall entrances and truck gates may be far from the anchor.
-    const roadDist = railSite || station ? rep.siteDist : rep.roadDist;
+    const roadDist = railSite || station || platform ? rep.siteDist : rep.roadDist;
     const access = utility ? ["Size", `${utility.side}×${utility.side}`]
       : parking ? ["Gate", parking.entry ? "Open" : "Closed"]
       : waste ? ["Gate", gate?.active ? "Open" : "Closed"]
@@ -1776,7 +1786,10 @@ export function createUI(app) {
       const open = SPECIES.filter((s) => admits(code, s.id)).map((s) => s.id);
       lines.push(el("div", "warn", `use: ${useName(code)} — admits ${open.join(", ")}; every animal matching any checked box may live, work and walk here, and the rest are stopped under police cover`));
     }
-    if (!railSite && w.rail[i] === 2) {
+    if (platform) {
+      if (!rep.served) lines.push(el("div","warn","Until there is a walking route, nobody can board."));
+      else lines.push(el("div","dim",`From either end, riders walk one more tile to board. A train travels at ${rideFactor()}× walking speed.`));
+    } else if (!railSite && w.rail[railTile] === 2) {
       // A platform is served like a lot: riders reach it from ANY of its doors,
       // and the forecourt between costs them a walk a tile (SPEC 6c, 7.9).
       //
@@ -2413,7 +2426,8 @@ export function createUI(app) {
       el("p", "", "Pin a depot, warehouse, business or road to see active routes in gold. Congestion slows deliveries. A shortage cuts that shop’s job tax by 35%. After two missed months, its growth score also falls by 0.22."),
       el("p", "", `Shops get first priority. Both fleets export surplus through a commercial rail yard. Warehouse trucks also use the outside road. Use the buttons below the minimap to find both exits. A pale sign means a missing link. One working rail export yard adds ${f2(KNOBS.RAIL_MARKET)} industrial demand. Actual shipments add more.`));
     works.append(el("h3", "", "Steam trains (7 and 8)"),
-      el("p", "", `Lay rail with 7 and add two stations on plain track with 8. A steam train starts automatically. Give each platform a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles. Inspect a station to check the line and walking access.`));
+      el("p", "", `Lay rail with 7. Select Ground station (8) and click a stretch of three straight rail tiles. The 1×3 platform follows the track and shifts inward at line ends. Each stop costs ${money(KNOBS.COST.station)} plus ${money(KNOBS.UPKEEP_STATION_RAIL)} a year.`),
+      el("p", "", `A steam train starts automatically between two connected stops. Give riders a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles of any platform edge. Riders board at the centre. Inspect any tile to check service. Bulldoze any platform tile to remove the stop and leave the rails.`));
     works.append(el("h3", "", "Elevated rail (^) and station (*)"),
       el("p", "", `Drag elevated rail (Shift+6) for ${money(KNOBS.COST.elevatedRail)} a tile, above roads, footpaths, water or plain track. A railway passing underneath stays separate. For an automatic ramp, meet two straight ends on clear land, one elevated and one at ground level.`),
       el("p", "", `For a ${money(KNOBS.COST.elevatedStation)} passenger stop, select Elevated station (Shift+8). Click the middle of three straight elevated tracks. The 3×3 station needs land and space for two opposite corner stairs. The concrete slab allows a street, footpath or plain rail through the middle, even after you build the station.`),
@@ -2769,7 +2783,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (SURFACE_TOOLS.includes(brush) || brush === "parkingStrip" || brush === "publicParking" || brush === "parking" || brush === "parkingSpot" || brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || brush === "footpath" || (brush === "road" && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (SURFACE_TOOLS.includes(brush) || brush === "parkingStrip" || brush === "publicParking" || brush === "parking" || brush === "parkingSpot" || brush === "garbage" || brush === "greatWork" || brush === "station" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || brush === "footpath" || (brush === "road" && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

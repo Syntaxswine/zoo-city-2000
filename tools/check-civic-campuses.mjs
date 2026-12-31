@@ -121,7 +121,9 @@ export function checkCivicCampuses(check) {
   check('sentencing: theft after pacification goes directly to a meat hall',fixedThief.dead);
   const demo=apply(j,{kind:'bulldoze',x0:12,y0:7,x1:12,y1:7});
   check('occupied prison: demolition releases inmates and cannot undo people',demo.ok && !demo.undoable && petty.held===0 && petty.heldAt===-1 && !undo(j).ok);
-  const rail=empty(); apply(rail,{kind:'rail',tiles:[at(rail,5,5)]}); apply(rail,{kind:'station',tx:5,ty:5});
+  const rail=empty(), platform=[4,5,6].map(x=>at(rail,x,5));
+  apply(rail,{kind:'rail',tiles:platform});
+  check('platform: the station occupies all three rails',apply(rail,{kind:'station',tx:5,ty:5}).ok && rail.groundStation[at(rail,5,5)]===1);
   check('platform: a wall cannot silently replace the building with a tunnel',!apply(rail,{kind:'wall',tiles:[at(rail,5,5)]}).ok && rail.rail[at(rail,5,5)]===2 && !rail.wall[at(rail,5,5)]);
 
   // ---- a campus's halo is seeded from EVERY tile of it (reach.forEachWithinAll; session 17) ----

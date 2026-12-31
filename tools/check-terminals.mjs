@@ -32,7 +32,7 @@ for (const across of [false,true]) for (const passenger of [true,false]) {
   // Along the through track, then across it. The yard spans [0,8] × [-3,3].
   const at=(k,q=0)=>across ? tile(18+k,21+q) : tile(21+q,18+k);
   const centre=at(4), corner=at(8,3), rails=Array.from({length:9},(_,k)=>at(k));
-  const line=Array.from({length:29},(_,k)=>at(k-10));
+  const line=Array.from({length:31},(_,k)=>at(k-11));
   const start=at(-10,1), end=at(18,-1);
   build(w,{kind:"rail",tiles:passenger ? line : line.filter(i=>!rails.includes(i))});
   build(w,{kind:"road",tiles:[start,end]});

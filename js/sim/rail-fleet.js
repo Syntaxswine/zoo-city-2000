@@ -147,12 +147,13 @@ function clearance(paths,loop,n) {
 export function railNetwork(w) {
   const {rail, burning, flooded} = w, n = rail.length;
   const size=w.elevated?.some(Boolean) ? n*2 : n;
+  const shaped=size!==n || w.groundStation?.includes(1) || w.groundStation?.includes(2);
   const edges = new Array(size), links = new Array(size), lines = [], yards = new Map(), yardRails = new Map();
   const open = i => i>=0 && (i>=n ? w.elevated[i-n] : rail[i] && !burning[i] && !flooded[i]);
   for (let i=0;i<size;i++) if (open(i)) {
     const t=i%n, e=edges[i]=[];
     const connect=j=>{
-      const next=size===n ? j : railNeighbour(w,i,j);
+      const next=shaped ? railNeighbour(w,i,j) : j;
       if (open(next)) e.push(next);
     };
     if (t>=w.w) connect(t-w.w);

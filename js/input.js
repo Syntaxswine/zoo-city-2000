@@ -21,6 +21,7 @@ import { costOf, canPaint, roadL } from "./sim/ops.js";
 import { isPavedGround, plazaTiles } from "./sim/sidewalk.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { elevatedAxis } from "./sim/elevated.js";
+import { groundStationPlan } from "./sim/ground-station.js";
 import { previewDepot } from "./sim/refuse.js";
 import { parkingGate, parkingStrip } from "./sim/parking.js";
 import { previewBoulevards, previewCounts } from "./boulevards.js";
@@ -176,6 +177,8 @@ export function createInput(canvas, app) {
 
   function previewPlan(op) {
     const w = world(), plan = costOf(w,op);
+    if (op.kind==="station" && !plan.station)
+      return {...plan,station:groundStationPlan(w,idx(w,op.tx,op.ty))};
     if (op.kind==="road" && op.tiles.length===1 && w.decoration[op.tiles[0]])
       return {...plan,reason:"Bulldoze the decoration first. The path stays."};
     if (!plan.reason && !plan.tiles.length && op.x0!=null && op.x0===op.x1 && op.y0===op.y1) {
@@ -197,6 +200,14 @@ export function createInput(canvas, app) {
   function costLabel(op, plan, boulevards, entry, drag) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
+    if (op.kind==="station") {
+      const {width,height,center} = plan.station;
+      const price = `${name}: ${width}×${height} · §${KNOBS.COST.station}`;
+      if (plan.reason) return `${price} · ${plan.reason==="blocked" ? "Choose three straight rail tiles." : plan.reason}`;
+      const w = world();
+      const at = center!==idx(w,op.tx,op.ty) ? ` · Centre (${center%w.w}, ${Math.floor(center/w.w)})` : "";
+      return `${price}${at} · Road or footpath within ${KNOBS.ROAD_REACH} tiles`;
+    }
     if (PLAZA_TOOLS.includes(op.kind)) {
       const price = KNOBS.COST[op.kind];
       const effect = `Walkers +${KNOBS.TREE_MOOD} mood · Nearby land +${KNOBS.LV_NATURE} · No upkeep`;
@@ -312,6 +323,10 @@ export function createInput(canvas, app) {
         : previewDepot(w, op.tx, op.ty) ? "Road to dump available" : "No road route to dump";
       return `${cost} · ${route}`;
     }
+    if (op.kind==="bulldoze" && plan.tiles.every(t=>t.what==="ground station")) {
+      const count = n/3;
+      return `${name}: ${count===1 ? "Ground station" : count+" ground stations"} · Track stays · §${plan.cost.toLocaleString()}`;
+    }
     if (op.kind === "bulldoze" && plan.tiles.every(t => t.what === "elevated station" || t.what === "elevated rail")) {
       const station = plan.tiles.some(t => t.what === "elevated station");
       const track = plan.tiles.some(t => t.what === "elevated rail");
@@ -358,6 +373,7 @@ export function createInput(canvas, app) {
     state.cost = { op, cost: plan.cost, tiles: plan.tiles.map((t) => t.i), refused, reason: plan.reason };
     // The price and the painted ghost share one preview of the buildable tiles.
     if (op.kind === "road") state.cost.boulevards = previewBoulevards(world(), plan.tiles);
+    if (op.kind === "station") state.cost.station = plan.station;
     // One frontage check for the price and ghost, even on a corner site.
     if (isParking(op.kind)) state.cost.entry = parkingGate(world(),idx(world(),op.tx,op.ty),CIVIC_SIDE[op.kind]);
     if (op.kind === "parkingStrip") state.cost.strip = plan.strip || parkingStrip(world(),idx(world(),op.tx,op.ty));
@@ -378,7 +394,7 @@ export function createInput(canvas, app) {
     if (!tile && PLAZA_TOOLS.includes(id))
       return {text: `${tool.label}: §${KNOBS.COST[id]} · ${tool.hint}`, refused:false};
     if (!tile && id==="footpath") return {text: `Footpath: §${KNOBS.COST.footpath}/tile · ${tool.hint}`, refused:false};
-    if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
+    if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "station" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
       return { text: `${tool.label}: ${reason || `${price} · ${tool.hint}`}`, refused: !!reason };
@@ -426,6 +442,7 @@ export function createInput(canvas, app) {
     const [tx, ty] = tile;
     const op = clickOp(tx, ty);
     if (op) {
+      if (op.kind==="station" && (state.cost?.op.tx!==tx || state.cost.op.ty!==ty)) refreshCost();
       const plan = costOf(world(), op);
       if (plan.reason) { app.ui.flash(`${labelForOp(op)}: ${plan.reason}`); return; }
       if (!affordable(plan.cost)) { app.ui.flash(world().flags.receivership ? "Receivership: building is frozen" : `§${plan.cost.toLocaleString()} — cannot afford`); return; }
@@ -483,7 +500,7 @@ export function createInput(canvas, app) {
         state.drag.by = Math.max(0, Math.min(w.h - 1, state.drag.by));
       }
       refreshCost();
-    } else if (changed || GHOST_TOOLS.includes(state.tool) && (!state.cost || state.tool !== "elevatedStation" && state.tool !== "greatWork")) refreshCost();
+    } else if (changed || GHOST_TOOLS.includes(state.tool) && (!state.cost || state.tool !== "station" && state.tool !== "elevatedStation" && state.tool !== "greatWork")) refreshCost();
   }
 
   function onUp(e) {
@@ -745,6 +762,18 @@ export function createInput(canvas, app) {
         h.ghost = {tx,ty,w:1,h:1,ok,kind:state.tool,plaza:true,sprite:app.art.decoration(state.tool)};
         return h;
       }
+      // Snap the cursor to the platform's middle, leaving the original
+      // pointer coordinates intact for the operation and the next pick.
+      if (state.tool==="station") {
+        const {center,axis,width,height} = state.cost?.station || groundStationPlan(w,idx(w,tx,ty));
+        h.tx = center % w.w;
+        h.ty = Math.floor(center / w.w);
+        // A refused preview at x=0 can start one tile off the map. Derive
+        // both coordinates here to avoid wrapping onto the previous row.
+        h.ghost = {tx:h.tx-(width-1)/2,ty:h.ty-(height-1)/2,w:width,h:height,ok,
+          groundStation:true,axis,sprite:app.art.groundStation(axis,w.variant[center])};
+        return h;
+      }
       // An elevated platform is placed on its middle rail. The renderer
       // needs the north corner, even for refused previews at the map edge.
       if (state.tool === "elevatedStation") {
@@ -763,7 +792,6 @@ export function createInput(canvas, app) {
       // on a street, where a 5-px mast at 0.55 alpha over asphalt does not.
       const sprite = state.tool === "camera" ? null
         : state.tool === "tree" ? app.art.tree("round")
-        : state.tool === "station" ? app.art.station("ns")
         : state.tool === "market" || state.tool === "largeMarket" || state.tool === "greatWork" ? spriteForTool(app.art, state.tool)
         : app.art.civic(state.tool, size);
       const yard = isRailYard(CIVIC_OF_KIND[state.tool]) ? yardLayout(w,idx(w,tx,ty)) : null;

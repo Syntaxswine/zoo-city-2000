@@ -142,8 +142,10 @@ assert.match(text("cost"),/corner stairs/);
 // A short branch permits a second engine as well as additional cars.
 line("rail",9,44,6);
 for (const tx of [10,13]) build({kind:"station",tx,ty:44});
-build({kind:"railYard",tx:8,ty:45});
-const yard=at(8,45);
+// Join the end of the line. The two platforms occupy all six rail tiles,
+// leaving no room for a switch off the side of the short branch.
+build({kind:"railYard",tx:15,ty:41});
+const yard=at(15,41);
 assert.match(inspect(at(10,44)),/Manage trains/);
 doc.querySelector(".rail-manage").dispatch("click");
 assert.equal(app.input.state.pinned,yard);

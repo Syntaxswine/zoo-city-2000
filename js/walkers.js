@@ -36,6 +36,7 @@ import { SPECIES_BY_ID } from "./sim/species.js";
 import { hallAnchor } from "./sim/meat.js";
 import { hash01 } from "./sim/rng.js";
 import { walkDoorsOf, edgeRoads } from "./sim/fields.js";
+import { groundStationCenter } from "./sim/ground-station.js";
 import { KNOBS } from "./sim/rules.js";
 import { activeVisit, parkRoster } from "./sim/parks.js";
 import { placeVisitor } from "./park-walkers.js";
@@ -864,10 +865,16 @@ export function createWalkers(initialWorld) {
 
   // Join sidewalk edges at the vertex shared by both path segments.
   // The offset points to the right of the direction of travel. Reversals
-  // meet at the centre, as do doors, train platforms and the ends of a walk.
+  // meet at the centre, as do doors and the ends of a walk.
   function kerb(leg, index, lane, bend) {
     const path = leg.path, tile = path[index];
     const pos = centre(tile);
+    // Keep the walk from a platform end to the ticket office on the
+    // deck beside the rails. Through passengers stay on the centreline.
+    if (world.rail[tile] && !leg.ride?.[index]) {
+      const axis=world.groundStation?.[groundStationCenter(world,tile)];
+      if (axis) pos[axis===1 ? 1 : 0]+=.26;
+    }
     if (!world.road[tile] || index === 0 || index === path.length-1 ||
         leg.ride?.[index] || leg.ride?.[index-1] || leg.ride?.[index+1]) return pos;
     const prev = path[index-1], next = path[index+1];

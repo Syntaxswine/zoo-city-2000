@@ -8,6 +8,7 @@ import { policy } from './governance.js';
 import { computeInfrastructure } from "./progression.js";
 import { computeUtilities } from "./utilities.js";
 import { platformTiles, railNeighbour } from "./elevated.js";
+import { groundStationAt, groundStationCenter } from "./ground-station.js";
 import { KNOBS } from "./rules.js";
 import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isRoad, isWalkway, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
 import { SPECIES_BY_ID, DIET_OF, admits } from "./species.js";
@@ -75,6 +76,7 @@ function passengerHall(world, i) {
  * regardless of access, but its visitor directions use pedestrian doors. */
 export function allowsFootAccess(world, i) {
   if (world.footpath[i] || world.rail[i] === 2 || world.elevated[i]===2 || world.zone[i] === ZONE.R || world.zone[i] === ZONE.C) return true;
+  if (world.rail[i] && groundStationCenter(world,i)>=0) return true;
   if (!world.civic[i]) return false;
   const c = world.civic[civicAnchorOf(world, i)];
   return c === CIVIC.PASSENGER_STATION || c === CIVIC.PARK || c === CIVIC.LARGE_PARK;
@@ -105,7 +107,8 @@ export function siteRoadDist(world, i, seen = null) {
     const access = world._hallAccess?.get(hall);
     if (access && access.reach === KNOBS.ROAD_REACH && !world.roadsDirty && !world.wallsDirty) return access.d;
   }
-  if (world.rail[i] === 2 || world.elevated[i]===2 || hall >= 0) return doorSearch(world, i, seen || doorScratch(world), { passable, way:isWalkway }).d;
+  if (world.rail[i] === 2 || world.elevated[i]===2 || hall >= 0 || groundStationCenter(world,i)>=0)
+    return doorSearch(world, i, seen || doorScratch(world), { passable, way:isWalkway }).d;
   const distance = world._hasFootpaths && allowsFootAccess(world, i) ? world.walkDist : world.roadDist;
   let d = KNOBS.ROAD_REACH + 1;
   for (const j of siteTiles(world, i)) if (distance[j] < d) d = distance[j];
@@ -114,7 +117,7 @@ export function siteRoadDist(world, i, seen = null) {
 
 /** The search options for the thing at i - the one place that knows a platform is asked differently. */
 const accessOpts = (world, i) => ({
-  passable: world.rail[i] === 2 || world.elevated[i]===2 || passengerHall(world, i) >= 0 ? passable : null,
+  passable: world.rail[i] === 2 || world.elevated[i]===2 || passengerHall(world, i) >= 0 || groundStationCenter(world,i)>=0 ? passable : null,
   way: allowsFootAccess(world, i) ? isWalkway : isRoad,
 });
 
@@ -770,12 +773,15 @@ export function doorSearch(world, i, seen, { reach = KNOBS.ROAD_REACH, prev = nu
   if (prev) prev.fill(-1);
   const doors = [];
   let frontier = [];
-  const raised=world.elevated[i]===2;
-  for (const j of raised ? platformTiles(world,i) : siteTiles(world, i)) {
+  const raised=world.elevated[i]===2, platform=world.rail[i] && groundStationAt(world,i);
+  for (const j of raised ? platformTiles(world,i) : platform ? platform.tiles : siteTiles(world, i)) {
     if (seen[j]) continue;
     // Preserve the interior walk to the raised platform as well as the
     // outside approach. A road through the centre can be a door itself.
     if (raised && prev && j!==i) prev[j]=j%w===i%w ? i : j-Math.sign(j%w-i%w);
+    // Reach is measured to the platform edge. Passengers still walk
+    // the final step from either end to the single boarding point.
+    if (platform && prev && j!==platform.center) prev[j]=platform.center;
     seen[j] = 1;
     if (way(world, j)) doors.push(j);
     // A site tile sealed inside a bare wall is a way out of nothing. Without
@@ -937,6 +943,7 @@ export function computeStationDoors(world) {
   world._hasStationDoors = false;
   const sig = [];
   world._elevatedLines=world.elevated.some(Boolean);
+  world._groundPlatforms=world.groundStation?.includes(1) || world.groundStation?.includes(2);
   let any = world.elevated.includes(2);
   for (let i = 0; i < n && !any; i++) if (world.rail[i] === 2) any = true;
   if (!any) { markDoorsMoved(world, ""); return; }
@@ -1137,7 +1144,7 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
           const ny = ty + dy;
           if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
           const j = ny * w + nx;
-          const next=raised ? railNeighbour(world,i-n,j) : rail[j]?j:-1;
+          const next=raised || world._groundPlatforms ? railNeighbour(world,i-n,j) : rail[j]?j:-1;
           if (next>=0) relax(next+n,c+ride,i);
         }
       }

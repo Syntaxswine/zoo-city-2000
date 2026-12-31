@@ -2,6 +2,7 @@
 // border from the surrounding paths, including pending edits during a drag.
 import { CIVIC, civicAnchorOf } from "./sim/world.js";
 import { elevatedAnchor } from "./sim/elevated.js";
+import { groundStationCenter } from "./sim/ground-station.js";
 import { isPavedGround } from "./sim/sidewalk.js";
 import { viewMask } from "./iso/rotation.js";
 import { pedestrianPath } from "./art/crossings.js";
@@ -16,7 +17,7 @@ function neighbours(w,i,visit) {
 }
 
 function platform(w,i) {
-  return w.rail[i]===2 || elevatedAnchor(w,i)>=0 ||
+  return w.rail[i]===2 || groundStationCenter(w,i)>=0 || elevatedAnchor(w,i)>=0 ||
     (w.civic[i] && w.civic[civicAnchorOf(w,i)]===CIVIC.PASSENGER_STATION);
 }
 

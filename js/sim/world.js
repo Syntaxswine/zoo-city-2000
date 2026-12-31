@@ -164,6 +164,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     greatWork: null,
     railYards: {}, // rolling stock at each yard anchor (sim/rail-fleet.js)
     elevated: new Uint8Array(n), // upper tracks, 2 at each 3×3 station centre
+    groundStation: new Uint8Array(n), // 1 east-west, 2 north-south at a three-tile platform centre only
     rail: new Uint8Array(n), // 0 none · 1 rail · 2 station (SPEC §7.9); served from road within ROAD_REACH across a walked forecourt
     meat: new Uint16Array(n), // units on hand at a meat hall; Part H supplies the flows
     big: new Uint8Array(n), // a BLOCK (SPEC §3b, sim/blocks.js): 0 a lot of its own · 2 | 3 the anchor of a 2×2 | 3×3 · PART | dx | dy << 2 a part pointing at its anchor

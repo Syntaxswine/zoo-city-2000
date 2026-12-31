@@ -231,9 +231,10 @@ for(let i=0;i<4;i++) build(copy,order(-1));
 denied(copy,order(-1));
 assert.equal(yardInfo(copy,site).running.length,6);
 
-// A short block fits one engine at a time. Both engines take turns.
+// A legacy block with just two steps between its stops fits one engine
+// at a time. Both engines must still take turns after a reload.
 const short=flat();
-for (const op of [track,yard,platform(8),platform(10)]) build(short,op);
+for (const op of [track,yard,{...platform(8),span:1},{...platform(10),span:1}]) build(short,op);
 build(short,order(-1),600);
 build(short,order(0));
 denied(short,order(0));
@@ -299,8 +300,9 @@ for (const loop of [true,false]) {
   const map=flat();
   for (const op of [track,yard,platform(8),platform(31)]) build(map,op);
   if (loop) {
-    for(let y=2;y<12;y++) map.rail[tile(8,y)]=map.rail[tile(31,y)]=1;
-    for(let x=9;x<31;x++) map.rail[tile(x,2)]=1;
+    // Take the bends beyond the platforms, leaving their sides clear.
+    for(let y=2;y<=12;y++) map.rail[tile(7,y)]=map.rail[tile(32,y)]=1;
+    for(let x=8;x<32;x++) map.rail[tile(x,2)]=1;
   } else {
     for(let y=1;y<12;y++) map.rail[tile(20,y)]=1;
     map.rail[tile(20,1)]=2;

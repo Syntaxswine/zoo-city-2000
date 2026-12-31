@@ -76,6 +76,7 @@ import { hornSprite } from "./art/horns.js";
 import { honk, siren, collision } from "./horns.js";
 import { createRailLife, ELEVATED_ORDER } from "./rail-life.js";
 import { elevatedAnchor, platformTiles, elevatedAxis, groundApproach, upperMask, rampMask, railMaskAt } from "./sim/elevated.js";
+import { groundStationAt } from "./sim/ground-station.js";
 import { railPaving } from "./art/rail-paving.js";
 import { withoutGrass } from "./art/verges.js";
 import { addGates } from "./art/level-gates.js";
@@ -459,6 +460,20 @@ export function createRenderer(canvas, initialWorld, art) {
   function walkerGround(w) {
     const offset = w.legs ? .5 : 0;
     const i = Math.floor(w.ty) * world.w + Math.floor(w.tx);
+    if (!w.riding && world.rail[i]) {
+      const platform=groundStationAt(world,i);
+      if (platform) {
+        // Use the same depth reference as the shelter (0) and train
+        // (±2). The narrow boarding edge runs between the two.
+        const ns=platform.axis==="ns", u=ns ? w.tx : w.ty;
+        const across=u-Math.floor(u);
+        const [x,y]=viewVector(ns?1:0,ns?0:1,view.turns);
+        const layer=across<.5 ? -3 : across<.98 ? -1 : 1;
+        return {tx:w.tx-offset,ty:w.ty-offset,dy:across>=.7 ? -1.6 : 0,
+          keyAt:[platform.anchor%world.w,Math.floor(platform.anchor/world.w)],
+          footprint:[platform.width,platform.height],z:Z_BUILDING+layer*(x+y)};
+      }
+    }
     const deck = world.road[i] === ROAD.BRIDGE || (world.rail[i] && world.terrain[i] === TERRAIN.WATER);
     return { tx:w.tx-offset, ty:w.ty-offset, dy:workElevations.get(w) ?? (w.penSide ? -.8 : deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0) };
   }
@@ -552,18 +567,20 @@ export function createRenderer(canvas, initialWorld, art) {
     const {side,through,cross,branch,adjacent}=boulevardShape(world,wide,i,mask,other,near,tapers);
     const busy=strips.reduce((n,k)=>n+world.traffic[k],0) > BUSY*strips.length;
     return boulevardSprite(viewSide(side,turns),viewMask(mask,turns),viewMask(through,turns),
-      cross,busy,viewSide(branch,turns),viewAdjacent(side,adjacent,turns),viewTaper(tapers.get(i),turns),world.rail[i]?viewMask(railMaskAt(world,i,world.rail),turns):0);
+      cross,busy,viewSide(branch,turns),viewAdjacent(side,adjacent,turns),viewTaper(tapers.get(i),turns),world.rail[i]?viewMask(railMask(i%world.w,Math.floor(i/world.w)),turns):0);
   }
   const wallAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.wall[ty * world.w + tx] === 1;
   const wallMask = (tx, ty) => (wallAt(tx, ty - 1) ? 1 : 0) | (wallAt(tx + 1, ty) ? 2 : 0) | (wallAt(tx, ty + 1) ? 4 : 0) | (wallAt(tx - 1, ty) ? 8 : 0);
   const railAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.rail[ty * world.w + tx] > 0;
-  const railMask = (tx, ty) => (railAt(tx, ty - 1) ? 1 : 0) | (railAt(tx + 1, ty) ? 2 : 0) | (railAt(tx, ty + 1) ? 4 : 0) | (railAt(tx - 1, ty) ? 8 : 0);
+  const railMask = (tx,ty) => railMaskAt(world,ty*world.w+tx,world.rail);
   const railAxis = (tx, ty) => (railAt(tx, ty - 1) || railAt(tx, ty + 1) ? "ns" : "ew");
   /** The oblong standing on (tx, ty), as { tx, ty, side } of its origin, or null: a block (anchor + parts) or the zoo's 2×2. */
   function footprintAt(tx, ty) {
     const i = ty * world.w + tx;
     const station=elevatedAnchor(world,i);
     if (station>=0) return {tx:station%world.w-1,ty:Math.floor(station/world.w)-1,side:3};
+    const ground=groundStationAt(world,i);
+    if (ground) return {tx:ground.anchor%world.w,ty:Math.floor(ground.anchor/world.w),side:ground.width,height:ground.height};
     if (world.big[i]) { const a = anchorOf(world, i); return { tx: a % world.w, ty: (a / world.w) | 0, side: sideOf(world, a) }; }
     if (world.civic[i]) {
       const a = civicAnchorOf(world, i), side = civicSideOf(world, i);
@@ -893,7 +910,7 @@ export function createRenderer(canvas, initialWorld, art) {
           const d=world._hasFootpaths && !world.zone[i] && !world.civic[i] && !world.rail[i] && world.terrain[i]!==TERRAIN.WATER ? Math.min(distance,world.walkDist[i]) : distance;
           fill = d === 0 ? null
             : d <= KNOBS.ROAD_REACH ? ACCESS_BAND[Math.min(d, ACCESS_BAND.length) - 1]
-            : asksAccess(world, i) ? ACCESS_RED
+            : asksAccess(world, i) || groundStationAt(world,i) ? ACCESS_RED
             : null;
         }
         else if (mode === "score" && world.zone[i] !== ZONE.NONE) {
@@ -1328,7 +1345,7 @@ export function createRenderer(canvas, initialWorld, art) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
         const [sx, sy] = projectTile(tx, ty);
         const i = ty * world.w + tx;
-        if (!range.inside(sx, sy) && !world.big[i] && !world.civic[i] && world.elevated[i]!==2) continue;
+        if (!range.inside(sx, sy) && !world.big[i] && !world.civic[i] && world.elevated[i]!==2 && !world.groundStation?.[i]) continue;
         if (world.decoration[i] && !world.flooded[i] && !view.fit) placed.push(i);
         if (world.elevated[i]) {
           const station=elevatedAnchor(world,i);
@@ -1416,7 +1433,12 @@ export function createRenderer(canvas, initialWorld, art) {
             ? art.tunnel(alongB !== !!(turns & 1) ? "ns" : "ew")
             : art.wall(viewMask(wallMask(tx,ty), turns));
         }
-        else if (world.rail[i] === 2 && !world.civic[i]) standing = art.station(railAxis(tx, ty), world.variant[i]); // the platform and shelter stand over the track
+        else if (world.groundStation?.[i]) {
+          const {anchor,axis}=groundStationAt(world,i);
+          items.push({tx:anchor%world.w,ty:Math.floor(anchor/world.w),kind:"building",
+            sprite:buildingView(art.groundStation(axis,world.variant[i]),turns)});
+        }
+        else if (world.rail[i] === 2 && !world.civic[i]) standing = art.station(railAxis(tx, ty), world.variant[i]);
         if (standing) {
           // Let the service colour show through occupied blocks. Keep the
           // yard and depots opaque as landmarks while choosing a site.

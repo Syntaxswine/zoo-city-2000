@@ -39,7 +39,7 @@ function toolButton(id, label) {
 }
 
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
-const parkingSize = {parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3"};
+const footprint = {parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3", station:"1×3"};
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
   market: `Holds ${KNOBS.MEAT_CAP} fresh cuts. The animal pen grows with trade. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
@@ -59,7 +59,7 @@ const PURPOSE = {
   delivery: `Place between suppliers and shops. One van carries ${KNOBS.DELIVERY_LOAD} goods. §${KNOBS.UPKEEP_DELIVERY}/year.`,
   warehouse: `Stores ${KNOBS.WAREHOUSE_STOCK} goods. Each truck carries ${KNOBS.WAREHOUSE_LOAD}. Ships surplus via the outside road or a commercial rail yard. §${KNOBS.UPKEEP_WAREHOUSE}/year.`,
   passengerStation: fleetPrices,
-  station: "A steam train runs automatically when two stations share a rail line. Riders walk across the forecourt.",
+  station: `Connect two stops to start service. Riders need a road or footpath within ${KNOBS.ROAD_REACH} tiles of any platform edge. One stop costs §${KNOBS.UPKEEP_STATION_RAIL}/year.`,
   tree: `Plant beside a walk. Passersby gain up to +${KNOBS.TREE_MOOD} mood. All eight neighbors get +${KNOBS.LV_NATURE} land value. Emissions fall by ${-KNOBS.EMIT_TREE} here.`,
   park: `Room for one visitor. A stay earns +${KNOBS.PARK_MOOD} mood. Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles.`,
   largePark: `Room for ${KNOBS.LARGE_PARK_GUESTS} visitors. A stay earns +${KNOBS.PARK_MOOD} mood. Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of its edge.`,
@@ -272,7 +272,7 @@ export function createPalette(app) {
       button.setAttribute("aria-label", button.title);
       const unlock = reason.match(/Chapter \d+/);
       const spec = KNOBS.UTILITIES[tool.id];
-      const size = spec ? ` · ${spec.side}×${spec.side}` : parkingSize[tool.id] ? ` · ${parkingSize[tool.id]}` : "";
+      const size = spec ? ` · ${spec.side}×${spec.side}` : footprint[tool.id] ? ` · ${footprint[tool.id]}` : "";
       prices.get(tool.id).textContent = tool.id === "greatWork" && founded ? "Visit site" : unlock ? unlock[0] : basePrice(tool) + size;
     }
     // A saved game can replace a free-play city with a locked tool selected.

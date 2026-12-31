@@ -1544,9 +1544,11 @@ function cameraJusticeWorld(){
   apply(F, { kind: "road", tiles: road });
   const line = []; for (let x = px; x < px + 14; x++) line.push(at(x, py + 1));
   const rr = apply(F, { kind: "rail", tiles: line });
-  const s1 = apply(F, { kind: "station", tx: px, ty: py + 1 });
-  const s2 = apply(F, { kind: "station", tx: px + 13, ty: py + 1 });
-  check("rail: a 14-tile line costs §20 a tile; a station is a click on rail, §300", rr.ok && rr.cost === 14 * KNOBS.COST.rail && s1.ok && s2.ok && s1.cost === KNOBS.COST.station && F.rail[at(px, py + 1)] === 2 && F.rail[at(px + 13, py + 1)] === 2, `${rr.cost} · ${s1.reason || s1.cost} · ${s2.reason || s2.cost}`);
+  // Hold legacy stop coordinates fixed in the old path, wait and forecourt fixtures.
+  // check-ground-station-service.mjs exercises those links on three-tile stops.
+  const s1 = apply(F, { kind: "station", span: 1, tx: px, ty: py + 1 });
+  const s2 = apply(F, { kind: "station", span: 1, tx: px + 13, ty: py + 1 });
+  check("rail: a 14-tile line costs §20 a tile; legacy stops were a single rail tile, §300", rr.ok && rr.cost === 14 * KNOBS.COST.rail && s1.ok && s2.ok && s1.cost === KNOBS.COST.station && F.rail[at(px, py + 1)] === 2 && F.rail[at(px + 13, py + 1)] === 2, `${rr.cost} · ${s1.reason || s1.cost} · ${s2.reason || s2.cost}`);
   // Level crossings ARRIVED in session 14 (SPEC §7.9, Part L' below); what
   // this line still holds is that a SINGLE tile is never square-on — a
   // one-tile rail op onto the road leaves the line a stub, and a one-tile
@@ -1554,7 +1556,7 @@ function cameraJusticeWorld(){
   // and both are refused. It used to say "and no bridges in v1" too, on a
   // fixture that is dry by construction and could not have failed for it;
   // Part L' lays real water for that.
-  check("rail: a SINGLE tile is never square-on — a one-tile rail onto the road and a one-tile road onto the line are both refused (rail bridges are Part L's water fixture); a station off the rail is blocked", apply(F, { kind: "rail", tiles: [at(px + 3, py)] }).ok === false && apply(F, { kind: "road", tiles: [at(px + 3, py + 1)] }).ok === false && apply(F, { kind: "station", tx: px + 3, ty: py + 2 }).reason === "blocked");
+  check("rail: a SINGLE tile is never square-on — a one-tile rail onto the road and a one-tile road onto the line are both refused (rail bridges are Part L's water fixture); a station off the rail is blocked", apply(F, { kind: "rail", tiles: [at(px + 3, py)] }).ok === false && apply(F, { kind: "road", tiles: [at(px + 3, py + 1)] }).ok === false && apply(F, { kind: "station", span: 1, tx: px + 3, ty: py + 2 }).reason === "blocked");
   computeFields(F);
   const a = at(px, py), b = at(px + 13, py);
   const ride = commutePath(F, "rabbit", a, b);
@@ -1882,8 +1884,8 @@ function cameraJusticeWorld(){
   }
 
   // ---- the graph: the whole point of the feature ----------------------------
-  const s1 = apply(F, { kind: "station", tx: px, ty: py + 3 });
-  const s2 = apply(F, { kind: "station", tx: px + 17, ty: py + 3 });
+  const s1 = apply(F, { kind: "station", span: 1, tx: px, ty: py + 3 });
+  const s2 = apply(F, { kind: "station", span: 1, tx: px + 17, ty: py + 3 });
   computeFields(F);
   const down = commutePath(F, "rabbit", at(px + 4, py), at(px + 4, py + 6));
   check("crossing: a walker crosses it on foot at a plain road's price — the line under their feet costs a pedestrian nothing",
@@ -2628,8 +2630,8 @@ function cameraJusticeWorld(){
     const line = [];
     for (let x = 6; x <= 32; x++) line.push(sat(x, 9)); // three tiles south of the road
     const rl = apply(S, { kind: "rail", tiles: line });
-    const p1 = apply(S, { kind: "station", tx: 8, ty: 9 });
-    const p2 = apply(S, { kind: "station", tx: 30, ty: 9 });
+    const p1 = apply(S, { kind: "station", span: 1, tx: 8, ty: 9 });
+    const p2 = apply(S, { kind: "station", span: 1, tx: 30, ty: 9 });
     computeFields(S);
     const plat = sat(8, 9);
     check("access: a PLATFORM is served like a lot — three tiles from the road is a door, and it is the road tile straight above it",
@@ -2659,8 +2661,8 @@ function cameraJusticeWorld(){
     const near = [];
     for (let x = 6; x <= 32; x++) near.push(s1at(x, 7));
     apply(S1, { kind: "rail", tiles: near });
-    apply(S1, { kind: "station", tx: 8, ty: 7 });
-    apply(S1, { kind: "station", tx: 30, ty: 7 });
+    apply(S1, { kind: "station", span: 1, tx: 8, ty: 7 });
+    apply(S1, { kind: "station", span: 1, tx: 30, ty: 7 });
     computeFields(S1);
     const ride1 = commutePath(S1, "rabbit", [s1at(6, 6)], [s1at(32, 6)]);
     check("access: and it is priced as a walk — move the line from three tiles off the road to one and the same journey loses exactly four steps, two at each end",
@@ -2703,8 +2705,8 @@ function cameraJusticeWorld(){
       const track = [];
       for (let x = 6; x <= 32; x++) track.push(p2(x, 6 + gap));
       apply(P2, { kind: "rail", tiles: track });
-      apply(P2, { kind: "station", tx: 8, ty: 6 + gap });
-      apply(P2, { kind: "station", tx: 30, ty: 6 + gap });
+      apply(P2, { kind: "station", span: 1, tx: 8, ty: 6 + gap });
+      apply(P2, { kind: "station", span: 1, tx: 30, ty: 6 + gap });
       computeFields(P2);
       const plat = p2(8, 6 + gap);
       const trip = commutePath(P2, "rabbit", [p2(6, 6)], [p2(32, 6)]);
@@ -2743,10 +2745,10 @@ function cameraJusticeWorld(){
     const rline = [];
     for (let x = 6; x <= 32; x++) rline.push(rr(x, 9));
     const rl2 = apply(R2, { kind: "rail", tiles: rline });
-    const pw = apply(R2, { kind: "station", tx: 8, ty: 9 });   // its only approach crosses the river
-    const ph = apply(R2, { kind: "station", tx: 14, ty: 9 });  // its only approach crosses the houses
-    const pc = apply(R2, { kind: "station", tx: 18, ty: 9 });  // clear grass
-    const pc2 = apply(R2, { kind: "station", tx: 30, ty: 9 }); // and one to ride to, or nothing would board
+    const pw = apply(R2, { kind: "station", span: 1, tx: 8, ty: 9 });   // its only approach crosses the river
+    const ph = apply(R2, { kind: "station", span: 1, tx: 14, ty: 9 });  // its only approach crosses the houses
+    const pc = apply(R2, { kind: "station", span: 1, tx: 18, ty: 9 });  // clear grass
+    const pc2 = apply(R2, { kind: "station", span: 1, tx: 30, ty: 9 }); // and one to ride to, or nothing would board
     R2.roadsDirty = true;
     computeFields(R2);
     const trip2 = commutePath(R2, "rabbit", [rr(16, 6)], [rr(32, 6)]);
@@ -2780,7 +2782,7 @@ function cameraJusticeWorld(){
       G2.terrain[g2(47, 12)] = TERRAIN.WATER;                                  say("open water", 47, 12, false);
       apply(G2, { kind: "road", tiles: [g2(47, 12)] });                        say("a bridge over it", 47, 12, true);
       apply(G2, { kind: "rail", tiles: [g2(48, 12), g2(49, 12)] });            say("plain track", 48, 12, true);
-      apply(G2, { kind: "station", tx: 48, ty: 12 });                          say("a platform", 48, 12, true);
+      apply(G2, { kind: "station", span: 1, tx: 48, ty: 12 });                          say("a platform", 48, 12, true);
       const wrong = rows.filter((r) => r.got !== r.want);
       check("access: what a citizen may cross, one row per ruling — trees, rubble, a flood, a park, bare chalk, plain track and a platform yes; a building (alight or not), a civic that is not a park, and open water no; and a tunnel or a bridge is a way, not a wall",
         wrong.length === 0 && rows.length === 14, wrong.map((r) => `${r.name}: ${r.got}, wanted ${r.want}`).join(" · ") || `${rows.length} rulings`);
@@ -2846,8 +2848,8 @@ function cameraJusticeWorld(){
     const tline = [];
     for (let x = 8; x <= 50; x++) tline.push(t2(x, 15)); // three tiles north of the second avenue
     apply(T2, { kind: "rail", tiles: tline });
-    apply(T2, { kind: "station", tx: 10, ty: 15 });
-    apply(T2, { kind: "station", tx: 48, ty: 15 });
+    apply(T2, { kind: "station", span: 1, tx: 10, ty: 15 });
+    apply(T2, { kind: "station", span: 1, tx: 48, ty: 15 });
     for (let k = 0; k < 15 * 12; k++) tick(T2);
     // Guarantee route users independently of a changing economic population.
     const {createHousehold,placeHousehold,replanStale} = await import("../js/sim/citizens.js");
@@ -2916,8 +2918,8 @@ function cameraJusticeWorld(){
       const ln = [];
       for (let y = 9; y <= 23; y++) ln.push(ww(30, y));
       apply(W2, { kind: "rail", tiles: ln });
-      apply(W2, { kind: "station", tx: 30, ty: 9 });   // three tiles below the north road
-      apply(W2, { kind: "station", tx: 30, ty: 23 });  // three tiles above the south road
+      apply(W2, { kind: "station", span: 1, tx: 30, ty: 9 });   // three tiles below the north road
+      apply(W2, { kind: "station", span: 1, tx: 30, ty: 23 });  // three tiles above the south road
       for (const [x0, x1] of [[20, 28], [32, 40]]) {
         apply(W2, { kind: "zone", zone: ZONE.R, x0, y0: 7, x1, y1: 8, density: 3 });
         apply(W2, { kind: "zone", zone: x0 === 20 ? ZONE.C : ZONE.I, x0, y0: 24, x1, y1: 25, density: 3 });
@@ -3102,7 +3104,7 @@ function cameraJusticeWorld(){
     const srail = [];
     for (let x = 4; x <= 20; x++) srail.push(s3(x, 5));
     apply(S3, { kind: "rail", tiles: srail });
-    apply(S3, { kind: "station", tx: 10, ty: 5 });
+    apply(S3, { kind: "station", span: 1, tx: 10, ty: 5 });
     computeFields(S3);
     const plat = s3(10, 5);
     const chainOf = (w, i) => {
@@ -3176,9 +3178,9 @@ function cameraJusticeWorld(){
     // One road tile each, DIAGONAL to its platform, so two routes of two steps
     // reach it and the discovery order picks between them.
     apply(O4, { kind: "road", tiles: [o4(9, 11), o4(17, 13), o4(23, 13)] });
-    apply(O4, { kind: "station", tx: 8, ty: 12 });   // its door is NE  -> N wins over E
-    apply(O4, { kind: "station", tx: 16, ty: 12 });  // its door is SE  -> E wins over S
-    apply(O4, { kind: "station", tx: 24, ty: 12 });  // its door is SW  -> S wins over W
+    apply(O4, { kind: "station", span: 1, tx: 8, ty: 12 });   // its door is NE  -> N wins over E
+    apply(O4, { kind: "station", span: 1, tx: 16, ty: 12 });  // its door is SE  -> E wins over S
+    apply(O4, { kind: "station", span: 1, tx: 24, ty: 12 });  // its door is SW  -> S wins over W
     computeFields(O4);
     const chain1 = (i) => {
       const l = O4._stationDoors && O4._stationDoors[i];
@@ -3216,8 +3218,8 @@ function cameraJusticeWorld(){
     const rline = [];
     for (let y = 9; y <= 23; y++) rline.push(r4(30, y));
     apply(R4, { kind: "rail", tiles: rline });
-    apply(R4, { kind: "station", tx: 30, ty: 9 });
-    apply(R4, { kind: "station", tx: 30, ty: 23 });
+    apply(R4, { kind: "station", span: 1, tx: 30, ty: 9 });
+    apply(R4, { kind: "station", span: 1, tx: 30, ty: 23 });
     for (const [x0, x1] of [[20, 28], [32, 40]]) {
       apply(R4, { kind: "zone", zone: ZONE.R, x0, y0: 4, x1, y1: 5, density: 3 });
       apply(R4, { kind: "zone", zone: x0 === 20 ? ZONE.C : ZONE.I, x0, y0: 27, x1, y1: 28, density: 3 });
@@ -3380,8 +3382,8 @@ function cameraJusticeWorld(){
       const ln = [];
       for (let y = 9; y <= 23; y++) ln.push(g3(x, y));
       apply(G3, { kind: "rail", tiles: ln });
-      apply(G3, { kind: "station", tx: x, ty: 9 });
-      apply(G3, { kind: "station", tx: x, ty: 23 });
+      apply(G3, { kind: "station", span: 1, tx: x, ty: 9 });
+      apply(G3, { kind: "station", span: 1, tx: x, ty: 23 });
     }
     apply(G3, { kind: "zone", zone: ZONE.R, x0: 20, y0: 4, x1: 40, y1: 5, density: 3 });
     apply(G3, { kind: "zone", zone: ZONE.C, x0: 20, y0: 27, x1: 30, y1: 28, density: 3 });
@@ -3554,8 +3556,8 @@ function cameraJusticeWorld(){
       const ln = [];
       for (let y = 9; y <= 21; y++) ln.push(t(20, y));
       apply(T, { kind: "rail", tiles: ln });
-      apply(T, { kind: "station", tx: 20, ty: 9 });
-      apply(T, { kind: "station", tx: 20, ty: 21 });
+      apply(T, { kind: "station", span: 1, tx: 20, ty: 9 });
+      apply(T, { kind: "station", span: 1, tx: 20, ty: 21 });
       computeFields(T);
       return { T, t };
     };
@@ -3817,7 +3819,7 @@ function cameraJusticeWorld(){
     const far = [
       ["fire", 10, 24], ["police", 14, 24], ["centre", 18, 24], ["zoo", 22, 24], ["park", 26, 24],
     ].map(([kind, x, y]) => ({ kind, r: apply(P7, { kind, tx: x, ty: y }) }));
-    const farStation = apply(P7, { kind: "station", tx: 30, ty: 20 });
+    const farStation = apply(P7, { kind: "station", span: 1, tx: 30, ty: 20 });
     const refusedFor = far.filter((f) => f.kind !== "park" && !f.r.ok && /adjacent to a road/.test(f.r.reason || "")).length;
     check("access: a placeable building is a functional building — a fire station, a police station, a pacification centre and a zoo are all REFUSED where no road reaches, and told why, rather than taking the money for something that employs nobody and covers nothing; a park is placed anywhere, because it asks no road; and a platform is placed anywhere too, because a line is laid ahead of the town and it wears the no-road mark until one arrives",
       near.every((n) => n.r.ok) && refusedFor === 4
@@ -4046,8 +4048,8 @@ function cameraJusticeWorld(){
     apply(C2, { kind: "road", tiles: [c2(10, 6)] });
     apply(C2, { kind: "road", tiles: [c2(20, 6)] });
     apply(C2, { kind: "rail", tiles: Array.from({ length: 12 }, (_, k) => c2(9 + k, 8)) });
-    apply(C2, { kind: "station", tx: 9, ty: 8 });
-    apply(C2, { kind: "station", tx: 20, ty: 8 });
+    apply(C2, { kind: "station", span: 1, tx: 9, ty: 8 });
+    apply(C2, { kind: "station", span: 1, tx: 20, ty: 8 });
     computeFields(C2);
     const platform = c2(9, 8), from = c2(10, 6), to = c2(20, 6);
     const route0 = commutePath(C2, "rabbit", from, to);
@@ -4246,8 +4248,8 @@ function cameraJusticeWorld(){
     const vline = [];
     for (let x = 6; x <= 32; x++) vline.push(vat(x, 9)); // four tiles from the only road: out of reach
     apply(V, { kind: "rail", tiles: vline });
-    apply(V, { kind: "station", tx: 8, ty: 9 });
-    apply(V, { kind: "station", tx: 30, ty: 9 });
+    apply(V, { kind: "station", span: 1, tx: 8, ty: 9 });
+    apply(V, { kind: "station", span: 1, tx: 30, ty: 9 });
     computeFields(V);
     const rideBefore = commutePath(V, "rabbit", [vat(6, 5)], [vat(32, 5)]);
     const silentBefore = !sv(V, vat(8, 9)); // read NOW: the second op is about to make it served
@@ -4307,7 +4309,7 @@ function cameraJusticeWorld(){
     apply(A2, { kind: "zoo", tx: 16, ty: 12 });
     apply(A2, { kind: "police", tx: 20, ty: 12 });
     apply(A2, { kind: "rail", tiles: [a2(24, 12), a2(25, 12)] });
-    apply(A2, { kind: "station", tx: 24, ty: 12 });
+    apply(A2, { kind: "station", span: 1, tx: 24, ty: 12 });
     computeFields(A2);
     check("access: a PARK never asks — the overlay's red and the card's warning are refusals, and the one civic that needs no road is never told it has none",
       asksAccess(A2, a2(12, 12)) && asksAccess(A2, a2(16, 12)) && asksAccess(A2, a2(17, 13)) && asksAccess(A2, a2(20, 12)) && asksAccess(A2, a2(24, 12))
@@ -4458,7 +4460,7 @@ function cameraJusticeWorld(){
     const oline = [];
     for (let x = 18; x <= 28; x++) oline.push(oat(x, 13));
     apply(O, { kind: "rail", tiles: oline });
-    apply(O, { kind: "station", tx: 22, ty: 13 });
+    apply(O, { kind: "station", span: 1, tx: 22, ty: 13 });
     computeFields(O);
     BL.mergeLots(O, { side: 3, anchor, tiles: btiles });
     // Every overlay in this game is painted on the ground and then built over,
@@ -5137,7 +5139,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     ui: { setTool() {}, setCost(text, refused) { costRefreshes++; lastCost = { text, refused: !!refused }; }, flash() {}, modalOpen: () => inputModal, closeModals() {}, openNewCity() {} },
     title: { isOpen: () => false, open() {}, back() {} },
     news: { isOpen: () => newsOpen, toggle() { newsOpen = !newsOpen; }, key: (e) => { newsKeys.push(e.code); return false; } },
-    art: { civic: () => null, station: () => null },
+    art: { civic: () => null, station: () => null, groundStation: () => null },
     doOp() {}, undo() { undos++; }, save() { saves++; }, load() { loads++; }, cycleOverlay() {},
     zoomAt(dir) { inputApp.camera.zoom = dir > 0 ? 2 : 1; inputApp.camera.x += dir > 0 ? 7 : -7; },
     togglePause() { pauses++; }, setSpeed() {},
@@ -5343,9 +5345,9 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       canvasEvents.pointermove(pe(10, 10));
       let g;
       try { g = input.hover().ghost; } catch (e) { ghosts.push(`BAD ${id} threw: ${e.message}`); continue; } // a throw here is the render-frame fault, not a crashed suite
-      const want = id==="elevatedStation" ? 3 : SIDE[id] || 1, height=id==="parkingStrip" ? 1 : ["railYard", "freightYard", "passengerStation"].includes(id) ? 9 : want;
+      const want = id==="station" ? (g?.axis==="ew" ? 3 : 1) : id==="elevatedStation" ? 3 : SIDE[id] || 1, height=id==="station" ? 3/want : id==="parkingStrip" ? 1 : ["railYard", "freightYard", "passengerStation"].includes(id) ? 9 : want;
       ghosts.push(`${id}:${g ? `${g.w}×${g.h}${g.sprite ? `/${g.sprite.footprint[0]}×${g.sprite.footprint[1]}` : "/none"}` : "no ghost"}`);
-      if (!g || g.w !== want || g.h !== height || !g.sprite || (id !== "station" && (g.sprite.footprint[0] !== want || g.sprite.footprint[1] !== height))) ghosts.push(`BAD ${id} wants ${want}×${height}`);
+      if (!g || g.w !== want || g.h !== height || !g.sprite || (g.sprite.footprint[0] !== want || g.sprite.footprint[1] !== height)) ghosts.push(`BAD ${id} wants ${want}×${height}`);
     }
     check("palette: every click tool's placement ghost is its footprint from CIVIC_SIDE — the Library 2×2, the University 3×3 — and every ghost sprite resolves", !ghosts.some((x) => x.startsWith("BAD")), ghosts.join(" "));
     inputApp.art = stubArt;
@@ -5376,7 +5378,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   for (let dy=0;dy<3;dy++) for(let dx=0;dx<3;dx++) { const i=at+dx+dy*opWorld.w; for(const k of ["terrain","road","zone","civic","wall","rail","tier","big","rubble","burning"]) opWorld[k][i]=0; }
   opWorld.road[at-1]=ROAD.ROAD; opWorld.roadsDirty=true;
   for (const id of pointerTools) {
-    opWorld.rail[at] = id === "station" ? 1 : 0;
+    opWorld.rail[at+1] = opWorld.rail[at+2] = opWorld.rail[at] = id === "station" ? 1 : 0;
     opWorld.terrain[at] = id === "bulldoze" ? 2 : 0; // TREE=2: something real to clear
     input.setTool(id);
     canvasEvents.pointerdown(pe(10, 10));
@@ -6012,7 +6014,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       iconRows.push(`${tool.id}:${sprite.name}`);
     } catch (e) { spriteFailures++; iconRows.push(`${tool.id}:ERROR ${e.message}`); }
   }
-  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "station-ns", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9", "civic-delivery-3x3", "civic-warehouse-9x9", "pedestrian-path-5-0", "largeMarket-4", "elevated-track-5-0", "elevated-station-ns", "great-work-6", "civic-well-1x1", "civic-pump-3x3", "civic-coal-5x5", "civic-oil-4x4", "civic-wind-2x2", "civic-nuclear-7x7", "civic-solar-4x4", "civic-parkingSpot-1x1", "civic-parking-3x3", "civic-parkingStrip-3x1", "grass-0", "dirt-0", "concrete-0", "bench-se-1", "plaza-flowers-se-1", "plaza-fountain-1-0", "civic-publicParking-3x3"];
+  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "ground-station-ns-1x3", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9", "civic-delivery-3x3", "civic-warehouse-9x9", "pedestrian-path-5-0", "largeMarket-4", "elevated-track-5-0", "elevated-station-ns", "great-work-6", "civic-well-1x1", "civic-pump-3x3", "civic-coal-5x5", "civic-oil-4x4", "civic-wind-2x2", "civic-nuclear-7x7", "civic-solar-4x4", "civic-parkingSpot-1x1", "civic-parking-3x3", "civic-parkingStrip-3x1", "grass-0", "dirt-0", "concrete-0", "bench-se-1", "plaza-flowers-se-1", "plaza-fountain-1-0", "civic-publicParking-3x3"];
   const scaled = HC.createCanvas(1, 1);
   const scaledSprite = spriteForTool(art, "R");
   paintSprite(scaled, scaledSprite, 2);
@@ -7858,9 +7860,9 @@ function costOfBulldoze(w, x, y) { return (0, costOfOp)(w, { kind: "bulldoze", x
     const vline = [];
     for (let x = 6; x <= 34; x++) vline.push(v(x, 9));
     apply(V, { kind: "rail", tiles: vline });
-    apply(V, { kind: "station", tx: 8, ty: 9 });   // behind the river: unserved
-    apply(V, { kind: "station", tx: 20, ty: 9 });  // two doors, one tile of forecourt
-    apply(V, { kind: "station", tx: 30, ty: 9 });  // one door, two tiles of forecourt
+    apply(V, { kind: "station", span: 1, tx: 8, ty: 9 });   // behind the river: unserved
+    apply(V, { kind: "station", span: 1, tx: 20, ty: 9 });  // two doors, one tile of forecourt
+    apply(V, { kind: "station", span: 1, tx: 30, ty: 9 });  // one door, two tiles of forecourt
     apply(V, { kind: "road", tiles: [v(30, 7)] }); // ...brought to d = 2 by a single tile
     // A LOT WITH A ROAD ON TWO SIDES, so the card has a list to get wrong.
     apply(V, { kind: "road", tiles: [v(27, 7)] });
@@ -7879,7 +7881,7 @@ function costOfBulldoze(w, x, y) { return (0, costOfOp)(w, { kind: "bulldoze", x
     const vline2 = [];
     for (let x = 16; x <= 32; x++) vline2.push(v(x, 14));
     apply(V, { kind: "rail", tiles: vline2 });
-    apply(V, { kind: "station", tx: 24, ty: 14 });
+    apply(V, { kind: "station", span: 1, tx: 24, ty: 14 });
     computeFields(V);
     const vui = createUI(stubApp(V));
     const cardAt = (i) => { vui.updateHover({ tile: i, pinned: true }); return textOf(document.getElementById("card")); };

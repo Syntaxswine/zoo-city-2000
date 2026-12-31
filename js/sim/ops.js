@@ -9,6 +9,7 @@ import { governancePlan } from './governance.js';
 // a lump posted under its own ledger key, logged, replayed, never undone.
 
 import { campAt } from "./camps.js";
+import { groundStationAt, groundStationCenter, groundStationPlan } from "./ground-station.js";
 import { buildingSnapshot, syncBuildingAge } from "./building-age.js";
 import { lockedReason, floodplain, computeInfrastructure } from "./progression.js";
 import { parkingGate, parkingStrip } from "./parking.js";
@@ -45,6 +46,9 @@ function rect(world, op) {
 }
 
 const isBuilt = (world, i) => world.tier[i] > 0 || world.burning[i] || world.rubble[i];
+// Platform wings still carry ordinary through track. They cannot also
+// carry a crossing, a tunnel or the centre line of a railway yard.
+const onPlatform = (w, i) => w.rail[i] === 2 || (w.rail[i] === 1 && groundStationCenter(w,i) >= 0);
 
 // A brush skips occupied squares, but can change the finish of a footpath.
 // The preview can query one square without constructing the whole drag.
@@ -86,7 +90,7 @@ export function squareOn(roadMask, railMask) {
  * rule out loud rather than leaving it to be inferred from two other lists.
  */
 function crossable(world, i) {
-  return world.terrain[i] !== TERRAIN.WATER && world.road[i] !== ROAD.BRIDGE && !world.wall[i] && world.rail[i] !== 2 && !world.civic[i] && !world.zone[i] && !isBuilt(world, i);
+  return world.terrain[i] !== TERRAIN.WATER && world.road[i] !== ROAD.BRIDGE && !world.wall[i] && !onPlatform(world,i) && !world.civic[i] && !world.zone[i] && !isBuilt(world, i);
 }
 
 /**
@@ -288,6 +292,14 @@ export function costOf(world, op) {
           continue;
         }
         if (world.elevated[i]) { add(i,C.bulldoze,"elevated rail"); continue; }
+        const platform=world.rail[i] && groundStationAt(world,i);
+        if (platform) {
+          for (const t of platform.tiles) {
+            taken.add(t);
+            add(t,C.bulldoze,"ground station");
+          }
+          continue;
+        }
         if (world.terrain[i] === TERRAIN.WATER && !world.road[i] && !world.rail[i]) continue;
         if (world.cam[i]) { add(i, C.bulldoze, "camera"); continue; } // the camera comes off before the road it stands on
         if (world.wall[i]) { add(i, C.bulldoze, "wall"); continue; } // a tunnel's wall comes down first; the road stays
@@ -353,7 +365,7 @@ export function costOf(world, op) {
         const i = idx(world, tx, ty);
         if ((utility || parking || op.kind==="greatWork") && (world.burning[i] || world.flooded[i] || world.rubble[i]))
           return {cost:0,tiles:[],reason:"Wait for the site to be clear of fire, floodwater and rubble."};
-        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.footpath[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.elevated[i] || elevatedAnchor(world,i)>=0 || (world.rail[i] && !(world.rail[i]===1 && yard?.rails.includes(i))) || isBuilt(world, i))
+        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.footpath[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.elevated[i] || elevatedAnchor(world,i)>=0 || (world.rail[i] && (!yard?.rails.includes(i) || onPlatform(world,i))) || isBuilt(world, i))
           return {cost:0,tiles:[],reason:yard ? "Clear a 7×9 site or align its middle with straight track." : "the whole footprint needs clear ground"};
         add(i, (dx || dy ? 0 : C[op.kind]) + (world.terrain[i] === TERRAIN.TREE ? C.bulldozeTree : 0), dx || dy ? "civicPart" : op.kind);
       }
@@ -394,7 +406,7 @@ export function costOf(world, op) {
     case "elevatedRail": {
       for (const i of new Set(op.tiles || [])) {
         if (!Number.isInteger(i) || i<0 || i>=world.rail.length || world.elevated[i] ||
-            world.civic[i] || world.zone[i] || world.wall[i] || world.cam[i] || world.decoration[i] || world.rail[i]===2 ||
+            world.civic[i] || world.zone[i] || world.wall[i] || world.cam[i] || world.decoration[i] || onPlatform(world,i) ||
             isBuilt(world,i) || elevatedAnchor(world,i)>=0) continue;
         add(i,C.elevatedRail+(world.terrain[i]===TERRAIN.TREE ? C.bulldozeTree : 0),"elevated rail");
       }
@@ -433,10 +445,19 @@ export function costOf(world, op) {
       break;
     }
     case "station": {
-      // A station is a click on a plain rail tile; it becomes usable when a
-      // road reaches it within ROAD_REACH across passable forecourt ground.
-      const i = inBounds(world, op.tx, op.ty) ? idx(world, op.tx, op.ty) : -1;
-      if (i < 0 || world.terrain[i] === TERRAIN.WATER || world.civic[i] || world.elevated[i] || elevatedAnchor(world,i)>=0 || world.rail[i] !== 1) return { cost: 0, tiles, reason: "blocked" };
+      if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty) || !inBounds(world,op.tx,op.ty))
+        return { cost:0, tiles, reason:"Select a railway tile on the map." };
+      const i=idx(world,op.tx,op.ty);
+      if (op.span!==1) {
+        const station=groundStationPlan(world,i);
+        if (station.reason) return {cost:0,tiles,station,reason:station.reason};
+        if (station.tiles.some(t=>campAt(world,t)))
+          return {cost:0,tiles,station,reason:"Someone is camping here. Provide housing before building."};
+        for (const t of station.tiles) add(t,t===station.center ? C.station : 0,"ground station");
+        return {cost,tiles,station,replaced,evicts};
+      }
+      // Replays of old towns retain their one-tile platforms.
+      if (world.terrain[i] === TERRAIN.WATER || world.civic[i] || world.elevated[i] || elevatedAnchor(world,i)>=0 || world.rail[i] !== 1 || onPlatform(world,i)) return { cost: 0, tiles, reason: "blocked" };
       if (world.road[i]) return { cost: 0, tiles, reason: "a station cannot stand on a level crossing" }; // the platform would sit in the road
       // A PLATFORM IS THE EXCEPTION, and the owner ruled it so: a line is laid
       // ahead of the town, and a platform no road reaches yet wears the NO ROAD
@@ -453,7 +474,7 @@ export function costOf(world, op) {
       let walled = 0;
       for (const i of op.tiles || []) {
         if (!(i >= 0 && i < world.w * world.h)) continue;
-        if (world.cam[i] || world.footpath[i] || world.wall[i] || world.rail[i] === 2 || world.elevated[i] || elevatedAnchor(world,i)>=0 || world.terrain[i] === TERRAIN.WATER || world.civic[i] || world.zone[i] || isBuilt(world, i)) continue;
+        if (world.cam[i] || world.footpath[i] || world.wall[i] || onPlatform(world,i) || world.elevated[i] || elevatedAnchor(world,i)>=0 || world.terrain[i] === TERRAIN.WATER || world.civic[i] || world.zone[i] || isBuilt(world, i)) continue;
         if (world.road[i] && world.rail[i]) { walled++; continue; }
         let c = C.wall;
         if (world.terrain[i] === TERRAIN.TREE) c += C.bulldozeTree;
@@ -493,6 +514,7 @@ function snapshot(world, tiles) {
   return tiles.map(({ i }) => ({
     i,
     stock: world.railYards[i]?.slice(),
+    groundStation: world.groundStation[i],
     ...(world.greatWork?.site===i ? { greatWork:world.greatWork } : {}),
     since: world.since[i],
     terrain: world.terrain[i], surface: world.surface[i], decoration: world.decoration[i], road: world.road[i], footpath: world.footpath[i], zone: world.zone[i], maxTier: world.maxTier[i],
@@ -671,6 +693,7 @@ function applyOperation(world, op, { log = true } = {}) {
         else if (what === "wall") { world.wall[i] = 0; walls = true; }
         else if (what === "elevated station") { if (world.elevated[i]===2) world.elevated[i]=1; rails=true; }
         else if (what === "elevated rail") { world.elevated[i]=0; rails=true; }
+        else if (what === "ground station") { world.groundStation[i]=0; world.rail[i]=1; rails=true; }
         else if (what === "rail" || what === "station") { world.rail[i] = 0; rails = true; }
         else if (what === "civic") {
           // Removing a terminal releases its platform back to the through line.
@@ -744,6 +767,10 @@ function applyOperation(world, op, { log = true } = {}) {
         rails = true;
         break;
       case "station":
+        if (plan.station) {
+          if (i!==plan.station.center) break;
+          world.groundStation[i]=plan.station.axis==="ew" ? 1 : 2;
+        }
         world.rail[i] = 2;
         rails = true;
         break;
@@ -825,6 +852,7 @@ function removeCivic(world, i) {
 
 function stripOp(op) {
   const o = { ...op };
+  if (o.kind==="station") o.span=op.span===1 ? 1 : 3;
   if (o.tiles) o.tiles = Array.from(o.tiles);
   return o;
 }
@@ -847,6 +875,7 @@ export function undo(world) {
     if (s.stock) world.railYards[s.i] = s.stock.slice();
     world.since[s.i] = s.since || 0;
     world.surface[s.i] = s.surface;
+    world.groundStation[s.i] = s.groundStation;
     world.decoration[s.i] = s.decoration;
     setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.footpath[s.i] = s.footpath; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
     world.tier[s.i] = s.tier; world.civic[s.i] = s.civic; world.civicSize[s.i] = s.civicSize; world.rubble[s.i] = s.rubble; world.wall[s.i] = s.wall; world.use[s.i] = s.use; world.rail[s.i] = s.rail; world.elevated[s.i]=s.elevated; world.big[s.i] = s.big; world.theme[s.i] = s.theme; world.cam[s.i] = s.cam; world.mansion[s.i] = s.mansion;
@@ -892,5 +921,9 @@ export function replay(world, entry) {
     return { ok: true };
   }
   if (entry.op.kind === "undo") return undo(world);
+  // The action log can travel without any saved map layers. Before
+  // three-tile stations, a station entry had no span and meant one tile.
+  if (entry.op.kind==="station" && entry.op.span==null)
+    return apply(world,{...entry.op,span:1},{log:false});
   return apply(world, entry.op, { log: false });
 }

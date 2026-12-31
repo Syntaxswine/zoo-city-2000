@@ -1,12 +1,22 @@
 // The upper railway is a separate graph. Physical addresses stay in [0,n)
 // for maps, operations and saves. Rail graph addresses add n upstairs.
 import { TERRAIN } from "./world.js";
+import { groundStationCenter, joinsPlatform } from "./ground-station.js";
 
 export const deckHeight=24;
 export function railMaskAt(w,i,layer) {
   const x=i%w.w;
-  return (layer[i-w.w]?1:0) | (x+1<w.w && layer[i+1]?2:0) |
+  let mask=(layer[i-w.w]?1:0) | (x+1<w.w && layer[i+1]?2:0) |
     (layer[i+w.w]?4:0) | (x && layer[i-1]?8:0);
+  // At the foot of a ramp the next tile must continue straight. A parallel
+  // track beside a platform cannot form a switch there, even during edits.
+  if (layer===w.rail && w.groundStation) {
+    if ((mask&1) && !joinsPlatform(w,i,i-w.w)) mask&=~1;
+    if ((mask&2) && !joinsPlatform(w,i,i+1)) mask&=~2;
+    if ((mask&4) && !joinsPlatform(w,i,i+w.w)) mask&=~4;
+    if ((mask&8) && !joinsPlatform(w,i,i-1)) mask&=~8;
+  }
+  return mask;
 }
 export function elevatedAxis(w,i) {
   if (!w.elevated?.[i]) return null;
@@ -43,7 +53,7 @@ export function platformProblem(w,i,placed=false) {
     if ((a!==-1 && (!placed || a!==i)) || w.elevated[t] && t!==i && Math.abs(t-i)!==step)
       return "Keep the two platform rows clear of other elevated lines and stations.";
     if (w.terrain[t]===TERRAIN.WATER || w.zone[t] || w.civic[t] || w.tier[t] ||
-        w.wall[t] || w.cam[t] || w.rail[t]===2 || (!placed && (w.burning[t] || w.rubble[t])))
+        w.wall[t] || w.cam[t] || w.rail[t]===2 || (w.rail[t] && groundStationCenter(w,t)>=0) || (!placed && (w.burning[t] || w.rubble[t])))
       return "The station needs 3×3 clear land. A street or plain railway can pass underneath.";
     if ((w.road[t] || w.rail[t]) && stairCorner(w,i,t))
       return "Keep both corner stairs clear. Cross underneath through the middle.";
@@ -88,7 +98,7 @@ export function groundApproach(w,i) {
 // The adjacent rail node, or -1 if the rails do not meet at this height.
 export function railNeighbour(w,node,j) {
   const n=w.rail.length, up=node>=n, i=up?node-n:node;
-  if (up ? w.elevated[j] : w.rail[j]) return up?j+n:j;
+  if (up ? w.elevated[j] : w.rail[j]) return up ? j+n : joinsPlatform(w,i,j) ? j : -1;
   if (up ? !w.rail[j] : !w.elevated?.[j]) return -1;
   const high=up?i:j, ground=up?j:i;
   return high+downhillStep(w,rampMask(w,high))===ground ? (up?j:j+n) : -1;

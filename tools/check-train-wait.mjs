@@ -191,7 +191,7 @@ for (const across of [true,false]) {
     const tr=timetable(w,railNetwork(w).links[centre])[0];
     tr.seek(stop.release+8/speed);
     assert.equal(tr.at,centre);
-    assert.equal(tr.next,cell(18));
+    assert.equal(tr.next,cell(17)); // middle of the last three rails
     close(tr.dwell,.35);
   }
 }

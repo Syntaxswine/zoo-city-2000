@@ -96,7 +96,7 @@ toggles disasters for the current city.
 ## Controls
 
 Use the toolbox or press `1` for Residential, `2` Commercial,
-`3` Industrial, `4` Meat market, `&` Grand meat market, `5` Road, `6` Wall, `7` Rail, `8` Station, `'` Rail yard,
+`3` Industrial, `4` Meat market, `&` Grand meat market, `5` Road, `6` Wall, `7` Rail, `8` Ground station, `'` Rail yard,
 <kbd>\</kbd> Commercial rail yard, <kbd>&#96;</kbd> Passenger station,
 `{` Delivery depot, `}` Warehouse, `9`
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
@@ -575,10 +575,17 @@ their neighbours’ names, months on the crew and contributions to each
 section. The finished limestone boar overlooks room for 30 visitors,
 with +8 mood and +1,800 population capacity across the city.
 
-**Rail.** Lay tracks with `7` and add two stations with `8`. Each connected
-network runs a steam locomotive and coach automatically. Look for the
-clock and ticket window at the platform. Inspect the station to check
-whether passengers can reach it from a road or footpath within three tiles.
+**Rail.** Lay tracks with `7` and add two ground stations with `8`. Each
+§300 platform spans three straight ground rail tiles. Click the middle
+or click the end of the line to fit the platform inward. Leave bends,
+switches and crossings outside the platform. Bulldozing any part removes
+the whole station for §6 and keeps the track. Existing one-tile stops
+in saved cities keep their original size.
+
+Each connected network runs a steam locomotive and coach automatically.
+Riders can approach from a road or footpath within three tiles of any
+part of the platform and board at the middle. Inspect the platform to
+check access and see the trains on the line.
 The commuter calculation still charges 2/9 of a walking step per rail
 step. Rail travel adds no road traffic, and a wolf may ride through
 prey-only streets until it steps off. The Census counts riders separately

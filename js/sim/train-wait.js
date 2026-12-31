@@ -35,7 +35,7 @@ function legs(path) {
 // for a seat: its independent delay could make the passenger miss a call.
 function waitingPlace(w, path, platform, d) {
   const station=path[platform];
-  const reach=KNOBS.ROAD_REACH+(w.civic[station] ? CONCOURSE : 0);
+  const reach=KNOBS.ROAD_REACH+(w.civic[station] ? CONCOURSE : w.groundStation?.[station] ? 1 : 0);
   let best=null;
   for (let steps=0; steps<=reach; steps++) {
     const k=platform-d*steps, tile=path[k];

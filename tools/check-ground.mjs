@@ -251,14 +251,14 @@ check("a worn path carries more earth than a trodden one, for every mask", thin.
 // THE WALKS, read off a real commute: a road, a rail line three tiles off it,
 // a station at each end — the platform fixture in check.mjs — and a rider's
 // path from the sim's own commutePath.
-function forecourt(riders) {
+function forecourt(riders, span = 3) {
   const w = openField(createWorld, { seed: "check-ground-forecourt" });
   const fat = (x, y) => y * w.w + x;
   const road = [], line = [];
   for (let x = 4; x <= 34; x++) road.push(fat(x, 6));
   for (let x = 6; x <= 32; x++) line.push(fat(x, 9));
   const ok = apply(w, { kind: "road", tiles: road }).ok && apply(w, { kind: "rail", tiles: line }).ok
-    && apply(w, { kind: "station", tx: 8, ty: 9 }).ok && apply(w, { kind: "station", tx: 30, ty: 9 }).ok;
+    && apply(w, { kind: "station", span, tx: 8, ty: 9 }).ok && apply(w, { kind: "station", span, tx: 30, ty: 9 }).ok;
   computeFields(w);
   const ride = commutePath(w, "rabbit", [fat(6, 6)], [fat(32, 6)]);
   w.citizens = Array.from({ length: riders }, () => ({ path: ride ? ride.path : null }));
@@ -268,7 +268,8 @@ function forecourt(riders) {
 const one = forecourt(1);
 check("the forecourt fixture is real: a road, a line, two stations, and a commute that RIDES", one.ok);
 const worn1 = wornPaths(one.w);
-const fc = [one.fat(8, 7), one.fat(8, 8), one.fat(30, 7), one.fat(30, 8)];
+// Each pedestrian approaches the closest end of the three-tile platform.
+const fc = [one.fat(7, 7), one.fat(7, 8), one.fat(31, 7), one.fat(31, 8)];
 check("a rider's walk crosses grass on exactly the four forecourt tiles, each walked north–south (N | S)",
   worn1.size === 4 && fc.every((t) => worn1.has(t) && worn1.get(t).mask === (1 | 4) && worn1.get(t).walks === 1),
   [...worn1].map(([t, e]) => `${t % one.w.w},${(t / one.w.w) | 0}:${e.mask}/${e.walks}`).join(" "));
@@ -286,7 +287,9 @@ check("a town with no riders wears no path", T.citizens.length === 0 && wornPath
 // THE FRAME: every open tile is its meadow with its path over it, pixel for
 // pixel — trodden at three riders, worn at four.
 for (const riders of [WORN_AT - 1, WORN_AT]) {
-  const { w: FW, fat } = forecourt(riders);
+  // Keep the original single-tile stop in this ground-only pixel test.
+  // The taller platform clock obscures part of the grass being sampled.
+  const { w: FW, fat } = forecourt(riders, 1);
   const canvas = createCanvas(...PANEL);
   const r = createRenderer(canvas, FW, art);
   r.resize();

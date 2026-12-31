@@ -301,8 +301,10 @@ for (const vertical of [false,true]) {
   assert.deepEqual(doorsOf(w,station),[at(10,17)]);
   const rail=commutePath(w,"rabbit",a,b);
   assert.ok(rides(rail.path));
-  assert.equal(rail.cost,12*WALK+20*KNOBS.RAIL_COST);
-  assert.deepEqual([...rail.path.slice(4,8)],[at(10,17),at(10,16),station,at(11,15)|RIDE]);
+  // Both terminal platforms extend inward. Walk from the end of
+  // each one to its middle before boarding or after alighting.
+  assert.equal(rail.cost,14*WALK+18*KNOBS.RAIL_COST);
+  assert.deepEqual([...rail.path.slice(4,9)],[at(10,17),at(10,16),station,at(11,15),at(12,15)|RIDE]);
   const back=commutePath(load(save(w)),"rabbit",b,a);
   assert.deepEqual(Array.from(back.path,tileOf).reverse(),Array.from(rail.path,tileOf));
   build(point("bulldoze",9,17));

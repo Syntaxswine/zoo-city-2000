@@ -15,6 +15,7 @@ import { POLICIES } from './governance.js';
 // the straight run see the same traffic — the save/load hash invariant.
 
 import { elevatedAnchor, validateElevated } from "./elevated.js";
+import { validateGroundStations } from "./ground-station.js";
 import { createWorld, DECORATION, jobsOf, LARGE_SIDE, SURFACE, TERRAIN, isRailYard, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
@@ -27,9 +28,9 @@ import { refreshLast } from "./tick.js";
 import { migrateLegacyNames } from "./legacy.js";
 import { normalizeUse } from "./use.js";
 
-export const TILE_ARRAYS = Object.freeze(["terrain", "surface", "decoration", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "elevated", "meat", "big", "theme", "since", "cam", "mansion"]);
+export const TILE_ARRAYS = Object.freeze(["terrain", "surface", "decoration", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "elevated", "groundStation", "meat", "big", "theme", "since", "cam", "mansion"]);
 // Leave new, unused layers out of old town saves and state hashes.
-const optionalLayers = new Set(["surface", "decoration", "elevated", "footpath", "civicSize", "mansion"]);
+const optionalLayers = new Set(["surface", "decoration", "elevated", "groundStation", "footpath", "civicSize", "mansion"]);
 
 // This expanded shape is the pre-Part-B save shape. stateHash deliberately
 // keeps using it: storage compaction must not redefine simulation identity.
@@ -208,8 +209,12 @@ export function fromPlain(o) {
   }
   if (Object.hasOwn(o,"decoration") && (!Array.isArray(o.decoration) || o.decoration.length!==world.decoration.length ||
       o.decoration.some(v=>!Number.isInteger(v) || v<0 || v>DECORATION.FOUNTAIN))) throw Error("Invalid decoration layer");
-  for (const k of TILE_ARRAYS) if (o[k] && k !== "use") world[k].set(o[k]); // an old save without walls keeps its zeros
+  for (const k of TILE_ARRAYS) if (o[k] && k !== "use" && k !== "groundStation") world[k].set(o[k]);
   if (!o.rail) world.rail.fill(0);
+  // Validate the original numbers against both rail layers before
+  // packing them into bytes. No directions means only legacy platforms.
+  validateGroundStations(world,o.groundStation);
+  if (o.groundStation) world.groundStation.set(o.groundStation);
   validateElevated(world,o.elevated);
   checkWorkSite(world,o);
   // An older save has no path layer. Validate new path tiles against

@@ -20,7 +20,8 @@ import { allMarket, marketSprite } from './market.js';
 //   art.wall(mask)                      the same mask; a standing sprite (walls.js)
 //   art.tunnel(axis)                    'ns' | 'ew' — the road's axis through the wall
 //   art.rail(mask)                      the same mask; a ground sprite (rail.js)
-//   art.station(axis)                   'ns' | 'ew' — a standing platform and shelter over a rail tile
+//   art.station(axis)                   'ns' | 'ew' — original one-tile platform for older cities
+//   art.groundStation(axis, variant)    'ns' | 'ew' — one three-tile platform over a through line
 //   art.ground(kind, variant)           'grass' 0..2 | 'dirt' or 'concrete' 0..15 | 'water' | 'rubble'
 //                                       | 'chalk' variant = zone*2 + (high?1:0)
 //                                       | 'kerb' side 0..3 (N E S W)
@@ -67,6 +68,7 @@ import { benchSprite } from "./reading.js";
 import { flowerSprite, fountainSprite } from "./plaza.js";
 import { wallSprite, tunnelSprite, allWalls } from "./walls.js";
 import { elevatedStation, elevatedTrack } from "./elevated.js";
+import { groundStation } from "./ground-station.js";
 import { railSprite, railBridgeSprite, stationSprite, crossingSprite, allRail } from "./rail.js";
 import { GRASS, surfaceSprite, meadowSprite, footpathSprite, CHALK, RUBBLE, WATER_TILE, KERB, GROVES, TREE_LIST, ZOTS, PLAZA, CURSOR, GHOST, waterTint, WATER_FRAMES, allTerrain } from "./terrain.js";
 import { citizenSprite, portraitSprite, TENT, HAT, MEETING, SACKS, allCitizens } from "./citizens.js";
@@ -166,6 +168,7 @@ export const art = Object.freeze({
   rail: railSprite,
   railBridge: railBridgeSprite,
   station: stationSprite,
+  groundStation,
   camera: cameraSprite,
   ground,
   chalk,

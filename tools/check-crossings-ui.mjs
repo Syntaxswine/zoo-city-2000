@@ -83,9 +83,9 @@ assert.match(card(at(29,23)),/road access: 1 tile/);
 // A path can provide an entrance to a platform without granting vehicle
 // access to a service building. Refused drags must never charge the city.
 assert.equal(app.doOp({kind:"fire",tx:24,ty:25}).ok,false);
-assert.ok(app.doOp({kind:"rail",tiles:[at(26,25),at(26,26)]}).ok);
+assert.ok(app.doOp({kind:"rail",tiles:[at(26,25),at(26,26),at(26,27)]}).ok);
 assert.ok(app.doOp({kind:"station",tx:26,ty:25}).ok);
-assert.match(card(at(26,25)),/footpath access: 1 tile.*riders board from the footpath/);
+assert.match(card(at(26,25)),/Board at the centre.*Nearest footpath · 1 tile to the platform/);
 const budget = w.cash;
 app.input.setTool("footpath");
 pointer("down",26,25);

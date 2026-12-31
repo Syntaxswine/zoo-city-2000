@@ -1139,13 +1139,18 @@ on the span. Any rail mask is supported, as with road bridges; isolated spans
 can be extended to shore later. Road bridges and rail bridges cannot share tiles.
 Raised deck artwork is rendered at both resolutions and riders sit at deck height.
 Demolition, undo and saves preserve the water beneath the track. Beaver ponds
-exclude rail, stations and walls. `8` makes a **station**
-of a dry rail tile (§300, §100 a year). A station is **served like any lot**
-(§6c): its doors are every road tile at its road distance, up to
-`ROAD_REACH` 3, and the walk layer crosses the forecourt between them one
-tile at a time (the card says which sides, and how far). Until session 15
-the graph stepped onto a platform only from a tile ORTHOGONALLY beside it,
-which is the d = 1 case of the same rule. **The commute graph** uses walk
+exclude rail, stations and walls. `8` places a **ground station** on three
+straight, dry ground rail tiles (§300, §100 a year for the stop). Try the
+clicked tile as the centre first, then as an end. Only the middle rail
+is a stop. Its `groundStation` entry stores 1 for east–west or 2 for
+north–south. Both ends remain through rails. A side track cannot turn
+into the platform. Bulldozing any part clears the station for §6 and
+leaves the three rails. Old saves and replays retain one-tile stops.
+
+The nearest walkable roads and paths within `ROAD_REACH` 3 of the
+platform are its doors (§6c). A passenger pays for every step across
+the forecourt, including the step from either end to the boarding point.
+**The commute graph** uses walk
 nodes on roads, paths and stops (a step costs `WALK` 9, ×6 onto a forbidden
 road). Ground and elevated rail each have their own ride nodes. A step on
 either costs `RAIL_COST` 2, or 2/9 of a walk. Only ramps link rail layers.
@@ -2694,9 +2699,11 @@ STANDING sprite over the road tile so the road stays the road.
 The road's arm composition at a 6-unit bed: ballast in dark earth, a
 sleeper every two units across the arm, two rails 1.2 units either side of
 the centre line in the asphalt ramp's lightest key; the margins the road's
-grass. The station is a standing solid over a rail tile — a platform slab
-along the +a side of a N–S track (+b of an E–W one) and a shelter of two
-posts and a roof — so the track shows under the canopy.
+grass. A ground station has one three-tile platform along the +a side of
+a N–S track (+b of an E–W one). Its clock, shelter and ticket window
+stand beside the through track. Passengers walk along the platform edge.
+The train passes in front of or behind the shelter as the view rotates.
+Legacy one-tile stops keep the shorter canopy.
 
 The **level crossing** is one ground diamond composed from BOTH masks: the
 road's half by `roads.js`'s own predicate (`onRoad`/`roadKey`/`tarmacKey`)
