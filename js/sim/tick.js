@@ -7,11 +7,10 @@ import { finishParkMonth } from "./parks.js";
 import { computeFields, recountRosters, computeStationDoors } from "./fields.js";
 import { census, needCensus, notables } from "./census.js";
 import { updateDemand, peekDemand, neutralRate } from "./demand.js";
-import { yearlyFigures } from "./budget.js";
+import { budgetTick, yearlyFigures } from "./budget.js";
 import { computeUtilities } from "./utilities.js";
 import { lotsTick } from "./lots.js";
 import { citizensTick, compact, invalidatePaths, replanStale } from "./citizens.js";
-import { budgetTick } from "./budget.js";
 import { goodsTick } from "./goods.js";
 import { crossingMonth } from "./crossings.js";
 import { advanceResponses, dispatchResponses } from "./responses.js";
@@ -104,7 +103,7 @@ export function tick(world) {
   if (cit.workNotices) notices.push(...cit.workNotices);
   notices.push(...cit.zonedOutLines); // use-zoning: households that left under the player's line (SPEC §7.8)
   // 6. budget
-  const bud = budgetTick(world);
+  const bud = budgetTick(world,streetLosses.meterVisits);
   notices.push(...bud.notices);
   // 7. events
   const trafficNotices=[];
@@ -163,7 +162,7 @@ export function tick(world) {
   if (month === 0) {
     world.history.push({
       tick: world.tick, P: cen.P, W: cen.W, J: cen.J, U: cen.U, cash: world.cash,
-      income: bud.fig.incomeYr, upkeep: bud.fig.upkeepYr, approval: Math.round(cen.approval), H: cen.H,
+      income: bud.fig.incomeYr + bud.fig.meterYr, upkeep: bud.fig.upkeepYr, approval: Math.round(cen.approval), H: cen.H,
       native: cen.native, meanPol: cen.meanPol, meanLV: cen.meanLV, shares: { ...cen.shares },
       valves: { ...world.valves },
     });
@@ -298,7 +297,7 @@ function advisor(world, cen, dem, fig) {
     else if (world.zone[i] === ZONE.I) lotsI++;
   }
   const lots = lotsR + lotsC + lotsI; // a meat market is placed, not a zoned lot (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md)
-  const net = fig.incomeYr + (fig.cutYr || 0) - fig.upkeepYr;
+  const net = fig.netYr;
   const j = world.events.justice;
   const justice = j && (j.pacified || j.sold) ? ` · pacified ${j.pacified} (${j.wrongful} wrongful) · sold ${j.sold}` : "";
   let report = `REPORT ${year}: ${cen.P} animals · approval ${Math.round(cen.approval)} · unemployed ${cen.U} · net ${net < 0 ? "−" : "+"}§${Math.abs(net).toLocaleString("en-US")}/yr · Zoo City index ${(cen.H * 100).toFixed(0)}%${cen.markets ? ` · ${cen.markets} meat hall${cen.markets === 1 ? "" : "s"}` : ""}${justice} · ${characterLine(cen)}.`;

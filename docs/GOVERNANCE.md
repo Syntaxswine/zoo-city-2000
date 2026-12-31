@@ -23,6 +23,7 @@ holds the books, as for every other op.
 
 | Decision | Effect | Cost |
 | --- | --- | --- |
+| Parking meters | Switch 1×3 public strips between free parking and §2 per visit. The city collects once when a car parks. | Free to enact. Strip upkeep stays at §12/year. |
 | Meat-market regulation | Unregulated trade, inspected/taxed trade, or prohibition | Licensing §2,000 each enactment, then §400 a market a year |
 | Sentencing | Separate rules for first/minor offences, second theft, murder, persistent theft | No enactment fee; facilities retain their upkeep |
 | Equal treatment | Remove the affluent victim’s extra sentencing step | Free |
@@ -31,6 +32,11 @@ holds the books, as for every other op.
 | Factory scrubbers | Permanent industrial emissions −30% | §1,500 once |
 | Food assistance | One food-support place per poor resident/camper, +3 mood, half their theft initiation and unemployed predation pressure | §12/recipient/year |
 | Community activities | Cross-species friendship success ×1.5; +2 resident mood | §240 + §2/resident/year |
+
+Parking starts free. Pin a public strip to open **Parking meters** or see its
+paid visits over the past 12 months. Six paid visits cover a year of upkeep.
+The Budget tab shows estimated annual receipts and the ledger lists all fees
+collected since founding. Turning meters off preserves past collections.
 
 Sentencing defaults preserve the previous city rules. After the estate is
 founded, police collection orders follow those laws instead of rolling an

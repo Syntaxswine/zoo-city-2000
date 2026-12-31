@@ -1,12 +1,17 @@
 // node tools/check-strip.mjs
 import assert from "node:assert/strict";
 import { createWorld, ROAD, ZONE, CIVIC, civicTiles, civicAnchorOf } from "../js/sim/world.js";
-import { apply, undo, costOf } from "../js/sim/ops.js";
+import { apply, replay, undo, costOf } from "../js/sim/ops.js";
 import { computeRoadDist } from "../js/sim/fields.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { expandedCity } from "../js/sim/expand.js";
-import { load, save, rebuildDerived } from "../js/sim/save.js";
-import { yearlyFigures } from "../js/sim/budget.js";
+import { load, save, rebuildDerived, stateHash } from "../js/sim/save.js";
+import { paidVisits, yearlyFigures } from "../js/sim/budget.js";
+import { createHousehold, placeHousehold } from "../js/sim/citizens.js";
+import { crossingPlan } from "../js/sim/crossings.js";
+import { policy } from "../js/sim/governance.js";
+import { KNOBS } from "../js/sim/rules.js";
+import { tick } from "../js/sim/tick.js";
 import { computeUtilities } from "../js/sim/utilities.js";
 import { createStreetLife } from "../js/street-life.js";
 import { parkedPose, visitorLoads } from "../js/parking-motion.js";
@@ -131,4 +136,85 @@ for (let facing=0;facing<4;facing++) for (const width of [1,2,3]) {
   assert.ok(returned.size>=5);
   assert.equal(save(w)===before,true,"drawing and parking changed the simulation");
 }
-console.log("Public parking passed. Both axes, costs, utilities, save/load, expansion, pause, occupied bays, kerb overflow and returns.");
+// Two affluent households with jobs beside one public strip. Let the
+// actual amenity checks and monthly clock run, including across a reload.
+{
+  const w=createWorld({seed:"Meter Row"});
+  w.terrain.fill(0); w.road.fill(0); w.rail.fill(0);
+  for(let x=3;x<43;x++) w.road[at(x,12)]=ROAD.ROAD;
+  rebuildDerived(w);
+  const law=value=>({kind:"governance",key:"parkingMeters",value});
+  assert.equal(policy(w,"parkingMeters"),false);
+  assert.equal(apply(w,law(true)).ok,false);
+  assert.ok(apply(w,{kind:"cheat",amount:100000}).ok);
+  for(const [kind,tx,ty] of [
+    ["gallery",13,10],["amphitheater",4,13],["library",14,13],["university",20,13],
+    ["largePark",16,6],["police",9,13],["fire",16,13],["governor",28,13],
+    ["oil",4,5],["pump",25,8],["parkingSpot",10,11],["parkingSpot",11,11],["parkingStrip",17,11],
+  ]) assert.ok(apply(w,{kind,tx,ty}).ok,kind);
+  const strip=at(17,11);
+  for (let k=0;k<2;k++) {
+    const home=at(11+k,10), job=at(16+4*k,11);
+    w.zone[home]=ZONE.R; w.zone[job]=ZONE.C;
+    w.tier[home]=w.tier[job]=1;
+    const family=createHousehold(w,"fox",2);
+    placeHousehold(w,family,home);
+    for (const id of family.members) w.byId.get(id).job=job;
+  }
+  rebuildDerived(w);
+  const free=load(save(w)), replayed=load(save(w)), before=w.cash;
+  assert.equal(policy(free,"parkingMeters"),false);
+  assert.ok(apply(w,law(true)).ok);
+  assert.ok(replay(replayed,w.log.at(-1)).ok);
+  assert.equal(stateHash(replayed),stateHash(w));
+  assert.equal(w.cash,before);
+  assert.equal(createStreetLife(w).parkingAt(strip).arriving,2);
+  assert.equal(paidVisits(w),0);
+  const closed=load(save(w));
+  assert.ok(apply(closed,{kind:"bulldoze",x0:18,y0:12,x1:18,y1:12}).ok);
+  assert.equal(parkingStrip(closed,strip,3),null);
+  const shared=load(save(w));
+  assert.ok(apply(shared,{kind:"bulldoze",x0:18,y0:11,x1:18,y1:11}).ok);
+  assert.ok(apply(shared,{kind:"parking",tx:17,ty:9}).ok);
+  assert.equal(createStreetLife(shared).parkingAt(at(17,9)).arriving,2);
+  let paid=0, copy;
+  for(let k=0;k<12;k++) {
+    const hash=stateHash(w);
+    const visits=crossingPlan(w).meterVisits;
+    assert.ok(visits.every(i=>i===strip));
+    yearlyFigures(w);
+    crossingPlan(w);
+    assert.equal(stateHash(w),hash,"forecast and inspection must never post cash");
+    paid+=visits.length;
+    tick(w); tick(free); tick(closed); tick(shared);
+    if (copy) {
+      tick(copy);
+      assert.equal(stateHash(copy),stateHash(w));
+    } else if (paid) copy=load(save(w));
+    const amount=paid*KNOBS.PARKING_FEE;
+    assert.equal(w.cash-free.cash,amount);
+    assert.equal(w.ledger.parkingMeters||0,amount);
+    assert.equal(w.last.budget.meterYr,amount);
+    assert.equal(w.last.budget.netYr-free.last.budget.netYr,amount);
+    assert.equal(paidVisits(w,strip),paid);
+    assert.equal(free.ledger.parkingMeters,undefined);
+    assert.equal(closed.ledger.parkingMeters,undefined);
+    assert.equal(shared.ledger.parkingMeters,undefined);
+  }
+  assert.ok(paid>1 && paid<12,"receipts should depend on visits, not the number of months");
+  assert.equal(w.cash,KNOBS.START_CASH+Object.values(w.ledger).reduce((a,b)=>a+b,0));
+  const larger=expandedCity(w);
+  assert.equal(paidVisits(larger,11*128+17),paid);
+  assert.equal(policy(larger,"parkingMeters"),true);
+  const restored=load(save(larger,{compact:true}));
+  assert.deepEqual(restored.meterVisits,larger.meterVisits);
+  const invalid=JSON.parse(save(w));
+  invalid.meterVisits=[[-1]];
+  assert.throws(()=>load(JSON.stringify(invalid)),/parking meter history/);
+  assert.ok(apply(w,law(false)).ok);
+  assert.equal(yearlyFigures(w).meterYr,0);
+  for(let k=0;k<12;k++) tick(w);
+  assert.equal(paidVisits(w),0);
+  assert.equal(w.ledger.parkingMeters,paid*KNOBS.PARKING_FEE,"repeal keeps past receipts");
+}
+console.log("Public parking passed. Both axes, costs, utilities, save/load, expansion, pause, occupied bays, kerb overflow, returns and metered visits.");

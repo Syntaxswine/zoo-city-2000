@@ -5,6 +5,7 @@ import { KNOBS } from './rules.js';
 
 const sentenceOptions = [['zoo','Imprisonment'],['centre','Pacification'],['hall','Sale to a meat market']];
 export const POLICIES = [
+  {key:'parkingMeters',name:'Parking meters',options:[[false,'Free parking'],[true,'Metered']],description:`Collect §${KNOBS.PARKING_FEE} each time a car parks on a 1×3 public strip. The city collects the fees at month’s end. Residential spots, 3×3 lots and kerb stops stay free.`},
   {key:'meatTrade',name:'Meat-market regulation',options:[['unregulated','Unregulated'],['inspected','Licensed inspectors'],['prohibited','Prohibited']],description:'Inspectors halve local market crime and buying pressure, put market jobs on the tax books, and cost §'+KNOBS.UPKEEP_LICENCE+' per market/year. Prohibition closes every market, discards stock, releases penned animals alive, and blocks sale sentences — and the trade goes to the street: carnivores sell off the kerb, and the smell and the killing walk with the sellers. The treasury loses market revenue.'},
   {key:'minorSentence',name:'First theft and minor offences',options:sentenceOptions,description:'Choose the sentence for a first theft or minor offence. Imprisonment releases residents unchanged; pacification permanently prevents offspring and predation; sale kills the resident.'},
   {key:'repeatSentence',name:'Second theft',options:sentenceOptions,description:'Choose the sentence for a second theft. A full or missing permitted facility leaves the case open.'},
@@ -17,7 +18,7 @@ export const POLICIES = [
   {key:'foodAid',name:'Food assistance',description:'Buy one place of food support per resident in poverty, including campers. §12 per recipient/year. Halves their chance of initiating a theft and unemployed predation pressure, and adds +3 mood. Supplements farm capacity in campaigns.'},
   {key:'community',name:'Community activities',description:'Fund shared activities: cross-species friendship attempts are 50% more likely to succeed, and residents gain +2 mood. §240 plus §2 per resident/year.'},
 ].map(p=>({...p,options:p.options||[[false,'Off'],[true,'Funded']]}));
-const defaults={meatTrade:'unregulated',minorSentence:'zoo',repeatSentence:'centre',violentSentence:'centre',persistentSentence:'hall',equalTreatment:false,oversight:false,cleaners:false,scrubbers:false,foodAid:false,community:false};
+const defaults={parkingMeters:false,meatTrade:'unregulated',minorSentence:'zoo',repeatSentence:'centre',violentSentence:'centre',persistentSentence:'hall',equalTreatment:false,oversight:false,cleaners:false,scrubbers:false,foodAid:false,community:false};
 export function policy(w,key){
   if(key==='scrubbers')return !!w.events.scrubbers;
   return w.events.governance?.[key] ?? (key==='meatTrade'&&w.events.licence?'inspected':defaults[key]);

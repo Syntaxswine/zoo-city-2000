@@ -91,6 +91,7 @@ export function toPlain(world) {
     ...(world.aid.dispatched ? { aid:JSON.parse(JSON.stringify(world.aid)) } : {}),
     events: JSON.parse(JSON.stringify({ ...world.events, log: world.events.log.slice(-200) })),
     ledger: { ...world.ledger },
+    ...(world.meterVisits.length ? {meterVisits:world.meterVisits.map(month=>month.slice())} : {}),
     history: world.history.slice(),
     log: world.log.slice(),
     flags: JSON.parse(JSON.stringify(world.flags)),
@@ -273,6 +274,13 @@ export function fromPlain(o) {
   // Governor (events.js); a governor's own governance op clears them.
   world.events.justice = { ...jDefaults, ...(o.events.justice || {}) }; // an old save without a counter keeps 0, never NaN
   world.ledger = { ...o.ledger };
+  if (o.meterVisits != null) {
+    if (!Array.isArray(o.meterVisits) || o.meterVisits.length > KNOBS.TICKS_PER_YEAR ||
+        !o.meterVisits.every(month=>Array.isArray(month) && month.length<=world.w*world.h &&
+          month.every(i=>Number.isInteger(i) && i>=0 && i<world.w*world.h)))
+      throw Error("Invalid parking meter history");
+    world.meterVisits=o.meterVisits.map(month=>month.slice());
+  }
   world.history = o.history.slice();
   world.log = o.log.slice();
   world.flags = { ...o.flags };

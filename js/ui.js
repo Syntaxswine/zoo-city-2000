@@ -47,7 +47,7 @@ import { boulevardMap, section, SIX } from "./boulevards.js";
 import { parkCapacity, parkMood, parkRoster, activeVisit, visitStage, parkRoutes } from "./sim/parks.js";
 import { passesTree, treeMood } from "./sim/walks.js";
 import { taxTerm } from "./sim/demand.js";
-import { yearlyFigures } from "./sim/budget.js";
+import { paidVisits, yearlyFigures } from "./sim/budget.js";
 import { yardPanel } from "./rail-panel.js";
 import { createUtilityBoard, utilityState, utilityLegend, utilityGuide } from "./utility-panel.js";
 import { greatWorkPanel, greatWorkCredit, workNotice, duration } from "./great-work-panel.js";
@@ -93,6 +93,7 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 const coveragePct = (v) => `${Math.floor(v * 1000) / 10}%`;
 const PLURAL = { mouse: "mice", fox: "foxes", tortoise: "tortoises" };
 const plural = (n, s) => `${n} ${n === 1 ? s : PLURAL[s] || `${s}s`}`;
+const meterTally = visits => `${plural(visits,"paid visit")} · ${money(visits*KNOBS.PARKING_FEE)}`;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const riskNote = "Risk-takers are more likely to jaywalk, run red lights, try to pass stopped cars or ignore a railway warning bell. As adults, they’re also more likely to commit an offence.";
 function riskTag() {
@@ -219,7 +220,7 @@ export function createUI(app) {
     }
     // The winter discount and its rounding apply only to ordinary upkeep.
     if (fig.greatWorkYr) lines.push(["The Great Work · annual estimate",fig.greatWorkYr]);
-    return { fig, winter, lines, net: fig.incomeYr + (fig.cutYr || 0) - fig.upkeepYr };
+    return { fig, winter, lines, net: fig.netYr };
   }
 
   // ---- the tool strip -----------------------------------------------------------------------
@@ -1391,6 +1392,21 @@ export function createUI(app) {
         : spot ? "Needs a clear paved road beside the spot." : "Needs a clear paved road at the middle of one edge.";
       box.append(el("div","warn",problem));
     }
+    if (strip) {
+      const on = policy(w,"parkingMeters"), visits = paidVisits(w,site);
+      const link = el("button","parking-jump",on ? `Metered · ${money(KNOBS.PARKING_FEE)} per visit ›` : "Free parking · Set meter policy ›");
+      link.type = "button";
+      link.title = "Open Parking meters in Governance";
+      link.addEventListener("click",()=>{
+        chooseTab("governance");
+        const card = $("#parkingMetersPolicy",dom.tabBody);
+        card.open = true;
+        $("summary",card).focus({preventScroll:true});
+        card.scrollIntoView({block:"nearest"});
+      });
+      box.append(link);
+      if (on || visits) box.append(el("div","",`Last 12 months · ${meterTally(visits)}`));
+    }
     const purpose = strip ? `Cars can stop within ${KNOBS.PARKING_WALK} road steps of their destination. Homes cannot reserve these bays.`
       : spot ? `One space for an occupied affluent home within ${KNOBS.PARKING_HOME} road steps. Residents only.`
       : `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density zones get priority. Visitors park within ${KNOBS.PARKING_WALK} steps of their destination or use the kerb.`;
@@ -2199,10 +2215,20 @@ export function createUI(app) {
       heading.append(p.name);
       heading.append(el("span", "policy-value", current?.[1]));
       card.append(heading, el("p", "dim", p.description));
+      if (p.key==="parkingMeters") {
+        card.id = "parkingMetersPolicy";
+        const visits = w.meterVisits.at(-1)?.length || 0;
+        card.append(el("p","",`Last month · ${meterTally(visits)}`));
+      }
       const select=el('select','');select.setAttribute('aria-label',p.name);select.dataset.policy=p.key;
       p.options.forEach(([value,label],i)=>{const option=el('option','',label);option.value=String(i);option.selected=(governanceDraft.has(p.key)?governanceDraft.get(p.key):policy(w,p.key))===value;select.append(option);});
       const button=el('button','','Enact'),hint=el('div','dim');
-      const update=()=>{const value=p.options[Number(select.value)][0],plan=governancePlan(w,p.key,value);button.disabled=!!plan.reason;hint.textContent=plan.reason||(plan.cost?'§'+plan.cost+' now.':'No enactment fee. Recurring costs apply while funded.');};
+      const update=()=>{
+        const value=p.options[Number(select.value)][0],plan=governancePlan(w,p.key,value);
+        button.disabled=!!plan.reason;
+        hint.textContent=plan.reason || (plan.cost ? money(plan.cost)+' now.' :
+          p.key==='parkingMeters' ? 'No enactment fee. Strip upkeep stays the same.' : 'No enactment fee. Recurring costs apply while funded.');
+      };
       select.disabled=!running||(p.key==='scrubbers'&&policy(w,'scrubbers'));select.addEventListener('change',()=>{governanceDraft.set(p.key,p.options[Number(select.value)][0]);update();});
       button.addEventListener('click',()=>{const value=p.options[Number(select.value)][0];governanceDraft.delete(p.key);app.doOp({kind:'governance',key:p.key,value});});
       update();card.append(select,button,hint);body.append(card);
@@ -2278,6 +2304,7 @@ export function createUI(app) {
       el("h3", "", `Public parking (${TOOL_BY_ID.parkingStrip.key})`),
       el("p", "", `Available in Chapter 3 under Land & zoning. Place a 1×3 strip alongside three clear paved road tiles. It turns to follow the road and provides ${KNOBS.PARKING_STRIP_SPACES} visitor bays for ${money(KNOBS.COST.parkingStrip)} plus ${money(KNOBS.UPKEEP_PARKING_STRIP)} a year.`),
       el("p", "", `Only existing cars visiting a destination within ${KNOBS.PARKING_WALK} connected road steps can stop here. Homes cannot reserve these spaces. Use a parking spot or a parking lot for a household car.`),
+      el("p", "", `Parking starts free. Under Governance, enact Parking meters to collect ${money(KNOBS.PARKING_FEE)} per visit. Pin a strip to see its receipts for the past 12 months or open Budget for the city total.`),
       el("h3", "", "Crossing safety"),
       el("p", "", "At marked crossings, a green light tells pedestrians when to cross. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
       el("p", "", `At a level crossing, gates close for passing trains. An impatient driver can run a gate and collide with a train, blocking the road briefly. Clearance costs ${money(CLEARANCE_COST)}. Elevated rail carries trains over traffic without gates.`),
@@ -2386,8 +2413,10 @@ export function createUI(app) {
     body.append(el("p", "note", `Neutral rate ${n.toFixed(1)}%. The last column shows the tax effect on demand.`), el("h3", "", "Annual budget"));
     const { fig, winter, lines, net } = liveBudget(w);
     const summary = el("div", "totals");
-    for (const [label, value] of [["Taxes", fig.incomeYr], ["Market share", fig.cutYr || 0], ["Upkeep", fig.upkeepYr], ["Net income", net]]) {
+    const metered = policy(w,"parkingMeters");
+    for (const [label, value] of [["Taxes", fig.incomeYr], ["Market share", fig.cutYr || 0], ["Parking meters", fig.meterYr], ["Upkeep", fig.upkeepYr], ["Net income", net]]) {
       if (label === "Market share" && !value) continue;
+      if (label === "Parking meters" && !metered) continue;
       const row = el("div", "reading");
       const amount = (value < 0 ? "−" : "") + money(Math.abs(value));
       row.append(el("span", "", label), el("b", value < 0 ? "bad" : "", amount));
@@ -2411,9 +2440,11 @@ export function createUI(app) {
     tr(`C: ${w.rates.C}% × 1.5 × ${fig.fc} jobs${fig.missedSales ? " less " + money(w.rates.C * fig.missedSales * KNOBS.TAX_C_PER_JOB) + " in lost sales" : ""}`, money(cInc));
     tr(`I: ${w.rates.I}% × 2.0 × ${fig.fi} jobs`, money(iInc));
     if (fig.fm || fig.markets) tr(fig.licence ? `M (licensed): ${w.rates.C}% × 1.5 × ${fig.fm} jobs` : `M cut (grey, untaxed): §${KNOBS.CUT_PER_JOB} × ${fig.fm} jobs`, money(fig.licence ? mInc : fig.cutYr || 0));
+    if (metered) tr(`Parking meters · ${plural(paidVisits(w),"visit")} × ${money(KNOBS.PARKING_FEE)}`, money(fig.meterYr));
     tr(`Upkeep / year${winter ? " (bear winter −20%)" : ""}`, money(fig.upkeepYr), "h");
     for (const [k, v] of lines) tr(k, money(v));
     costs.append(table, el("p", "note", "Each month the city books one twelfth of ordinary annual costs and income at that month’s rates."));
+    if (metered) costs.append(el("p","note","The meter estimate uses the last 12 months of receipts at existing strips. Each month the city collects the fees for that month’s visits."));
     if (w.greatWork) {
       const project = greatWorkInfo(w);
       const detail = project.next == null ? "Completed" : project.paused ? "Site protection · §1/month" : `Limit ${money(project.budget)}/month`;
@@ -2425,7 +2456,7 @@ export function createUI(app) {
     const led = el("table", "ledger");
     const lr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); led.append(r); };
     const hr = el("tr", "h"); hr.append(el("td", "", "Treasury"), el("td", "num", money(w.cash))); led.append(hr);
-    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "crash clearance" : k === "greatWork" ? "The Great Work" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
+    for (const [k, v] of Object.entries(w.ledger)) lr(k === "clearance" ? "crash clearance" : k === "greatWork" ? "The Great Work" : k === "parkingMeters" ? "Parking meters" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
     history.append(led);
     body.append(history);
     if (w.ledger.cheat) history.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));

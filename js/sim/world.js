@@ -204,6 +204,7 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     nextHouseholdId: 1,
     events: { active: [], cooldown: 0, log: [], lastGrant: -100000, lastFestival: -100000, choice: null, noDisasters: false, scrubbers: false, revoltArmed: 0, centenaries: [], files: [], licence: false, lastLicenceOffer: -100000, lastRaid: -100000, killings: 0, arrests: [], justice: { takenIn: 0, cells: 0, wrongful: 0, exonerated: 0, cold: 0, sold: 0, pacified: 0, trespass: 0 } },
     ledger: {},
+    meterVisits: [], // paid arrivals by strip address, oldest month first
     history: [],
     log: [],
     flags: { receivership: false, milestone: 0 },

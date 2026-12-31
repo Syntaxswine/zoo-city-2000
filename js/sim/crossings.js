@@ -1,6 +1,7 @@
 // At the close of each month settle only encounters on the road network.
 // Neither the camera nor the number of sampled walkers can decide an injury.
-import { absent, ROAD } from "./world.js";
+import { absent, CIVIC, ROAD } from "./world.js";
+import { policy } from "./governance.js";
 import { KNOBS } from "./rules.js";
 import { isRiskTaker } from "./risk.js";
 import { watchTraffic } from "./traffic-stops.js";
@@ -46,7 +47,7 @@ export function crossingInfo(w,i,fraction=0) {
     gate:level && activeRail ? gateAt(w,i,fraction*MONTH) : 0};
 }
 
-function motorPasses(w,points,watch,pursuit) {
+function motorPasses(w,points,watch,pursuit,meters) {
   const {occupied,tiles}=pursuit;
   const passes=new Map();
   function record(i,car) {
@@ -80,12 +81,19 @@ function motorPasses(w,points,watch,pursuit) {
     busy.add(trip.stop);
     if (trip.parking) bookVisitor(visitorBays,trip.parking);
     const {route,origin,freight}=trip;
+    const metered=meters && trip.parking?.strip;
+    if (!metered && !watch && !points.size) continue;
     const speed=(freight?1.24:1.50)+.36*chance(origin,w.seedNum,53);
-    const begin=chance(origin,w.seedNum,827)*route.length+streetTime(w)*speed;
+    const phase=chance(origin,w.seedNum,827)*route.length;
+    const begin=phase+streetTime(w)*speed;
     for (let s=Math.ceil(begin-.26*speed);s<begin+(MONTH+.26)*speed;s++) {
       const pos=(s+route.length)%route.length;
       const from=route[(pos+route.length-1)%route.length].i;
       const leg=route[pos];
+      // Bookings can span many months. Charge only the visit leg, never
+      // the overlapping margins used to catch near-boundary collisions.
+      if (metered && leg.visit && s>=begin && s<phase+streetTime(w,1)*speed)
+        meters.push({origin,site:trip.parking.anchor,at:(s-begin)/speed});
       if (!watch && !points.has(leg.i)) continue;
       const car={at:(s-begin)/speed,origin,driverId:trip.driverId,from,model:freight?"lorry":"saloon"};
       if (watch && car.driverId && !w.rail[leg.i]) watch.see(trip,pos,{...car,speed});
@@ -181,7 +189,8 @@ export function crossingPlan(w) {
   for (const a of arrivals) points.add(a.tile);
   const patrols=w.responses.filter(r=>r.kind==="police" && r.patrol && !r.stop && !r.offDuty && routeOpen(w,r));
   const watch=patrols.length ? watchTraffic(w,patrols,responseProgress) : null;
-  const passes=points.size || watch ? motorPasses(w,points,watch,pursuit) : null;
+  const meters=policy(w,"parkingMeters") && w.civic.includes(CIVIC.PARKING_STRIP) ? [] : null;
+  const passes=points.size || watch || meters ? motorPasses(w,points,watch,pursuit,meters) : null;
   const drivers=new Set(), people=new Set(), locations=new Set();
   for (const {c,age,entry,at,rail=false,risky} of risks) {
     const {tile,from}=entry;
@@ -204,9 +213,19 @@ export function crossingPlan(w) {
   }
   const trainCrashes=railEncounters(w,arrivals,passes,drivers,locations);
   const collisions=pursuit.match(passes,crashes,trainCrashes,locations);
+  const sightings=watch?.choose(crashes,trainCrashes,collisions);
+  const meterVisits=[];
+  if (meters?.length) {
+    // Drivers intercepted or wrecked en route never reach the meter.
+    const interruptions=[...crashes,...trainCrashes,...collisions.values(),...(sightings?.values() || [])];
+    for (const visit of meters) {
+      if (!interruptions.some(e=>(e.car || e.stop)?.origin===visit.origin && e.at<=visit.at))
+        meterVisits.push(visit.site);
+    }
+  }
   const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,
     goods:w.goods,safety:w.safety,crashes,waits,trainCrashes,fleet:w.responses,
-    collisions,sightings:watch?.choose(crashes,trainCrashes,collisions)};
+    collisions,sightings,meterVisits};
   plans.set(w,result);
   return result;
 }
@@ -242,11 +261,11 @@ function settle(w,out,c,scene,assisted) {
 }
 
 export function crossingMonth(w) {
-  const {waits,crashes,trainCrashes,sightings,collisions}=crossingPlan(w);
+  const {waits,crashes,trainCrashes,sightings,collisions,meterVisits}=crossingPlan(w);
   w.safety={...w.safety,waits};
   w.incidents=crashes;
   w.trainIncidents=trainCrashes;
-  const out={notices:[],deaths:0,funerals:0,meetings:[],sightings};
+  const out={notices:[],deaths:0,funerals:0,meetings:[],sightings,meterVisits};
   const address=i=>"("+i%w.w+", "+Math.floor(i/w.w)+")";
   function report(kind,scene,line) {
     out.notices.push(line);

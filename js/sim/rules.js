@@ -40,6 +40,7 @@ export const KNOBS = {
   PARKING_SPACES: 8,
   UPKEEP_PARKING_STRIP: 12,
   PARKING_STRIP_SPACES: 5,
+  PARKING_FEE: 2,           // one payment on arrival at a metered public strip
   PARKING_HOME: 3,           // road steps between a home and its reserved space
   PARKING_WALK: 6,           // road steps from the gate to a destination's doorstep
   UPKEEP_DELIVERY: 120,
@@ -557,14 +558,14 @@ export const RULES = Object.freeze([
     live: (w) => `mean LV ${f1(w.last.census.meanLV)}`,
   },
   {
-    id: "B1", title: "Income per year",
+    id: "B1", title: "Tax income per year",
     formula: "rate_R · Σ(0.5 + LV_home/100) × class at home [1 poverty · 2 modest · 5 affluent — the progressive tax] + rate_C · 1.5·C jobs filled + rate_I · 2.0·I jobs filled",
     live: (w) => `≈ §${w.last.budget.incomeYr}/yr`,
   },
   {
     id: "B2", title: "Upkeep per year",
     formula: "12·P + 5·roads + 12·road bridges + 3·land rails + 16·rail bridges + 4·Σ tiers + 300·parks + 1500·large parks + 1500·zoos + 400·stations",
-    live: (w) => `≈ §${w.last.budget.upkeepYr}/yr → net §${w.last.budget.incomeYr - w.last.budget.upkeepYr}/yr`,
+    live: (w) => `≈ §${w.last.budget.upkeepYr}/yr → net §${w.last.budget.netYr}/yr`,
   },
   {
     id: "C1", title: "Animals arrive when there are homes and demand",

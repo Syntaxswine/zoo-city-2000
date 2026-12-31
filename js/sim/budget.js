@@ -19,6 +19,16 @@ export function post(world, kind, amount) {
   return a;
 }
 
+// Use a full year of receipts for the estimate. One busy month shouldn't
+// multiply the takings by twelve. A demolished strip leaves the forecast.
+export function paidVisits(world, site) {
+  let visits=0;
+  for (const month of world.meterVisits) for (const i of month) {
+    if (site===undefined ? world.civic[i]===CIVIC.PARKING_STRIP : i===site) visits++;
+  }
+  return visits;
+}
+
 /** Yearly income and upkeep from the current state (integers). */
 export function yearlyFigures(world) {
   const { citizens, rates } = world;
@@ -123,11 +133,21 @@ export function yearlyFigures(world) {
   const project = world.greatWork;
   const greatWorkYr = !project || project.stage === 6 ? 0 : 12 * (project.paused ? 1 : project.wages + project.supplies);
   upkeepYr += greatWorkYr;
-  return { greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, parkingLots, parkingStrips, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
+  const meterYr = parkingStrips && policy(world,"parkingMeters") ? paidVisits(world)*KNOBS.PARKING_FEE : 0;
+  const netYr = Math.round(incomeYr) + Math.round(cutYr) + meterYr - Math.round(upkeepYr);
+  return { netYr, meterYr, greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, parkingLots, parkingStrips, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
 }
 
 /** The monthly slice: post tax and upkeep, apply receivership rules. */
-export function budgetTick(world) {
+export function budgetTick(world, visits=[]) {
+  // Only the monthly settlement touches cash. Forecasts, camera movement
+  // and repeated reads of the crossing plan cannot collect a second time.
+  if (visits.length || world.meterVisits.length) {
+    world.meterVisits.push(visits.slice());
+    if (world.meterVisits.length>KNOBS.TICKS_PER_YEAR) world.meterVisits.shift();
+    while (world.meterVisits[0]?.length===0) world.meterVisits.shift();
+    if (visits.length) post(world,"parkingMeters",visits.length*KNOBS.PARKING_FEE);
+  }
   const fig = yearlyFigures(world);
   post(world, "tax", fig.incomeYr / 12);
   if (fig.cutYr) post(world, "cut", fig.cutYr / 12);

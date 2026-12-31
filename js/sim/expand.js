@@ -21,6 +21,7 @@ export function expandedCity(source) {
   const data = toPlain(source);
   data.w = data.h = LARGE_SIDE;
   data.outside=region.outside;
+  if (data.meterVisits) data.meterVisits=data.meterVisits.map(month=>month.map(tile));
   if (data.safety) for (const key of ["spots","trainSpots"])
     data.safety[key]=Object.fromEntries(Object.entries(data.safety[key]).map(([i,n])=>[tile(+i),n]));
   for (const entry of data.events.log) if (entry.id==="accident" || entry.id==="ambulance" || entry.id==="trainCollision" || entry.id==="greatWork" ||
