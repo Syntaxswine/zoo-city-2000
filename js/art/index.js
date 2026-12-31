@@ -12,7 +12,7 @@ import { allMarket, marketSprite } from './market.js';
 //   art.mansion(variant, character)     the MANSION (mansion.js; SPEC §9f): the affluent address's 3×3, risen not placed, lit and marked like every building
 //   art.civic(kind, side)               'park' | 'largePark' | 'zoo' | 'fire' | 'police' | 'centre'; side 3 selects campuses; legacy saves supply their existing side
 //                                       'well' | 'pump' | 'coal' | 'oil' | 'wind' | 'nuclear' | 'solar' use fixed utility footprints
-//                                       'parking' (3) and 'parkingSpot' (1) reserve clear bays for live vehicles
+//                                       'parking' (3), 'parkingStrip' (3×1) and 'parkingSpot' (1) reserve clear bays for live vehicles
 //                                       'library' | 'gallery' (2) and 'university' | 'amphitheater' (3): knowledge and culture (civics-knowledge.js)
 //                                       'market' (3) | 'largeMarket' (9): the third argument selects the growth stage (market.js)
 //   art.road(mask, busy)                4-bit mask N=1 E=2 S=4 W=8
@@ -150,7 +150,7 @@ export const art = Object.freeze({
   building: buildingSprite,
   mansion,
   civic: (kind,side,variant) => kind==="greatWork" ? greatWork(variant) :
-    kind==="parking" || kind==="parkingSpot" ? parkingSprite(kind) :
+    kind==="parking" || kind==="parkingSpot" || kind==="parkingStrip" ? parkingSprite(kind) :
     utilitySprite(kind) || civicSprite(kind,side,variant),
   market: marketSprite,
   road: roadSprite,

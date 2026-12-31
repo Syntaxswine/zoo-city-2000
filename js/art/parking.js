@@ -1,6 +1,9 @@
 // Public motor court. The street simulation owns every car, including
 // those at rest. Only the bitumen, gates and fixed fittings live here.
-import { solidSprite } from "./buildings.js";
+import { renderRecipe, solidSprite } from "./buildings.js";
+import { defineSprite } from "./format.js";
+import { buildingView } from "./building-view.js";
+import { RECIPES } from "./solid.js";
 import { hash } from "./terrain.js";
 import { yard, brass, copper, dark, frac, gold, iron, nickel,
   patina, pewter, steel, stone } from "./utility-detail.js";
@@ -133,12 +136,12 @@ function office({put,drum}){
 
 // A porcelain roundel on a turned cast-iron post. The letter reads
 // upright from all four approaches, like a petrol station globe.
-function roundel({put,drum},x,y,z,s){
+function roundel({put,drum},x,y,z,s,post=s){
   const base=z-8.31*s-floorZ;
-  drum(x,y,1.96*s,floorZ,.23*base,nickel);
-  drum(x,y,1.35*s,floorZ+.23*base,.48*base,patina,1,.67);
-  drum(x,y,.76*s,floorZ+.71*base,.4*base,dark);
-  drum(x,y,.98*s,floorZ+.67*base,.49*s,gold);
+  drum(x,y,1.96*post,floorZ,.23*base,nickel);
+  drum(x,y,1.35*post,floorZ+.23*base,.48*base,patina,1,.67);
+  drum(x,y,.76*post,floorZ+.71*base,.4*base,dark);
+  drum(x,y,.98*post,floorZ+.67*base,.49*post,gold);
   const trace=(h,Y)=>{
     const u=(h-x+y)*2/s,v=(Y-x-y+z)/s,r=hypot(u,v);
     if(r>8.48)return;
@@ -208,14 +211,107 @@ function home({put,drum}){
   }
 }
 
+// Five head-in, metered spaces, all entered directly from the long edge
+// at b=16. The strip rotates as one rectangular plan about [24,8].
+const stripPitch=.58*16, stripFirst=.34*16;
+function stripSurface(x,y){
+  const u=frac((x-stripFirst)/stripPitch+.5),d=abs(u-.5)*stripPitch;
+  const edge=min(x,48-x), grit=hash(floor(x*4),floor(y*4),152);
+  const wear=.59*grit+.41*hash(floor(x*1.76),floor(y*1.76),82);
+  if(y<1.21)return x%2.72<.14?"Q":wear>.41?"R":"S";
+  // Ribbed iron grates at the foot of the third and fourth dividers.
+  if(y>14.91){
+    if(y>15.87)return "1";
+    if(abs(abs(x-24)-stripPitch*.5)<1.38)
+      return y<15.09 || y>15.72?";":frac(x*2.13)<.54?"1":"&";
+    return frac(x/2.17)<.061?"1":wear>.69?"^":"2";
+  }
+  if(edge<.47)return wear>.59?"R":"&";
+  // Narrow cream enamel lines with yellow end caps and turning wear.
+  if(y<14.36 && (d>stripPitch*.5-.32 || y>13.72 && d>3.26 || y<1.87)){
+    if(wear<.077)return "3";
+    return y>13.72?"]":wear<.23?"S":"v";
+  }
+  if(edge<1.43)return "2";
+  const bay=floor((x-stripFirst)/stripPitch+.5);
+  const patch=hash(bay,2,38);
+  const oil=(u-.47)*stripPitch+sin(bay*7.2)*.66;
+  if(oil*oil+(y-5.87)**2<patch*1.87+grit*.64-.45)return grit>.74?"2":"<";
+  if(abs(d-1.69)<.57 && wear>.38)return wear>.83?"%":"2";
+  const crack=abs(x-27.41+.27*y+.43*sin(y*1.62));
+  if(crack<.14&&y<8.46)return "1";
+  if(grit<.02)return "1";
+  if(grit>.973)return "4";
+  return wear<.18 || y<2.71?">":"3";
+}
+
+// Die-cast coin meter with an arched dial, a brass winding handle
+// and a little glass pane over the red expiry flag.
+function meter({put,drum},x){
+  const y=1.7;
+  drum(x,y,.74,floorZ,.58,nickel);
+  drum(x,y,.33,.98,4.37,dark);
+  drum(x,y,.48,4.89,.46,gold);
+  const dial=(u,k)=>{
+    if(k>2.42)return min(u,1.94-u)<.38?"j":"k";
+    if(k>2.03)return "[";
+    const d=hypot(u-.97,k-1.66);
+    if(k>1.69 || d>.88)return "j";
+    if(d>.69)return "V";
+    if(abs(u-.57-k*.24)<.096)return "_";
+    return u>1.32?"~":u<.54?"=":"-";
+  };
+  const rim=(u,k)=>k<.26?"V":k<1.93?"k":k<2.3?"[":"j";
+  put(x-.97,y-.52,1.94,1.04,5.35,3.37,{...copper,side:dial,back:dial,end:rim});
+  drum(x,y,.93,8.72,.84,patina,1,1,true);
+  put(x-.45,y+.52,.91,.24,5.77,.39,brass);
+}
+
+function strip(ctx){
+  const {put,drum}=ctx;
+  // A bit for each camera angle in which the fitting stands between
+  // the viewer and its neighbouring car, in local quarter-turn order.
+  function inFront(mask,draw){
+    const first=ctx.boxes.length;
+    draw();
+    for(let j=first;j<ctx.boxes.length;j++)ctx.boxes[j].frontMask=mask;
+  }
+  inFront(0b0110,()=>put(.27,.11,47.46,.72,floorZ,.64,{...steel,top:x=>x%3.1<.16?"Q":"&"}));
+  for(let i=0;i<5;i++){
+    const x=stripFirst+stripPitch*i;
+    const cap=(u,v)=>{
+      const f=min(u,5.04-u);
+      if(hypot(f-.51,v-.53)<.17)return "_";
+      if(f<.83)return f<.21?"[":"]";
+      return v>.86?"&":"(";
+    };
+    put(x-2.52,1.83,5.04,1.06,floorZ,.83,{...pewter,top:cap});
+    inFront(0b0110,()=>meter(ctx,x-3.77));
+  }
+  // The pole stands outside the first bay. Its enamel face is above the
+  // adjacent saloon roofs even in a fully occupied row on the far side.
+  inFront(0b1100,()=>{
+    roundel(ctx,1.5,8.5,24.5,.64,.47);
+    for(const z of [5.34,6.14,15.52,16.32])drum(1.5,8.5,.63,z,.43,gold);
+  });
+  for(const y of [2.18,12.89])inFront(y<8?0b0010:0b0001,()=>{
+    drum(46.61,y,.96,floorZ,.73,nickel);
+    drum(46.61,y,.67,1.13,2.07,patina);
+    drum(46.61,y,.78,3.2,.53,gold);
+    drum(46.61,y,.63,3.73,1.06,()=>"-");
+    drum(46.61,y,.74,4.79,.44,dark,1,.61);
+  });
+}
+
 const cache=new Map();
 export function parkingSprite(kind){
   if(cache.has(kind))return cache.get(kind);
-  const privateDrive=kind==="parkingSpot",side=privateDrive?1:3;
-  const ctx=yard(side*16);
-  ctx.boxes[0].c1=floorZ;
-  ctx.boxes[0].faces={...iron,top:privateDrive?driveway:pavement};
+  const privateDrive=kind==="parkingSpot",row=kind==="parkingStrip";
+  const width=privateDrive?1:3,depth=row?1:width,ctx=yard(width*16);
+  Object.assign(ctx.boxes[0],{b1:depth*16,c1:floorZ,
+    faces:{...iron,top:privateDrive?driveway:row?stripSurface:pavement}});
   if(privateDrive)home(ctx);
+  else if(row)strip(ctx);
   else{
     stops(ctx);
     perimeter(ctx);
@@ -223,8 +319,28 @@ export function parkingSprite(kind){
     roundel(ctx,38.36,45.62,12.1,.96);
     entrance(ctx);
   }
-  const name=`civic-${kind}-${side}x${side}`;
-  const site=solidSprite(name,ctx.boxes,{hub:side*8,footprint:[side,side],tags:["civic","parking"]});
+  const name=`civic-${kind}-${width}x${depth}`;
+  const hub=row?[width*8,depth*8]:width*8;
+  const site=solidSprite(name,ctx.boxes,{hub,footprint:[width,depth],tags:["civic","parking"]});
   cache.set(kind,site);
   return site;
+}
+
+// Redraw only the near fittings over the street layer. The blank
+// extents reserve the full site's crop at every scale and orientation.
+const fronts=[];
+export function parkingFront(sprite,turns=0){
+  if(!sprite || sprite!==cache.get("parkingStrip"))return null;
+  const t=turns&3;
+  if(fronts[t])return fronts[t];
+  const plan=RECIPES.get(sprite);
+  const parts=plan.boxes.filter(p=>p.frontMask & (1<<t));
+  if(!parts.length)return null;
+  const extent=plan.boxes.map(p=>({...p,faces:{}}));
+  const name=sprite.name+"-front-"+t,footprint=sprite.footprint;
+  const source={name,boxes:parts,extent,hub:plan.hub,footprint,stamps:[]};
+  const {rows,anchor}=renderRecipe(source);
+  const face=defineSprite({name,rows,anchor,footprint,tags:["civic","parking-front"]});
+  RECIPES.set(face,source);
+  return fronts[t]=buildingView(face,t);
 }

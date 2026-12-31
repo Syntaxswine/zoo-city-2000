@@ -72,6 +72,8 @@ export const TOOLS = Object.freeze([
     `1×1 · An affluent home needs a space within ${KNOBS.PARKING_HOME} road steps to send out a car. Place beside a paved road.`),
   row(48, "parking", "~", "Parking lot", { kind:"parking" }, { kind:"civic", args:["parking", CIVIC_SIDE.parking] },
     `3×3 · ${KNOBS.PARKING_SPACES} spaces · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. High-density homes get priority. Visitors walk up to ${KNOBS.PARKING_WALK} road steps.`),
+  row(49, "parkingStrip", "F2", "Public parking", { kind:"parkingStrip" }, { kind:"civic", args:["parkingStrip", CIVIC_SIDE.parkingStrip] },
+    `1×3 · ${KNOBS.PARKING_STRIP_SPACES} visitor spaces · §${KNOBS.UPKEEP_PARKING_STRIP}/year. Build along three paved road tiles. Only existing cars park here.`),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".
@@ -79,7 +81,7 @@ export const TOOLS = Object.freeze([
 export const TOOL_BY_ID = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.id, tool])));
 export const TOOL_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.key.toUpperCase(), tool])));
 export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
-  ["market", "largeMarket", "parkingSpot", "parking", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
+  ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
  * Tools that get a GHOST under the cursor — the ground diamond
  * (`art.overlay("ghost")`), green where the tile will take the thing and red

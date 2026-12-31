@@ -113,14 +113,15 @@ arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
 
-## Residential parking
+## Residential and public parking
 
-Find both tools in **Build → Land & zoning**. In the campaign they open in Chapter 3. A private car needs an occupied affluent home and a reserved space within three connected road steps of its doorstep. Allow one car per address. In an older save, add parking to get private cars back on the street. Trucks and city services keep their own vehicles.
+Find all three tools in **Build → Land & zoning**. In the campaign they open in Chapter 3. A private car needs an occupied affluent home and a reserved space within three connected road steps of its doorstep. Allow one car per address. In an older save, add parking to get private cars back on the street. Trucks and city services keep their own vehicles.
 
 - **Parking spot** (`|`) costs §20 on clear ground. It fits a single tile beside a paved road, has no upkeep and serves one home. The nearest eligible homes take these spaces first.
 - **Parking lot** (`~`) costs §150 on clear ground plus §24 a year. Place the middle of one edge of the 3×3 lot against a paved road. Its eight spaces go to **high-density homes first**, even if another house is closer. Other eligible homes get the next choice. Residents keep their spaces while out.
+- **Public parking** (`F2`) costs §75 on clear ground plus §12 a year. Place a 1×3 strip along three consecutive paved road tiles. It turns to follow the street. Its five metered spaces are for existing visitors only. Homes cannot reserve them or use them to send out cars.
 
-Visitors can park in a spare bay within six road steps of their destination or stop at the kerb. Pin a lot to check reservations, visitors and free spaces. Inspect an affluent home to find its assigned parking.
+Visitors can park in a spare shared or public bay within six road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars have parked, how many are on their way and how many spaces are still free. Inspect an affluent home to find its assigned parking.
 
 ## Water & power
 

@@ -1,6 +1,7 @@
 // A gate remains a single road address for routing and traffic signals.
 // Inside it the motorist follows a private drive, measured in tile lengths.
 // Keep the heading of the chassis while backing out of a space.
+import { bookVisitor } from "./sim/parking.js";
 import { viewVector } from "./iso/rotation.js";
 
 const Q=Math.PI/2;
@@ -14,6 +15,13 @@ function local(space,w,x,y,angle) {
 // Matches the painted wheel stops in art/parking.js. Number opposite
 // bays together so both rows fill from the far end of the aisle.
 export function parkedPose(space,w) {
+  if (space.strip) {
+    // Five nose-in bays share a three-tile kerb. Rotate around the
+    // middle cell of the actual strip, including on a west/east road.
+    const {anchor,width,height,facing,bay}=space;
+    const [dx,dy]=viewVector((bay-2)*.58,0,facing);
+    return {tx:anchor%w+(width-1)/2+dx,ty:Math.floor(anchor/w)+(height-1)/2+dy,angle:Q*(facing-1)};
+  }
   if (space.side===1) return local(space,w,.5,.5,-Q);
   const right=space.bay&1;
   return local(space,w,right ? 2.40 : .60,.41+.59*(space.bay>>1),right ? 0 : Math.PI);
@@ -42,7 +50,12 @@ export function parkingFlow(space,w,entry,exit) {
     }
   }
   const stall=parkedPose(space,w);
-  if (side===1) {
+  if (space.strip) {
+    // Some bays are half a car length past the gate centre. Complete
+    // the lateral part of the turn on the street, clear of the next bay.
+    const along=(stall.tx-entry.tx)*Math.cos(entry.angle)+(stall.ty-entry.ty)*Math.sin(entry.angle);
+    bend(stall,Math.max(.07,along*.62),.68);
+  } else if (side===1) {
     bend(stall,.42,.46);
   } else {
     bend(at(1.5,2.82,-Q),.38,.34);
@@ -51,7 +64,24 @@ export function parkingFlow(space,w,entry,exit) {
     bend(stall,.35,.43);
   }
   const rest=samples.at(-1).s;
-  if (side===1) {
+  if (space.strip) {
+    const dx=Math.cos(exit.angle),dy=Math.sin(exit.angle);
+    const dot=dx*Math.cos(stall.angle)+dy*Math.sin(stall.angle);
+    if (dot<-.75) {
+      // A boulevard crossover or a side street lies directly behind
+      // us. Back out at right angles, then turn into that street.
+      const sign=(exit.tx-stall.tx)*dy<(exit.ty-stall.ty)*dx ? 1 : -1;
+      const a=sign*dy,b=-sign*dx;
+      bend({tx:exit.tx-.5*dx-.34*a,ty:exit.ty-.5*dy-.34*b,angle:Math.atan2(b,a)},.72,.21,true);
+      bend(exit,.22,.25);
+    } else {
+      // Back towards the far side of our lane before driving forward.
+      const span=(exit.tx-stall.tx)*dx+(exit.ty-stall.ty)*dy;
+      const pull=Math.min(1.13,span+.32);
+      bend({tx:exit.tx-pull*dx,ty:exit.ty-pull*dy,angle:exit.angle},.68,.19,true);
+      bend(exit,pull/3,pull/3);
+    }
+  } else if (side===1) {
     // Reverse onto the correct side of the street, then drive off.
     const dx=Math.cos(exit.angle),dy=Math.sin(exit.angle);
     bend({tx:exit.tx-.53*dx,ty:exit.ty-.53*dy,angle:exit.angle},.48,.31,true);
@@ -80,7 +110,7 @@ export function visitorLoads(cars) {
   const counts=new Map();
   for (const c of cars) {
     const visit=c.run?.parking;
-    if (holdsVisitorBay(c)) counts.set(visit.anchor,(counts.get(visit.anchor)||0)+1);
+    if (holdsVisitorBay(c)) bookVisitor(counts,visit);
   }
   return counts;
 }
@@ -88,6 +118,9 @@ export function visitorLoads(cars) {
 export function reserveVisitor(run,cars,spaces,reserved) {
   const visit=run.parking;
   if (!visit) return true;
+  visit.index=run.route.findIndex(leg=>leg.visit);
+  // A strip bay fixes the street tile, so routing already selected it.
+  if (visit.strip) return true;
   const busy=new Set();
   for (const c of cars) {
     const other=c.run?.parking;
@@ -97,7 +130,6 @@ export function reserveVisitor(run,cars,spaces,reserved) {
     if (busy.has(bay)) continue;
     visit.side=3;
     visit.bay=bay;
-    visit.index=run.route.findIndex(leg=>leg.visit);
     return true;
   }
   return false;

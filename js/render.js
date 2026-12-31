@@ -65,7 +65,8 @@ import { walkSignal, pedestrianPath } from "./art/crossings.js";
 import { accidentScenes } from "./street-crossings.js";
 import { appendGoods, parkedAt } from "./goods-traffic.js";
 import { createStreetLife } from "./street-life.js";
-import { parkingGate } from "./sim/parking.js";
+import { parkingGate, parkingStrip } from "./sim/parking.js";
+import { parkingFront } from "./art/parking.js";
 import { canPaint, paintArchitecture } from "./art/paint.js";
 import { drawMist } from "./art/atmosphere.js";
 import { weatherRoad } from "./art/asphalt.js";
@@ -531,7 +532,7 @@ export function createRenderer(canvas, initialWorld, art) {
 
   const road = (tx, ty, roads) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && roads[ty * world.w + tx] !== ROAD.NONE;
   const waterAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.terrain[ty * world.w + tx] === TERRAIN.WATER;
-  const gateMasks=new Map(), motorLots=new Map();
+  const gateMasks=new Map(), motorLots=new Map(), stripKerbs=new Map();
   const roadMask = (tx, ty, roads=world.road) => (road(tx, ty - 1,roads) ? 1 : 0) | (road(tx + 1, ty,roads) ? 2 : 0) | (road(tx, ty + 1,roads) ? 4 : 0) | (road(tx - 1, ty,roads) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
   function pathSprite(i,turns,drag=null) {
     const x=i%world.w;
@@ -563,7 +564,8 @@ export function createRenderer(canvas, initialWorld, art) {
     if (world.big[i]) { const a = anchorOf(world, i); return { tx: a % world.w, ty: (a / world.w) | 0, side: sideOf(world, a) }; }
     if (world.civic[i]) {
       const a = civicAnchorOf(world, i), side = civicSideOf(world, i);
-      if (a >= 0 && side > 1) return { tx: a % world.w, ty: (a / world.w) | 0, side, height:civicHeight(world,a,side) };
+      if (a >= 0 && (side > 1 || world.civic[a]===CIVIC.PARKING_STRIP))
+        return { tx: a % world.w, ty: (a / world.w) | 0, side, height:civicHeight(world,a,side) };
     }
     return null;
   }
@@ -601,6 +603,14 @@ export function createRenderer(canvas, initialWorld, art) {
     // traffic to the private loading lane, or adding roads to the save.
     gateMasks.clear();
     motorLots.clear();
+    stripKerbs.clear();
+    // Public stalls open along an existing kerb. Keep that road straight
+    // and the approach free of lamp posts, even on a boulevard.
+    for (let a=world.civic.indexOf(CIVIC.PARKING_STRIP);a>=0;a=world.civic.indexOf(CIVIC.PARKING_STRIP,a+1)) {
+      const width=world.civicSize[a], strip=parkingStrip(world,a,width);
+      motorLots.set(a,strip?.facing ?? (width===1 ? 1 : 0));
+      if (strip) for (const i of strip.gates) stripKerbs.set(i,(stripKerbs.get(i)||0) | (1<<strip.facing));
+    }
     for (const [code,side] of [[CIVIC.PARKING,3],[CIVIC.PARKING_SPOT,1]]) {
       for (let a=world.civic.indexOf(code);a>=0;a=world.civic.indexOf(code,a+1)) {
         const door=parkingGate(world,a,side);
@@ -1279,7 +1289,9 @@ export function createRenderer(canvas, initialWorld, art) {
         if (streetVisible && (world.road[i] === ROAD.ROAD || pavement[i]) && !world.wall[i] && !world.rail[i] && !world.elevated[i] && !world.flooded[i] && !world.cam[i]) {
           const post = streetFitting(tx,ty,roadMask(tx,ty,plan?.roads),art.hires ? S : 1,duskAmount > .35,
             pavement[i],pavement[i] && branchPair(world,pavement,i));
-          if (post) {
+          const blocked=stripKerbs.get(i);
+          const side=post && blocked && ((post.ty<ty ? 1 : post.ty>ty ? 4 : 0) | (post.tx>tx ? 2 : post.tx<tx ? 8 : 0));
+          if (post && !(blocked & side)) {
             const taper=tapers.get(i);
             if (taper) {
               const [dx,dy]=followKerb(taper,post.tx-tx,post.ty-ty);
@@ -1336,6 +1348,7 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.CEMETERY) standing = art.civic("cemetery", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
+        else if (world.civic[i]===CIVIC.PARKING_STRIP) standing=art.civic("parkingStrip",3);
         else if (world.civic[i]===CIVIC.PARKING || world.civic[i]===CIVIC.PARKING_SPOT)
           standing=art.civic(KIND_OF_CIVIC[world.civic[i]],civicSideOf(world,i),world.variant[i]);
         else if (world.civic[i] === CIVIC.DELIVERY) standing = parking?.get(i) || art.civic("delivery",3,world.variant[i]);
@@ -1356,8 +1369,13 @@ export function createRenderer(canvas, initialWorld, art) {
             items.push({sprite:buildingView(garden,turns), tx, ty, kind:"building"},
               {sprite:buildingView(fan,turns), tx, ty, kind:"building", alpha:1});
           } else {
-            const sprite = world.wall[i] ? standing : buildingView(standing,turns+(motorLots.get(i)||0));
+            const facing=turns+(motorLots.get(i)||0);
+            const sprite = world.wall[i] ? standing : buildingView(standing,facing);
             items.push({ sprite, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
+            if (world.civic[i]===CIVIC.PARKING_STRIP && streetVisible && !veil) {
+              const front=parkingFront(standing,facing);
+              if (front) items.push({sprite:front,tx,ty,kind:"building",z:Z_BUILDING+2,alpha:1});
+            }
           }
         }
         if (streetVisible && standing && world.zone[i] === ZONE.I && world.tier[i] > 0) {
@@ -1444,7 +1462,10 @@ export function createRenderer(canvas, initialWorld, art) {
         const tint = gh.ok ? null : RED_TINT;
         for (let dy = 0; dy < gh.h; dy++) for (let dx = 0; dx < gh.w; dx++) items.push({ sprite: g, tx: gh.tx + dx, ty: gh.ty + dy, kind: "ground", z: 3, tint });
         const facing = gh.yard?.facing ?? gh.facing ?? 0;
-        if (gh.ok && gh.sprite?.tags.includes("parking")) {
+        if (gh.ok && gh.strip) {
+          for (const i of gh.strip.gates)
+            items.push({sprite:art.overlay("cursor"),tx:i%world.w,ty:Math.floor(i/world.w),kind:"ground",z:3,tint:GATE_OPEN});
+        } else if (gh.ok && gh.sprite?.tags.includes("parking")) {
           const door=parkingGate(world,gh.tx+gh.ty*world.w,gh.w);
           if (door) {
             const i=door.gate, tx=i%world.w,ty=Math.floor(i/world.w);

@@ -122,7 +122,7 @@ export function utilityGuide() {
   const guide = node("details","guide");
   guide.append(node("summary","","Water & power"),
     node("p","","Meters show supply out of demand in tiles. Select one to map service. Build on open land anywhere. The closest buildings get service first, with no roads, pipes or wires required."),
-    node("p","","Each developed residential, commercial, industrial or civic tile needs both services, including every tile of farms, markets, rail yards and The Great Work. Empty zones, streets, ordinary tracks, parking spots and lots, parks and utilities need neither."),
+    node("p","","Each developed residential, commercial, industrial or civic tile needs both services, including every tile of farms, markets, rail yards and The Great Work. Empty zones, streets, ordinary tracks, parks, utilities and all three parking types need neither."),
     node("p","",`Emergency provision costs §${KNOBS.OUTAGE_COST.water} per tile without water and §${KNOBS.OUTAGE_COST.power} per tile without power each year. Electric lighting goes dark without power. City services keep working.`));
   for (const kind of UTILITY_TOOLS) {
     const spec = KNOBS.UTILITIES[kind];

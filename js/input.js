@@ -20,7 +20,7 @@ import { costOf, roadL } from "./sim/ops.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { elevatedAxis } from "./sim/elevated.js";
 import { previewDepot } from "./sim/refuse.js";
-import { parkingGate } from "./sim/parking.js";
+import { parkingGate, parkingStrip } from "./sim/parking.js";
 import { previewBoulevards, previewCounts } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { RESPONSE_RANGE } from "./sim/response-routes.js";
@@ -186,6 +186,10 @@ export function createInput(canvas, app) {
       return `${name}: Removes The Great Work and its dedications · §${plan.cost.toLocaleString()}`;
     if (op.kind === "elevatedStation")
       return `${name}: 3×3 · §${plan.cost.toLocaleString()} · Road or footpath within ${KNOBS.ROAD_REACH} tiles`;
+    if (op.kind === "parkingStrip") {
+      const {width,height} = plan.strip;
+      return `${name}: ${width}×${height} · §${plan.cost.toLocaleString()} · ${KNOBS.PARKING_STRIP_SPACES} visitor bays · ${KNOBS.PARKING_WALK} road steps`;
+    }
     if (isParking(op.kind)) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       if (entry === undefined) entry = parkingGate(w,idx(w,op.tx,op.ty),side);
@@ -296,6 +300,7 @@ export function createInput(canvas, app) {
     if (op.kind === "road") state.cost.boulevards = previewBoulevards(world(), plan.tiles);
     // One frontage check for the price and ghost, even on a corner site.
     if (isParking(op.kind)) state.cost.entry = parkingGate(world(),idx(world(),op.tx,op.ty),CIVIC_SIDE[op.kind]);
+    if (op.kind === "parkingStrip") state.cost.strip = plan.strip || parkingStrip(world(),idx(world(),op.tx,op.ty));
     const label = costLabel(op, plan, state.cost.boulevards, state.cost.entry);
     app.ui.setCost(refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label, refused);
   }
@@ -307,7 +312,7 @@ export function createInput(canvas, app) {
       return { text: "The Great Work: Visit the site to check progress, funding and dedications.", refused: false };
     if (tool.op.kind === "inspect") return { text: `${tool.label}: ${tool.hint}`, refused: false };
     const tile = state.hover || state.lastHover;
-    if (!tile && (isParking(id) || id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
+    if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
       return { text: `${tool.label}: ${reason || `${price} · ${tool.hint}`}`, refused: !!reason };
@@ -565,7 +570,7 @@ export function createInput(canvas, app) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (app.ui.modalOpen()) { if (key === "Backspace") e.preventDefault(); return; }
-    if (key === " " || key === "Backspace" || key === "Home" || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
+    if (key === " " || key === "Backspace" || key === "Home" || key === "F2" || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
     if (e.shiftKey && (e.code === "Comma" || e.code === "Period")) {
       e.preventDefault();
       if (!e.repeat) app.rotate(e.code === "Comma" ? -1 : 1);
@@ -657,6 +662,12 @@ export function createInput(canvas, app) {
       if (state.tool === "elevatedStation") {
         const axis = elevatedAxis(w,idx(w,tx,ty)) || "ns";
         h.ghost = { tx:tx-1, ty:ty-1, w:3, h:3, ok, elevated:true, axis, sprite:app.art.elevatedStation(axis) };
+        return h;
+      }
+      if (state.tool === "parkingStrip") {
+        const strip = state.cost?.strip;
+        h.ghost = { tx, ty, w:strip?.width ?? 3, h:strip?.height ?? 1, facing:strip?.facing ?? 0,
+          strip, ok, sprite:app.art.civic("parkingStrip",3) };
         return h;
       }
       // The camera gets the ghost DIAMOND and the cost, and no translucent

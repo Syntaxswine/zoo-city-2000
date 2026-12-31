@@ -10,6 +10,7 @@ import { appendRiskWake } from "./art/risky-driving.js";
 import { isRiskTaker } from "./sim/risk.js";
 import { collectionRound, truckBody } from "./collection.js";
 import { KNOBS } from "./sim/rules.js";
+import { bookVisitor } from "./sim/parking.js";
 import { holdsVisitorBay, parkedPose, parkingFlow, reserveVisitor, visitorLoads } from "./parking-motion.js";
 import { motorTrips, motorGrid, RIGHT } from "./motor-trips.js";
 import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
@@ -292,10 +293,7 @@ export function createStreetLife(world, crossing = () => false) {
       const road = leg(run, 0, incoming), t = road.flow?.parkAt ?? .73, pose = position(road, t, w);
       if (cars.some(c => run.spot ? overlaps(pose,c.pose) :
           Math.hypot(pose.tx-c.pose.tx,pose.ty-c.pose.ty)<gap && !resting(c))) continue;
-      if (run.parking) {
-        const lot=run.parking.anchor;
-        loads.set(lot,(loads.get(lot)||0)+1);
-      }
+      if (run.parking && !bookVisitor(loads,run.parking)) continue;
       const id = serial++;
       departed.set(source.i, id);
       if (run.drive) delivered.add(source.i);
@@ -352,6 +350,7 @@ export function createStreetLife(world, crossing = () => false) {
     // Only the assigned lorry can use the one-way legs through the dock.
     const edge = (run, i, j) => run?.privateWay?.get(i) === j || exits.get(i)?.includes(direction(i, j));
     const legal = (r, run) => edge(run, r.i-step[r.incoming], r.i) && edge(run, r.i, r.i+step[r.outgoing]);
+    let loads;
     cars = cars.filter(car => {
       const { road: r, round, depot } = car;
       car.path = car.pending = car.blocked = null;
@@ -364,6 +363,11 @@ export function createStreetLife(world, crossing = () => false) {
         const site = depots?.get(depot);
         if (!site?.connected || site.gate !== round.gate || site.tip !== round.tip) return false;
       } else if (!requests.current(car.run)) return false;
+      // Building while paused can open visitor bays after a driver has
+      // planned a kerb stop. Reconsider that stop only before departure.
+      else if (!car.trip && resting(car) && !car.run.parking &&
+          requests.visitorAvailable(car.run,loads ??= visitorLoads(cars)) &&
+          requests.upgrade(car.run,loads)) return false;
       return (round || car.run).route.every(({ i }, k, path) => edge(car.run, i, path[(k+1)%path.length].i));
     });
     fleet = depots ? [...depots.values()].filter(d => d.connected && exits.has(d.gate)).length : 0;
@@ -422,6 +426,8 @@ export function createStreetLife(world, crossing = () => false) {
     return next.home ? run.spot : next.visit ? run.parking : null;
   }
 
+  // Only the square lot has a shared driveway. Public strip bays open
+  // straight onto the road, with ordinary swept turn clearance.
   function aisleBusy(car,lot) {
     return cars.some(b=>b!==car && ((b.road.parking?.anchor===lot && !resting(b)) ||
       (toEdge(b)<APPROACH && nextSpace(b)?.anchor===lot)));
@@ -670,8 +676,10 @@ export function createStreetLife(world, crossing = () => false) {
     }
     // Two turning circles cannot share the same kerb. Hold the second
     // arrival before its turn so the first one can clear the street.
+    // Off-street parking already checks the swept path. Locking the kerb
+    // for an entire parked visit could trap a queue behind a full strip.
     if (advanced && car.run?.spot && !car.run.parking && car.run.route[index].visit) {
-      const ahead=cars.find(b=>b!==car && b.road.i===r.i && b.run?.route[b.index].visit);
+      const ahead=cars.find(b=>b!==car && b.road.i===r.i && !b.road.parking && b.run?.route[b.index].visit);
       if (ahead) { car.blocked=ahead; return false; }
     }
     // A short bend or taper may skip the approach line.
@@ -806,9 +814,9 @@ export function createStreetLife(world, crossing = () => false) {
     // turning in and out. Give each car the lot's depth key so it stays
     // visible over the paving in all four views.
     function onLot(item,space) {
-      const {anchor,side}=space;
-      item.keyAt=viewTile(world,anchor%w,Math.floor(anchor/w),turns,side);
-      item.footprint=[side,side];
+      const {anchor,width=space.side,height=space.side}=space;
+      item.keyAt=viewTile(world,anchor%w,Math.floor(anchor/w),turns,width,height);
+      item.footprint=turns&1 ? [height,width] : [width,height];
       item.z=Z_BUILDING+1+(item.tx+item.ty-item.keyAt[0]-item.keyAt[1])*.08;
     }
     if (!trucksOnly && households.size) {
@@ -860,9 +868,9 @@ export function createStreetLife(world, crossing = () => false) {
       const item = { tx, ty, sprite, kind: "walker", ambientScale: scale, liftY, tint: carPaint(car.paint, night) };
       const space=car.road.parking;
       if (space) {
-        const {anchor,side}=space;
-        if (x>=anchor%w-.65 && x<=anchor%w+side-.35 &&
-            y>=Math.floor(anchor/w)-.65 && y<=Math.floor(anchor/w)+side-.35) {
+        const {anchor,width=space.side,height=space.side}=space;
+        if (x>=anchor%w-.65 && x<=anchor%w+width-.35 &&
+            y>=Math.floor(anchor/w)-.65 && y<=Math.floor(anchor/w)+height-.35) {
           onLot(item,space);
           item.liftY=.4;
         }

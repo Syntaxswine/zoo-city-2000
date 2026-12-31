@@ -135,6 +135,14 @@ const icons = Object.freeze({
     flat(ivory, "M8.5 6h4.7c5.1 0 5.1 7 0 7H11v3H8.5Zm2.5 2.2v2.6h2.1c1.9 0 1.9-2.6 0-2.6Z"),
     flat(gold, "M5 10h2v1H5zm12.5 0H19v1h-1.5Z"),
   ],
+  parkingStrip: [
+    shape(slate, "M4 14h16l3 8H1Z"),
+    line("M7 17l-1 4m4-4-.3 4m4.3-4 .3 4m2.7-4 1 4", ivory),
+    shape(gold, "M3 4h4V2h10v2h4v10H3Z"),
+    flat("#205963", "M4 5h4V3h8v2h4v8H4Z"),
+    flat(ivory, "M9 4.5h3.9a2.8 2.8 0 0 1 0 5.6H11v2H9Zm2 1.8v2h1.7a1 1 0 0 0 0-2Z"),
+    flat(gold, "M4.8 9l2.8-2.5v5ZM19.2 9l-2.8-2.5v5Z"),
+  ],
   wall: [
     shape("#d68a5e", "M2 6h20v14H2Z"),
     flat(brick, "M3 11h5v4H3zm11-4h7v3h-7zm0 9h7v3h-7Z"),

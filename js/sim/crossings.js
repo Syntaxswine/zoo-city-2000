@@ -17,6 +17,7 @@ import { goodsRouteOpen } from "./goods.js";
 import { post } from "./budget.js";
 import { boulevardMap, section } from "../boulevards.js";
 import { motorGrid, motorTrips } from "../motor-trips.js";
+import { bookVisitor } from "./parking.js";
 import { atGrade, marked, driverRisk, impatient, gateAt, operatingTrack, trainArrivals, streetTime, walkLight, MONTH, chance } from "./signals.js";
 
 export const CLEARANCE_COST=25, CLEARANCE_TIME=1.45;
@@ -77,10 +78,7 @@ function motorPasses(w,points,watch,pursuit) {
     const trip=plan(source,busy,false,visitorBays);
     if (!trip || occupied.has(trip.driverId)) continue;
     busy.add(trip.stop);
-    if (trip.parking) {
-      const lot=trip.parking.anchor;
-      visitorBays.set(lot,(visitorBays.get(lot)||0)+1);
-    }
+    if (trip.parking) bookVisitor(visitorBays,trip.parking);
     const {route,origin,freight}=trip;
     const speed=(freight?1.24:1.50)+.36*chance(origin,w.seedNum,53);
     const begin=chance(origin,w.seedNum,827)*route.length+streetTime(w)*speed;

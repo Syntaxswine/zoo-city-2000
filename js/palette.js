@@ -12,7 +12,7 @@ import { UTILITY_TOOLS, impactText } from "./utility-panel.js";
 // Keep the name, key, operation and shortcut order in tools.js. Here we only
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
-  ["land", "Land & zoning", "Zones, streets & parking", ["R", "C", "I", "road", "footpath", "parkingSpot", "parking", "farm", "market", "largeMarket"]],
+  ["land", "Land & zoning", "Zones, streets & parking", ["R", "C", "I", "road", "footpath", "parkingSpot", "parking", "parkingStrip", "farm", "market", "largeMarket"]],
   ["utilities", "Water & power", "Wells, pumps & generation", UTILITY_TOOLS],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
@@ -46,6 +46,7 @@ const PURPOSE = {
   footpath: "Links homes, shops, parks and platforms. Vehicles stay on roads. No upkeep.",
   parkingSpot: "Residents only. One reserved space for a household car. No upkeep.",
   parking: `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density homes get first choice. Visitors use spare spaces or stop at the kerb.`,
+  parkingStrip: `Visitors only, within ${KNOBS.PARKING_WALK} road steps of their destination. Homes need a parking spot or a space in a parking lot.`,
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
   rail: "Cross water for a bridge or meet roads of any width at right angles for a level crossing. Elevated rail avoids road collisions.",
   elevatedRail: "Holds trains above traffic without stopping vehicles below. Shift keeps the track straight.",

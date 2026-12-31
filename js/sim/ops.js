@@ -11,7 +11,7 @@ import { governancePlan } from './governance.js';
 import { campAt } from "./camps.js";
 import { buildingSnapshot, syncBuildingAge } from "./building-age.js";
 import { lockedReason, floodplain, computeInfrastructure } from "./progression.js";
-import { parkingGate } from "./parking.js";
+import { parkingGate, parkingStrip } from "./parking.js";
 import { KNOBS } from "./rules.js";
 import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked, rampMask } from "./elevated.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
@@ -185,16 +185,20 @@ export function costOf(world, op) {
   const locked = lockedReason(world, op);
   if (locked) return { cost: 0, tiles: [], reason: locked };
   const utility = KNOBS.UTILITIES[op.kind];
-  const parking = op.kind==="parking" || op.kind==="parkingSpot";
+  const parking = op.kind==="parking" || op.kind==="parkingSpot" || op.kind==="parkingStrip";
   if ((utility || parking) && (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)))
     return { cost: 0, tiles: [], reason: "Select clear land for the whole site." };
+  const strip=op.kind==="parkingStrip" && inBounds(world,op.tx,op.ty)
+    ? parkingStrip(world,idx(world,op.tx,op.ty)) : null;
+  if (op.kind==="parkingStrip" && !strip)
+    return {cost:0,tiles:[],reason:"Place the long edge against three clear, paved road tiles."};
   const yard=isRailYard(CIVIC_OF_KIND[op.kind]) ? yardLayout(world,idx(world,op.tx,op.ty)) : null;
   const tiles = [];
   // Every footprint a tile op writes — the four knowledge-and-culture kinds included: until session 18 the list stopped at
   // the centre, so a Library could be dropped on an occupied tent (found while building the wealth arc; fixed as seen).
   if (utility || parking || [ "zone", "road", "footpath", "rail", "elevatedRail", "station", "railYard", "freightYard", "passengerStation", "wall", "bulldoze", "tree", "park", "largePark", "zoo", "fire", "police", "centre", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "doctor", "hospital", "governor", "market", "largeMarket", "greatWork"].includes(op.kind)) {
-    const side = yard?.width || CIVIC_SIDE[op.kind] || 1;
-    const requested = op.tiles || (op.x0 != null ? rect(world, op) : Array.from({ length: side * (yard?.height || side) }, (_, k) => idx(world, op.tx + k % side, op.ty + Math.floor(k / side))));
+    const side = strip?.width || yard?.width || CIVIC_SIDE[op.kind] || 1;
+    const requested = op.tiles || (op.x0 != null ? rect(world, op) : Array.from({ length: side * (strip?.height || yard?.height || side) }, (_, k) => idx(world, op.tx + k % side, op.ty + Math.floor(k / side))));
     if (requested.some(i => campAt(world, i))) return { cost: 0, tiles, reason: "someone is camping here — provide housing before building" };
   }
   let cost = 0;
@@ -300,7 +304,7 @@ export function costOf(world, op) {
       break;
     }
     case "well": case "pump": case "coal": case "oil": case "wind": case "nuclear": case "solar":
-    case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
+    case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
       if (op.kind === "greatWork") {
         if (world.greatWork) return {cost:0,tiles:[],reason:"The city already has a Great Work. Inspect it to fund the next section."};
         if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)) return {cost:0,tiles:[],reason:"Select a 13×13 site beside a road."};
@@ -308,8 +312,8 @@ export function costOf(world, op) {
       if (op.kind === "governor" && world.civic.includes(CIVIC.GOVERNOR)) return { cost: 0, tiles: [], reason: "Only one Governor’s Mansion is allowed per city" };
       if (op.kind === "sanitation" && world.civic.includes(CIVIC.SANITATION)) return { cost: 0, tiles: [], reason: "One dump serves the whole city. Add garbage depots for more pickups." };
       if (op.kind === "cemetery" && world.civic.includes(CIVIC.CEMETERY)) return { cost: 0, tiles: [], reason: "Only one cemetery is allowed per city" };
-      const side = yard?.width || CIVIC_SIDE[op.kind];
-      for (let dy = 0; dy < (yard?.height || side); dy++) for (let dx = 0; dx < side; dx++) {
+      const side = strip?.width || yard?.width || CIVIC_SIDE[op.kind];
+      for (let dy = 0; dy < (strip?.height || yard?.height || side); dy++) for (let dx = 0; dx < side; dx++) {
         const tx = op.tx + dx, ty = op.ty + dy;
         if (!inBounds(world, tx, ty)) return { cost: 0, tiles: [], reason: "the whole footprint must fit on the map" };
         const i = idx(world, tx, ty);
@@ -319,6 +323,7 @@ export function costOf(world, op) {
           return {cost:0,tiles:[],reason:yard ? "Clear a 7×9 site or align its middle with straight track." : "the whole footprint needs clear ground"};
         add(i, (dx || dy ? 0 : C[op.kind]) + (world.terrain[i] === TERRAIN.TREE ? C.bulldozeTree : 0), dx || dy ? "civicPart" : op.kind);
       }
+      if (strip) return {cost,tiles,replaced,evicts,strip};
       if (parking && !parkingGate(world,idx(world,op.tx,op.ty),side))
         return {cost:0,tiles:[],reason:side===1 ? "Place the spot beside a paved road clear of rails, walls and floodwater." : "The middle of one side needs a paved road clear of rails, walls and floodwater."};
       if (op.kind === "farm") {
@@ -647,7 +652,7 @@ function applyOperation(world, op, { log = true } = {}) {
         setTerrain(world, i, TERRAIN.TREE);
         break;
       case "well": case "pump": case "coal": case "oil": case "wind": case "nuclear": case "solar":
-      case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
+      case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
         setTerrain(world, i, TERRAIN.GRASS);
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : op.kind === "greatWork" ? CIVIC.GREAT_WORK_PART : CIVIC.PART;
@@ -655,7 +660,7 @@ function applyOperation(world, op, { log = true } = {}) {
           world.rail[i] = op.kind === "passengerStation" && i === plan.yard.rails[plan.yard.rails.length >> 1] ? 2 : 1;
           rails = true;
         }
-        const side = plan.yard?.width || CIVIC_SIDE[op.kind];
+        const side = plan.strip?.width || plan.yard?.width || CIVIC_SIDE[op.kind];
         // Both orientations fit the same nine-wide part encoding as a dump.
         world.civicSize[i] = i === a ? side : op.kind === "greatWork" ? dy * side + dx
           : (plan.yard || side === 9) ? dy * 9 + dx
