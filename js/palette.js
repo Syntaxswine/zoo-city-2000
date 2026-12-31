@@ -1,4 +1,4 @@
-// palette.js — the build palette. Its open section is local to this view.
+// palette.js — the build palette. Browsing categories keeps the current tool.
 
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { BUILD_MENUS, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
@@ -101,7 +101,8 @@ export function createPalette(app) {
   const supply = el("div","palette-utilities");
   const water = el("b"), power = el("b");
   supply.append(water,power);
-  host.append(el("h2", "palette-heading", "Toolbox"), quick, supply, groups);
+  const heading = el("h2", "palette-heading", "Toolbox");
+  host.append(heading, quick, supply, groups);
   const picked = () => host.dispatchEvent?.(new CustomEvent("tool-picked", { bubbles: true }));
 
   // Keep one lookup per tool for keyboard and focus navigation. A zone
@@ -171,10 +172,10 @@ export function createPalette(app) {
     return row;
   }
 
-  // Each heading remains reachable while another group is open. Keep the
-  // current tool named in its collapsed heading while browsing elsewhere.
+  // A category takes over the column. Its button becomes the way back,
+  // keeping keyboard focus and the next Tab on the first tool.
   let selected, selectedGroup, selectedDensity;
-  let open = "land";
+  let open = null;
   const sections = new Map();
   for (const [id, title, ids] of BUILD_MENUS) {
     const section = el("div", "palette-section");
@@ -185,27 +186,54 @@ export function createPalette(app) {
     const icon = el("span","menu-icon");
     icon.setAttribute("aria-hidden","true");
     icon.innerHTML = remoteIcon("menu-"+id);
-    toggle.append(icon,el("span", "palette-name", title),note);
+    const back = el("span", "palette-back", "All tools");
+    toggle.append(icon,el("span", "palette-name", title),note,back);
     const list = el("div", "palette-list");
     list.id = `tools-${id}`;
+    list.setAttribute("role","group");
+    list.setAttribute("aria-label",title);
     toggle.setAttribute("aria-controls", list.id);
     toggle.addEventListener("click", () => {
-      open = open === id ? null : id;
-      if (open && ids.includes(selected)) selectedGroup=open;
-      updateGroups();
-      if(open) list.scrollTop=0;
-      toggle.scrollIntoView?.({ block: "nearest" });
+      if (open === id) { showAll(); return; }
+      if (ids.includes(selected)) selectedGroup=id;
+      showCategory(id);
     });
     for (const toolId of ids) {
       list.append(TOOL_BY_ID[toolId].op.kind==="zone" ? zoneRow(toolId,id) : makeButton(toolId,id));
     }
     section.append(toggle, list);
     groups.append(section);
-    sections.set(id, { section, toggle, note, list, ids });
+    sections.set(id, { section, toggle, back, note, list, ids });
   }
+
+  function showCategory(id) {
+    const changed = open !== id;
+    open = id;
+    updateGroups();
+    if (changed && open) sections.get(open).list.scrollTop = 0;
+  }
+
+  function showAll() {
+    const from = sections.get(open);
+    showCategory(null);
+    if (from) from.toggle.scrollIntoView?.({block:"nearest"});
+  }
+
+  host.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !open) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const {toggle} = sections.get(open);
+    showAll();
+    toggle.focus({preventScroll:true});
+  });
+
   function updateGroups() {
-    for (const [id, { section, toggle, note, list }] of sections) {
+    heading.hidden = quick.hidden = !!open;
+    for (const [id, { section, toggle, back, note, list }] of sections) {
+      section.hidden = !!open && open !== id;
       list.hidden = open !== id;
+      back.hidden = list.hidden;
       toggle.setAttribute("aria-expanded", String(!list.hidden));
       section.classList.toggle("expanded",!list.hidden);
       const active = list.hidden && id===selectedGroup;
@@ -226,7 +254,7 @@ export function createPalette(app) {
   function utilitySummary() {
     const { toggle,note } = sections.get("utilities");
     const u = app.world.utilities;
-    supply.hidden = !u;
+    supply.hidden = !u || (!!open && open !== "utilities");
     if (!u) {
       if (!toggle.classList.contains("has-tool")) note.textContent="";
       note.classList.toggle("shortage",false);
@@ -246,8 +274,7 @@ export function createPalette(app) {
   }
 
   function openUtilities(service) {
-    open = "utilities";
-    updateGroups();
+    showCategory("utilities");
     const id = sections.get(open).ids.find(kind => KNOBS.UTILITIES[kind].service === service &&
       !buttons.get(kind).classList.contains("locked"));
     const first = buttons.get(id);
@@ -306,16 +333,15 @@ export function createPalette(app) {
     if ((chapter < 2 && app.input.density > 1) || buttons.get(app.input.tool)?.classList.contains("locked")) app.input.setTool("R");
   };
 
-  function setTool(id,density=app.input.density ?? 1) {
+  function setTool(id,density=app.input.density ?? 1, reveal=true) {
     selected = id;
     selectedDensity = TOOL_BY_ID[id]?.op.kind==="zone" ? density : undefined;
     selectedGroup = sections.get(open)?.ids.includes(id) ? open : BUILD_MENUS.find(menu=>menu[2].includes(id))?.[0];
-    if (selectedGroup) open=selectedGroup;
-    updateGroups();
-    buttons.get(id)?.scrollIntoView?.({ block: "nearest" });
+    showCategory(reveal ? selectedGroup ?? null : null);
+    if (reveal) buttons.get(id)?.scrollIntoView?.({ block: "nearest" });
   }
 
-  setTool(app.input.tool);
+  setTool(app.input.tool,app.input.density,false);
   refresh();
-  return { setTool, buttons, refresh, openUtilities };
+  return { setTool, buttons, refresh, openUtilities, showAll };
 }

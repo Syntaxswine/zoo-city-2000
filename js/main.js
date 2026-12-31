@@ -130,6 +130,7 @@ function adopt(world, name, { paused = false, expanded = false } = {}) {
   if (app.walkers) app.walkers.setWorld(world);
   if (!expanded) app.overlays = "off";
   app.input?.resetForCity({ keepTool: expanded });
+  if (!expanded) app.palette?.showAll();
   if (app.ui) app.ui.setWorld();
   // Look into the city from the edge road. On a narrow map (or when a
   // previous city left the camera zoomed in), keep the junction on screen.

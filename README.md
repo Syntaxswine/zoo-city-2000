@@ -58,8 +58,10 @@ If browser storage is full, the game stays in the original city.
 
 ## Finding your way around
 
-Open **Build** to see the toolbox. **Inspect** and **Bulldoze** stay visible.
-Expand a section to see its tools, prices, shortcuts and chapter requirements.
+Open **Build** to see **Inspect**, **Bulldoze** and the six tool categories.
+Choose a category to give its tools the full sidebar. Use **All tools** at
+the top to go back without changing your selected tool. You can also press
+`Esc` while the toolbox has keyboard focus.
 
 | Section | What you’ll find |
 | --- | --- |

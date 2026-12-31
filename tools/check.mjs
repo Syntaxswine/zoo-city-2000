@@ -6143,17 +6143,20 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
         t.id==="tree" || t.op.kind==="zone" ? 2 : 1))
       && labels && /overflow-y:\s*auto/.test(paletteCSS) && html.includes("css/palette.css"));
   const groups = made.filter(e => e.className === "palette-toggle");
+  const quickTools = made.find(e => e.className === "palette-quick");
   const openGroups = () => groups.filter(e => e.attributes["aria-expanded"] === "true").map(e => e.dataset.group);
   palette.setTool("road"); // start from a known group regardless of registry order
+  groups.find(g => g.dataset.group === "transport").events.click();
+  const indexOpen = !quickTools.hidden && !openGroups().length;
   groups.find(g => g.dataset.group === "parks").events.click();
-  const parksOpen = openGroups().join() === "parks";
+  const parksOpen = quickTools.hidden && openGroups().join() === "parks";
   palette.setTool("rail");
   const transportOpen = openGroups().join() === "transport";
   palette.setTool("greatWork");
-  check("palette: shortcuts reveal their group and leave the permanent tools available",
+  check("palette: shortcuts reveal their group and the index restores the quick tools",
     groups.map(g=>g.dataset.group).join() === "land,transport,parks,culture,utilities,infrastructure"
-    && parksOpen && transportOpen && openGroups().join() === "culture"
-    && made.find(e => e.className === "palette-quick").children.map(b => b.dataset.tool).join() === "inspect,bulldoze");
+    && indexOpen && parksOpen && transportOpen && openGroups().join() === "culture"
+    && quickTools.children.map(b => b.dataset.tool).join() === "inspect,bulldoze");
   check("layout: the clock, map controls, live cost and reference have dedicated regions",
     html.includes('id="clock"') && html.includes('id="mapTools"') && html.includes('id="shortcuts"')
     && html.includes('id="mini"') && html.includes('id="overview"')

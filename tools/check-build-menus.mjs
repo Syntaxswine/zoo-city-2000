@@ -69,6 +69,37 @@ assert.equal(new Set(icons.map(id=>remoteIcon(id))).size,icons.length);
 const pressed=()=>controls.filter(b=>b.getAttribute("aria-pressed")==="true");
 const zone=(id,d)=>controls.find(b=>b.dataset.tool===id && b.dataset.density===String(d));
 const open=()=>Object.keys(menus).filter(id=>!list(id).hidden);
+const index=Object.keys(menus);
+const headings=()=>index.filter(id=>!list(id).parentNode.hidden);
+const quick=q("palette").querySelector(".palette-quick");
+const toolbox=q("palette").querySelector(".palette-heading");
+function checkView(category) {
+  assert.deepEqual(headings(),category?[category]:index);
+  assert.deepEqual(open(),category?[category]:[]);
+  assert.equal(quick.hidden,!!category);
+  assert.equal(toolbox.hidden,!!category);
+  for(const id of index) {
+    assert.equal(toggle(id).getAttribute("aria-expanded"),String(id===category));
+    assert.equal(toggle(id).querySelector(".palette-back").hidden,id!==category);
+  }
+}
+checkView();
+const initial=app.input.tool;
+for(const id of index){
+  toggle(id).dispatch("click");
+  checkView(id);
+  list(id).scrollTop=130;
+  app.palette.refresh();
+  assert.equal(list(id).scrollTop,130);
+  toggle(id).dispatch("click");
+  checkView();
+  toggle(id).dispatch("click");
+  assert.equal(list(id).scrollTop,0);
+  q("palette").dispatch("keydown",{key:"Escape"});
+  checkView();
+  assert.equal(app.input.tool,initial);
+}
+toggle("land").dispatch("click");
 const cash=w.cash;
 let x=6;
 for(const id of ["R","C","I"]) for(const density of [1,3]) {
@@ -108,7 +139,10 @@ assert.deepEqual(pressed(),[zone("I",1)]);
 // Opening the other tree menu keeps the current tool and a single
 // pressed control. A number key always reveals the matching group.
 for (const id of ["land","parks"]) {
-  if (list(id).hidden) toggle(id).dispatch("click");
+  if (list(id).hidden) {
+    toggle(open()[0]).dispatch("click");
+    toggle(id).dispatch("click");
+  }
   const tree=tools(list(id)).find(b=>b.dataset.tool==="tree");
   tree.dispatch("click");
   assert.deepEqual(open(),[id]);
@@ -116,9 +150,21 @@ for (const id of ["land","parks"]) {
   key("9");
   assert.deepEqual(open(),[id]);
 }
+toggle("parks").dispatch("click");
+checkView();
+assert.equal(app.input.tool,"tree");
+assert.ok(textOf(toggle("parks")).includes("Tree"));
 key("5");
-assert.deepEqual(open(),["transport"]);
+checkView("transport");
 assert.equal(textOf(toggle("parks")).includes("Tree"),false);
+key("i");
+checkView();
+assert.equal(app.input.tool,"inspect");
+key("6");
+checkView("parks");
+key("b");
+checkView();
+assert.equal(app.input.tool,"bulldoze");
 
 for (const chapter of [0,1,2,3,4]) {
   w.flags.campaign={chapter};
@@ -144,4 +190,4 @@ for (const chapter of [0,1,2,3,4]) {
   assert.equal(app.input.tool,"market");
   assert.equal(app.input.density,1);
 }
-console.log("Six toolbox menus, keyboard guide, Light and Heavy drags, shortcuts, two Tree controls and campaign locks passed.");
+console.log("Full-height toolbox, return navigation, scrolling, shortcuts, density drags, both Tree controls and campaign locks passed.");

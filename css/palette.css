@@ -1,4 +1,4 @@
-/* Keep the six sections in reach while the open list scrolls. */
+/* The category index and the selected tool list share one column. */
 #palette {
   display: flex;
   flex: none;
@@ -40,6 +40,9 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border-top: 1px solid var(--border);
 }
 
@@ -49,12 +52,13 @@
   flex: none;
   border-bottom: 1px solid var(--border);
 }
-.palette-section.expanded { min-height: 0; flex-shrink: 1; }
+.palette-section.expanded { min-height: 0; flex: 1; border-bottom: 0; }
 
 .palette-toggle {
   display: grid;
   flex: none;
   grid-template-columns: 26px minmax(0,1fr) 9px;
+  align-content: center;
   align-items: center;
   width: 100%;
   min-height: 44px;
@@ -80,6 +84,10 @@
   color: var(--dim);
 }
 .palette-summary:empty { display: none; }
+.palette-toggle[aria-expanded="false"]:has(.palette-summary:empty) .palette-name {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
 
 .palette-toggle::after {
   content: "";
@@ -94,17 +102,35 @@
 }
 
 .palette-toggle[aria-expanded="true"] {
+  grid-template-columns: 12px minmax(0,1fr) 30px;
+  grid-template-areas: "arrow back icon" "arrow title icon";
+  gap: 2px 7px;
+  padding: 8px 10px;
   background: var(--deep);
   color: var(--panel);
-  box-shadow: inset 4px 0 var(--gold);
+  box-shadow: inset 0 -2px var(--gold);
 }
-.palette-toggle[aria-expanded="true"]::after { transform: rotate(135deg); border-color: var(--gold); }
-.palette-toggle[aria-expanded="true"] .menu-icon { background: var(--panel); border-radius: 4px; }
+.palette-toggle[aria-expanded="true"]::after {
+  grid-area: arrow;
+  justify-self: center;
+  transform: rotate(-135deg);
+  border-color: var(--gold);
+}
+.palette-back { grid-area: back; font: 600 12px/1.1 var(--sans); color: var(--gold); }
+.palette-toggle[aria-expanded="true"] .palette-name { grid-area: title; }
+.palette-toggle[aria-expanded="true"] .menu-icon {
+  grid-area: icon;
+  background: var(--panel);
+  border-radius: 4px;
+  height: 30px;
+}
 .palette-toggle[aria-expanded="true"] .palette-summary { display: none; }
 .palette-toggle.has-tool { box-shadow: inset 4px 0 var(--accent); }
 .palette-toggle.has-tool .palette-summary { color: var(--accent); font-weight: 650; }
 
 .palette-list {
+  flex: 1;
+  min-height: 0;
   padding: 5px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -188,6 +214,7 @@
     display: flex; justify-content: space-around; align-items: center; gap: 5px;
     text-align: center; font-size: 11.5px; padding: 0 5px 5px;
   }
+  #palette:has(.expanded) .palette-utilities { order: 1; padding-block: 5px; }
 }
 
 .palette-tool {
@@ -281,8 +308,14 @@
 }
 
 #palette .palette-tool.locked:hover { background: transparent; border-color: transparent; }
-#palette .palette-tool:hover, #palette .palette-toggle:hover { background: #e6ebd9; }
-#palette .palette-toggle[aria-expanded="true"]:hover { background: var(--accent); }
+@media (hover:hover) {
+  #palette .palette-tool:hover, #palette .palette-toggle:hover { background: #e6ebd9; }
+  #palette .palette-toggle[aria-expanded="true"]:hover { background: var(--accent); }
+}
+@media (hover:none) {
+  #palette .palette-list > .palette-tool:not(.on):hover { background-color: transparent; border-color: transparent; }
+  #palette .palette-toggle[aria-expanded="true"]:hover { background: var(--deep); }
+}
 #palette .palette-tool.on {
   background: var(--deep);
   color: var(--panel);
@@ -293,6 +326,7 @@
 .palette-tool.on .palette-key { color: var(--deep); background: var(--gold); border-color: transparent; }
 .palette-quick .palette-tool.on .palette-key { background: transparent; }
 #palette button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#palette .palette-toggle[aria-expanded="true"]:focus-visible { outline-color: var(--gold); outline-offset: -3px; }
 #palette .palette-tool.on:is(:hover, :focus) { outline: 2px solid var(--gold); outline-offset: -3px; }
 
 .police-actions {
@@ -322,15 +356,28 @@
   .palette-quick .palette-key { display: none; }
   .palette-toggle { padding-block: 4px; min-height: 36px; }
 }
+/* Give the longest category (13 tools) room to breathe on taller screens. */
+@container palette (height >= 610px) {
+  .palette-toggle[aria-expanded="false"] {
+    min-height: clamp(50px, 8.5cqh, 66px);
+    grid-template-columns: 32px minmax(0,1fr) 9px;
+  }
+  .palette-toggle[aria-expanded="false"] .menu-icon svg { width: 31px; height: 31px; }
+  .palette-list > .palette-tool { min-height: clamp(var(--tool-min, 41px), calc((100cqh - 68px) / 13), 56px); }
+}
+@container palette (height >= 700px) {
+  .palette-list > .palette-tool { font-size: 14px; }
+  .palette-list > .palette-tool .palette-icon svg { width: 29px; height: 29px; }
+  .palette-price { font-size: 12px; }
+  .palette-key { padding-inline: 2px; }
+}
 @media (pointer:coarse) {
+  #palette { --tool-min: 44px; }
   .palette-toggle, .palette-tool, .palette-zone .palette-tool { min-height: 44px; }
 }
-/* In a short landscape window give the list the whole available height. */
+/* In a short landscape window only the list scrolls under the back button. */
 @container palette (height < 540px) {
   .palette-heading { display: none; }
   #palette > .palette-quick { padding-block: 5px; }
-  .palette-groups { display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-  .palette-list { overflow: visible; }
-  .palette-toggle { position: sticky; top: 0; z-index: 1; }
-  .palette-tool { scroll-margin-top: 46px; }
+  .palette-toggle[aria-expanded="true"] { padding-block: 5px; }
 }

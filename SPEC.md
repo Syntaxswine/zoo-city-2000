@@ -2023,9 +2023,11 @@ stands whenever such a file exists.
 
 ## 11. Zoning UX (`js/tools.js`, `js/palette.js`, `js/input.js`, `js/ui.js`)
 
-The **Build** toolbox keeps **Inspect** and **Bulldoze** visible above six
-sections. Opening a section reveals its illustrated tools, costs, keys
-and chapter locks. Selecting a tool by shortcut opens its section.
+The **Build** toolbox starts with **Inspect**, **Bulldoze** and six categories.
+Opening a category gives it the full sidebar and starts at the first item.
+Only the tool list scrolls. The **All tools** header or `Esc` within the
+toolbox returns to the index without changing the active tool. Selecting
+a tool by shortcut reveals it in its category.
 `BUILD_MENUS` in `js/tools.js` defines the section order. The tool registry
 supplies the keyboard reference (`?`) and the input bindings.
 
