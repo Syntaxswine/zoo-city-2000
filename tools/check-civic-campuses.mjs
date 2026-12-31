@@ -132,12 +132,12 @@ export function checkCivicCampuses(check) {
   // term saw only the anchor tile within four of home (tools/haloprobe.mjs has the numbers).
   {
     const R=KNOBS.POLICE_RADIUS, side=3+2*R, near=KNOBS.POLICE_NEAR;
-    const h=empty(); road(h,9,10);
-    const placed=apply(h,{kind:'police',tx:10,ty:10}); computeFields(h);
+    const h=empty(); road(h,15,16);
+    const placed=apply(h,{kind:'police',tx:16,ty:16}); computeFields(h);
     let covered=0; for(let i=0;i<h.w*h.h;i++) if(h.policeCov[i]) covered++;
-    const nw=h.policeCov[at(h,10-R,10-R)], se=h.policeCov[at(h,12+R,12+R)], nwNear=h.policeCov[at(h,10-near,10-near)], seNear=h.policeCov[at(h,12+near,12+near)];
+    const nw=h.policeCov[at(h,16-R,16-R)], se=h.policeCov[at(h,18+R,18+R)], nwNear=h.policeCov[at(h,16-near,16-near)], seNear=h.policeCov[at(h,18+near,18+near)];
     check('police: cover is seeded from every tile of the campus — a (3+2R)² square whose far corner reaches as far as its anchor',
-      placed.ok && served(h,at(h,10,10)) && covered===side*side && nw===KNOBS.POLICE_EFFECT/2 && se===KNOBS.POLICE_EFFECT/2 && nwNear===KNOBS.POLICE_EFFECT && seNear===KNOBS.POLICE_EFFECT,
+      placed.ok && served(h,at(h,16,16)) && covered===side*side && nw===KNOBS.POLICE_EFFECT/2 && se===KNOBS.POLICE_EFFECT/2 && nwNear===KNOBS.POLICE_EFFECT && seNear===KNOBS.POLICE_EFFECT,
       `covered ${covered} of ${side*side} · NW ${nw} SE ${se} · near NW ${nwNear} SE ${seNear}`);
     const g=empty(); computeFields(g);
     const RL=KNOBS.LV_LARGE_PARK_RADIUS, corners=[at(g,12+RL,10-RL),at(g,10-RL,12+RL),at(g,12+RL,12+RL),at(g,10-RL,10-RL)];

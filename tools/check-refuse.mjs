@@ -12,11 +12,11 @@ import { motorcar, HEADINGS } from "../js/art/motorcars.js";
 import { collectionRound, truckBody } from "../js/collection.js";
 import { citizenDefaults } from "../js/sim/citizens.js";
 
-const w = createWorld({ seed:"Refuse", w:64, h:64 });
+const w = createWorld({ seed:"Refuse", w:128, h:128 });
 const at = (x,y) => x + w.w*y;
 w.terrain.fill(TERRAIN.GRASS);
 w.road.fill(0);
-assert(apply(w,{kind:'road',tiles:Array.from({ length:59 },(_,i)=>at(i+1,25))}).ok);
+assert(apply(w,{kind:'road',tiles:Array.from({ length:81 },(_,i)=>at(i+1,25))}).ok);
 w.roadsDirty = true;
 computeFields(w);
 const dump = { kind:"sanitation", tx:2, ty:16 }, depot = { kind:"garbage", tx:36, ty:23 };
@@ -24,7 +24,7 @@ const a = at(2,16), d = at(36,23);
 const oldLV = w.lv.slice();
 const before = stateHash(w);
 assert.equal(costOf(w,dump).tiles.length,81);
-assert.match(costOf(w,{...dump,tx:56}).reason,/fit/);
+assert.match(costOf(w,{...dump,tx:120}).reason,/fit/);
 w.terrain[at(10,24)] = TERRAIN.WATER;
 assert.equal(costOf(w,dump).tiles.length,0);
 w.terrain[at(10,24)] = TERRAIN.GRASS;
@@ -55,8 +55,8 @@ assert.equal(w.infrastructure.refuse.penalty[at(21,20)],0);
 assert(w.lv[at(11,20)] <= Math.max(0,oldLV[at(11,20)]-49));
 assert.equal(w.lv[at(21,20)],oldLV[at(21,20)]);
 const preview = previewDepot(w,depot.tx,depot.ty);
-assert.equal(preview.get(at(52,25)),KNOBS.GARBAGE_STEPS);
-assert.equal(preview.has(at(53,25)),false);
+assert.equal(preview.get(at(68,25)),KNOBS.GARBAGE_STEPS);
+assert.equal(preview.has(at(69,25)),false);
 assert(apply(w,depot).ok);
 const profile = () => w.infrastructure.refuse.depots.get(d);
 assert.equal(profile().tip,at(10,25));
@@ -67,17 +67,17 @@ function house(x,y,n) {
   w.zone[home]=ZONE.R; w.tier[home]=2;
   for(let i=0;i<n;i++) w.citizens.push({...citizenDefaults(),id:w.citizens.length+1,species:"pig",born:0,home});
 }
-house(52,26,10); house(53,26,8);
+house(68,26,10); house(69,26,8);
 computeFields(w);
 assert.equal(w.infrastructure.garbage,10,"a pickup at the exact limit, none beyond it");
 assert.equal(profile().residents,10);
-const servicedPollution=w.pol[at(52,26)];
+const servicedPollution=w.pol[at(68,26)];
 for (const key of ["flooded","burning","rubble"]) {
   w[key][at(10,24)]=1;
   computeFields(w);
   assert.equal(w.infrastructure.sanitation,0,"one bad corner closes the whole tip");
   assert.equal(w.infrastructure.garbage,0);
-  assert(w.pol[at(52,26)]>servicedPollution);
+  assert(w.pol[at(68,26)]>servicedPollution);
   assert.equal(w.infrastructure.refuse.penalty[at(11,20)],50,"even a closed dump is undesirable");
   w[key][at(10,24)]=0;
 }
@@ -100,7 +100,7 @@ assert.equal(profile().residents,10);
 
 // A shared run must never double-count residents or silently borrow the
 // spare capacity of a far-away depot. A dump has no population ceiling.
-house(40,26,1500);
+house(49,26,1500);
 computeInfrastructure(w);
 assert.equal(w.infrastructure.sanitationShare,1);
 assert.equal(w.infrastructure.garbage,750);

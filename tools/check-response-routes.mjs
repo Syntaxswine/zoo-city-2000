@@ -35,7 +35,7 @@ function routes(w,map) {
   }
 }
 
-assert.equal(RESPONSE_RANGE,12);
+assert.equal(RESPONSE_RANGE,24);
 for (const kind of ["fire","police"]) {
   const {w,at,road,settle}=district(), site=at(5,7);
   road(2,10,32,10); road(5,6,7,6); road(14,14,24,14);
@@ -52,17 +52,17 @@ for (const kind of ["fire","police"]) {
   assert.deepEqual(actual.doors,doorsOf(w,site));
   assert.equal(responseMap(w,at(7,9)),actual);
   assert.deepEqual(responsePath(actual,at(6,10)),[at(6,10)]);
-  assert.deepEqual(responsePath(actual,at(19,10)),Array.from({length:13},(_,k)=>at(7+k,10)));
-  assert.equal(responsePath(actual,at(20,10)),null);
+  assert.deepEqual(responsePath(actual,at(31,10)),Array.from({length:25},(_,k)=>at(7+k,10)));
+  assert.equal(responsePath(actual,at(32,10)),null);
   assert.equal(responsePath(actual,at(14,14)),null,"disconnected road used as frontage");
-  assert.equal(actual.lots.get(at(19,13)),12);
+  assert.equal(actual.lots.get(at(31,13)),24);
   routes(w,actual);
 
   // A cut and undo take effect before the next tick. The old snapshot
   // can still be used to finish drawing the original journey.
   assert.ok(apply(w,{kind:"bulldoze",x0:16,x1:16,y0:10,y1:10}).ok);
-  assert.equal(responsePath(responseMap(w,site),at(19,10)),null);
-  assert.equal(responsePath(actual,at(19,10)).length,13);
+  assert.equal(responsePath(responseMap(w,site),at(31,10)),null);
+  assert.equal(responsePath(actual,at(31,10)).length,25);
   assert.ok(undo(w).ok);
   assert.deepEqual(responseMap(w,site),actual);
 }

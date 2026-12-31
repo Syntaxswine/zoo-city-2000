@@ -76,10 +76,13 @@ const distant = fixture();
 distant.w.rail[distant.at(35, 10)] = 1;
 for (let x = 36; x <= 60; x++) distant.w.rail[distant.at(x, 10)] = 1;
 for (let y = 11; y <= 55; y++) distant.w.rail[distant.at(60, y)] = 1;
-distant.w.rail[distant.at(60, 55)] = 2;
+for (let x = 5; x < 60; x++) distant.w.rail[distant.at(x, 55)] = 1;
+for (let y = 35; y < 55; y++) distant.w.rail[distant.at(5, y)] = 1;
+for (let x = 6; x < 57; x++) distant.w.rail[distant.at(x, 35)] = 1;
+distant.w.rail[distant.at(57, 35)] = 2;
 distant.w.zone[distant.shop] = 0;
-const farShop = distant.at(60, 57);
-distant.w.zone[farShop] = ZONE.C; distant.w.road[distant.at(60, 56)] = ROAD.ROAD; refresh(distant.w);
+const farShop = distant.at(57, 37);
+distant.w.zone[farShop] = ZONE.C; distant.w.road[distant.at(57, 36)] = ROAD.ROAD; refresh(distant.w);
 assert.equal(commercialCustomers(distant.w, farShop).rail, 0, "journeys beyond the budget provide no customers");
 console.log("Commercial rail: connected, broken, stationless, isolated, restricted, empty, capped, local and long-distance cases passed.");
 

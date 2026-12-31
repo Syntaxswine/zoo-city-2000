@@ -65,13 +65,13 @@ export function checkKnowledgeCulture(check) {
     check(`${kind}: the year's upkeep is exactly its line, billed with or without a road`, withRoad === upkeep + KNOBS.UPKEEP_ROAD && noRoad === upkeep && !served(q, at(q, 10, 10)), `with road Δ${withRoad} vs ${upkeep + KNOBS.UPKEEP_ROAD} · without Δ${noRoad}`);
   }
 
-  // ---- the small reach: five from every tile, max not sum, off when unserved ------------------------
+  // ---- the small reach: ten from every tile, max not sum, off when unserved ------------------------
   {
     const w = empty(); road(w, 12, 10); apply(w, { kind: 'library', tx: 10, ty: 10 });
     const R = KNOBS.KNOW_RADIUS, span = 2 + 2 * R;
     check('library: the field is painted AT THE OP — a paused city shows the catchment before any tick', count(w.knowledge) === span * span, `${count(w.knowledge)} before computeFields`);
     computeFields(w);
-    check('library: reaches KNOW_RADIUS from every tile of the 2×2 — a 12×12 of 144 tiles on open ground, class 1',
+    check('library: reaches KNOW_RADIUS from every tile of the 2×2 — a 22×22 of 484 tiles on open ground, class 1',
       count(w.knowledge) === span * span && count(w.knowledge, (v) => v === 1) === span * span
       && w.knowledge[at(w, 10 - R, 10 - R)] === 1 && w.knowledge[at(w, 11 + R, 11 + R)] === 1 && w.knowledge[at(w, 11 + R + 1, 11 + R + 1)] === 0,
       `${count(w.knowledge)} tiles`);
@@ -83,7 +83,7 @@ export function checkKnowledgeCulture(check) {
     undo(w);
     check('library: undo of the road brings the service back at the op', count(w.knowledge) > 0);
     const g = empty(); road(g, 12, 10); apply(g, { kind: 'gallery', tx: 10, ty: 10 }); computeFields(g);
-    check('gallery: the same five-tile reach, as culture class 1', count(g.culture, (v) => v === 1) === span * span && count(g.knowledge) === 0);
+    check('gallery: the same ten-tile reach, as culture class 1', count(g.culture, (v) => v === 1) === span * span && count(g.knowledge) === 0);
     g.flooded[at(g, 11, 11)] = 4; computeKnowledgeCulture(g);
     check('gallery: a flooded tile of the building suspends the service', count(g.culture) === 0);
   }

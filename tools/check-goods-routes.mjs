@@ -57,6 +57,7 @@ for (const side of [3,9]) {
   const {w,at,road,lot,settle,place}=town(128);
   const hub=at(5,10-side), range=side===3 ? KNOBS.DELIVERY_RANGE : KNOBS.WAREHOUSE_RANGE;
   road(0,10,127,10);
+  road(127,11,127,127);
   w.start={tx:5,ty:10};
   const source=lot(16,11,ZONE.I), shop=lot(21,11);
   settle();
@@ -68,8 +69,9 @@ for (const side of [3,9]) {
   assert.equal(map,goodsMap(w,at(4+side,9)));
   w.traffic[at(127,125)]=1;
   assert.equal(map,goodsMap(w,hub),"A remote traffic edit should not rescan the district");
-  assert.equal(map.roads.get(at(4+side+range,10)),range);
-  assert.ok(!map.roads.has(at(5+side+range,10)));
+  const street=d=>at(Math.min(127,4+side+d),10+Math.max(0,4+side+d-127));
+  assert.equal(map.roads.get(street(range)),range);
+  assert.ok(!map.roads.has(street(range+1)));
   assert.deepEqual(goodsPath(map,source).at(-1),at(16,10));
   for (const [a,b] of [[hub,shop],[source,hub],[source,shop],[hub,roadExit(w)],[source,roadExit(w)]]) {
     const trip=goodsTrip(w,map,a,b);
@@ -92,17 +94,17 @@ for (const side of [3,9]) {
   road(0,10,60,10);
   for (let y=0;y<64;y++) w.terrain[at(4,y)]=TERRAIN.WATER;
   const farm=place("farm",5,8);
-  const block=at(16,6);
+  const block=at(26,6);
   for (let y=0;y<2;y++) for (let x=0;x<2;x++)
-    w.big[lot(16+x,6+y,ZONE.I)]=x || y ? PART|x|(y<<2) : 2;
+    w.big[lot(26+x,6+y,ZONE.I)]=x || y ? PART|x|(y<<2) : 2;
   settle();
   const m=goodsMap(w,farm);
   assert.equal(m.range,KNOBS.WALK_GOODS);
-  assert.equal(m.lots.get(block),10);
+  assert.equal(m.lots.get(block),20);
   assert.ok(!m.lots.has(block+w.w));
-  assert.equal(m.curb.get(block),at(16,10));
-  assert.deepEqual(goodsMap(w,block).doors,[at(16,10),at(17,10)]);
-  w.wall[at(16,8)]=1;
+  assert.equal(m.curb.get(block),at(26,10));
+  assert.deepEqual(goodsMap(w,block).doors,[at(26,10),at(27,10)]);
+  w.wall[at(26,8)]=1;
   w.wallsDirty=true;
   assert.ok(!goodsMap(w,farm).lots.has(block));
 }

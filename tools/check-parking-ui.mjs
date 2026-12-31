@@ -54,7 +54,7 @@ const single=app.palette.buttons.get("parkingSpot"),sharedLot=app.palette.button
 assert.match(textOf(single),/<svg.*Resident spot §20 · 1×1 \|/);
 assert.match(textOf(sharedLot),/<svg.*Resident lot §150 · 3×3 ~/);
 assert.match(single.title,/3 road steps.*Affluent homes first.*nearest occupied low-density home/);
-assert.match(sharedLot.title,/8 spaces.*§24.*6 road steps/);
+assert.match(sharedLot.title,/8 spaces.*§24.*12 road steps/);
 w.flags.campaign={chapter:1};
 app.palette.refresh();
 for (const button of [single,sharedLot]) assert.match(button.title,/Chapter 3/);
@@ -93,7 +93,7 @@ assert.equal(w.civic[lot],CIVIC.PARKING);
 assert.equal(before-w.cash,170);
 app.input.setTool("inspect");
 assert.match(tab("budget"),/shared parking lots §24/);
-assert.match(tab("rules"),/Resident spot \(\|\).*lot \(~\).*Parks & parking.*3 connected road steps.*nearest occupied low-density home.*High-density homes get priority.*6 connected road steps.*kerb/);
+assert.match(tab("rules"),/Resident spot \(\|\).*lot \(~\).*Parks & parking.*3 connected road steps.*nearest occupied low-density home.*High-density homes get priority.*12 connected road steps.*kerb/);
 tab("overview");
 inspect(at(2,5));
 assert.equal(samples,0);

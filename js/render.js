@@ -90,7 +90,7 @@ import { boulevardMap, boulevardShape, branchPair, section, isMiddle, viewSide, 
 import { boulevardSprite, boulevardRim } from "./art/boulevard.js";
 import { windpump } from "./art/farm.js";
 import { windGenerator } from "./art/utilities.js";
-import { drawUtilities } from "./utility-overlay.js";
+import { drawNearbyWater, drawUtilities } from "./utility-overlay.js";
 
 const UNLIT_GLASS = Object.freeze({"-":":"});
 import { meadowField, wornPaths } from "./meadow.js";
@@ -1766,6 +1766,7 @@ export function createRenderer(canvas, initialWorld, art) {
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (streetVisible && mist) drawMist(ctx, view, world.seedNum, drift, duskAmount);
+    if (hover) drawNearbyWater(ctx,world,hover,tool,overlays,base,projectTile);
     if (hover?.greenery) drawGreenery(ctx,hover.greenery,base,projectTile);
     if (streetVisible || cargo || tool==="road" || tool==="rail" || tool==="elevatedRail" || tool==="freightYard") drawOutside(ctx,world,base,projectTile);
     return list;

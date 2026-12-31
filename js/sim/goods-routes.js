@@ -45,9 +45,11 @@ function remember(w,c,key,map,watch) {
     c.size-=c.caches.get(key).tiles.length;
     c.caches.delete(key);
   }
-  const tiles=Int32Array.from(watch), values=Float64Array.from(tiles,i=>state(w,i));
+  // A 20-step walking district watches almost four times the area of
+  // the old 10-step one. Keep the index and state arrays under 5 MiB.
+  const tiles=Uint16Array.from(watch), values=Float64Array.from(tiles,i=>state(w,i));
   c.size+=tiles.length;
-  while (c.caches.size && (c.caches.size>=512 || c.size>160000)) {
+  while (c.caches.size && (c.caches.size>=512 || c.size>480000)) {
     const oldest=c.caches.keys().next().value;
     c.size-=c.caches.get(oldest).tiles.length;
     c.caches.delete(oldest);

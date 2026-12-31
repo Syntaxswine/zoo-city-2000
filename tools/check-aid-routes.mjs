@@ -130,10 +130,10 @@ function check(w,kind,r,tile) {
 // that stays in range. Both caps count road edges, including detours.
 {
   const {w,at,line,place}=town(128);
-  line(3,20,80,20);
+  line(3,20,127,20);
   place("hospital",4,17);
   place("market",4,21);
-  assert.equal(AMBULANCE_RANGE,30);
+  assert.equal(AMBULANCE_RANGE,60);
   for (const [kind,range] of [["ambulance",AMBULANCE_RANGE],["cart",KNOBS.MEAT_ROAD]]) {
     assert.equal(aidRoutes(w,at(6+range))[kind].path.length,range+1);
     assert.equal(aidRoutes(w,at(7+range))[kind],null);
@@ -166,7 +166,7 @@ function check(w,kind,r,tile) {
     assert.ok(r.path.includes(middle));
   }
   w.flooded[middle]=1;
-  assert.equal(aidRoutes(w,at(36)).ambulance,null);
+  assert.equal(aidRoutes(w,at(66)).ambulance,null);
   assert.ok(!aidRouteOpen(w,{...jam.ambulance,kind:"ambulance"}));
   assert.ok(aidRouteOpen(w,{...jam.cart,kind:"cart"}));
 }

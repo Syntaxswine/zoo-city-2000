@@ -118,12 +118,12 @@ Use the toolbox or press `1` for Residential, `2` Commercial,
 `{` Delivery depot, `}` Warehouse, `9`
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
 `B` Bulldoze, the four public buildings — `K` Library, `Y` University, `M` Gallery, `T` Amphitheater (knowledge
-raises the town's capacity; culture lifts mood and land value; a University reaches half the map's tiles, an Amphitheater an eighth).
+raises the town's capacity and culture lifts mood and land value). Libraries and galleries reach 10 tiles from their edges. A university covers half the map and an amphitheater covers an eighth. Doctors’ offices reach 14 tiles.
 
 The Governor’s Mansion in **Culture** is a civic building. Residential mansions
 grow automatically. Every street is in poverty, modest or affluent by a CHECKLIST of what stands near it — the
 modest need culture in reach and a park within five; the affluent need every one of an Amphitheater, a University, a Library
-and a Gallery in reach, a Large Park within five, a police and a fire station's cover, and a shop within ten road tiles —
+and a Gallery in reach, a Large Park within five, a police and a fire station's cover, and a shop within 20 road steps —
 and where a 3×3 of housing sits on an affluent address, dense tenements and apartment blocks included, a mansion rises on its
 own, like a storey: one household keeps the house and the rest are moved out (their tax is ×5, their burglaries are worked
 first and sentenced a step harder; every lot's card says which items are in range and which the next class still wants).
@@ -143,7 +143,7 @@ Find all four tools in **Build → Parks & parking**. In the campaign they open 
 - **Public lot** (`F10`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. All eight spaces are for visitors, even beside homes.
 - **Public strip** (`F2`) costs §75 plus §12 a year. The 1×3 strip turns to follow three consecutive paved road tiles and holds five visiting cars.
 
-Public parking never generates cars. Turn on **Governance → Parking meters** to collect §2 per visit at either public facility. Visitors can park within six road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars are parked, how many are on their way and how many spaces are still free. Inspect a home to find its assigned parking.
+Public parking never generates cars. Turn on **Governance → Parking meters** to collect §2 per visit at either public facility. Visitors can park within 12 road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars are parked, how many are on their way and how many spaces are still free. Inspect a home to find its assigned parking.
 
 ## Water & power
 
@@ -161,6 +161,8 @@ Open **Build → Water & power**. A well and a wind turbine cost §450 together 
 | Solar farm | 4×4 | §1,640 | §96 | 288 power | +3 over 3 tiles |
 | Nuclear plant | 7×7 | §6,800 | §804 | 2,400 power | −12 over 5 tiles |
 
+Beavers and pigs want water near home. A working pump meets that preference at every home receiving water. With wells alone, keep a working well within six tiles. A fountain, river or pond within six tiles also satisfies the preference, even during a shortage. Fountains add no supply.
+
 Each developed tile needs one of each service. Empty zones, roads, tracks, parks, parking and the utilities themselves use none. Facing a shortage, plants supply nearby tiles first. A building can receive partial service. Its main tile controls its night lights.
 
 The city pays §2 per tile missing water and §4 per tile missing power each year for emergency provision. Essential services stay open. Older cities start with their existing buildings and no utility sites, so check the meters before resuming. Fire, flooding and rubble take an affected facility offline.
@@ -170,7 +172,7 @@ The city pays §2 per tile missing water and §4 per tile missing power each yea
 Inspect a shop to see its shelves, monthly sales, incoming deliveries and
 nearby fleets. New shops have three months of stock. Farms and factories
 produce goods every month. Without trucks a producer can send one parcel
-of up to three goods a month on foot. The walk can be at most ten tiles,
+of up to three goods a month on foot. The walk can be at most 20 tiles,
 including the gaps between the road and both buildings.
 
 Choose a **Delivery depot** or **Warehouse** in **Infrastructure** and
@@ -181,8 +183,8 @@ its van out to collect. Both ends need a continuous road route.
 
 | Building | Footprint | Fleet | Road reach | Load per vehicle | Build | Yearly upkeep |
 | --- | --- | --- | --- | --- | --- | --- |
-| Delivery depot | 3×3 | 1 van | 28 steps | 20 | §400 | §120 |
-| Warehouse | 9×9 | 12 trucks | 96 steps | 80 | §3,000 | §720 |
+| Delivery depot | 3×3 | 1 van | 56 steps | 20 | §400 | §120 |
+| Warehouse | 9×9 | 12 trucks | 192 steps | 80 | §3,000 | §720 |
 
 Empty shops get priority. A truck can supply several shops along a route.
 Busy roads slow deliveries. Inspect a road for delays and try a parallel
@@ -222,7 +224,7 @@ Living nearby alone gives no mood bonus.
 
 **Inspect** a park to see who is inside and how many are on the way.
 Select a name to see the resident's **Park visit** bar or follow them
-home. Paths can run for up to 40 steps from the home door. Put a street
+home. Paths can run for up to 80 steps from the home door. Put a street
 within three steps of the park and keep the approach clear. Animals
 can also walk straight in from next door. A full park can send a
 visitor to another garden nearby.
@@ -354,8 +356,8 @@ Inspect a street or level crossing to see its risk and accident history.
 Open **Census** for totals or **News** for individual incidents. Survivors
 lose mood for four months. A driver who flees can face a police case.
 
-**Ambulances.** An operating hospital can send one ambulance up to 30
-road steps. A meat market with room can send a cart to the same accident.
+**Ambulances.** An operating hospital can send one ambulance up to 60
+road steps. A meat market with room can send a cart up to 120 road steps to the same accident.
 Watch both arrival times in **Overview** and click **Show scene** to go
 straight to the crossing. Traffic slows both vehicles, but drivers yield to
 the ambulance. A short street connection to a hospital can save a life.
@@ -508,13 +510,13 @@ reach in teal, the lots those roads serve in pale teal, and the six-tile
 prevention area outlined in ivory. Inspect a station for its current
 assignment, arrival estimate and route in gold.
 
-Each station has one vehicle and can respond up to 12 connected road
-steps from its doors. Engines drive six steps a month. A crew arriving
+Each station has one vehicle and can respond up to 24 connected road
+steps from its doors. Engines drive 12 steps a month. A crew arriving
 during the first month saves the structure. In the second month its
 chance falls to 70%. A rescued building usually loses a storey.
-Prevention reduces both the chance of ignition and the risk of spread.
+Fire prevention reaches 12 tiles from the station. Police deter crime at full strength within six tiles and half strength out to 12.
 
-Squad cars drive four steps a month. They respond to open cases first.
+Squad cars drive eight steps a month on calls and four on patrol. They respond to open cases first.
 Arrival gives the investigation a one-time 40 percentage point boost
 to the chance of arrest, capped at 95%. Between calls a squad car can
 patrol a high-crime building and prevent a burglary while on scene.
@@ -562,7 +564,7 @@ each of the 14 species, then paints any lot or road. No checks means *mixed*
 (the default, which plays exactly as before); otherwise an animal is allowed
 when it matches **any** checked box. Thus a district can be fox + rabbit,
 predators + bears, or any other union. A household whose street is repainted
-against it has three months to find a home within twelve road tiles or it leaves. Commutes
+against it has three months to find a home within twelve road tiles or it leaves. The trip budget for jobs and shopping walks is 80 walking steps. Comfortable commute length varies by species. Commutes
 prefer the legal way round — a forbidden road step costs six legal ones in
 the search — but an animal whose only way to work crosses the line walks
 it, and under police cover it is stopped: a month in the cells and a record,
@@ -575,7 +577,7 @@ the checked colours for a combined zone; the tile card names the exact union.
 along a road away from homes. Red shading shows the drop in land value, up to 50 points at
 the edge and fading over ten tiles. Add 2×2 garbage depots (`Q`) along
 roads that lead to the dump. Each sends one truck to collect from up to
-750 residents within 16 road steps of its gate. A truck can haul its
+750 residents within 32 road steps of its gate. A truck can haul its
 load any distance to the dump. Preview a depot to see pickup streets in
 teal and the haul to the dump in gold. Amber marks missed homes. Inspect
 any depot for its route, stops and workload. [Campaign details](docs/CAMPAIGN.md#sanitation-and-garbage).

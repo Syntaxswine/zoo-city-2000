@@ -126,12 +126,12 @@ trace("jay", 2, 25, 4);
 const path=Array.from({length:10},(_,i)=>at(8,4+i));
 trace("jay",2,25,4,(w,time)=>{
   const clock=(time%16)/1.5, month=Math.floor(clock);
-  if (month>=5) return [];
-  const phase=month<2 ? "outbound" : month===2 ? "scene" : "return";
+  if (month>=3) return [];
+  const phase=month<1 ? "outbound" : month===1 ? "scene" : "return";
   const engine={kind:"fire",station:at(8,3),target:at(8,14),path,
-    phase,progress:[0,6,9,9,3][month]};
+    phase,progress:[0,9,9][month]};
   const pose=responsePose(w,engine,clock-month);
-  assert.equal(pose.priority,clock<1.5);
+  assert.equal(pose.priority,clock<.75);
   assert.equal(responsePose(w,{...engine,kind:"police",patrol:true},clock-month).priority,false);
   return [pose];
 });

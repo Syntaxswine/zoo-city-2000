@@ -42,7 +42,7 @@ const tab = name => {
   return textOf(doc.querySelector("#tabBody"));
 };
 assert.equal(overview.hidden,true);
-assert.match(inspect(hospital),/On standby.*30 connected road steps/);
+assert.match(inspect(hospital),/On standby.*60 connected road steps/);
 const id = 230;
 w.byId.set(id, {id});
 function dispatch(x, rail=false) {
@@ -129,7 +129,7 @@ w.tier[market]=0;
 dispatch(15);
 assert.match(textOf(overview),/Ambulance only/);
 assert.doesNotMatch(textOf(overview),/Cart /);
-assert.match(tab("rules"),/Ambulance calls.*30 steps.*80%/);
+assert.match(tab("rules"),/Ambulance calls.*60 steps.*80%/);
 assert.match(tab("census"),/ambulances dispatched 4.*ambulance first, including solo calls 2.*market cart first 1.*lives saved by treatment/);
 tab("overview");
 assert.ok(apply(w,{kind:"hospital",tx:29,ty:12}).ok);

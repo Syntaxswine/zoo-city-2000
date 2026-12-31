@@ -506,7 +506,8 @@ export function createUI(app) {
     const routes = HUBS[scope]?.label || (brush === "inspect" &&
       (scope === "freightYard" ? "Export route" : scope === "shipment" ? "Deliveries" : null));
     const service = KNOBS.UTILITIES[brush]?.service;
-    const label = green?.label || station?.label || routes || coverage[brush] || (service && cap(service) + " sites");
+    const label = green?.label || station?.label || routes || coverage[brush] || (service && cap(service) + " sites") ||
+      (scope === "well" ? "Well reach" : null);
     const automatic = label && automaticCoverage && app.overlays !== "health" && (brush !== "inspect" || app.overlays === "off");
     utilities.update(automatic ? service : app.overlays);
     const auto = select.lastElementChild;
@@ -691,7 +692,9 @@ export function createUI(app) {
     const otherKey = auto && (brush === "sanitation" || brush === "garbage" || !!green || !!station || !!showGoods);
     const service = works?.service || (!otherKey && !(auto && coverage[brush]) &&
       ["power","water"].includes(app.overlays) && app.overlays);
-    const showKey = otherKey || !!service;
+    const waterReach = auto && !app.camera.fit && (brush === "inspect" && app.overlays === "off"
+      ? inspectedScope === "well" || inspectedScope === "fountain" : brush === "well" || brush === "fountain");
+    const showKey = otherKey || !!service || waterReach;
     if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
       const P = w.last?.census?.P ?? w.citizens.length;
@@ -727,11 +730,16 @@ export function createUI(app) {
         key.append(el("span", "proposed", `${benefit} · ${reach}`), el("span", "delivery", "Site"));
       } else if (brush === "sanitation") {
         key.append(el("span", "loss", `Red · land value falls up to ${KNOBS.LV_DUMP} points within ${KNOBS.DUMP_RADIUS} tiles`));
-      } else {
+      } else if (brush === "garbage") {
         key.append(el("span", "reach", "Teal · pickup area"), el("span", "miss", "Amber · missed homes"));
         if (w.infrastructure?.counts.sanitation) {
           key.append(el("span", "proposed", "Bright teal · preview"), el("span", "delivery", "Gold · route to dump"));
         } else key.append(el("b", "", "Trucks need an open dump."));
+      }
+      if (waterReach) {
+        if (brush === "inspect" && inspectedScope === "fountain")
+          key.append(el("span", "proposed", "Walkers and land · 1 tile"));
+        key.append(el("span", "local-water", `Nearby water · ${KNOBS.WATER_NEAR_HOME} tiles`));
       }
       dom.banner.append(key);
     }
@@ -1014,6 +1022,7 @@ export function createUI(app) {
       lines.push(serviceStatus(`Walkers +${KNOBS.TREE_MOOD} mood · Nearby land +${bonus}`,
         "Walk here or one tile away, even diagonally. Trees and decorations refresh the same mood bonus."));
       if (kind==="bench" && !sitter) lines.push(el("div","dim","Walkers may stop to rest or read. Waiting passengers can use a seat within three sidewalk steps."));
+      if (kind==="fountain") lines.push(el("div","dim",`Counts as nearby water for beavers and pigs living within ${KNOBS.WATER_NEAR_HOME} tiles. Adds no water to the city supply.`));
       return;
     }
     if (kind === "tree") {
@@ -1486,7 +1495,7 @@ export function createUI(app) {
     else if (rep.civic === CIVIC.UNIVERSITY) what = "University";
     else if (rep.civic === CIVIC.GALLERY) what = "Gallery";
     else if (rep.civic === CIVIC.FARM) what = `Farm · supports ${farmYield(w)} villagers when road-served and not flooded`;
-    else if (rep.civic === CIVIC.DOCTOR) what = "Doctor’s office · preventive care within 7 tiles · 4 jobs";
+    else if (rep.civic === CIVIC.DOCTOR) what = `Doctor’s office · preventive care within ${KNOBS.DOCTOR_RADIUS} tiles · 4 jobs`;
     else if (rep.civic === CIVIC.GOVERNOR) what = "Governor’s Mansion · 3×3 public estate · 12 jobs · Governance";
     else if (rep.civic === CIVIC.HOSPITAL) what = "Hospital · preventive care over the nearest half of the map · 16 jobs";
     else if (rep.civic === CIVIC.CEMETERY) what = "Cemetery · citywide memorial archive";
@@ -2101,6 +2110,7 @@ export function createUI(app) {
     const w = world();
     const goods = goodsScope(w, info?.tile, null, info?.pinned);
     const feature = stationAt(w, info?.tile) || greeneryAt(w, info?.tile) ||
+      (w.civic[info?.tile] === CIVIC.WELL && w.utilities?.sites.get(info.tile)?.active ? "well" : null) ||
       (goods?.roads || goods?.rail || goods?.runs.length ? goods.kind : null);
     const station = STATIONS[feature] ? responseScope(w, info.tile) : null;
     const run = station?.run;
@@ -2323,7 +2333,7 @@ export function createUI(app) {
       chapter.append(el("p", "", CHAPTERS[chapterOf(w)].story));
       chapter.append(el("p", "", `Reach ${GOALS} villagers. Hold each goal with enough farm food for its target for three consecutive months. Earned tools stay unlocked.`));
       chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Each chapter automatically raises support: 25 → 50 → 100 → 200 → 400 villagers per farm. Food shortages pause births and new arrivals and lower mood."));
-      chapter.append(el("p", "", "Doctors’ offices unlock in Chapter 3: 2×2, §600, §180/year, four jobs and seven-tile coverage. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage."));
+      chapter.append(el("p", "", `Doctors’ offices unlock in Chapter 3. Each 2×2 office costs §600, employs four people and covers ${KNOBS.DOCTOR_RADIUS} tiles from its edge for §180 a year. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage.`));
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
       guide.append(chapter);
     }
@@ -2381,10 +2391,11 @@ export function createUI(app) {
       el("p", "", "Vehicles travel faster on clear stretches. Cars can pass on the inside while trucks keep to the outside. Inspect any tile for combined commuter traffic and active routes."),
       el("h3", "", "Walking path (% or Shift+5)"),
       el("p", "", `Drag a path for ${money(KNOBS.COST.footpath)} per new tile, plus any tree clearing. Shift keeps it straight. Concrete and the slab under elevated rail give you paved sidewalks. Other ground gives you dirt paths. Both are for pedestrians only and have no upkeep.`),
-      el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
+      el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute up to ${KNOBS.COMMUTE_MAX} walking steps. A shorter trip earns a mood bonus based on the species. Residents can also carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
       el("h3", "", "Pedestrian plazas"),
       el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Walking path, then Ctrl-drag a rectangle (Cmd-drag on Mac). The plaza skips trees, roads, plots and existing paths. A regular Walking path line through a tree clears it for the usual fee."),
       el("p", "", `Parks & parking offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
+      el("p", "", `A fountain also meets the nearby water preference of beavers and pigs within ${KNOBS.WATER_NEAR_HOME} tiles. The blue outline marks this area. Homes still need water service from a well or pump.`),
       el("p", "", "On longer walks, residents may stop at a bench to rest or read the paper. Place benches within three connected sidewalk steps of a station entrance for waiting passengers. Pin an occupied bench to see who’s sitting there."),
       el("p", "", `Walking on or beside a decoration refreshes the same +${KNOBS.TREE_MOOD} mood bonus as trees. It fades over ${KNOBS.TREE_MONTHS} months. Each decoration adds +${KNOBS.LV_NATURE} land value to adjacent tiles.`),
       el("p", "", `Bulldoze once (${money(KNOBS.COST.bulldoze)}) to remove the decoration and keep the sidewalk. You can then repaint the tile or convert it to a road.`),

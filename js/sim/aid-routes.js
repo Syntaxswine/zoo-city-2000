@@ -8,7 +8,7 @@ import { computeOcclusion, crossable } from "./reach.js";
 import { isHall, hallStock, hallCapacity } from "./meat.js";
 import { boulevardMap, section } from "../boulevards.js";
 
-export const AMBULANCE_RANGE=30;
+export const AMBULANCE_RANGE=KNOBS.AMBULANCE_RANGE;
 const EPS=1e-10;
 
 // A market may fill up after dispatch. Room is checked when offering the

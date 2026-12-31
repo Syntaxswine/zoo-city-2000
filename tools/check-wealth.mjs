@@ -115,7 +115,7 @@ export function checkWealth(check) {
     bite('without the Large Park — the Park keeps the modest, not the affluent', (w) => raze(w, 16, 6), 'largePark');
     bite('without the police station\'s cover', (w) => raze(w, 9, 13), 'police');
     bite('without the fire station\'s cover', (w) => raze(w, 16, 13), 'fire');
-    bite('with the shop unbuilt — a shop within 10 road tiles', (w) => { w.tier[at(w, 16, 11)] = 0; }, 'shop');
+    bite('with the shop unbuilt — a shop within 20 road tiles', (w) => { w.tier[at(w, 16, 11)] = 0; }, 'shop');
     bite('without the Park the Large Park is a park for the modest — still AFFLUENT', (w) => raze(w, 13, 8), '', CLASS.AFFLUENT);
     bite('without either park the address falls two steps to POVERTY, wanting the modest\'s park', (w) => { raze(w, 13, 8); raze(w, 16, 6); }, 'park', CLASS.POVERTY);
     // Reach is each building's OWN: the Library AND the University both reach the heart though the knowledge field keeps only the stronger.
@@ -132,9 +132,9 @@ export function checkWealth(check) {
     poke('a meat hall\'s dread is not on the list', { dread: 40 });
     poke('land value 0 is not on the list — it is the tax\'s', { lv: 0 });
     check('checklist: water or trees beside the plot are not on the list — a tree beside the anchor changes nothing either way', (() => { const q = quarter(1); q.terrain[at(q, 9, 9)] = TERRAIN.TREE; refresh(q); return ladder(q, A(q)) === CLASS.MODEST && unmet(q, A(q)) === 'amphitheater,fire,largePark,library,police,shop,university'; })());
-    // The shop is a ROAD distance from the doors, not a Chebyshev one: ten road tiles is in reach, eleven is not.
-    const far = quarter(2); far.tier[at(far, 16, 11)] = 0; apply(far, { kind: 'zone', zone: ZONE.C, x0: 20, y0: 11, x1: 21, y1: 11, density: 3 }); far.tier[at(far, 21, 11)] = 1; refresh(far);
-    check('checklist: the shop walks the road — a shop 11 road tiles from the anchor\'s door is out of reach at 10, in reach at 11, and the address is MODEST wanting the shop', !shopWithinRoad(far, A(far), 10) && shopWithinRoad(far, A(far), 11) && unmet(far, A(far), nine(far)) === 'shop' && (() => { far.tier[at(far, 21, 11)] = 0; far.tier[at(far, 20, 11)] = 1; refresh(far); return ladder(far, A(far), nine(far)) === CLASS.AFFLUENT; })());
+    // The shop is a ROAD distance from the doors, not a Chebyshev one: twenty road tiles is in reach, twenty-one is not.
+    const far = quarter(2); apply(far, {kind:"road",tiles:[at(far,31,12)]}); far.tier[at(far, 16, 11)] = 0; apply(far, { kind: 'zone', zone: ZONE.C, x0: 30, y0: 11, x1: 31, y1: 11, density: 3 }); far.tier[at(far, 31, 11)] = 1; refresh(far);
+    check('checklist: the shop walks the road — a shop 21 road tiles from the anchor\'s door is out of reach at 20, in reach at 21, and the address is MODEST wanting the shop', !shopWithinRoad(far, A(far), 20) && shopWithinRoad(far, A(far), 21) && unmet(far, A(far), nine(far)) === 'shop' && (() => { far.tier[at(far, 31, 11)] = 0; far.tier[at(far, 30, 11)] = 1; refresh(far); return ladder(far, A(far), nine(far)) === CLASS.AFFLUENT; })());
     // A 3×3 is read at its HEART: the Large Park is five from the heart and six from the corner, so the corner as a lot of its own is
     // MODEST and the window is AFFLUENT.
     const site = siteOf(w2, A(w2), nine(w2));
@@ -168,9 +168,9 @@ export function checkWealth(check) {
     // item and lacks only the shop, or only the Large Park, has no window.
     check('window: the whole checklist decides, not the cheap items at the heart — without the shop, or without the Large Park, there is no window', (() => { const q = quarter(2); q.tier[at(q, 16, 11)] = 0; refresh(q); return mansionWindow(q, A(q)) === null && KNOBS.CLASS_NEEDS[2].filter((n) => ITEMS[n].cheap).every((n) => ITEMS[n].ok(q, { anchor: A(q), tiles: null, heart: H(q) })); })()
       && (() => { const q = quarter(2); raze(q, 16, 6); refresh(q); return mansionWindow(q, A(q)) === null; })());
-    // The cheap questions are asked at the HEART: with the fire station one tile east its cover begins at x = 11 — the corner is
+    // The cheap questions are asked at the HEART: with the fire station at the edge of its range its cover begins at x = 11 — the corner is
     // outside it and the heart inside — and the window stands.
-    check('window: the cheap items are read at the heart, not the corner — the fire station moved one east leaves the corner outside its cover and the heart inside, and the window stands', (() => { const q = quarter(2); raze(q, 16, 13); apply(q, { kind: 'fire', tx: 17, ty: 13 }); refresh(q); return q.fireCov[A(q)] === 0 && q.fireCov[H(q)] > 0 && !!mansionWindow(q, A(q)) && ladder(q, A(q)) === CLASS.MODEST && ladder(q, A(q), nine(q)) === CLASS.AFFLUENT; })());
+    check('window: the cheap items are read at the heart, not the corner — the fire station at x=23 leaves the corner outside its cover and the heart inside, and the window stands', (() => { const q = quarter(2); raze(q, 16, 13); apply(q, { kind: 'fire', tx: 23, ty: 13 }); refresh(q); return q.fireCov[A(q)] === 0 && q.fireCov[H(q)] > 0 && !!mansionWindow(q, A(q)) && ladder(q, A(q)) === CLASS.MODEST && ladder(q, A(q), nine(q)) === CLASS.AFFLUENT; })());
     check('window: a tile on another use line, or water inside the nine, and there is no window', (() => { const q = quarter(2); apply(q, { kind: 'use', use: 1, x0: 12, y0: 11, x1: 12, y1: 11 }); refresh(q); return mansionWindow(q, A(q)) === null; })()
       && (() => { const q = quarter(2); q.terrain[H(q)] = TERRAIN.WATER; return mansionWindow(q, A(q)) === null; })());
     const s = lotScore(w, A(w));

@@ -7,7 +7,8 @@ import { driveable } from "./refuse.js";
 import { crossable } from "./reach.js";
 import { responseMap, responsePath, RESPONSE_RANGE } from "./response-routes.js";
 
-const speed=r=>r.kind==="fire" ? 6 : 4; // road steps per month
+// Routine patrols still move slowly enough to observe passing drivers.
+const speed=r=>r.kind==="fire" ? KNOBS.FIRE_SPEED : r.patrol ? 4 : KNOBS.SQUAD_SPEED;
 const type=kind=>kind==="fire" ? CIVIC.FIRE : CIVIC.POLICE;
 
 export function responseETA(r) {

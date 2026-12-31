@@ -42,16 +42,16 @@ function knobs(changes,work) {
 // The game rolls this fire at the end of the month. The remote station
 // is outside passive coverage and reaches the last street just in time.
 for (const chance of [0,1]) knobs({EVENT_P:0,FIRE_SAVED:chance},()=>{
-  const {w,lot}=district(["fire",5]), target=lot(19);
+  const {w,lot}=district(["fire",5]), target=lot(31);
   assert.equal(w.fireCov[target],0);
   knobs({EVENT_P:1},()=>tick(w));
   const [engine]=w.responses;
   assert.equal(w.burning[target],2);
   assert.equal(engine.target,target);
   assert.equal(responseETA(engine),2);
-  assert.equal(responseProgress(engine,.5),3);
+  assert.equal(responseProgress(engine,.5),6);
   tick(w);
-  assert.equal(engine.progress,6);
+  assert.equal(engine.progress,12);
   assert.equal(w.burning[target],1);
   assert.equal(responseETA(engine),1);
   tick(w);
@@ -63,9 +63,9 @@ for (const chance of [0,1]) knobs({EVENT_P:0,FIRE_SAVED:chance},()=>{
   assert.equal(w.rubble[target],chance ? 0 : KNOBS.RUBBLE_MONTHS);
   tick(w);
   assert.equal(engine.phase,"return");
-  assert.equal(responseProgress(engine,.5),9);
+  assert.equal(responseProgress(engine,.5),18);
   tick(w);
-  assert.equal(engine.progress,6);
+  assert.equal(engine.progress,12);
   tick(w);
   assert.equal(w.responses.length,0);
 });
@@ -75,7 +75,7 @@ for (const chance of [0,1]) knobs({EVENT_P:0,FIRE_SAVED:chance},()=>{
 knobs({EVENT_P:0,FIRE_SPREAD:1,FIRE_SPREAD_COVERED:1,FIRE_SAVED:0},()=>{
   for(const mode of ["near","cut","far"]) {
     const {w,lot,at}=district(["fire",5]);
-    const x=mode==="far" ? 28 : 13, target=lot(x), adjacent=lot(x+1);
+    const x=mode==="far" ? 35 : 13, target=lot(x), adjacent=lot(x+1);
     ignite(w,target,2);
     if(mode==="cut") w.flooded[at(8,10)]=3;
     assert.equal(Boolean(w.fireCov[target]),mode!=="far");
@@ -163,7 +163,7 @@ for (const rescue of [false,true]) knobs({EVENT_P:0,FIRE_SPREAD:1,FIRE_SPREAD_CO
 // only in that month, then returns to the baseline even for an open file.
 {
   const {w,lot,resident}=district(["police",5],["police",9]);
-  const culprit=resident(), site=lot(20);
+  const culprit=resident(), site=lot(35);
   const f=openFile(w,{tile:site,culpritId:culprit.id,cause:"burglary"});
   const cen={policeStations:2}, baseline=arrestChance(w,cen,f,culprit), rolls=[];
   w.rng.chance=p=>{ rolls.push(p); return false; };
@@ -172,7 +172,7 @@ for (const rescue of [false,true]) knobs({EVENT_P:0,FIRE_SPREAD:1,FIRE_SPREAD_CO
   assert.equal(w.responses.length,1);
   const [squad]=w.responses;
   assert.equal(responseETA(squad),3);
-  assert.equal(responseProgress(squad,.5),2);
+  assert.equal(responseProgress(squad,.5),4);
   for(let month=1;month<=4;month++) {
     w.tick++;
     advanceResponses(w);
@@ -264,7 +264,7 @@ for (const closure of ["road","station","case"]) {
   dispatchResponses(w);
   const [squad]=w.responses;
   advanceResponses(w);
-  assert.equal(squad.progress,4);
+  assert.equal(squad.progress,8);
   w.flooded[at(11,10)]=1;
   assert.ok(!routeOpen(w,squad));
   advanceResponses(w);
@@ -288,7 +288,7 @@ knobs({EVENT_P:0,FIRE_SAVED:1},()=>{
   const {w,lot,resident}=district(["fire",5],["police",9]);
   assert.equal(toPlain(w).responses,undefined);
   assert.deepEqual(load(save(w)).responses,[]);
-  const culprit=resident(19), fire=lot(19), crime=lot(23);
+  const culprit=resident(19), fire=lot(31), crime=lot(35);
   ignite(w,fire,2);
   openFile(w,{tile:crime,culpritId:culprit.id,cause:"burglary"});
   dispatchResponses(w);

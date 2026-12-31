@@ -127,7 +127,7 @@ function baseKillWeight(world, c) {
   let w = KNOBS.KILL_DIET[DIET_OF[c.species]] || 0;
   if (c.job < 0 && isWorker(world, c)) w *= KNOBS.KILL_HUNGRY * (foodRecipient(world,c)?.5:1);
   // The market influence is a service route, not the four-tile smell. Rail
-  // on this H route is free; a cut line or a hall beyond 60 walked steps is
+  // on this H route is free; a cut line or a hall beyond the walking limit is
   // no market at all. Full hooks cannot buy another body.
   if (hallReach(world, c.home, KNOBS.MEAT_ROAD, { space: true })) w *= world.events.licence ? KNOBS.KILL_MARKET_LICENSED : KNOBS.KILL_MARKET;
   // … and a seller is a buyer: where the street trade's smell reaches a home, the pull is a market's (street.js). Never

@@ -98,7 +98,7 @@ function placed(w) {
 {
   const w=build();
   industrial(w,34);
-  industrial(w,48);
+  industrial(w,54);
   goodsTick(w);
   assert.deepEqual(worksDeliveryInfo(w),{incoming:3,trucks:0,porters:1,delayed:0});
   assert.equal(w.greatWork.materials,60);
@@ -106,11 +106,11 @@ function placed(w) {
   goodsTick(w);
   assert.equal(w.greatWork.materials,63);
   assert.equal(worksDeliveryInfo(w).incoming,0);
-  assert.equal(w.goods.inventory[tile(48,35)].stock,12);
+  assert.equal(w.goods.inventory[tile(54,35)].stock,12);
 }
 for (const warehouse of [false,true]) {
   const w=build();
-  const source=industrial(w,48);
+  const source=industrial(w,54);
   goodsTick(w);
   assert.equal(worksDeliveryInfo(w).incoming,0);
   const hub={kind:warehouse?"warehouse":"delivery",tx:37,ty:35};

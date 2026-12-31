@@ -98,6 +98,9 @@ export function computeUtilities(w) {
   const need = new Uint8Array(n), rows = new Uint16Array(w.h), columns = new Uint16Array(w.w);
   const impact = new Int8Array(n), pollution = new Uint8Array(n);
   const power = service(n), water = service(n);
+  // The city's water is pooled. A working pump makes it available at
+  // every supplied home. Wells still need to be near the household.
+  water.pumped = false;
   const sites = new Map(), plants = {power:[],water:[]};
   const utilities = {power,water,need,impact,pollution,sites,upkeep:0};
   let demand=0, bonus=null;
@@ -124,6 +127,7 @@ export function computeUtilities(w) {
     sites.set(i,site);
     utilities.upkeep+=upkeep;
     if (!active) continue;
+    if (kind === "pump") water.pumped = true;
     plants[service].push(site);
     utilities[service].supply+=capacity;
     if (spec.value>0) bonus ??= new Uint8Array(n);

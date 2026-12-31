@@ -90,7 +90,7 @@ monthly simulation rules and the save format stay the same.
 The [waste service rules](docs/CAMPAIGN.md#sanitation-and-garbage) apply in both modes.
 One 9×9 dump serves the city. The land-value loss from the closest dump is 50 at its boundary
 and falls by 5 per tile beyond the first. A depot's available truck must have an open road route
-to the dump. It serves up to 750 people within 16 road steps of the depot gate. The monthly
+to the dump. It serves up to 750 people within 32 road steps of the depot gate. The monthly
 service register determines actual pickups. Its trucks animate a few stops at a time and return
 to the depot after unloading. No wall-clock measurement enters the simulation or the save.
 
@@ -136,12 +136,12 @@ consecutive misses its local growth score loses 0.22 until resupplied.
 
 Order by months short, then by stock including booked deliveries. Rotate ties.
 Fleets serve shops below four months of stock first and can combine stops on
-the loaded leg. A van carries 20 and serves 28 road steps from a 3×3 depot.
+the loaded leg. A van carries 20 and serves 56 road steps from a 3×3 depot.
 A 9×9 warehouse stores 720 and has 12 trucks carrying 80 apiece with a
-96-step reach. Each trip must reach the supplier, the recipient and the same
+192-step reach. Each trip must reach the supplier, the recipient and the same
 starting door. Equally short routes prefer quieter streets. When trucks cannot
 cover an order, each source can send one parcel of up to three crates per
-month on foot within ten steps, including both approaches.
+month on foot within 20 steps, including both approaches.
 
 Walking speed is three road steps per month. Vans start at ten and rigs at
 fifteen. A street section carries 18 trips per tile before congestion, counting
@@ -226,8 +226,8 @@ Record the crash and any police case immediately. If no free ambulance
 can reach the casualty, resolve the ordinary odds immediately. After a
 fatality, a reachable market with room has its usual 60% purchase chance.
 
-Otherwise send the quickest available hospital ambulance within 30 road
-steps. The fastest available meat market cart within 60 road steps joins
+Otherwise send the quickest available hospital ambulance within 60 road
+steps. The fastest available meat market cart within 120 road steps joins
 the race if trade is legal and the hall has room. Each site assigns one
 vehicle at a time. Keep the casualty off the street until the call resolves
 and the patient leaves care. Each vehicle stays busy through the drive home.
@@ -524,8 +524,8 @@ LANDMARK (§3c, landmarks.js): when a 3×3 forms, the largest kin group among th
 
 Commercial rail customers (`Rrail`) use the same shortest road/station/rail
 routes and species use-zone costs as commuters. Each resident outside the local
-five-tile catchment contributes `0.04 × (1 − journey/24)`, provided their shortest
-route includes a train and takes less than 24 equivalent walking steps. The
+five-tile catchment contributes `0.04 × (1 − journey/48)`, provided their shortest
+route includes a train and takes less than 48 equivalent walking steps. The
 total rail contribution is capped at 80 effective customers. Block residents
 are spread across their footprint; the nearby fraction is never counted twice.
 These are potential shoppers, not extra jobs or animated trips. The inspector
@@ -561,7 +561,7 @@ LV     = clamp(35 + 40·max(0, 1 − dC/24) + 3·nature8 + 12·[park within 4] +
          until then each campus flooded from its anchor and its halo hung off the north-west corner
 traffic(road tile) = number of commuter paths through it (readout only)
 ```
-Commutes: a citizen's job must be reachable by a road path ≤ 40 road tiles
+Commutes: a citizen's job must be reachable by a road path ≤ 80 road tiles
 from the road tile nearest home. BFS per job search (≤ 4,096 nodes, cheap);
 **no path cache in v1** (the judges' call: the cache is the most bug-prone
 piece and BFS-per-search is ~free at this size). Traffic = recount every
@@ -829,6 +829,7 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 - The seven designs use `KNOBS.UTILITIES` and `KNOBS.COST`. Free play offers all seven. The campaign opens wells and wind in chapter 1, pumps and coal in 2, oil and solar in 3, and nuclear in 5.
 - A site works at full capacity day and night anywhere on clear land, independently of roads, staffing and other utilities. Fire, flooding or rubble anywhere on its footprint suspends its output and local effects. Its annual upkeep continues.
 - Allocate each network in expanding square rings from every active footprint. Ties go by source index and then consumer index in row order. Skip served tiles and retire full sources. There is no maximum range. Spare capacity is always available to the rest of the city. The meters read total operating capacity **of** requesting tiles. The map shows actual assignments, and a building's anchor controls its electric lights.
+- Beavers and pigs earn 15 home preference points for nearby water. A working pump qualifies every supplied home. Without a pump, a supplied home needs an active well within six tiles. A river, pond or plaza fountain within the same square radius qualifies independently of utility service. Neither decorative nor natural water increases utility supply.
 - Operating coal, oil and nuclear plants emit 60, 35 and 10 pollution next door and reduce land value by 50, 32 and 12. Their effects fade over 10, 8 and 5 tiles respectively. Coal follows the dump's exact land loss. Wind and solar add 3 next door, fading over 3 tiles. Only the strongest local loss, strongest gain and highest plant pollution apply. Plant emissions count in the pollution field and housing checks. The land penalty already includes that pollution, so the ordinary pollution deduction uses the non-plant share.
 - Budget the annual upkeep of all facilities plus emergency provision of §2 per uncovered water tile and §4 per uncovered power tile. Charge these through ordinary monthly upkeep using the service at the opening of the month. Refresh the forecast after construction, growth or a change in outages. Emergency provision keeps essential services operating.
 
@@ -837,7 +838,7 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 - In **Parks & parking**, a 1×1 **Resident spot** costs §20 with no upkeep. A 3×3 **Resident lot** holds eight cars for §150 plus §24 per year. Both open in Chapter 3. Save the civic footprint and derive the front gate, reservations and traffic on load. The centre of one side must touch a functioning paved road clear of walls and rails. Damage on the site closes it. Prefer the better connected street at a corner.
 - Each reserved bay creates one car, up to one per occupied address within three connected road steps. Assign single spots to affluent homes first, then to unserved low-density homes of any income. Allocate shared bays to the remaining affluent homes, with high-density zoning first even before the building grows. Within each group use road distance, then home and parking site indices.
 - A private trip requires a reservation and leaves from that gate. Both the street renderer and crossing simulation use this rule. An absent resident keeps the bay. Freight, emergency services, sanitation and logistics operate independently. Old cities gain private trips as players add parking.
-- Visitors can claim a spare bay within six road steps of their destination. Keep the original trip purpose and use the kerb if there is no suitable bay. Drivers take turns on the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
+- Visitors can claim a spare bay within 12 road steps of their destination. Keep the original trip purpose and use the kerb if there is no suitable bay. Drivers take turns on the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
 - **Public lot** (`publicParking`) opens in Chapter 3. It has the same cost, 3×3 footprint, central driveway and eight bays as a resident lot. Every space serves existing visitors. Neither public facility creates cars or accepts resident reservations.
 - **Public strip** (`parkingStrip`) opens in Chapter 3. The §75 strip costs §12 per year and automatically aligns its 1×3 footprint with three consecutive paved road tiles. Store the width on the anchor so removing the road cannot change the footprint. If neither long edge has a working frontage, the strip closes. Open-air parking has no utility demand.
 - Each strip has five visitor bays and no residential reservations. They serve existing private trips within the same six-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Drivers still at home may switch a planned kerb stop to a newly opened bay. Moving cars finish their planned journeys.
@@ -972,7 +973,7 @@ Binsworth). The card says "the Burrowes family, 4 rabbits".
   (keeps the home, leaves W, walks at ×0.7 with a lighter fur step).
 - `deathAge = lifespan·(0.8 + 0.4·u)` rolled at creation (deterministic). Monthly natural aging multiplies this roll by current healthcare: 1.02 for doctor-covered homes, 1.03 for hospital coverage (no stacking), 1.00 outside coverage with any operating facility, or 0.97 for everyone when none operate. Legacy care credits no longer affect aging.
 - Job search: ≤ 64 searchers per tick in id order; BFS from the home's road
-  tile over roads to any lot with open jobs, ≤ 40 tiles, preferring the
+  tile over roads to any lot with open jobs, ≤ 80 tiles, preferring the
   species' zone by weight (never a gate). No path → `jobless++`, zot NO_JOB.
 
 ### 7.4 Arrivals and departures
@@ -1049,20 +1050,20 @@ HOMELESS (the no-ghosts pass): a home that is rubble, a road or gone → rehome 
 ### 7.6 The roster (weights, never gates; two soft home preferences that fall back in the same arrival pass)
 | species | life (y) | litter | fertile | retire | job pref C:I | Pol tol | home pref | commute | arrival weight reads… | signature event |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Rabbit | 40 | 3 | 16–30 | 35 | 0.5:0.5 | 40 | any | 24 | parks, trees | Rabbit warren |
-| Mouse | 30 | 4 | 16–24 | 26 | 0.4:0.6 | 60 | High lots | 16 | tier-3 R vacancies | Mouse boom |
-| Fox | 60 | 2 | 18–40 | 50 | 0.8:0.2 | 30 | LV ≥ 50 (strict search, then lenient, same pass) | 32 | high-LV vacancies | Fox market fair |
-| Beaver | 55 | 2 | 18–40 | 48 | 0.2:0.8 | 70 | water within 6 | 28 | I jobs, water | Beaver dam |
-| Owl | 70 | 1 | 20–45 | 60 | 0.6:0.4 | 40 | trees within 3 | 30 | trees, zoo | Owl academy (L1) |
-| Bear | 80 | 1 | 20–45 | 65 | 0.4:0.6 | 50 | Low lots (strict search, then lenient, same pass) | 40 | low-density R, trees | Bear winter |
-| Tortoise | 150 | 1 | 25–80 | 120 | 0.5:0.5 | 50 | any | 8 | base | Centenary |
-| Raccoon | 35 | 3 | 16–28 | 30 | 0.6:0.4 | 80 | any | 20 | mean pollution | the smog readout with a face |
-| Pig | 30 | 5 | 14–24 | 26 | 0.2:0.8 | 90 | water within 6 (mud) | 16 | I jobs, dirt | Truffle season (+§2,000) |
-| Cow | 45 | 1 | 18–35 | 40 | 0.4:0.6 | 60 | Low lots + a park (pasture) | 20 | parks, Low vacancies | Dairy fair |
-| Wolf | 50 | 3 | 18–40 | 45 | 0.5:0.5 | 50 | trees within 3; arrives as a PACK of 4–6 | 40 | woods, a prey-rich town | Wolf moon |
-| Cat | 35 | 3 | 14–28 | 30 | 0.8:0.2 | 40 | flats (tier ≥ 2) | 24 | high-LV vacancies, shops, mice | the mouse's other problem |
-| Hawk | 40 | 2 | 16–35 | 35 | 0.6:0.4 | 30 | High lots (towers) | 64 | tier-3 vacancies | sees the whole city |
-| Skunk | 30 | 4 | 14–26 | 27 | 0.4:0.6 | 95 | trees within 3 | 20 | woods, dirt | nobody's prey; stinks (mess 1.0); only pigs and raccoons will sit next to one (affinity 0.5 for everyone else); the Skunk incident |
+| Rabbit | 40 | 3 | 16–30 | 35 | 0.5:0.5 | 40 | any | 48 | parks, trees | Rabbit warren |
+| Mouse | 30 | 4 | 16–24 | 26 | 0.4:0.6 | 60 | High lots | 32 | tier-3 R vacancies | Mouse boom |
+| Fox | 60 | 2 | 18–40 | 50 | 0.8:0.2 | 30 | LV ≥ 50 (strict search, then lenient, same pass) | 64 | high-LV vacancies | Fox market fair |
+| Beaver | 55 | 2 | 18–40 | 48 | 0.2:0.8 | 70 | nearby water (§6d) | 56 | I jobs, water | Beaver dam |
+| Owl | 70 | 1 | 20–45 | 60 | 0.6:0.4 | 40 | trees within 3 | 60 | trees, zoo | Owl academy (L1) |
+| Bear | 80 | 1 | 20–45 | 65 | 0.4:0.6 | 50 | Low lots (strict search, then lenient, same pass) | 80 | low-density R, trees | Bear winter |
+| Tortoise | 150 | 1 | 25–80 | 120 | 0.5:0.5 | 50 | any | 16 | base | Centenary |
+| Raccoon | 35 | 3 | 16–28 | 30 | 0.6:0.4 | 80 | any | 40 | mean pollution | the smog readout with a face |
+| Pig | 30 | 5 | 14–24 | 26 | 0.2:0.8 | 90 | nearby water (§6d) | 32 | I jobs, dirt | Truffle season (+§2,000) |
+| Cow | 45 | 1 | 18–35 | 40 | 0.4:0.6 | 60 | Low lots + a park (pasture) | 40 | parks, Low vacancies | Dairy fair |
+| Wolf | 50 | 3 | 18–40 | 45 | 0.5:0.5 | 50 | trees within 3; arrives as a PACK of 4–6 | 80 | woods, a prey-rich town | Wolf moon |
+| Cat | 35 | 3 | 14–28 | 30 | 0.8:0.2 | 40 | flats (tier ≥ 2) | 48 | high-LV vacancies, shops, mice | the mouse's other problem |
+| Hawk | 40 | 2 | 16–35 | 35 | 0.6:0.4 | 30 | High lots (towers) | 128 | tier-3 vacancies | sees the whole city |
+| Skunk | 30 | 4 | 14–26 | 27 | 0.4:0.6 | 95 | trees within 3 | 40 | woods, dirt | nobody's prey; stinks (mess 1.0); only pigs and raccoons will sit next to one (affinity 0.5 for everyone else); the Skunk incident |
 
 **Predators and prey (the owner: "there is also a notable absence of predator species.").**
 `PREY_OF`: rabbit ← fox, wolf, hawk; mouse ← fox, owl, cat, hawk; pig ← wolf;
@@ -1319,7 +1320,7 @@ kinds. Timed effects are `{id, until, params}` structs saved with the city.
 | 18 | Truffle season | boon | pigs ≥ 15% and trees ≥ 8% of the map; once per 5 years; w2 | +§2,000 | keep some woods |
 | 19 | Dairy fair | boon | cows ≥ 15% and parks ≥ 2; w2 | V_C +0.3 for 6 ticks; +§1,000 | zone C near the pasture |
 | 20 | Wolf moon | mixed | wolves ≥ 10%; w2 | 3 ticks: prey flight doubles for wolf-prey, friendships form ×2 | the month the town mixes |
-| 21 | Heist | disaster | a shop with crime > 70 and a fox/raccoon/cat in town; w3 | −§100·tier, the shop loses a storey; the thief is named | a police station within 6 |
+| 21 | Heist | disaster | a shop with crime > 70 and a fox/raccoon/cat in town; w3 | −§100·tier, the shop loses a storey; the thief is named | a police station within 12 |
 | 22 | Skunk incident | mixed | skunks ≥ 5% and any predator; w2 | every predator species −15 mood for 3 ticks; the sprayer and the sprayed are named | none — it is the skunk's whole point |
 
 L1 (labelled, not started): road rot, owl academy, wedding, fire station,
@@ -1354,20 +1355,22 @@ input-log replayable; they clear construction undo history and cannot be undone.
 
 ## 9b. Services — fire and police (`js/sim/fields.js`, `events.js`)
 
+Doctors’ offices cover 14 tiles from their edges. Hospital preventive care covers the nearest half of the map.
+
 Fire and police stations use a 3×3 site, cost §500 each, employ four
 people and cost §400 per year. Older one-tile stations still work.
 Each staffed or vacant station has one response vehicle. The prevention
 field and vehicle access answer different questions.
 
 The dispatch map starts at all accessible station doors. A vehicle can
-drive 12 connected road steps, observing tunnel direction, bridge access
+drive 24 connected road steps, observing tunnel direction, bridge access
 and closed roads. A reachable street serves lots within ROAD_REACH.
 The build tool and pinned inspector use this same map. A gold line shows
 the active route. Travel, time on scene and the return trip persist
 through saves and map expansion. Fire crews spend one month at the scene.
 An occupied station becomes available again when its vehicle returns.
 
-A squad car travels four steps per month. Open cases take priority over
+A squad car travels eight steps per month on calls and four on patrol. Open cases take priority over
 patrols. On arrival it adds 0.40 to that month's arrest probability,
 capped at 0.95. An idle station periodically checks for reachable
 addresses above CRIME_HIGH and sends its car to the highest one.
@@ -1406,20 +1409,20 @@ An injured survivor still has a case. This charge adds no predation or
 market stock of its own.
 
 ```
-fireCov(i)   = 1 within Chebyshev 6 of ANY TILE of a fire station — a 3×3 covers a 15×15 square centred on itself
+fireCov(i)   = 1 within Chebyshev 12 of ANY TILE of a fire station — a 3×3 covers a 27×27 square centred on itself
                (session 17; before, the flood ran from the anchor alone and covered 13×13 hung off the north-west corner:
                six tiles of reach one way, four the other — tools/haloprobe.mjs)
 exposure     = mean over BUILT lots of (fireCov ? 1/6 : 1)      — fields.fireExposure()
                THE FIRE CARD'S ROSTER WEIGHT IS w3 × season × exposure, so covering the town makes
                a fire RARER and not merely differently placed: ×1 uncovered, ×1/6 covered end to end.
                The same number picks the lot it starts on. One implementation, two questions.
-               An engine travels six steps a month. A fire lasts two months unless a crew intervenes.
+               An engine travels 12 steps a month. A fire lasts two months unless a crew intervenes.
                An arriving engine prevents further spread and saves the structure in the first month
                or with probability FIRE_SAVED (0.7) in the last. A saved building loses one storey.
                A saved mansion stays intact. A lot that burns down becomes rubble.
                The month's outcome is published on world.fires {saved, razed}: per-tick, never saved,
                never hashed (a fire that is put out leaves no mark to count).
-policeCov(i) = 60 within 3 of any tile of a police station, 30 within 6 (max over stations)
+policeCov(i) = 60 within 6 of any tile of a police station, 30 within 12 (max over stations)
 crime(i)     = clamp(40 − 0.5·LV + 0.4·animals in the 3×3 + 40·(U/W) + file stains (capped at
                FILE_CRIME_MAX 25 — a street where three things happened is a bad street, not three
                bad streets) − policeCov, 0, 100)
@@ -1549,7 +1552,7 @@ THE CENTRE CIVIC.CENTRE, 3×3, key V, §1,500, §900/yr, 4 C-type jobs (isCivicE
          6 beds counted from heldAt; LV −6 within 2; carnivores −5 mood within 4 (the van); bulldozing it releases the inmates
          unfixed and is not undoable
 THE STREET (street.js) — the hazard the market kept in one place, walking
-         UNSERVED carnivores at home with no market within MEAT_ROAD 60 walked steps (hallReach) — every carnivore under a
+         UNSERVED carnivores at home with no market within MEAT_ROAD 120 walked steps (hallReach) — every carnivore under a
                   prohibition; SELLERS ceil(unserved / 50) carnivore adults of those homes, the unemployed first, then by id —
                   no job slot and no valve: the trade is informal
          PITCH    the road tile (never rail) within 6 of the seller's home with the most unserved carnivores within 5; it moves
@@ -1605,7 +1608,7 @@ Walking road/platform edges cost one. For this H logistics policy only,
 boarding, alighting and every rail edge cost **zero**: an arbitrarily long
 ride adds physical path tiles and `RIDE` tags but no measured reach. The
 nearest hall is by walked steps, then anchor tile id. A missing station, cut
-track, disconnected door, or more than 60 walked steps gives no hall.
+track, disconnected door, or more than 120 walked steps gives no hall.
 Ordinary citizen `commutePath` uses `RAIL_COST / WALK` = 2/9. Land value,
 parks, the Zoo, centre/plaque halos and dread never read `hallReach` or Dial:
 their distance is geographic/wall-aware and rail gives no distance discount
@@ -1807,7 +1810,7 @@ jobs           4 / 12 / 4 / 8, C-type (Jc), on the anchor, EXPLICIT in world.civ
 operates       served (SPEC 6c, the one predicate) AND no tile of it flooded or alight; else billed, silent, and the card says why
 knowledge[i]   0 none · 1 a Library · 2 a University reaches tile i        — derived, per tick and at the op, never saved
 culture[i]     0 none · 1 a Gallery · 2 an Amphitheater                   — the STRONGEST source, never a sum
-  small        reach KNOW_RADIUS 5 from EVERY tile of the 2×2 (reach.forEachWithinAll): 144 tiles on open ground
+  small        reach KNOW_RADIUS 10 from every tile of the 2×2 footprint (reach.forEachWithinAll), covering 484 tiles on open ground
   campus       a BUDGET of the map's tiles, ceil(w·h · 1/2) for a University and ceil(w·h · 1/8) for an Amphitheater
                (reach.floodBudget): whole distance layers nearest first through the walls the way a smell goes, the
                final layer taken in ASCENDING TILE INDEX — exact, deterministic, no RNG. Water and open ground count;
@@ -1891,10 +1894,10 @@ THE LIST   a class is a CHECKLIST — every item required, none weighed against 
                                                                  Large Park with a tile within CLASS_PARK_RADIUS of the heart       CLASS_NEEDS[1], CLASS_PARK_RADIUS 5
              affluent   amphitheater · university · library ·    world.civicReach[heart] carries the bit of EACH building whose own
                         gallery · largePark · police · fire ·    reach paints the tile (fields.computeKnowledgeCulture, REACH bits —
-                        shop                                     a University's half the map, a Library's five, painted beside the
+                        shop                                     a University's half the map, a Library's ten, painted beside the
                                                                  strongest-source fields, which cannot tell one from both) · a Large
                                                                  Park within 5 · policeCov[heart] > 0 · fireCov[heart] > 0 · a
-                                                                 standing shop within CLASS_SHOP_ROAD road tiles of a door         CLASS_NEEDS[2], CLASS_SHOP_ROAD 10
+                                                                 standing shop within CLASS_SHOP_ROAD road tiles of a door         CLASS_NEEDS[2], CLASS_SHOP_ROAD 20
            The affluent list is the owner's, word for word; the modest list is the proposal's default (the owner has not ruled on
            the modest). NOTHING ELSE is on a list: not the air, not the street's crime, not the land value, not the trees — so a
            3×3 in the densest block is affluent the month the last item lands ("mansions should rise in dense blocks too"), and
@@ -1944,7 +1947,7 @@ of nothing the modest need (0 of 2) — modest needs culture in reach — a
 Gallery or an Amphitheater · a Park or Large Park within 5*. A modest street:
 *class here: modest · R tax ×2 · in range of an Amphitheater, a Gallery, police
 — 3 of 8 the affluent need — affluent needs a University in reach · a Library
-in reach · a Large Park within 5 · a fire station's cover · a shop within 10
+in reach · a Large Park within 5 · a fire station's cover · a shop within 20
 road tiles*. Affluent chalk: *class here: affluent · R tax ×5 · in range of
 everything the affluent need — … — a mansion may rise on the 3×3 of housing
 anchored here*. A mansion: *3×3 mansion — the Fangley estate · a mansion: one
@@ -2852,10 +2855,10 @@ scaled ×2 beside their twins.
 
 - Up to 150 visible walkers are sampled from nearby residents. A followed
   resident gets priority. Regular trips use the stored commute or a walk
-  to the nearest reachable shop within 40 road steps.
+  to the nearest reachable shop within 80 road steps.
 - `sim/parks.js` shares a reverse search from every park gate, retaining
   up to three park choices per tile. Homes share paths. Residents of all
-  ages can visit. They can walk up to 40 steps from the door along roads,
+  ages can visit. They can walk up to 80 steps from the door along roads,
   including up to three steps on open ground near the park. Neighbours
   can enter directly. Reservations use the time inside only. Nearby
   residents have priority, with low spirits first within a six-step band.

@@ -61,21 +61,21 @@ for (const [kind,size,cost,upkeep,jobs] of [["delivery",3,400,120,3],["warehouse
   assert.equal(goodsReport(w).hubs.size,0);
 }
 
-// An eight-step road journey plus two doorsteps is just walkable.
+// An eighteen-step road journey plus two doorsteps is just walkable.
 // Move one square farther or cut that street, and shelves run dry.
 for (const mode of ["near","far","cut"]) {
   const {w,at,lot,step}=district();
   lot(5,ZONE.I,2);
-  const shop=lot(mode==="far"?14:13,ZONE.C);
+  const shop=lot(mode==="far"?24:23,ZONE.C);
   if (mode==="cut") w.road[at(10)]=0;
   let carried=0, first=Infinity;
-  for(let k=0;k<12;k++) {
+  for(let k=0;k<24;k++) {
     const r=step();
     assert.ok(w.goods.runs.every(run=>run.kind==="walk"));
     if (r.walked) first=Math.min(first,k);
     carried+=r.walked;
   }
-  if (mode==="near") {assert.equal(first,3);assert.ok(carried>=9);}
+  if (mode==="near") {assert.equal(first,6);assert.ok(carried>=9);}
   else {
     assert.equal(carried,0);
     assert.ok(w.goods.inventory[shop].shortage>=6);

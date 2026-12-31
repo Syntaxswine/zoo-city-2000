@@ -397,7 +397,7 @@ function shipments(w,city,runs) {
   } while (placed);
 
   // Local porters carry a single parcel per producer and month. Count
-  // the gaps from both front doors as part of the ten-square walk.
+  // the gaps from both front doors as part of the walking limit.
   const distance=(a,b)=>Math.abs(a%w.w-b%w.w)+Math.abs(Math.floor(a/w.w)-Math.floor(b/w.w));
   const gap=(a,b)=>Math.min(...siteTiles(w,a).map(j=>distance(j,b)));
   // Index producers by neighbourhood. Distant industrial districts

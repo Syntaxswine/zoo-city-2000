@@ -13,7 +13,9 @@ const row = (order, id, key, label, op, sprite, hint) => Object.freeze({
 
 function utility(order, kind, key) {
   const u = KNOBS.UTILITIES[kind];
-  const effect = !u.value ? "" : ` · ${u.value > 0 ? "+" : ""}${u.value} nearby land value`;
+  const effect = kind === "well" ? `. Counts as nearby water within ${KNOBS.WATER_NEAR_HOME} tiles`
+    : kind === "pump" ? ". Counts as nearby water at every supplied home"
+    : !u.value ? "" : ` · ${u.value > 0 ? "+" : ""}${u.value} nearby land value`;
   return row(order, kind, key, u.label, { kind }, { kind: "civic", args: [kind, u.side] },
     `${u.side}×${u.side} · ${u.capacity.toLocaleString()} tiles of ${u.service} · §${u.upkeep}/year${effect}. Place on clear ground.`);
 }
@@ -41,15 +43,15 @@ export const TOOLS = Object.freeze([
   row(17, "largePark", "G", "Large park", { kind: "largePark" }, { kind: "civic", args: ["largePark", 3] }, `3×3 park · +${KNOBS.CAP_LARGE_PARK} base city capacity`),
   row(18, "camera", "E", "Camera", { kind: "camera" }, { kind: "camera", args: [0] }, "L-drag along a street; needs a police station to do anything, and watches the lots the street serves"),
   // Knowledge and culture (SPEC §9e, 2026-09-05). Keys from the free set after the collision audit in the review: K Y M T.
-  row(19, "library", "K", "Library", { kind: "library" }, { kind: "civic", args: ["library", 2] }, "place a 2×2 library beside a road; knowledge 50 within 5 tiles of it — raises the town's capacity"),
+  row(19, "library", "K", "Library", { kind: "library" }, { kind: "civic", args: ["library", 2] }, `2×2 beside a road. Knowledge 50 within ${KNOBS.KNOW_RADIUS} tiles raises the town’s capacity.`),
   row(20, "university", "Y", "University", { kind: "university" }, { kind: "civic", args: ["university", 3] }, "place a 3×3 university beside a road; knowledge 100 over the nearest half of the map's tiles"),
-  row(21, "gallery", "M", "Gallery", { kind: "gallery" }, { kind: "civic", args: ["gallery", 2] }, "place a 2×2 gallery beside a road; culture +4 mood and land value within 5 tiles of it"),
+  row(21, "gallery", "M", "Gallery", { kind: "gallery" }, { kind: "civic", args: ["gallery", 2] }, `2×2 beside a road. Adds 4 mood and land value within ${KNOBS.KNOW_RADIUS} tiles.`),
   row(22, "amphitheater", "T", "Amphitheater", { kind: "amphitheater" }, { kind: "civic", args: ["amphitheater", 3] }, "place a 3×3 amphitheater beside a road; culture +8 over the nearest eighth of the map's tiles"),
   row(23, "farm", "X", "Farm", { kind: "farm" }, { kind: "civic", args: ["farm", 2] }, "2×2 riverbank farm beside a road; feeds 25/50/100/200/400 villagers by chapter; 12 jobs"),
   row(24, "cemetery", "C", "Cemetery", { kind: "cemetery" }, { kind: "civic", args: ["cemetery", 6] }, "6×6 citywide memorial; one per city; no workers or road required; inspect to search permanent citizen records"),
   row(25, "sanitation", "J", "Dump", { kind: "sanitation" }, { kind: "civic", args: ["sanitation", CIVIC_SIDE.sanitation] }, "Place one 9×9 dump against a road, away from homes. Connect garbage depots by road."),
   row(26, "garbage", "Q", "Garbage depot", { kind: "garbage" }, { kind: "civic", args: ["garbage", CIVIC_SIDE.garbage] }, "Place a 2×2 depot against a road near homes. Connect the road to the dump."),
-  row(27, "doctor", "[", "Doctor’s office", { kind: "doctor" }, { kind: "civic", args: ["doctor", 2] }, "2×2 beside a road; preventive care within 7 tiles; unlocks after Chapter 2"),
+  row(27, "doctor", "[", "Doctor’s office", { kind: "doctor" }, { kind: "civic", args: ["doctor", 2] }, `2×2 beside a road. Preventive care within ${KNOBS.DOCTOR_RADIUS} tiles. Unlocks after Chapter 2.`),
   row(28, "hospital", "]", "Hospital", { kind: "hospital" }, { kind: "civic", args: ["hospital", 3] }, "3×3 beside a road; stronger preventive care over the nearest half of the map; Chapter 4"),
   row(29, "governor", ";", "Governor’s Mansion", { kind: "governor" }, { kind: "civic", args: ["governor", 3] }, "unique 3×3 estate beside a road; §3,000, §360/year, 12 jobs; unlocks policy changes in Governance"),
   row(30, "railYard", "'", "Rail yard", { kind: "railYard" }, { kind: "civic", args: ["railYard", CIVIC_SIDE.railYard] }, "Centre the 7×9 yard over straight rail or connect its two ends. Inspect the yard to buy trains and add passenger cars."),
@@ -86,7 +88,7 @@ export const TOOLS = Object.freeze([
   row(54, "flowers", "F4", "Flower bed", {kind:"flowers"}, {kind:"decoration",args:["flowers"]},
     "Plant a flower bed on an open outdoor sidewalk. The path stays walkable."),
   row(55, "fountain", "F6", "Fountain", {kind:"fountain"}, {kind:"decoration",args:["fountain"]},
-    "Set a fountain on an open outdoor sidewalk. The path stays walkable."),
+    `Set a fountain on an open outdoor sidewalk. The path stays walkable. Counts as nearby water for homes within ${KNOBS.WATER_NEAR_HOME} tiles.`),
   row(56, "publicParking", "F10", "Public lot", { kind:"publicParking" }, { kind:"civic", args:["publicParking", CIVIC_SIDE.publicParking] },
     `3×3 · ${KNOBS.PARKING_SPACES} visitor bays · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. Visitors walk up to ${KNOBS.PARKING_WALK} road steps.`),
 ]);

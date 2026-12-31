@@ -5,6 +5,7 @@
 import { hash01, seedFromString } from "./rng.js";
 import { DIET_OF } from "./species.js";
 import { greatWorkThought } from "./temper.js";
+import { KNOBS } from "./rules.js";
 
 export const ACT = Object.freeze({
   FOOD: "build another riverbank farm or restore its road access",
@@ -22,7 +23,7 @@ export const ACT = Object.freeze({
   WATCHED: "bulldoze the camera on this street",
   CRIME: "build a police station",
   VAN: "use a pacification centre",
-  WATER: "zone homes within 6 of water",
+  WATER: `use a pump or place a well or fountain within ${KNOBS.WATER_NEAR_HOME} tiles`,
   TREES: "plant a tree within 3 tiles of home",
   HIGH: "zone High and let it grow",
   LOW: "zone Low-density homes",
@@ -54,7 +55,7 @@ export const LINES = Object.freeze({
   WATCHED: { default: ["a camera watches this door", "the camera has our door in it"] },
   CRIME: { default: ["someone tried the door again", "this street needs a beat"] },
   VAN: { carn: ["the van came down our street", "that centre van is back"], default: ["the van is back again", "that van watches the street"] },
-  WATER: { beaver: ["no water for miles", "where did the water go?"], pig: ["not a puddle near home", "we need water close by"], default: ["we need water nearby", "water is too far away"] },
+  WATER: { beaver: ["could we get a pump?", "a fountain near home?"], pig: ["a pump would help", "a well or a fountain?"], default: ["we need a well or pump", "the water is too far"] },
   TREES: { owl: ["not a tree to perch in", "this street needs branches"], default: ["not a tree in sight", "we need trees nearby"] },
   HIGH: { mouse: ["wish we lived higher up", "the mice need taller homes"], hawk: ["a higher roof would do", "wish our roof were higher"], default: ["wish we lived higher up", "this home should grow taller"] },
   LOW: { bear: ["too many neighbours", "a quiet cottage would do"], default: ["too many neighbours here", "we need a quieter home"] },

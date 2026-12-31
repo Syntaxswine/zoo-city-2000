@@ -8,6 +8,40 @@ import { HALF_W, HALF_H } from "./iso/iso.js";
 const supplied = {water:"rgba(20,199,182,.91)",power:"rgba(255,190,58,.93)"};
 const missing = "rgba(226,66,65,.92)";
 
+// This is a home preference, separate from both utility allocation and the
+// one-tile scenery effect. Project only four corners, even on the largest map.
+export function drawNearbyWater(ctx,w,hover,tool,overlays,base,project) {
+  let i;
+  if (hover.greenery?.kind==="fountain") i=hover.greenery.sources.values().next().value;
+  else if (tool==="well" && hover.ghost?.ok) i=hover.ghost.ty*w.w+hover.ghost.tx;
+  else if (tool==="inspect" && (!overlays || overlays==="off") && hover.tx>=0 && hover.pinnedCitizen==null) {
+    i=hover.ty*w.w+hover.tx;
+    const site=w.utilities?.sites.get(i);
+    if (site?.kind!=="well" || !site.active) return;
+  } else return;
+  const x=i%w.w, y=Math.floor(i/w.w), r=KNOBS.WATER_NEAR_HOME;
+  const left=Math.max(0,x-r)-.5, right=Math.min(w.w-1,x+r)+.5;
+  const top=Math.max(0,y-r)-.5, bottom=Math.min(w.h-1,y+r)+.5;
+  const {z,tx,ty}=base;
+  ctx.save();
+  ctx.setTransform(z,0,0,z,tx,ty);
+  ctx.beginPath();
+  for (const [a,b] of [[left,top],[right,top],[right,bottom],[left,bottom]]) {
+    const [u,v]=project(a,b);
+    if (a===left && b===top) ctx.moveTo(u,v+HALF_H);
+    else ctx.lineTo(u,v+HALF_H);
+  }
+  ctx.closePath();
+  ctx.lineJoin="round";
+  ctx.lineWidth=4/z;
+  ctx.strokeStyle="#102c42cc";
+  ctx.stroke();
+  ctx.lineWidth=2/z;
+  ctx.strokeStyle="#8ed9ff";
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawUtilities(ctx,w,service,range,project,diamond,zoom,tool,ghost) {
   const u=w.utilities, spec=KNOBS.UTILITIES[tool];
   if (!u) return;

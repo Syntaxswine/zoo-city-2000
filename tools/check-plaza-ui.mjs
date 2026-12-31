@@ -84,6 +84,7 @@ for (const [n,kind] of PLAZA_TOOLS.entries()) {
   assert.deepEqual(ghost(),{kind,tx:x,ty:15,w:1,h:1,ok:true,plaza:true,sprite:art.decoration(kind)});
   const scope=app.input.hover().greenery;
   assert.equal(scope.kind,kind);
+  assert.equal(read("#banner").includes("Nearby water · 6 tiles"),kind==="fountain");
   assert.equal(scope.values.size,8);
   assert.equal(scope.values.get(tile+w.w+1),KNOBS.LV_NATURE);
   assert.ok(!scope.values.has(tile));
@@ -100,6 +101,7 @@ for (const [n,kind] of PLAZA_TOOLS.entries()) {
   assert.match(read("#cost"),/Bulldoze/i);
   const detail=inspect(tile);
   assert.ok(detail.includes(labels[n]+" · Paved sidewalk"));
+  assert.equal(detail.includes("nearby water"),kind==="fountain");
   assert.match(detail,/Pedestrians only.*Bulldoze.*mood.*land/s);
   assert.doesNotMatch(detail,/Convert to Road|restore a dirt path/);
 }

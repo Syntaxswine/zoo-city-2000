@@ -8,6 +8,9 @@ import { refreshLast } from "../js/sim/tick.js";
 import { createUI } from "../js/ui.js";
 import { createInput } from "../js/input.js";
 import { createPalette } from "../js/palette.js";
+import { drawNearbyWater } from "../js/utility-overlay.js";
+import { toScreen, HALF_H, HALF_W } from "../js/iso/iso.js";
+import { viewTile } from "../js/iso/rotation.js";
 import { art } from "../js/art/index.js";
 
 const doc=installDom(["palette","status","overview","cityName","mode","goal","brief","goStart"]);
@@ -72,6 +75,7 @@ for(const kind of kinds){
   assert.equal(app.ui.coverageTool,kind);
   assert.equal(q("#btnOverlay").value,"auto");
   assert.match(read("#banner"),/supplied Missing Source/);
+  assert.equal(read("#banner").includes("Nearby water · 6 tiles"),kind==="well");
   if(spec.radius) assert.ok(read("#banner").includes(spec.radius+" tiles"));
 }
 app.camera.fit=true;
@@ -147,4 +151,31 @@ app.ui.refresh();
 assert.match(read(".utility-board"),/Power 20,360 of 11,895 tiles/);
 assert.ok(q(".utility-power").classList.contains("dense"));
 w.utilities=real;
+// Clip the same square to the map on every rotation. The four outside
+// vertices of the covered diamonds define its bounding box on screen.
+for (let turn=0;turn<4;turn++) for (const [x,y] of [[0,0],[19,26],[63,60]]) {
+  const points=[], point=(u,v)=>points.push([u,v]);
+  const ctx={moveTo:point,lineTo:point,save(){},restore(){},setTransform(){},beginPath(){},closePath(){},stroke(){}};
+  const project=(a,b)=>toScreen(...viewTile(w,a,b,turn));
+  function trace(hover,tool,layer="off") {
+    points.length=0;
+    drawNearbyWater(ctx,w,hover,tool,layer,{z:1,tx:0,ty:0},project);
+    return points.slice();
+  }
+  const drawn=trace({ghost:{ok:true,tx:x,ty:y}},"well");
+  assert.equal(drawn.length,4);
+  assert.deepEqual(trace({greenery:{kind:"fountain",sources:new Set([at(x,y)])}},"inspect"),drawn);
+  assert.deepEqual(trace({ghost:{ok:false,tx:x,ty:y}},"well"),[]);
+  assert.deepEqual(trace({ghost:{ok:true,tx:x,ty:y}},"pump"),[]);
+  const bounds=a=>[Math.min(...a),Math.max(...a)];
+  const xs=[], ys=[];
+  for(let a=Math.max(0,x-6);a<=Math.min(w.w-1,x+6);a++)
+    for(let b=Math.max(0,y-6);b<=Math.min(w.h-1,y+6);b++){
+      const [u,v]=project(a,b);
+      xs.push(u-HALF_W,u+HALF_W);
+      ys.push(v,v+2*HALF_H);
+    }
+  assert.deepEqual(bounds(drawn.map(p=>p[0])),bounds(xs));
+  assert.deepEqual(bounds(drawn.map(p=>p[1])),bounds(ys));
+}
 console.log("Utility UI passed. Meters, build tools, layers, partial service, breakdowns, site effects, budget and guide.");

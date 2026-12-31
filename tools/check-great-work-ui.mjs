@@ -104,7 +104,7 @@ w.flooded[site]=0;
 w.greatWork.materials=0;
 redraw();
 assert.match(read(".work-warning"),/construction materials/);
-assert.match(read(".work-shipping"),/warehouse by road.*producer within 10 steps on foot/);
+assert.match(read(".work-shipping"),/warehouse by road.*producer within 20 steps on foot/);
 w.greatWork.materials=60;
 redraw();
 const limits=q(".work-budgets").children;

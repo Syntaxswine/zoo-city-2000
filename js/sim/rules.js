@@ -19,11 +19,12 @@ export const KNOBS = {
     solar: { label: "Solar farm", side: 4, service: "power", capacity: 288, upkeep: 96, pollution: 0, value: 3, radius: 3 },
   },
   OUTAGE_COST: { water: 2, power: 4 }, // cost per unserved tile per year
+  WATER_NEAR_HOME: 6,       // local wells, fountains, rivers and ponds
   // Narrative campaign and public infrastructure.
   FARM_CAPACITY: [25, 50, 100, 200, 400],
   FARM_JOBS: 12,
   CHAPTER_MONTHS: 3,
-  GARBAGE_STEPS: 16, // from the depot gate to a doorstep, along roads
+  GARBAGE_STEPS: 32, // from the depot gate to a doorstep, along roads
   DUMP_RADIUS: 10,
   LV_DUMP: 50,
   SANITATION_MESS_CUT: 0.5,
@@ -42,12 +43,12 @@ export const KNOBS = {
   PARKING_STRIP_SPACES: 5,
   PARKING_FEE: 2,           // one payment per arrival at a metered public lot or strip
   PARKING_HOME: 3,           // road steps between a home and its reserved space
-  PARKING_WALK: 6,           // road steps from the gate to a destination's doorstep
+  PARKING_WALK: 12,          // road steps from the gate to a destination's doorstep
   UPKEEP_DELIVERY: 120,
   UPKEEP_WAREHOUSE: 720,
-  WALK_GOODS: 10,          // total walking steps, including both doorways
-  DELIVERY_RANGE: 28,
-  WAREHOUSE_RANGE: 96,
+  WALK_GOODS: 20,          // total walking steps, including both doorways
+  DELIVERY_RANGE: 56,
+  WAREHOUSE_RANGE: 192,
   WAREHOUSE_TRUCKS: 12,
   DELIVERY_LOAD: 20,
   WAREHOUSE_LOAD: 80,
@@ -121,7 +122,11 @@ export const KNOBS = {
   MESS: { pig: 1.5, skunk: 1.0 },  // mess/stink per animal at home, over 1 tile — a full tenement of pigs is a small factory
   MESS_RADIUS: 1,
   // services (the owner: "police and fire is noticeably absent")
-  FIRE_RADIUS: 6,           // a fire station covers Chebyshev 6 from EVERY tile of its 3×3 (a 15×15 square): spread at 0.1 instead of 0.3
+  FIRE_RADIUS: 12,          // prevention spreads from every tile of the station
+  RESPONSE_RANGE: 24,       // road steps from a station door
+  FIRE_SPEED: 12,           // engines can reach the last covered street in two months
+  SQUAD_SPEED: 8,           // dispatched police can reach the edge in three months
+  AMBULANCE_RANGE: 60,
   FIRE_SPREAD: 0.3,
   FIRE_SPREAD_COVERED: 0.1,
   FIRE_START_COVERED: 1 / 6, // a covered lot is picked as a fire's origin at one-sixth the weight: unlikely, never impossible
@@ -130,8 +135,8 @@ export const KNOBS = {
                             // one — serviceprobe measured 1.00 buildings lost per fire at 0%, 28%, 71% and 100% cover.
   RUBBLE_MONTHS: 6,         // rubble clears ITSELF after this long and the plot is eligible again (the owner: "it just takes
                             // a few months before its eligible again"). The bulldozer is now a way to be impatient, not a tax.
-  POLICE_RADIUS: 6,         // full effect within 3, half effect to 6, measured from every tile of the campus (Micropolis: an 8x8 cell smoothed three times)
-  POLICE_NEAR: 3,
+  POLICE_RADIUS: 12,        // half strength beyond POLICE_NEAR
+  POLICE_NEAR: 6,
   POLICE_EFFECT: 60,
   // THE CAMERA NETWORK (SPEC §9d, docs/PROPOSAL-CAMERAS.md). A camera watches
   // the STREET, not a circle: from the tile it stands on it walks connected
@@ -165,15 +170,15 @@ export const KNOBS = {
   PARK_STAY: 2,             // whole months relaxing between entry and exit
   PARK_MOOD: 10,
   PARK_MONTHS: 12,
-  PARK_WALK: 40,
+  PARK_WALK: 80,            // travel only, separate from the local land value radii
   MONTH_SECONDS: 1.5,       // at normal speed, shared by the clock and walkers
   LV_PARK: 12,
   LV_PARK_RADIUS: 4,
   LV_LARGE_PARK: 6,
   LV_LARGE_PARK_RADIUS: 5,  // from every tile of the park (reach.forEachWithinAll); the centre's van shadow the same
   LV_POL: 0.6,
-  COMMUTE_MAX: 40,
-  C_SHOP_TRAVEL: 24,        // shopping journey budget, in equivalent walking steps
+  COMMUTE_MAX: 80,
+  C_SHOP_TRAVEL: 48,        // shopping journey budget, in equivalent walking steps
   C_RAIL_CUSTOMER_WEIGHT: 0.04, // distant shoppers visit less often; fades to zero at the budget
   C_RAIL_CUSTOMER_CAP: 80,  // effective customers, before the existing local-score clamp
   // citizens
@@ -234,7 +239,7 @@ export const KNOBS = {
   HOSPITAL_JOBS: 16,
   UPKEEP_DOCTOR: 180,
   UPKEEP_HOSPITAL: 1200,
-  DOCTOR_RADIUS: 7,
+  DOCTOR_RADIUS: 14,
   DOCTOR_CARE: 0.02, // fraction of natural lifespan while home is covered
   HOSPITAL_CARE: 0.03,
   HEALTH_BONUS_MAX: 0.03, // legacy saved careBonus validation
@@ -244,7 +249,7 @@ export const KNOBS = {
   COST: { bench: 12, flowers: 8, fountain: 40, parkingSpot: 20, parking: 150, publicParking: 150, parkingStrip: 75, well: 90, pump: 900, coal: 1150, oil: 1250, wind: 360, nuclear: 6800, solar: 1640, greatWork: 2500, railYard: 1200, freightYard: 1200, passengerStation: 1200, train: 600, railCar: 150, governor: 3000, doctor: 600, hospital: 4000, farm: 100, cemetery: 300, sanitation: 1200, garbage: 800, delivery: 400, warehouse: 3000, zoneR: 5, zoneC: 8, zoneI: 8, market: 12, largeMarket: 600, road: 10, footpath: 5, bridge: 40, bulldoze: 2, bulldozeTree: 4, tree: 4, park: 150, largePark: 2500, zoo: 2500, pond: 40, fire: 500, police: 500, centre: 1500, wall: 8, use: 1, rail: 20, railBridge: 60, station: 300, elevatedRail: 60, elevatedStation: 900, camera: 100, library: 1000, university: 4000, gallery: 800, amphitheater: 3000 },
   // ---- knowledge and culture (the owner, 2026-09-05; docs/PROPOSAL-KNOWLEDGE-CULTURE-2026-09-05.md, its review and the owner's ruling) ----
   // Four public buildings: Library 2×2 and University 3×3 give KNOWLEDGE, Gallery 2×2 and Amphitheater 3×3 give CULTURE.
-  // C-type jobs, a road touching to build, served to operate. The owner ruled the reach: five tiles for the small
+  // C-type jobs, a road touching to build, served to operate. Coverage is a fixed radius for the small
   // ones, HALF THE MAP'S TILES for the University, an EIGHTH for the Amphitheater — an AREA, never a radius.
   LIBRARY_JOBS: 4,
   UNIVERSITY_JOBS: 12,
@@ -254,7 +259,7 @@ export const KNOBS = {
   UPKEEP_UNIVERSITY: 1200,
   UPKEEP_GALLERY: 300,
   UPKEEP_AMPHITHEATER: 900,
-  KNOW_RADIUS: 5,           // Library and Gallery: reach 5 from EVERY tile of the 2×2 (reach.forEachWithinAll) — 144 tiles on open ground
+  KNOW_RADIUS: 10,          // Library and Gallery, measured from every footprint tile
   KNOW_UNI_SHARE: 1 / 2,    // the University's catchment: ceil(w·h/2) tiles of the whole map, nearest first through the walls (reach.floodBudget)
   CULT_AMPH_SHARE: 1 / 8,   // the Amphitheater's: ceil(w·h/8). Near an edge the flood reaches farther in to fill the budget; a sealed quarter leaves it short
   KNOWLEDGE: [0, 50, 100],  // by the strongest source on the tile: none / Library / University — the MAX where they overlap, never a sum
@@ -278,7 +283,7 @@ export const KNOBS = {
     ["amphitheater", "university", "library", "gallery", "largePark", "police", "fire", "shop"], // affluent: the owner's list, word for word — "the affluent house MUST be in range of all of these, amphitheater, university, library, gallery, large park within 5 tiles, police, fire. and a shop within 10 walking steps"
   ],
   CLASS_PARK_RADIUS: 5,          // a park within this many tiles of the heart — the owner's "large park within 5 tiles"
-  CLASS_SHOP_ROAD: 10,           // a standing shop within this many road tiles of a door — the owner's "a shop within 10 walking steps"
+  CLASS_SHOP_ROAD: 20,           // road walk from a household door to a shop
   ARREST_PRIORITY: [0, 0.05, 0.15], // added to the ARREST roll by the class at the victim's address — "priority policing" as probability, since files roll independently
   CASE_MONTHS_RICH: 12,          // … and a file from an affluent address is worked twice as long (CASE_MONTHS 6 for everyone else)
   // ---- crime and punishment (the owner, 2026-09-02; docs/PROPOSAL-CRIME-AND-PUNISHMENT.md) ----
@@ -303,7 +308,7 @@ export const KNOBS = {
   MEAT_SEED: 10,
   MEAT_CAP: 40,             // stock in a regular market
   LARGE_MARKET_SCALE: 4,    // Grand market stock and pen capacity at each stage
-  MEAT_ROAD: 60,            // paid WALK steps; Part H freight rides rail for zero distance
+  MEAT_ROAD: 120,           // paid WALK steps; Part H freight rides rail for zero distance
   MEAT_RAIL_COST: 0,        // H logistics only — citizen commutes retain RAIL_COST below
   MEAT_BUY_P: 0.6,          // a reachable natural death is bought at the door
   MEAT_EAT: 0.05,           // units wanted by each assigned carnivore per month
@@ -509,12 +514,12 @@ export const RULES = Object.freeze([
   },
   {
     id: "K1", title: "Knowledge and culture: two public services, four buildings",
-    formula: "Library 2×2 (§1,000, §350/yr, 4 jobs) and Gallery 2×2 (§800, §300/yr, 4 jobs) reach 5 from every tile of the building ; University 3×3 (§4,000, §1,200/yr, 12 jobs) covers the nearest HALF of the map's tiles, Amphitheater 3×3 (§3,000, §900/yr, 8 jobs) the nearest EIGHTH — through walls the way a smell goes, nearest first, ties by tile index ; a building serves only while a road is within 3 and no tile of it is flooded ; knowledge 50 / 100 and culture 4 / 8 by the STRONGEST source at home, never summed ; knowledge raises the cap by 600·K ; culture is +4 / +8 mood AND +4 / +8 land value over the catchment",
+    formula: `Library 2×2 (§1,000, §350/yr, 4 jobs) and Gallery 2×2 (§800, §300/yr, 4 jobs) reach ${KNOBS.KNOW_RADIUS} tiles from the footprint ; University 3×3 (§4,000, §1,200/yr, 12 jobs) covers the nearest HALF of the map's tiles, Amphitheater 3×3 (§3,000, §900/yr, 8 jobs) the nearest EIGHTH — through walls the way a smell goes, nearest first, ties by tile index ; a building serves only while a road is within 3 and no tile of it is flooded ; knowledge 50 / 100 and culture 4 / 8 by the STRONGEST source at home, never summed ; knowledge raises the cap by 600·K ; culture is +4 / +8 mood AND +4 / +8 land value over the catchment`,
     live: (w) => { const c = w.last.census; return `${c.libraries || 0} librar${c.libraries === 1 ? "y" : "ies"} · ${c.universities || 0} universit${c.universities === 1 ? "y" : "ies"} · ${c.galleries || 0} galler${c.galleries === 1 ? "y" : "ies"} · ${c.amphitheaters || 0} amphitheater${c.amphitheaters === 1 ? "" : "s"} · K ${f2(c.K || 0)} (+${Math.round(KNOBS.CAP_KNOWLEDGE * (c.K || 0))} capacity before the H multiplier) · ${Math.round(100 * (c.cultureShare || 0))}% of animals under culture, mean +${f2(c.cultureMean || 0)} mood${(c.knowledgeNoRoad || 0) + (c.cultureNoRoad || 0) ? ` · ${(c.knowledgeNoRoad || 0) + (c.cultureNoRoad || 0)} without a road (upkeep due, no service)` : ""}`; },
   },
   {
     id: "W1", title: "Wealth and class: an address is what the opportunities near it afford, this month",
-    formula: "every R lot is in POVERTY, MODEST or AFFLUENT by its own street each month, and its households with it (a 3×3 is read at its heart, one in from the kerb) ; a class is a CHECKLIST, every item required and none weighed: MODEST = culture in reach (a Gallery or an Amphitheater) + a park within 5 ; AFFLUENT = an Amphitheater + a University + a Library + a Gallery each in reach + a Large Park within 5 + a police station's cover + a fire station's cover + a shop within 10 walking steps — the owner's list; nothing else (not the air, the crime, the land value or the trees) is on it ; R tax × 1 / 2 / 5 (progressive) ; where a 3×3 of housing — lots of their own or whole blocks inside it — would be affluent and demand is positive it may rise as a MANSION at 0.25·score a month: one household keeps the house, everyone else on the nine tiles is moved out, and eight animals live where 270 could",
+    formula: `every R lot is in POVERTY, MODEST or AFFLUENT by its own street each month, and its households with it (a 3×3 is read at its heart, one in from the kerb) ; a class is a CHECKLIST, every item required and none weighed: MODEST = culture in reach (a Gallery or an Amphitheater) + a park within 5 ; AFFLUENT = an Amphitheater + a University + a Library + a Gallery each in reach + a Large Park within 5 + a police station's cover + a fire station's cover + a shop within ${KNOBS.CLASS_SHOP_ROAD} walking steps — the owner's list; nothing else (not the air, the crime, the land value or the trees) is on it ; R tax × 1 / 2 / 5 (progressive) ; where a 3×3 of housing — lots of their own or whole blocks inside it — would be affluent and demand is positive it may rise as a MANSION at 0.25·score a month: one household keeps the house, everyone else on the nine tiles is moved out, and eight animals live where 270 could`,
     live: (w) => { const c = w.last.census; const by = c.byClass || [0, 0, 0]; const sh = c.taxShareByClass || [0, 0, 0]; return `${by[0]} in poverty · ${by[1]} modest · ${by[2]} affluent of ${c.P} · R tax share ${Math.round(100 * sh[0])}% / ${Math.round(100 * sh[1])}% / ${Math.round(100 * sh[2])}% · ${c.mansions || 0} mansion${c.mansions === 1 ? "" : "s"}${c.affluentLots ? ` · ${c.affluentLots} affluent address${c.affluentLots === 1 ? "" : "es"}` : ""}`; },
   },
   {
@@ -524,7 +529,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "G2", title: "Local score: land value minus smog",
-    formula: "local_R = clamp((LV − Pol − 40)/200, ±0.3), refused if Pol > 60 ; local_C = 0.6·clamp(customers/80 − 0.5, ±0.3) + 0.4·(LV−50)/200 ; customers = residents within 5 tiles + rail visitors (4% of distant residents, fading to zero over 24 walking-equivalent steps; at most 80 extra). Only actual train routes count; nearby residents count once. local_I = 0.4·(50−LV)/200",
+    formula: `local_R = clamp((LV − Pol − 40)/200, ±0.3), refused if Pol > 60 ; local_C = 0.6·clamp(customers/80 − 0.5, ±0.3) + 0.4·(LV−50)/200 ; customers = residents within 5 tiles + rail visitors (4% of distant residents, fading to zero over ${KNOBS.C_SHOP_TRAVEL} walking-equivalent steps; at most 80 extra). Only actual train routes count; nearby residents count once. local_I = 0.4·(50−LV)/200`,
     live: (w) => `mean LV ${f1(w.last.census.meanLV)} · mean Pol ${f1(w.last.census.meanPol)}`,
   },
   {
@@ -604,7 +609,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "S2", title: "Police cover",
-    formula: "A police station (§500, §400/year, four jobs) reduces crime by 60 within three tiles and 30 within six. The police force investigates open cases citywide. Without a station, cases go cold. The monthly arrest chance starts at 2% plus 2.5 points for each of the first four stations. Local cover, cameras, case priority and prior convictions can raise it. A squad car can drive 12 connected road steps, four per month. Its arrival adds 40 percentage points to that month’s arrest roll, capped at 95%. On patrol the car guards a high-crime address against burglary.",
+    formula: `A police station (§500, §400/year, four jobs) reduces crime by 60 within ${KNOBS.POLICE_NEAR} tiles and 30 within ${KNOBS.POLICE_RADIUS}. The police force investigates open cases citywide. Without a station, cases go cold. The monthly arrest chance starts at 2% plus 2.5 points for each of the first four stations. Local cover, cameras, case priority and prior convictions can raise it. A squad car can drive ${KNOBS.RESPONSE_RANGE} connected road steps, ${KNOBS.SQUAD_SPEED} per month on a call. Its arrival adds 40 percentage points to that month’s arrest roll, capped at 95%. On patrol the car guards a high-crime address against burglary.`,
     live: (w) => `${w.last.census.policeStations} police station${w.last.census.policeStations === 1 ? "" : "s"} · arrest floor ${f2(w.last.census.policeStations ? KNOBS.ARREST_BASE + KNOBS.ARREST_FORCE * Math.min(1, w.last.census.policeStations / KNOBS.ARREST_FORCE_N) : 0)}/month`,
   },
   {
@@ -614,7 +619,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "S3", title: "Fire cover",
-    formula: "Each fire station (§500, §400/year, four jobs) cuts ignition risk to one sixth within six tiles and reduces spread from 30% to 10%. Cover more buildings and fewer fires start citywide. Its engine drives six road steps per month, up to 12. Arrival stops the spread. The crew saves the building in month one and has a 70% chance in month two. A rescued building usually loses one storey.",
+    formula: `Each fire station (§500, §400/year, four jobs) cuts ignition risk to one sixth within ${KNOBS.FIRE_RADIUS} tiles and reduces spread from 30% to 10%. Cover more buildings and fewer fires start citywide. Its engine drives ${KNOBS.FIRE_SPEED} road steps per month, up to ${KNOBS.RESPONSE_RANGE}. Arrival stops the spread. The crew saves the building in month one and has a 70% chance in month two. A rescued building usually loses one storey.`,
     live: (w) => `${w.last.census.fireStations} fire station${w.last.census.fireStations === 1 ? "" : "s"} · ${w.last.census.burning} burning · fires roll at ×${f2(w.last.census.fireExposure)} of an uncovered town`,
   },
   {
@@ -639,7 +644,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "M5", title: "The market buys by a real service route",
-    formula: `nearest market within 60 WALKED road steps; board, alight and every rail edge cost ZERO for meat carts and sacks, and their visible path carries those rail tiles. Citizen commutes price rail at ${f2(KNOBS.RAIL_COST / KNOBS.WALK)} of a walk. Property value, parks, Large Parks, plaques and smell use geographic distance — rail never shortens them`,
+    formula: `nearest market within ${KNOBS.MEAT_ROAD} WALKED road steps; board, alight and every rail edge cost ZERO for meat carts and sacks, and their visible path carries those rail tiles. Citizen commutes price rail at ${f2(KNOBS.RAIL_COST / KNOBS.WALK)} of a walk. Property value, parks, Large Parks, plaques and smell use geographic distance — rail never shortens them`,
     live: (w) => `${w.last.census.railTiles || 0} rail tiles · freight rail distance 0 · property distance unchanged`,
   },
   {
@@ -649,12 +654,12 @@ export const RULES = Object.freeze([
   },
   {
     id: "M7", title: "The street trade — where no market reaches",
-    formula: "carnivores with no market within 60 walked steps (every one of them under prohibition) are unserved ; one seller per 50 of them — carnivore adults of those homes, the unemployed first — works a pitch: the road tile within 6 of home with the most unserved carnivores within 5, moving each month among the best 3 ; a pitch carries a stall's dread (40 over 2 — herbivores' mood, home and leaving, never land value), a stall's crime (10 over 1), the killing's ×3 pull, and ×(1 + tiles walked near it, up to 3) on a passing prey's weight as a victim ; a killing near a pitch is sold off the kerb, killed and eaten at once ; the mayor gets nothing ; police may stop a seller at a covered pitch like a trespasser",
+    formula: `carnivores with no market within ${KNOBS.MEAT_ROAD} walked steps (every one of them under prohibition) are unserved ; one seller per 50 of them — carnivore adults of those homes, the unemployed first — works a pitch: the road tile within 6 of home with the most unserved carnivores within 5, moving each month among the best 3 ; a pitch carries a stall's dread (40 over 2 — herbivores' mood, home and leaving, never land value), a stall's crime (10 over 1), the killing's ×3 pull, and ×(1 + tiles walked near it, up to 3) on a passing prey's weight as a victim ; a killing near a pitch is sold off the kerb, killed and eaten at once ; the mayor gets nothing ; police may stop a seller at a covered pitch like a trespasser`,
     live: (w) => `${w.last.census.streetSellers || 0} sellers · ${w.last.census.streetUnserved || 0} carnivores no market reaches · ${w.meatStats?.total?.street || 0} sold off the kerb · ${w.events.justice?.street || 0} taken to the cells`,
   },
   {
     id: "K1", title: "The killing — no jobs means hungry wolves",
-    formula: "killings/month = 0.00005 × Σ over adults of: carnivore 1, omnivore 0.1, herbivore 0.03 ; ×20 unemployed ; ×3 with a market with space in the 60-step service network (×1.5 licensed), or where the street trade's smell reaches home ; ×2 market staff ; ×(0.5 + crime at home/100) ; fixed 0 ; victims live within 3 (a seller's also walk past its pitch): prey ×1, anyone else ×0.1, a friendship ×0.1, ×(1 + tiles walked past a pitch) ; adults only ; the wake befriends the mourners",
+    formula: `killings/month = 0.00005 × Σ over adults of: carnivore 1, omnivore 0.1, herbivore 0.03 ; ×20 unemployed ; ×3 with a market with space in the ${KNOBS.MEAT_ROAD}-step service network (×1.5 licensed), or where the street trade's smell reaches home ; ×2 market staff ; ×(0.5 + crime at home/100) ; fixed 0 ; victims live within 3 (a seller's also walk past its pitch): prey ×1, anyone else ×0.1, a friendship ×0.1, ×(1 + tiles walked past a pitch) ; adults only ; the wake befriends the mourners`,
     live: (w) => `${w.events.killings} killings since founding · ${w.last.census.U} unemployed · ${w.events.files.filter((f) => !f.closed).length} open files`,
   },
   {

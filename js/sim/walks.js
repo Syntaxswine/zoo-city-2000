@@ -39,7 +39,7 @@ function destinations(world) {
   }
   for (let k = 0; k < tail; k++) {
     const i = queue[k], d = dist[i]+1;
-    if (d > 40) break;
+    if (d > KNOBS.COMMUTE_MAX) break;
     visit(i,i-w,d);
     if (i%w !== w-1) visit(i,i+1,d);
     visit(i,i+w,d);

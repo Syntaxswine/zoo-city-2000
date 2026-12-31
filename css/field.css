@@ -192,6 +192,7 @@ button.tool .label:empty { display: none; }
 .service-key .utility-miss::before { background: #e85442; }
 .service-key .utility-loss::before { background: #ae501e; }
 .service-key .utility-gain::before { background: #72cb74; }
+.service-key .local-water::before { border: 2px solid #8ed9ff; }
 
 /* Non-modal access brush stays open while painting. */
 #usePicker {

@@ -6,7 +6,7 @@ import { doorSearch } from "./fields.js";
 import { crossable, isBarrier, computeOcclusion } from "./reach.js";
 import { driveable } from "./refuse.js";
 
-export const RESPONSE_RANGE = 12;
+export const RESPONSE_RANGE = KNOBS.RESPONSE_RANGE;
 
 // Entries live outside saves, including all preview scratch. Bound the
 // cache even when an inspector or construction cursor tours a large map.

@@ -15,7 +15,7 @@ import { greatWorkMonth, WORK_STAGES } from "./great-work.js";
 import { SPECIES, SPECIES_BY_ID, NAME_PARTS, affinity, ARRIVING, PREY_OF, DIET_OF, isPredatorOf, isPredPrey, admits } from "./species.js";
 import { temperOf, compat } from "./temper.js";
 import { computeInfrastructure, medicalLifespanModifier } from "./progression.js";
-import { ZONE, CIVIC, TERRAIN, isWalkway, idx, inBounds, capacityOf, jobsOf, jobZone, absent, civicAnchorOf, anchorOf, smellAt } from "./world.js";
+import { ZONE, CIVIC, TERRAIN, DECORATION, isWalkway, idx, inBounds, capacityOf, jobsOf, jobZone, absent, civicAnchorOf, anchorOf, smellAt } from "./world.js";
 import { useName } from "./use.js";
 import { crossable } from "./reach.js";
 import { walkDoorsOf, edgeRoads, commutePath, dial, WALK, nodePath, commuteTime } from "./fields.js";
@@ -239,14 +239,23 @@ export function compact(world) {
 // Homes
 // ---------------------------------------------------------------------------
 
-function waterWithin(world, i, r) {
-  const { w } = world;
+function waterNearHome(world, i) {
+  const { w, utilities } = world;
+  // Vacant lots are scored before they draw water. At occupied homes
+  // check actual service. A fountain or river is a separate local amenity.
+  const { need, water } = utilities || {};
+  const supplied = water && (!need[i] || water.served[i]);
+  if (supplied && water.pumped) return true;
+  const r = KNOBS.WATER_NEAR_HOME;
   const tx = i % w;
   const ty = (i / w) | 0;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const xx = tx + dx;
     const yy = ty + dy;
-    if (inBounds(world, xx, yy) && world.terrain[yy * w + xx] === TERRAIN.WATER) return true;
+    if (!inBounds(world, xx, yy)) continue;
+    const j = yy * w + xx;
+    if (world.terrain[j] === TERRAIN.WATER || world.decoration[j] === DECORATION.FOUNTAIN ||
+        (supplied && world.civic[j] === CIVIC.WELL && utilities.sites.get(j)?.active)) return true;
   }
   return false;
 }
@@ -307,7 +316,7 @@ export function homeTerms(world, species, i, strict = false) {
       terms.push({ code: "LV", value: met ? 20 : strict ? -Infinity : 0, potential: 20 });
       break;
     }
-    case "water": terms.push({ code: "WATER", value: waterWithin(world, i, 6) ? 15 : 0, potential: 15 }); break;
+    case "water": terms.push({ code: "WATER", value: waterNearHome(world, i) ? 15 : 0, potential: 15 }); break;
     case "trees": terms.push({ code: "TREES", value: treeWithin(world, i, 3) ? 15 : 0, potential: 15 }); break;
     case "pasture": {
       terms.push({ code: "PASTURE", value: world.maxTier[i] === 1 || world.tier[i] === 1 ? 10 : 0, potential: 10 });

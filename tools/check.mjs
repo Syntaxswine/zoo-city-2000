@@ -228,7 +228,9 @@ check("tick cost is not catastrophic (the printed number is the instrument; this
 // in month 21 now opens a file on driver 20. Across seeds 1–11, mean
 // population after 15 years moves from 326.73 to 309.27. Seed 7 moves
 // from 265 to 331. Keep the same ±5% alarm.
-check("the scripted city is still a town", Math.abs(world.citizens.length-331) < 331*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 331)`);
+// Wider service and commuting ranges change job choices and the fire and
+// police footprints. Seed 7 went from 316 to 354. Keep the same 5% alarm.
+check("the scripted city is still a town", Math.abs(world.citizens.length-354) < 354*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 354)`);
 
 // ledger
 let sum = 0;
@@ -1573,9 +1575,9 @@ function cameraJusticeWorld(){
       && RULES.find((r) => r.id === "R1")?.formula.includes("ride 0.22")
       && RULES.find((r) => r.id === "R1")?.formula.includes("visually ×4.5"),
     `${ride && commuteTime(ride.path)} · ${RULES.find((r) => r.id === "R1")?.formula}`);
-  // Two walking segments plus 27 ridden ones: X2 brings this exact tortoise
-  // commute onto its 8-step comfort boundary; the former 3/10 law did not.
-  const thresholdPath = Uint16Array.from(Array.from({ length: 30 }, (_, k) => k | (k >= 3 && k <= 28 ? 0x8000 : 0)));
+  // Four walking segments plus 54 ridden ones meet the tortoise's exact
+  // 16-step comfort boundary with the current rail weighting.
+  const thresholdPath = Uint16Array.from(Array.from({ length: 59 }, (_, k) => k | (k >= 5 && k <= 57 ? 0x8000 : 0)));
   const fastThreshold = commuteTime(thresholdPath);
   const { moodTerms } = await import("../js/sim/citizens.js");
   const thresholdWorld = createWorld({ seed: "x2-threshold" });
@@ -1593,8 +1595,8 @@ function cameraJusticeWorld(){
     derivedOldSpeed = KNOBS.RIDE_SPEED;
     oldComfort = moodTerms(thresholdWorld, thresholdCitizen).some((t) => t.code === "COMMUTE");
   } finally { KNOBS.RAIL_COST = currentRailCost; }
-  check("rail X2: the faster law crosses the tortoise's exact eight-step commute threshold and the visual factor stays derived under mutation",
-    fastThreshold === 8 && oldThreshold === 11 && derivedOldSpeed === 3 && KNOBS.RIDE_SPEED === 4.5,
+  check("rail X2: the faster law crosses the tortoise's exact sixteen-step commute threshold and the visual factor stays derived under mutation",
+    fastThreshold === 16 && oldThreshold === 22 && derivedOldSpeed === 3 && KNOBS.RIDE_SPEED === 4.5,
     `new ${fastThreshold} · old ${oldThreshold} · derived old ×${derivedOldSpeed}`);
   check("rail X2: crossing that threshold has the real mood consequence — COMMUTE comfort now, none under the former law",
     fastComfort && !oldComfort,
@@ -2412,7 +2414,7 @@ function cameraJusticeWorld(){
     && fireRule.includes(`${KNOBS.FIRE_SAVED*100}% chance in month two`)
     && /police force investigates open cases citywide/i.test(policeRule)
     && policeRule.includes(`${KNOBS.SQUAD_ARREST*100} percentage points`)
-    && /squad car can drive 12 connected road steps/i.test(policeRule));
+    && policeRule.includes(`squad car can drive ${KNOBS.RESPONSE_RANGE} connected road steps`));
 
   check("rubble: the hover card counts the months down from the tile itself",
     /\$\{w\.rubble\[i\]\}/.test(uiRubble) && /clears itself/.test(uiRubble) && !/\b6 months\b/.test(uiRubble),
