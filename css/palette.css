@@ -92,6 +92,14 @@
 .palette-toggle.has-tool .palette-summary { color: var(--accent); font-weight: 650; }
 
 .palette-list { padding: 6px; }
+#tools-ground .palette-tool {
+  grid-template-areas: "icon label key" "icon price key" "note note note"; padding-block: 8px;
+}
+#tools-ground .palette-tool + .palette-tool { border-top-color: var(--border); }
+#tools-ground .palette-icon svg { width: 32px; height: 32px; }
+.surface-note { grid-area: note; margin-top: 2px; color: var(--dim); font: 500 11.5px/1.3 var(--sans); }
+.palette-tool[data-tool=concrete] .surface-note { color: var(--warn); }
+#tools-ground .palette-tool.on .surface-note { color: var(--panel); }
 .palette-summary.shortage { color: var(--bad); font-weight: 650; }
 #tools-utilities .palette-tool {
   grid-template-areas: "icon label key" "icon price key" "spec spec spec";

@@ -46,7 +46,7 @@ import { duskTable, withDusk, duskBackground } from "./art/dusk.js";
 import { colourSky } from "./daylight.js";
 import { defineSprite, part, rasterize } from "./art/format.js";
 import { floodplain } from "./sim/progression.js";
-import { ZONE, CIVIC, TERRAIN, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
+import { ZONE, CIVIC, TERRAIN, SURFACE, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
 import { DECK_TOP } from "./art/roads.js";
 import { hash, WORN_WALKS } from "./art/terrain.js";
 import { lotScore, REASON } from "./sim/lots.js";
@@ -75,6 +75,7 @@ import { honk, siren, collision } from "./horns.js";
 import { createRailLife, ELEVATED_ORDER } from "./rail-life.js";
 import { elevatedAnchor, platformTiles, elevatedAxis, groundApproach, upperMask, rampMask, railMaskAt } from "./sim/elevated.js";
 import { railPaving } from "./art/rail-paving.js";
+import { withoutGrass } from "./art/verges.js";
 import { addGates } from "./art/level-gates.js";
 import { freightDrive } from "./sim/rail-fleet.js";
 import { yardFront } from "./art/rail-yard.js";
@@ -657,7 +658,7 @@ export function createRenderer(canvas, initialWorld, art) {
           else if (world.zone[i] !== ZONE.NONE && world.tier[i] === 0) {
             sprite = art.chalk(world.zone[i], world.maxTier[i] === 3);
             if (world.zone[i] === ZONE.R) tint = R_CHALK_TINT;
-          } else if (!paved?.[i]) {
+          } else if (!paved?.[i] && !world.surface[i]) {
             const corners = meadow.corners(tx,ty);
             if (turns) corners.unshift(...corners.splice(4 - turns));
             sprite = art.meadow(corners, world.variant[i]);
@@ -665,6 +666,13 @@ export function createRenderer(canvas, initialWorld, art) {
           if (paved?.[i]) {
             const edge=viewMask(15 ^ railMaskAt(world,i,paved),turns);
             sprite=railPaving(world.variant[i],edge,tracks,sprite);
+          } else if (world.surface[i] && (!sprite || hasRoad || world.rail[i])) {
+            const kind = world.surface[i] === SURFACE.CONCRETE ? "concrete" : "dirt";
+            const finish = art.ground(kind,world.variant[i]);
+            if (sprite) {
+              items.push({sprite:finish,tx,ty,kind:"ground",z:-1});
+              sprite = withoutGrass(sprite);
+            } else sprite = finish;
           }
           items.push({ sprite, tx, ty, kind: "ground", tint });
           const path = walked.get(i);
@@ -1146,6 +1154,19 @@ export function createRenderer(canvas, initialWorld, art) {
     // The ground layer was built at G.S device px per projection px (needsRebuild remakes it when the detail scale changes).
     ctx.setTransform(z / G.S, 0, 0, z / G.S, base.tx, base.ty);
     ctx.drawImage(plate, G.left * G.S, G.top * G.S);
+    // Paint the proposed finish beneath the same trees, shadows and light
+    // as the finished tile. The cost plan has already skipped blocked land.
+    const brush=hover?.drag;
+    if (brush?.surface && !brush.refused) {
+      ctx.globalAlpha=.88;
+      for (const i of brush.tiles) {
+        const [sx,sy]=projectTile(i%world.w, Math.floor(i/world.w));
+        if (sx<=vl || sx>=vr || sy<=vt || sy>=vb) continue;
+        const tile=art.ground(brush.surface,world.variant[i]);
+        blitScaled(ctx,base,S,tile,sx-HALF_W,sy,null,true);
+      }
+      ctx.globalAlpha=1;
+    }
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
 
     const range = tileRange(view);
@@ -1432,7 +1453,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Cursor, drag ghosts, placement ghost.
     if (hover) {
-      if (hover.drag && hover.drag.tiles) {
+      if (hover.drag?.tiles && (!hover.drag.surface || hover.drag.refused)) {
         const g = art.overlay("ghost");
         const tint = hover.drag.refused ? RED_TINT : null;
         if (plan) for (const i of plan.patches) {

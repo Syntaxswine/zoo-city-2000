@@ -15,7 +15,7 @@ import { POLICIES } from './governance.js';
 // the straight run see the same traffic — the save/load hash invariant.
 
 import { validateElevated } from "./elevated.js";
-import { createWorld, jobsOf, LARGE_SIDE, TERRAIN, isRailYard, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
+import { createWorld, jobsOf, LARGE_SIDE, SURFACE, TERRAIN, isRailYard, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
 import { computeFields, recountRosters, commutePath, walkDoorsOf } from "./fields.js";
@@ -27,7 +27,9 @@ import { refreshLast } from "./tick.js";
 import { migrateLegacyNames } from "./legacy.js";
 import { normalizeUse } from "./use.js";
 
-export const TILE_ARRAYS = Object.freeze(["terrain", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "elevated", "meat", "big", "theme", "since", "cam", "mansion"]);
+export const TILE_ARRAYS = Object.freeze(["terrain", "surface", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "elevated", "meat", "big", "theme", "since", "cam", "mansion"]);
+// Leave new, unused layers out of old town saves and state hashes.
+const optionalLayers = new Set(["surface", "elevated", "footpath", "civicSize", "mansion"]);
 
 // This expanded shape is the pre-Part-B save shape. stateHash deliberately
 // keeps using it: storage compaction must not redefine simulation identity.
@@ -111,7 +113,7 @@ export function toPlain(world) {
   if (world.greatWork) o.greatWork=structuredClone(world.greatWork);
   const yards=Object.entries(world.railYards);
   if (yards.length) o.railYards=Object.fromEntries(yards.map(([i,cars])=>[i,cars.slice()]));
-  for (const k of TILE_ARRAYS) if ((k !== "elevated" && k !== "footpath" && k !== "civicSize" && k !== "mansion") || world[k].some(Boolean)) o[k] = Array.from(world[k]); // an empty footpath, civicSize or mansion layer is left out: the save and the hash of a town without them are unchanged
+  for (const k of TILE_ARRAYS) if (!optionalLayers.has(k) || world[k].some(Boolean)) o[k] = Array.from(world[k]);
   return o;
 }
 
@@ -191,6 +193,19 @@ export function fromPlain(o) {
   world.start = o.start;
   world.valves = { ...world.valves, ...o.valves }; // an old save without M keeps the default 0
   world.festivalBonus = o.festivalBonus;
+  // Validate the original numbers before Uint8Array.set could truncate
+  // them. Later buildings may cover paint. Water cannot, nor can a tree
+  // grow through concrete.
+  if (Object.hasOwn(o, "surface")) {
+    if (!Array.isArray(o.surface) || o.surface.length !== world.surface.length) throw Error("Invalid surface layer");
+    for (let i = 0; i < o.surface.length; i++) {
+      const s = o.surface[i];
+      if (s === SURFACE.GRASS) continue;
+      const terrain = o.terrain?.[i];
+      if (s === SURFACE.DIRT && terrain === TERRAIN.TREE) continue;
+      if ((s !== SURFACE.DIRT && s !== SURFACE.CONCRETE) || terrain !== TERRAIN.GRASS) throw Error("Invalid surface layer");
+    }
+  }
   for (const k of TILE_ARRAYS) if (o[k] && k !== "use") world[k].set(o[k]); // an old save without walls keeps its zeros
   if (!o.rail) world.rail.fill(0);
   validateElevated(world,o.elevated);

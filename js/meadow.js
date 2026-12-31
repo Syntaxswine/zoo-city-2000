@@ -34,7 +34,7 @@ const TERTILE = 0.4307; // a normal's thirds lie at ±0.4307 of its spread
 /** Is tile i something the city made (so its corners are kept)? */
 export function madeAt(world, i) {
   return world.road[i] !== ROAD.NONE || world.rail[i] !== 0 || world.zone[i] !== ZONE.NONE
-    || world.civic[i] !== 0 || world.wall[i] !== 0 || world.rubble[i] !== 0;
+    || world.civic[i] !== 0 || world.wall[i] !== 0 || world.rubble[i] !== 0 || !!world.surface[i];
 }
 
 /** Every corner's level, from the world as it stands. Corner (vx, vy) is tile (vx, vy)'s north corner; there are (w + 1)·(h + 1). */

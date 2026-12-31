@@ -15,7 +15,7 @@ import { parkingGate, parkingStrip } from "./parking.js";
 import { KNOBS } from "./rules.js";
 import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked, rampMask } from "./elevated.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
-import { setTerrain, TERRAIN, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
+import { setTerrain, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
 import { post, canSpend, exitReceivership, yearlyFigures } from "./budget.js";
 import { computeUtilities } from "./utilities.js";
 import { createGreatWork, setGreatWork } from "./great-work.js";
@@ -30,6 +30,7 @@ import { clampUse } from "./use.js";
 import { expandedCity } from "./expand.js";
 
 const C = KNOBS.COST;
+const ground = { grass: SURFACE.GRASS, dirt: SURFACE.DIRT, concrete: SURFACE.CONCRETE };
 
 function rect(world, op) {
   const x0 = Math.max(0, Math.min(op.x0, op.x1));
@@ -42,6 +43,15 @@ function rect(world, op) {
 }
 
 const isBuilt = (world, i) => world.tier[i] > 0 || world.burning[i] || world.rubble[i];
+
+// A brush skips occupied squares within the rectangle, including tents.
+// The preview can query one square without constructing the whole drag.
+export function canPaint(w, i, camps) {
+  return Number.isInteger(i) && (w.terrain[i] === TERRAIN.GRASS || w.terrain[i] === TERRAIN.TREE) &&
+    !w.zone[i] && !w.civic[i] && !w.big[i] && !isBuilt(w, i) && !w.flooded[i] &&
+    !w.road[i] && !w.footpath[i] && !w.rail[i] && !w.wall[i] && !w.cam[i] &&
+    !w.elevated[i] && elevatedAnchor(w, i) < 0 && !(camps ? camps.has(i) : campAt(w, i));
+}
 
 // ---- the level crossing (SPEC §7.9) ---------------------------------------
 // Test the whole drag. A straight rail can cross up to three parallel
@@ -296,8 +306,18 @@ export function costOf(world, op) {
       }
       break;
     }
+    case "grass": case "dirt": case "concrete": {
+      if (![op.x0, op.y0, op.x1, op.y1].every(Number.isInteger)) break;
+      const surface = ground[op.kind];
+      const camps = new Set(world.campers.filter(c => c.kind !== "scout").map(c => c.tile));
+      for (const i of rect(world, op)) {
+        if (world.surface[i] !== surface && canPaint(world, i, camps)) add(i, 0, op.kind);
+      }
+      break;
+    }
     case "tree": {
       for (const i of rect(world, op)) {
+        if (world.surface[i] === SURFACE.CONCRETE) continue;
         if (world.terrain[i] !== TERRAIN.GRASS || world.road[i] || world.footpath[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.rail[i] || world.elevated[i] || elevatedAnchor(world,i)>=0) continue;
         add(i, C.tree, "tree");
       }
@@ -460,7 +480,7 @@ function snapshot(world, tiles) {
     stock: world.railYards[i]?.slice(),
     ...(world.greatWork?.site===i ? { greatWork:world.greatWork } : {}),
     since: world.since[i],
-    terrain: world.terrain[i], road: world.road[i], footpath: world.footpath[i], zone: world.zone[i], maxTier: world.maxTier[i],
+    terrain: world.terrain[i], surface: world.surface[i], road: world.road[i], footpath: world.footpath[i], zone: world.zone[i], maxTier: world.maxTier[i],
     tier: world.tier[i], civic: world.civic[i], civicSize: world.civicSize[i], rubble: world.rubble[i], wall: world.wall[i], use: world.use[i], rail: world.rail[i], elevated: world.elevated[i], big: world.big[i], theme: world.theme[i], cam: world.cam[i], mansion: world.mansion[i],
   }));
 }
@@ -648,6 +668,10 @@ function applyOperation(world, op, { log = true } = {}) {
         else if (what === "unzone") { world.zone[i] = ZONE.NONE; world.maxTier[i] = 3; }
         else if (what === "tree") setTerrain(world, i, TERRAIN.GRASS);
         break;
+      case "grass": case "dirt": case "concrete":
+        world.surface[i] = ground[op.kind];
+        if (op.kind === "concrete" && world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
+        break;
       case "tree":
         setTerrain(world, i, TERRAIN.TREE);
         break;
@@ -748,7 +772,8 @@ function applyOperation(world, op, { log = true } = {}) {
   // the overlay, the card and the wishes read the field, not the tick.
   if (civics || roads || walls) computeKnowledgeCulture(world);
   resetMeatRoutes(world); // a hall, its door, capacity or the freight graph may have changed inside this tick
-  post(world, "build", -plan.cost);
+  // Painting and its undo leave the books untouched, even on a tree.
+  if (!Object.hasOwn(ground, op.kind)) post(world, "build", -plan.cost);
   if (op.kind==="bulldoze" && world.last && snap.some(s=>s.greatWork)) refreshLast(world);
   world.undoStack = plan.evicts ? [] : [{ op, snap, cost: plan.cost, roads: roads || walls || rails, t: world.tick }];
   if (log) world.log.push({ t: world.tick, op: stripOp(op) });
@@ -795,6 +820,7 @@ export function undo(world) {
     if (s.i !== opened && world.tier[s.i] > 0 && s.tier === 0) continue;
     if (s.stock) world.railYards[s.i] = s.stock.slice();
     world.since[s.i] = s.since || 0;
+    world.surface[s.i] = s.surface;
     setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.footpath[s.i] = s.footpath; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
     world.tier[s.i] = s.tier; world.civic[s.i] = s.civic; world.civicSize[s.i] = s.civicSize; world.rubble[s.i] = s.rubble; world.wall[s.i] = s.wall; world.use[s.i] = s.use; world.rail[s.i] = s.rail; world.elevated[s.i]=s.elevated; world.big[s.i] = s.big; world.theme[s.i] = s.theme; world.cam[s.i] = s.cam; world.mansion[s.i] = s.mansion;
   }
@@ -807,7 +833,7 @@ export function undo(world) {
   computeKnowledgeCulture(world); // an undo can put a building or a road back
   refreshServices(world,u.op);
   resetMeatRoutes(world);
-  post(world, "build", u.cost);
+  if (!Object.hasOwn(ground, u.op.kind)) post(world, "build", u.cost);
   if (u.op.kind==="bulldoze" && world.last && u.snap.some(s=>s.greatWork)) refreshLast(world);
   world.log.push({ t: world.tick, op: { kind: "undo" } });
   return { ok: true };

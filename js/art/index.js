@@ -21,7 +21,7 @@ import { allMarket, marketSprite } from './market.js';
 //   art.tunnel(axis)                    'ns' | 'ew' — the road's axis through the wall
 //   art.rail(mask)                      the same mask; a ground sprite (rail.js)
 //   art.station(axis)                   'ns' | 'ew' — a standing platform and shelter over a rail tile
-//   art.ground(kind, variant)           'grass' 0..2 | 'water' | 'rubble'
+//   art.ground(kind, variant)           'grass' 0..2 | 'dirt' or 'concrete' 0..15 | 'water' | 'rubble'
 //                                       | 'chalk' variant = zone*2 + (high?1:0)
 //                                       | 'kerb' side 0..3 (N E S W)
 //   art.chalk(zone, high)               the same, spelled out
@@ -66,7 +66,7 @@ import { pedestrianPath } from "./crossings.js";
 import { wallSprite, tunnelSprite, allWalls } from "./walls.js";
 import { elevatedStation, elevatedTrack } from "./elevated.js";
 import { railSprite, railBridgeSprite, stationSprite, crossingSprite, allRail } from "./rail.js";
-import { GRASS, meadowSprite, footpathSprite, CHALK, RUBBLE, WATER_TILE, KERB, GROVES, TREE_LIST, ZOTS, PLAZA, CURSOR, GHOST, waterTint, WATER_FRAMES, allTerrain } from "./terrain.js";
+import { GRASS, surfaceSprite, meadowSprite, footpathSprite, CHALK, RUBBLE, WATER_TILE, KERB, GROVES, TREE_LIST, ZOTS, PLAZA, CURSOR, GHOST, waterTint, WATER_FRAMES, allTerrain } from "./terrain.js";
 import { citizenSprite, portraitSprite, TENT, HAT, MEETING, SACKS, allCitizens } from "./citizens.js";
 import { bubbleSprite, BUBBLE_SAMPLES } from "./bubbles.js";
 
@@ -76,6 +76,9 @@ export function ground(kind, variant = 0) {
   switch (kind) {
     case "grass":
       return GRASS[((variant % 3) + 3) % 3];
+    case "dirt":
+    case "concrete":
+      return surfaceSprite(kind,variant);
     case "water":
       return WATER_TILE;
     case "rubble":

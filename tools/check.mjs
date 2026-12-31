@@ -5970,16 +5970,16 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const HC = await import("./headless-canvas.mjs");
   HC.installCanvas();
 
-  const ids = ["R", "C", "I", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation", "greatWork", "well", "pump", "coal", "oil", "wind", "nuclear", "solar", "parkingSpot", "parking", "parkingStrip"];
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Z", "V", "P", "F", "I", "B", "G", "E", "K", "Y", "M", "T", "X", "C", "J", "Q", "[", "]", ";", "'", "\\", "`", "{", "}", "%", "&", "^", "*", "!", "@", "#", "$", "(", ")", ":", "\"", "|", "~", "F2"];
+  const ids = ["R", "C", "I", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation", "greatWork", "well", "pump", "coal", "oil", "wind", "nuclear", "solar", "parkingSpot", "parking", "parkingStrip", "grass", "dirt", "concrete"];
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Z", "V", "P", "F", "I", "B", "G", "E", "K", "Y", "M", "T", "X", "C", "J", "Q", "[", "]", ";", "'", "\\", "`", "{", "}", "%", "&", "^", "*", "!", "@", "#", "$", "(", ")", ":", "\"", "|", "~", "F2", "F7", "F8", "F9"];
   const orders = Array.from({ length: ids.length }, (_, i) => i + 1);
-  check("palette: the canonical registry has all 49 tools, order and unique keys",
+  check("palette: the canonical registry has all 52 tools, order and unique keys",
     JSON.stringify(TOOLS.map((t) => t.id)) === JSON.stringify(ids)
       && JSON.stringify(TOOLS.map((t) => t.key)) === JSON.stringify(keys)
       && JSON.stringify(TOOLS.map((t) => t.order)) === JSON.stringify(orders)
       && new Set(TOOLS.map((t) => t.key.toUpperCase())).size === ids.length
       && TOOLS.every((t) => TOOL_BY_ID[t.id] === t && TOOL_BY_KEY[t.key.toUpperCase()] === t));
-  const expectedKinds = ["zone", "zone", "zone", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation", "greatWork", "well", "pump", "coal", "oil", "wind", "nuclear", "solar", "parkingSpot", "parking", "parkingStrip"];
+  const expectedKinds = ["zone", "zone", "zone", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "inspect", "bulldoze", "largePark", "camera", "library", "university", "gallery", "amphitheater", "farm", "cemetery", "sanitation", "garbage", "doctor", "hospital", "governor", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "footpath", "largeMarket", "elevatedRail", "elevatedStation", "greatWork", "well", "pump", "coal", "oil", "wind", "nuclear", "solar", "parkingSpot", "parking", "parkingStrip", "grass", "dirt", "concrete"];
   check("palette: every ordered row carries its exact operation and the three zones keep R/C/I identity — meat is placed since 2026-09-26",
     JSON.stringify(TOOLS.map((t) => t.op.kind)) === JSON.stringify(expectedKinds)
       && JSON.stringify(TOOLS.slice(0, 3).map((t) => t.op.zone)) === JSON.stringify([ZONE.R, ZONE.C, ZONE.I])
@@ -6012,7 +6012,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       iconRows.push(`${tool.id}:${sprite.name}`);
     } catch (e) { spriteFailures++; iconRows.push(`${tool.id}:ERROR ${e.message}`); }
   }
-  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "station-ns", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9", "civic-delivery-3x3", "civic-warehouse-9x9", "pedestrian-path-5-0", "largeMarket-4", "elevated-track-5-0", "elevated-station-ns", "great-work-6", "civic-well-1x1", "civic-pump-3x3", "civic-coal-5x5", "civic-oil-4x4", "civic-wind-2x2", "civic-nuclear-7x7", "civic-solar-4x4", "civic-parkingSpot-1x1", "civic-parking-3x3", "civic-parkingStrip-3x1"];
+  const expectedSprites = ["R1-cottage-0", "C1-shop-0", "I1-shed-0", "market-4", "road-5", "wall-5", "rail-5", "station-ns", "tree-round", "park", "civic-zoo-3x3", "civic-centre-3x3", "civic-police-3x3", "civic-fire-3x3", "cursor", "rubble", "civic-largePark-3x3", "camera-0", "civic-library-2x2", "civic-university-3x3", "civic-gallery-2x2", "civic-amphitheater-3x3", "civic-farm-2x2", "civic-cemetery-6x6", "civic-sanitation-9x9", "civic-garbage-2x2", "civic-doctor-2x2", "civic-hospital-3x3", "governor-estate-0", "civic-railYard-7x9", "civic-freightYard-7x9", "civic-passengerStation-7x9", "civic-delivery-3x3", "civic-warehouse-9x9", "pedestrian-path-5-0", "largeMarket-4", "elevated-track-5-0", "elevated-station-ns", "great-work-6", "civic-well-1x1", "civic-pump-3x3", "civic-coal-5x5", "civic-oil-4x4", "civic-wind-2x2", "civic-nuclear-7x7", "civic-solar-4x4", "civic-parkingSpot-1x1", "civic-parking-3x3", "civic-parkingStrip-3x1", "grass-0", "dirt-0", "concrete-0"];
   const scaled = HC.createCanvas(1, 1);
   const scaledSprite = spriteForTool(art, "R");
   paintSprite(scaled, scaledSprite, 2);
@@ -6024,7 +6024,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
       for (let c = 0; c < 4; c++) if (scaled._data[p + c] !== scaled._data[q + c]) nearest = false;
     }
   }
-  check("palette: all 49 representative sprites resolve, paint nonblank once, and scale nearest-neighbour",
+  check("palette: all 52 representative sprites resolve, paint nonblank once, and scale nearest-neighbour",
     spriteFailures === 0 && nearest && JSON.stringify(iconRows.map((row) => row.slice(row.indexOf(":") + 1))) === JSON.stringify(expectedSprites), iconRows.join(" · "));
 
   // A deliberately small DOM proves creation, click/focus parity and ARIA
@@ -6093,7 +6093,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     && palette.buttons.get("bulldoze").classList.contains("on")
     && [...palette.buttons].filter(([, b]) => b.attributes["aria-pressed"] === "true").length === 1;
   globalThis.document = priorDocument;
-  check("palette: 49 accessible pictogram buttons, pointer, click, cost preview and active state stay synchronized",
+  check("palette: 52 accessible pictogram buttons, pointer, click, cost preview and active state stay synchronized",
     clickParity && semanticActive && focusHoverStable && made.filter((e) => e.tagName === "CANVAS").length === 0
       && costs.some((x) => x === "cost:bulldoze:true") && costs.filter((x) => x === "restore").length === TOOLS.length + 2,
     JSON.stringify({ buttons: palette.buttons.size, canvases: made.filter((e) => e.tagName === "CANVAS").length, selected, costs: costs.length, semanticActive, focusHoverStable }));
@@ -6144,7 +6144,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const worksOpen = openGroups().join() === "works";
   palette.setTool("greatWork");
   check("palette: shortcuts reveal their group and leave the permanent tools available",
-    groups.length === 6 && parksOpen && worksOpen && openGroups().join() === "parks"
+    groups.length === 7 && parksOpen && worksOpen && openGroups().join() === "parks"
     && made.find(e => e.className === "palette-quick").children.map(b => b.dataset.tool).join() === "inspect,bulldoze");
   check("layout: the clock, map controls, live cost and reference have dedicated regions",
     html.includes('id="clock"') && html.includes('id="mapTools"') && html.includes('id="shortcuts"')

@@ -1,6 +1,6 @@
 // The overview uses the map's projection. Its paper spans the whole world
 // rectangle, including the half-tile at each edge of the isometric diamond.
-import { TERRAIN, CIVIC, ZONE } from "./sim/world.js";
+import { TERRAIN, SURFACE, CIVIC, ZONE } from "./sim/world.js";
 import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
 import { restoreCamera } from "./iso/zoom.js";
 import { viewTile } from "./iso/rotation.js";
@@ -25,7 +25,10 @@ function shade(w, i) {
   if (w.zone[i] === ZONE.R) return 0x38624a;
   if (w.zone[i] === ZONE.C) return 0x335a86;
   if (w.zone[i] === ZONE.I) return 0xce8433;
-  return w.terrain[i] === TERRAIN.TREE ? 0x698855 : 0xacb870;
+  if (w.terrain[i] === TERRAIN.TREE) return 0x698855;
+  if (w.surface[i] === SURFACE.DIRT) return 0xb18a5f;
+  if (w.surface[i] === SURFACE.CONCRETE) return 0xb5b2a7;
+  return 0xacb870;
 }
 
 export function createAtlas(app) {

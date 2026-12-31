@@ -1,7 +1,7 @@
 // palette.js — the build palette. Its open section is local to this view.
 
 import { lockedReason, chapterOf } from "./sim/progression.js";
-import { TOOLS, TOOL_BY_ID } from "./tools.js";
+import { TOOLS, TOOL_BY_ID, SURFACE_TOOLS } from "./tools.js";
 import { KNOBS } from "./sim/rules.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
 import { hasPolice } from "./sim/police-actions.js";
@@ -13,6 +13,7 @@ import { UTILITY_TOOLS, impactText } from "./utility-panel.js";
 // decide where to display each tool, including the two permanent controls.
 const GROUPS = [
   ["land", "Land & zoning", "Zones, streets & parking", ["R", "C", "I", "road", "footpath", "parkingSpot", "parking", "parkingStrip", "farm", "market", "largeMarket"]],
+  ["ground", "Ground", "Grass, dirt & concrete", SURFACE_TOOLS],
   ["utilities", "Water & power", "Wells, pumps & generation", UTILITY_TOOLS],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
   ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
@@ -71,6 +72,7 @@ const PURPOSE = {
 };
 
 function basePrice(tool) {
+  if (SURFACE_TOOLS.includes(tool.id)) return "Free";
   const cost = KNOBS.COST[tool.op.kind === "zone" ? `zone${tool.id}` : tool.id];
   if (cost == null) return "Free";
   const perTile = ["zone", "road", "footpath", "rail", "elevatedRail", "wall", "tree", "camera", "bulldoze"].includes(tool.op.kind);
@@ -89,6 +91,7 @@ export function toolTooltip(world, tool) {
   const needs = tool.op.kind === "zone" ? ` Needs a ${tool.id === "I" ? "road" : "road or footpath"} within ${KNOBS.ROAD_REACH} tiles. Buildings grow when demand permits.` : "";
   const locked = lockedReason(world, { ...tool.op, density: 1 });
   const spec = KNOBS.UTILITIES[tool.id];
+  if (SURFACE_TOOLS.includes(tool.id)) price += " · No upkeep. Click or drag a rectangle. You can build on painted land.";
   if (spec) price += `\n${impactText(spec)}${spec.radius ? " within "+spec.radius+" tiles" : ""}. No roads, pipes or wires needed.`;
   return `${tool.label} · Hotkey ${tool.key}\n${price}\n${tool.hint}${needs}${PURPOSE[tool.id] ? `\n${PURPOSE[tool.id]}` : ""}${locked ? `\n🔒 ${locked}` : ""}`;
 }
@@ -124,6 +127,10 @@ export function createPalette(app) {
     const price = el("span", "palette-price", basePrice(tool));
     prices.set(tool.id, price);
     button.append(price, el("kbd", "palette-key", tool.key));
+    if (SURFACE_TOOLS.includes(tool.id)) {
+      const note = {grass:"Restores grass · Keeps trees", dirt:"Bare earth · Keeps trees", concrete:"Clears trees · Blocks planting"};
+      button.append(el("span","surface-note",note[tool.id]));
+    }
     const spec = KNOBS.UTILITIES[tool.id];
     if (spec) {
       const comparison = el("span","utility-spec");

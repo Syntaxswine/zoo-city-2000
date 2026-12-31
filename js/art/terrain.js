@@ -79,6 +79,101 @@ const G = keysOf("grass"); // m n o p
 const E = keysOf("earth"); // q r s t u
 const WATER = keysOf("water"); // F G H I J K
 
+// ------------------------------------------------------------------ brushes
+// Weathered surfaces keep their scuffs, chips and cracks in world units.
+// Only fine grit is sampled per pixel. The outer tile has no lip or
+// border of its own, so adjacent brush strokes make one continuous yard.
+const {abs,min,floor,sin,cos}=Math;
+const fraction=n=>n-floor(n);
+function dirtSkin(seed){
+  const salt=313+seed*19;
+  // Faint drags in compacted earth, tapering to nothing at either end.
+  const drags=Array.from({length:floor(hash(seed,0,47)*3)},(_,j)=>{
+    const theta=hash(j,seed,37)*Math.PI;
+    return {x:4+hash(j,seed,48)*8,y:4+hash(j,seed,58)*8,
+      a:cos(theta),b:sin(theta),r:1.38+hash(j,seed,77)*1.86,
+      curve:.94*(hash(j,seed,9)-.5)};
+  });
+  return (x,y,px,py,scale)=>{
+    const dust=hash(px,py,salt);
+    const grit=hash(floor(3.1*x-.44*y),floor(y*3.26+.2*x),salt+1);
+    // Scatter in offset cells, with a sunlit arris over a buried foot.
+    const i=floor(x*.5),j=floor(y*.5);
+    const rock=hash(i,j,salt+2);
+    if(rock>.73){
+      const a=x-2*i-.45-1.1*hash(i,j,salt+3);
+      const b=y-2*j-.45-1.1*hash(i,j,salt+4);
+      const u=a-b,v=a+b,r=.21+.27*fraction(rock*18);
+      if(u*u+v*v*1.62<r*r*(.9+.28*grit)){
+        if(v>r*.41)return "r";
+        if(u+v<-.32*r)return rock>.87?"S":"u";
+        return rock>.87?"N":"s";
+      }
+    }
+    for(const p of drags){
+      const u=((x-p.x)*p.a+(y-p.y)*p.b)/p.r;
+      if(abs(u)>=1)continue;
+      const v=(y-p.y)*p.a-(x-p.x)*p.b+p.curve*u*u;
+      const f=.21*(1-u*u);
+      if(abs(v)<f && grit>.23)return v<0?"s":"u";
+      if(scale>1 && abs(v-.42)<f*.62 && grit>.42)return "U";
+    }
+    // Streaks of darker loam feather into the surrounding surface.
+    const mottling=sin(.94*x+seed*.6+sin(.66*y))*.067+
+      cos(1.37*y-.76*x+seed*2)*.058;
+    const value=dust*.39+grit*.61+mottling;
+    if(dust<.009)return grit<.29?"r":"N";
+    if(dust>.993)return "O";
+    return value<.16?"s":value<.36?"U":value<.845?"t":"u";
+  };
+}
+
+function concreteSkin(seed){
+  const salt=509+seed*13;
+  // Four distinct pours, each with its own aggregate, curing bloom
+  // and occasional hairline fracture starting at an expansion joint.
+  const pours=Array.from({length:4},(_,j)=>({
+    age:hash(j,seed,210),axis:hash(j,seed,211)<.5,
+    chip:hash(j,seed,212),offset:1.52+4.3*hash(j,seed,213)
+  }));
+  return (x,y,px,py,scale)=>{
+    const slab=pours[floor(x/8)+2*floor(y/8)];
+    const a=x%8,b=y%8;
+    const u=slab.axis?a:b,v=slab.axis?b:a;
+    const grit=hash(floor(x*4.13),floor(y*3.61),salt);
+    const dust=hash(px,py,salt+1);
+    const value=grit*.51+dust*.49;
+    // The tiny bevel catches light on just one side of each cut.
+    const edge=min(a,b,8-a,8-b);
+    if(edge<.132){
+      if(scale===1 && min(a,b)>.132)return value<.42?"*":"R";
+      return value<.23?"Q":value<.73?"R":"&";
+    }
+    if(min(a,b)<.32)return value<.21?"S":"(";
+    if(edge<.43 && grit<.56)return "*";
+    if(slab.chip>.81 && u<1.82+slab.age*2.77){
+      const line=v-slab.offset-.15*u-.25*sin(u*2.66)-.11*sin(u*8.22);
+      if(abs(line)<(scale===1 ? .128:.074)+grit*.034)return value<.49?"R":"&";
+      if(scale>1 && u>.86&&u<1.63 && abs(line+.72*(u-.86))<.062)return "R";
+    }
+    // Subtle comb marks, damp corners and occasional pits in the finish.
+    if(dust<.008)return grit>.51?"R":"&";
+    if(dust>.992)return "(";
+    const trowel=scale>1 && fraction(v*2.42+.1*sin(u*1.12))<.14;
+    const bloom=.064*sin(.93*u+slab.offset)*cos(v*.76)+.16*(slab.age-.5);
+    const patina=value+bloom-(trowel ? .14:0)-(edge<.81 ? .066:0);
+    return patina<.048?"R":patina<.129?"O":patina<.21?"*":patina>.92?"(":"S";
+  };
+}
+
+const brushed={};
+for(const [kind,skin] of [["dirt",dirtSkin],["concrete",concreteSkin]]){
+  brushed[kind]=Array.from({length:16},(_,v)=>
+    groundSprite({name:`${kind}-${v}`,anchor:TILE_ANCHOR,tags:["ground",kind]},skin(v)));
+}
+
+export const surfaceSprite=(kind,variant)=>brushed[kind][variant&15];
+
 // --------------------------------------------------------------------- grass
 
 /**
@@ -517,6 +612,7 @@ export const GHOST = groundSprite({ name: "ghost", anchor: TILE_ANCHOR, tags: ["
 export function allTerrain() {
   const out = [];
   GRASS.forEach((s) => out.push({ name: s.name, sprite: s }));
+  for(const list of Object.values(brushed))for(const sprite of list)out.push({name:sprite.name,sprite});
   MEADOW.forEach((s) => out.push({ name: s.name, sprite: s }));
   FOOTPATH_LIST.forEach((s) => out.push({ name: s.name, sprite: s }));
   for (const zone of [1, 2, 3]) CHALK[zone].forEach((s) => out.push({ name: s.name, sprite: s }));

@@ -326,7 +326,8 @@ so tuning changes one file.
 
 - **128×128 tiles** for new games by default, or **64×64** for Classic.
   The ground is flat. Per tile (typed arrays, index `i = ty*w + tx`):
-  `terrain` (0 grass, 1 water, 2 tree), `road` (0 none, 1 road, 2 bridge),
+  `terrain` (0 grass, 1 water, 2 tree), `surface` (0 grass, 1 dirt, 2 concrete),
+  `road` (0 none, 1 road, 2 bridge),
   `zone` (0 none, 1 R, 2 C, 3 I), `maxTier` (1 or 3; default 3), `tier`
   (0..3), `civic` (0 none, 1 park, 2 zoo anchor, 3 zoo part), `burning`
   (ticks left), `rubble` (MONTHS LEFT, counting down — every `if (world.rubble[i])` still
@@ -839,6 +840,20 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 - **Public parking** (`parkingStrip`) opens in Chapter 3. The §75 strip costs §12 per year and automatically aligns its 1×3 footprint with three consecutive paved road tiles. Store the width on the anchor so removing the road cannot change the footprint. If neither long edge has a working frontage, the strip closes. Open-air parking has no utility demand.
 - Each strip has five visitor bays and no residential reservations. They serve existing private trips within the same six-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Drivers still at home may switch a planned kerb stop to a newly opened bay. Moving cars finish their planned journeys.
 - **Parking meters** in Governance start off. When enabled, each arrival at a public strip pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, kerb stops, residential spots and shared lots stay free. Occupancy animations and camera movement have no effect on receipts.
+
+### 6f. Ground
+
+In **Build → Ground**, click a tile or drag a rectangle with **Grass (F7)**,
+**Dirt (F8)** or **Concrete (F9)**. All three are free and have no upkeep.
+The preview counts only changes, skips water and occupied tiles, and shows
+how many trees concrete will clear. Grass and dirt preserve trees and allow
+planting. Repaint concrete with either one before planting a tree.
+
+The finish stays under roads, zones and buildings. Bulldozing exposes it
+again. Use Grass to restore the original meadow. A dirt finish does not
+create a walking path, and concrete provides no road access. Old cities
+start with the default finish. Permanent conversion to water clears the
+finish, while temporary flooding preserves it.
 
 ## 7. Citizens (`js/sim/citizens.js`, `js/sim/species.js`)
 
@@ -1948,7 +1963,7 @@ stands whenever such a file exists.
 
 ## 11. Zoning UX (`js/tools.js`, `js/palette.js`, `js/input.js`, `js/ui.js`)
 
-The left toolbox groups the 32 tools from `js/tools.js` by task. Inspect
+The left toolbox groups the tools from `js/tools.js` by task. Inspect
 and Bulldoze are always at the top. Opening a category reveals its illustrated
 rows, costs, keys and any chapter locks. A shortcut reveals its row. The tool
 registry supplies the keyboard reference (`?`) and the input bindings.

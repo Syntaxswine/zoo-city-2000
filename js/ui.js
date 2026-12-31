@@ -19,7 +19,8 @@ import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCo
 import { campaignText, CHAPTERS, chapterOf, farmYield, activeInfrastructure, medicalLifespanModifier } from "./sim/progression.js";
 // The chapter goals, written ONCE (progression.js CHAPTERS) and read here for the Rules tab and the new-city form.
 const GOALS = CHAPTERS.filter((c) => c.target).map((c) => c.target.toLocaleString("en-US")).join(" → ");
-import { ZONE, CIVIC, CIVIC_SIDE, KIND_OF_CIVIC, isRailYard, TERRAIN, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
+import { ZONE, CIVIC, CIVIC_SIDE, KIND_OF_CIVIC, isRailYard, TERRAIN, SURFACE, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
+import { canPaint } from "./sim/ops.js";
 import { canExpand } from "./sim/expand.js";
 import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
@@ -60,7 +61,7 @@ import { coatMap } from "./art/citizens.js";
 import { colourOf } from "./art/palette.js";
 import { pluralSpecies } from "./sim/landmarks.js";
 import { ageYears, isWorker } from "./sim/census.js";
-import { toolHelp, TOOL_BY_ID } from "./tools.js";
+import { toolHelp, TOOL_BY_ID, SURFACE_TOOLS } from "./tools.js";
 import { createAtlas } from "./atlas.js";
 import { icon, createDrawers } from "./controls.js";
 import { newsRows, monthFlashes, inNews } from "./news.js";
@@ -410,7 +411,10 @@ export function createUI(app) {
       parkingSpot: `1×1 · ${money(KNOBS.COST.parkingSpot)} · Beside a paved road within ${KNOBS.PARKING_HOME} road steps of an affluent home.`,
       parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} spaces · Place the middle of one edge against a paved road.`,
       parkingStrip: `1×3 · ${money(KNOBS.COST.parkingStrip)} · ${KNOBS.PARKING_STRIP_SPACES} visitor bays · Place along three paved road tiles.`,
-      tree: "Drag on grass beside a walking route to lift residents’ mood.",
+      grass: "Free · Drag to restore grass. Trees stay in place.",
+      dirt: "Free · Drag to paint dirt. Trees stay in place.",
+      concrete: "Free · Clears trees and blocks planting. You can build here.",
+      tree: "Plant on grass or dirt beside a walking route to lift residents’ mood.",
       fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
       hospital: `3×3 beside a road · One ambulance · ${AMBULANCE_RANGE} road steps`,
       market: `3×3 beside a road · ${money(KNOBS.COST.market)} · H for Light or Heavy growth`,
@@ -1429,6 +1433,7 @@ export function createUI(app) {
     }
     const lines = [];
     const head = el("div", "head");
+    const ground = w.surface[i] === SURFACE.DIRT ? "Dirt" : w.surface[i] === SURFACE.CONCRETE ? "Concrete" : "Grass";
     let what;
     if (boulevard) what = w.cam[i] ? "Boulevard · Camera" : "Boulevard";
     else if (w.cam[i]) what = "Camera";
@@ -1465,8 +1470,8 @@ export function createUI(app) {
     else if (rep.mansion) what = "Mansion"; // wealth and class (SPEC §9f)
     else if (rep.zone !== ZONE.NONE) what = `${ZONE_NAME[rep.zone]} ${rep.maxTier === 1 ? "Low" : "High"}`;
     else if (w.terrain[i] === TERRAIN.WATER) what = "Water";
-    else if (w.terrain[i] === TERRAIN.TREE) what = "Tree";
-    else what = "Grass";
+    else if (w.terrain[i] === TERRAIN.TREE) what = ground==="Dirt" ? "Tree · Dirt" : "Tree";
+    else what = ground;
     const centre = elevatedAnchor(w, i);
     const upper = centre >= 0 || w.elevated[i];
     const ramp = upper && centre < 0 && rampMask(w, i);
@@ -1484,6 +1489,13 @@ export function createUI(app) {
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
+    if (w.surface[i] !== SURFACE.GRASS && w.terrain[i] !== TERRAIN.TREE) {
+      if (canPaint(w,i)) {
+        lines.push(el("div","dim",w.surface[i] === SURFACE.CONCRETE
+          ? "You can build here. Paint grass or dirt before planting trees."
+          : "You can plant trees or build here. Use Grass to restore the ground."));
+      } else if (pinned && ground!==what) lines.push(el("div","dim","Ground underneath · "+ground));
+    }
     if (parking) parkingStatus(w,site,parking,lines);
     if (homeParking != null) {
       if (homeParking >= 0) lines.push(parkingLink(w,homeParking,w.civic[homeParking]===CIVIC.PARKING ? "Reserved at parking lot" : "Reserved parking spot"));
@@ -2267,6 +2279,13 @@ export function createUI(app) {
       el("p","","A driver who hits a pedestrian faces the same violent charge and sentencing rules as a predator killing, even if the pedestrian survives. There’s no additional ticket. Ambulances and market carts respond under the usual accident rules."),
       el("p","","Pin the station, driver or road at the incident to follow a stop. Traffic tickets appear separately from a resident’s criminal record. Census totals include tickets issued after a pursuit."));
     body.append(patrol);
+    const ground = el("details","guide");
+    ground.append(el("summary","","Ground · grass, dirt & concrete"),
+      el("p","","Click one open tile or drag a rectangle. All three brushes are free and have no upkeep. The preview counts only tiles that change. Streets, paths, zones, buildings and water stay untouched."),
+      el("p","","Grass (F7) restores natural ground. Dirt (F8) paints bare earth. Both keep trees. Lay a Footpath for pedestrian access."),
+      el("p","","Concrete (F9) clears trees for free and blocks planting. Paint grass or dirt to plant again. Use Road for traffic."),
+      el("p","","You can build over any surface. Bulldozing a building leaves the ground underneath. Use Grass to remove the finish."));
+    body.append(ground);
     const greenery = el("details", "guide");
     greenery.append(el("summary", "", "Trees, walks & park benefits"),
       el("p", "", `Pin a resident to see their Seen a tree bar. Walking past a tree on a commute or a stroll refills it, even on a diagonal. The bonus starts at +${KNOBS.TREE_MOOD} mood and fades over ${KNOBS.TREE_MONTHS} months. Another sighting refreshes it. Train rides do not count.`),
@@ -2697,7 +2716,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (brush === "parkingStrip" || brush === "parking" || brush === "parkingSpot" || brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (SURFACE_TOOLS.includes(brush) || brush === "parkingStrip" || brush === "parking" || brush === "parkingSpot" || brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

@@ -29,7 +29,7 @@ export const TOOLS = Object.freeze([
   row(6, "wall", "6", "Wall", { kind: "wall" }, { kind: "wall", args: [5] }, "L-drag; Shift = straight; a road or rail through it is a tunnel"),
   row(7, "rail", "7", "Rail", { kind: "rail" }, { kind: "rail", args: [5] }, "Drag track between two stations to start a steam train. Hold Shift for a straight line."),
   row(8, "station", "8", "Station", { kind: "station" }, { kind: "station", args: ["ns"] }, `Place on plain track. Riders need a road or footpath within ${KNOBS.ROAD_REACH} tiles.`),
-  row(9, "tree", "9", "Tree", { kind: "tree" }, { kind: "tree", args: ["round"] }, "Drag on open grass to plant trees."),
+  row(9, "tree", "9", "Tree", { kind: "tree" }, { kind: "tree", args: ["round"] }, "Drag over open grass or dirt to plant trees."),
   row(10, "park", "0", "Park", { kind: "park" }, { kind: "civic", args: ["park"] }, `1×1 park · +${KNOBS.CAP_PARK} base city capacity`),
   row(11, "zoo", "Z", "Zoo", { kind: "zoo" }, { kind: "civic", args: ["zoo", 3] }, "place a 3×3 prison zoo beside a road"),
   row(12, "centre", "V", "Pacification", { kind: "centre" }, { kind: "civic", args: ["centre", 3] }, "place a 3×3 pacification centre beside a road"),
@@ -74,12 +74,19 @@ export const TOOLS = Object.freeze([
     `3×3 · ${KNOBS.PARKING_SPACES} spaces · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. High-density homes get priority. Visitors walk up to ${KNOBS.PARKING_WALK} road steps.`),
   row(49, "parkingStrip", "F2", "Public parking", { kind:"parkingStrip" }, { kind:"civic", args:["parkingStrip", CIVIC_SIDE.parkingStrip] },
     `1×3 · ${KNOBS.PARKING_STRIP_SPACES} visitor spaces · §${KNOBS.UPKEEP_PARKING_STRIP}/year. Build along three paved road tiles. Only existing cars park here.`),
+  row(50, "grass", "F7", "Grass", {kind:"grass"}, {kind:"ground",args:["grass",0]},
+    "Restore natural grass on open ground. Keeps existing trees."),
+  row(51, "dirt", "F8", "Dirt", {kind:"dirt"}, {kind:"ground",args:["dirt",0]},
+    "Paint bare earth on open ground. Keeps existing trees. Use Footpath for walking routes."),
+  row(52, "concrete", "F9", "Concrete", {kind:"concrete"}, {kind:"ground",args:["concrete",0]},
+    "Pave open ground. Removes trees and blocks planting. Repaint with grass or dirt to plant again."),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".
 
 export const TOOL_BY_ID = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.id, tool])));
 export const TOOL_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.key.toUpperCase(), tool])));
+export const SURFACE_TOOLS = Object.freeze(["grass","dirt","concrete"]);
 export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
   ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
@@ -87,10 +94,10 @@ export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => KNOBS.UTILITIES[
  * (`art.overlay("ghost")`), green where the tile will take the thing and red
  * where it will not, plus a costed plan so the strip can price it.
  *
- * Cameras and trees have single-tile previews before a drag begins.
+ * Cameras, trees and ground brushes preview one tile before a drag begins.
  * Only PLACE_TOOLS commit on pointerdown.
  */
-export const GHOST_TOOLS = Object.freeze([...PLACE_TOOLS, "camera", "tree"]);
+export const GHOST_TOOLS = Object.freeze([...PLACE_TOOLS, "camera", "tree", ...SURFACE_TOOLS]);
 
 /** Resolve a concrete op back to the registry row that names it. */
 export function toolForOp(op) {

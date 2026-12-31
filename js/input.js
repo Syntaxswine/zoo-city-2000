@@ -5,18 +5,19 @@
 //   +/- zoom · WASD / arrows / drag-pan (middle or right button, or left with Inspect)
 //   Esc: clears a drag or a pinned card; on a clean map, the title menu (title.js)
 //
-// Zones, trees and bulldoze are a rectangle drag; roads are an L-drag
+// Zones, ground, trees and bulldoze use a rectangle drag. Roads are an L-drag
 // (horizontal leg then vertical, Shift = straight); park and zoo are a
 // click-place with a ghost. The strip shows the live cost of the drag; a
 // drag the treasury cannot pay draws the refused hatch and does nothing on
 // release. Every mutation goes through `app.doOp(op)`, which is the one
 // place that calls apply() + renderer.invalidate() + walkers.notify().
 
-import { idx, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, TERRAIN } from "./sim/world.js";
+import { idx, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, TERRAIN, SURFACE } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
+import { canSpend } from "./sim/budget.js";
 import { DEFAULT_BUDGET } from "./sim/great-work.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
-import { costOf, roadL } from "./sim/ops.js";
+import { costOf, canPaint, roadL } from "./sim/ops.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { elevatedAxis } from "./sim/elevated.js";
 import { previewDepot } from "./sim/refuse.js";
@@ -27,7 +28,7 @@ import { RESPONSE_RANGE } from "./sim/response-routes.js";
 import { responseScope, STATIONS } from "./response-scope.js";
 import { goodsScope, HUBS } from "./goods-scope.js";
 import { pinTarget } from "./follow.js";
-import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, labelForOp, spriteForTool } from "./tools.js";
+import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, labelForOp, spriteForTool } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
 const isParking = kind => kind === "parking" || kind === "parkingSpot";
@@ -113,10 +114,8 @@ export function createInput(canvas, app) {
     switch (spec?.kind || state.tool) {
       case "zone":
         return { kind: "zone", zone: spec.zone, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by, density: state.density };
-      case "tree":
-        return { kind: "tree", x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
-      case "bulldoze":
-        return { kind: "bulldoze", x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
+      case "tree": case "bulldoze": case "grass": case "dirt": case "concrete":
+        return { kind: spec.kind, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
       case "use":
         return { kind: "use", use: state.use, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
       case "road": case "footpath": case "wall": case "rail": case "elevatedRail": case "camera":
@@ -156,9 +155,7 @@ export function createInput(canvas, app) {
   }
 
   function affordable(cost) {
-    const w = world();
-    if (w.flags.receivership) return false;
-    return cost <= w.cash;
+    return canSpend(world(),cost).ok;
   }
 
   function boulevardLabel(changes) {
@@ -174,11 +171,32 @@ export function createInput(canvas, app) {
     return op.kind === "bulldoze" && work && plan.tiles.some(t => t.i === work.site);
   }
 
+  function previewPlan(op) {
+    const w = world(), plan = costOf(w,op);
+    if (!plan.reason && !plan.tiles.length && op.x0!=null && op.x0===op.x1 && op.y0===op.y1) {
+      const i = idx(w,op.x0,op.y0);
+      if (SURFACE_TOOLS.includes(op.kind) && !canPaint(w,i))
+        return {...plan,reason:"Paint open land only."};
+      if (op.kind==="tree" && w.surface[i]===SURFACE.CONCRETE && canPaint(w,i))
+        return {...plan,reason:"Repaint concrete with grass or dirt before planting."};
+    }
+    return plan;
+  }
+
   function costLabel(op, plan, boulevards, entry) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
-    if (!n && op.kind === "tree") return `${name}: Drag over open grass to plant.`;
+    if (SURFACE_TOOLS.includes(op.kind)) {
+      const area = (Math.abs(op.x1-op.x0)+1)*(Math.abs(op.y1-op.y0)+1);
+      if (!n) return `${name}: ${area===1 ? "Already "+op.kind+" · No change" : "No open tiles to change"}`;
+      const w = world(), trees = plan.tiles.reduce((k,t)=>k+Number(w.terrain[t.i]===TERRAIN.TREE),0);
+      const impact = trees ? ` · ${op.kind==="concrete" ? "Clears" : "Keeps"} ${trees} tree${trees===1 ? "" : "s"}` : "";
+      const skipped = area>n ? ` · ${area-n} skipped` : "";
+      const charge = plan.cost ? `§${plan.cost.toLocaleString()}` : "Free";
+      return `${name}: ${n} tile${n===1 ? "" : "s"} · ${charge}${impact}${skipped}`;
+    }
+    if (!n && op.kind === "tree") return `${name}: Drag over open grass or dirt to plant.`;
     if (!n) return `${name}: nothing to do`;
     if (op.kind === "greatWork")
       return `${name}: 13×13 · §${plan.cost.toLocaleString()} · Up to §${DEFAULT_BUDGET}/month · Six sections`;
@@ -293,7 +311,7 @@ export function createInput(canvas, app) {
     if (app.camera.fit) return;
     const op = state.drag ? dragOp() : state.hover && hoverOp(state.hover[0], state.hover[1]);
     if (!op) { state.cost = null; app.ui.setCost(""); return; }
-    const plan = costOf(world(), op);
+    const plan = previewPlan(op);
     const refused = !!plan.reason || (plan.tiles.length > 0 && !affordable(plan.cost));
     state.cost = { op, cost: plan.cost, tiles: plan.tiles.map((t) => t.i), refused, reason: plan.reason };
     // The price and the painted ghost share one preview of the buildable tiles.
@@ -312,6 +330,9 @@ export function createInput(canvas, app) {
       return { text: "The Great Work: Visit the site to check progress, funding and dedications.", refused: false };
     if (tool.op.kind === "inspect") return { text: `${tool.label}: ${tool.hint}`, refused: false };
     const tile = state.hover || state.lastHover;
+    if (!tile && SURFACE_TOOLS.includes(id)) {
+      return {text: `${tool.label}: Free · ${tool.hint}`, refused:false};
+    }
     if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
@@ -319,7 +340,7 @@ export function createInput(canvas, app) {
     }
     if (!tile) return { text: `${tool.label}: point at the map for its cost`, refused: false };
     const op = previewOp(id, tile[0], tile[1]);
-    const plan = costOf(world(), op);
+    const plan = previewPlan(op);
     const refused = !!plan.reason || (plan.tiles.length > 0 && !affordable(plan.cost));
     // Even a single new tile can complete a three-tile stretch.
     const changes = id === "road" && plan.tiles.length ? previewBoulevards(world(), plan.tiles) : null;
@@ -400,6 +421,7 @@ export function createInput(canvas, app) {
     if (tile) state.lastHover = tile;
     syncThoughts(tile);
     if (state.drag) {
+      if (SURFACE_TOOLS.includes(state.tool) && tile && state.drag.bx===tile[0] && state.drag.by===tile[1]) return;
       // The pointer can move many times inside a single tile. A linear preview
       // changes only at a tile boundary, on Shift, or when the city refreshes.
       if ((state.tool === "road" || state.tool === "footpath" || state.tool === "elevatedRail") && tile && state.drag.bx === tile[0] && state.drag.by === tile[1] &&
@@ -570,7 +592,7 @@ export function createInput(canvas, app) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (app.ui.modalOpen()) { if (key === "Backspace") e.preventDefault(); return; }
-    if (key === " " || key === "Backspace" || key === "Home" || key === "F2" || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
+    if (key === " " || key === "Backspace" || key === "Home" || (/^F\d+$/.test(key) && TOOL_BY_KEY[key]) || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
     if (e.shiftKey && (e.code === "Comma" || e.code === "Period")) {
       e.preventDefault();
       if (!e.repeat) app.rotate(e.code === "Comma" ? -1 : 1);
@@ -645,6 +667,17 @@ export function createInput(canvas, app) {
     const h = { tx: -1, ty: -1, pinned: false, pinnedCitizen: state.pinnedCitizen, drag: null, ghost: null };
     if (state.pinned != null) { h.tx = state.pinned % w.w; h.ty = (state.pinned / w.w) | 0; h.pinned = true; }
     else if (state.hover) { h.tx = state.hover[0]; h.ty = state.hover[1]; }
+    if (SURFACE_TOOLS.includes(state.tool)) {
+      const plan = state.cost;
+      if (plan && (state.drag || state.mouse.inside)) {
+        const {op,refused} = plan;
+        // A blocked click gets a red diamond. Unchanged ground stays clear,
+        // and a drag paints only the exact squares in the priced plan.
+        const blocked = refused && !plan.tiles.length && op.x0===op.x1 && op.y0===op.y1;
+        h.drag = {surface:state.tool,refused,tiles:blocked ? [idx(w,op.x0,op.y0)] : plan.tiles};
+      }
+      return h;
+    }
     if ((state.drag || state.tool === "elevatedRail" && state.mouse.inside) && state.cost) {
       h.drag = { tiles: state.cost.tiles, refused: state.cost.refused };
       if (state.cost.boulevards) h.drag.boulevards = state.cost.boulevards;
