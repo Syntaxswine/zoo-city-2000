@@ -24,12 +24,40 @@ population goal. New births above the target won't spoil a qualifying harvest.
 | VI · The Metropolis | 1,500 | 400 | House 90%, supply water and power in full, collect from 85%, keep cash at or above zero and lay the foundation of the Great Work. | §1,200 |
 | VII · The Great Work | — | 400 | Finish the monument. | Campaign victory |
 
-Each of the first six chapters also offers a **§500 civic award**, paid once
-during that chapter. In order, run five farms, make a van delivery, carry a
-rail commuter, export by rail, operate a hospital and reach 75% approval.
-Skipping an award never blocks promotion. Tooltips and the Charter show where
-each tool opens. The heavy zoning options arrive in III, the warehouse and
-commercial rail yard in IV, garbage services in V, and nuclear power in VI.
+## Civic assignments
+
+Choose **Civic assignments** on a chapter page. Each request has a story,
+a checklist and a one-time reward of §100–500. You can skip all 29 and still
+win. Revisit earlier requests at any time, even after the dedication.
+
+Choose **Show me how** to start at the first unfinished step. The guide can
+open a report, find a resident, select a tool or show a coverage layer. For
+example, try the first harvest assignment. **Find a site** marks an eligible
+plot. If the road ends short of the floodplain, drag a road from the gold dot
+to the white dot and search again. You decide where to build and what to buy.
+**Dismiss** closes the guide. The city keeps tracking progress.
+
+| Chapter | Requests |
+| --- | --- |
+| I | Run five farms, follow a resident, give walkers shade and supply cottages with a well and wind power. |
+| II | Deliver goods by truck, balance the books, protect homes with police and use a wall near a meat market. |
+| III | Carry a first rail commuter, reach ten in a month, provide both kinds of parking, furnish a paved walk and bring park visits to a growing city. |
+| IV | Export by rail, widen a road, buy rolling stock and build an elevated crossing and station. |
+| V | Operate a hospital, reach 95% collection with no backlog, combine emergency coverage with a camera and add a water garden. |
+| VI | Reach 75% approval, change a policy, run wind and solar power and bring higher education and the arts to town. |
+| VII | Employ 50 different builders, use 100 crates beyond the initial stock, open three sections and mark 25 years since the foundation. |
+
+**Earlier work counts automatically.** Future chapters can show **Ready**.
+Rewards are paid at month end once the chapter is open. You can earn the
+steps of an assignment in different months. Undoing a new placement also
+undoes the credit for it. The six original §500 awards count toward the 29.
+An award already paid keeps its check mark and pays nothing further.
+
+When you load an older campaign, the game checks its city, saved actions,
+annual records, awards and monument history. Loading itself never changes
+the treasury. Some activities left no record in earlier versions. If you
+followed a resident before the update, for example, press **Follow** again
+to earn that step.
 
 ## The final stone
 
@@ -188,5 +216,7 @@ original seed and mode.
 
 Run `node tools/check-campaign.mjs` for chapter goals, actual settlement
 growth, grants, service failures, legacy migration, victory, continuing play
-and replay. The full `npm run check` suite also exercises the toolbox,
+and replay. Run `node tools/check-civic-assignments.mjs` for the 29 requests,
+including early progress, one-time rewards, undo and recovery from older saves.
+The full `npm run check` suite also exercises the toolbox,
 infrastructure, budget, the Great Work and Free Play.

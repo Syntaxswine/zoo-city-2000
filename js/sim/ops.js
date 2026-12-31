@@ -1,5 +1,6 @@
 import { releaseJob as releaseGovernanceJob } from './citizens.js';
 import { governancePlan } from './governance.js';
+import { recordCivicAction } from "./civic-progress.js";
 // ops.js — every player action, logged, costed, undoable. SPEC §11, §15.
 //
 // The renderer/input layer builds an op; `apply` validates it, charges the
@@ -553,6 +554,7 @@ function refreshServices(world,op,decorated=false) {
 export function apply(world,op,options) {
   op = resolveMarket(op);
   const revision=world._plazaRevision;
+  const rate=op.kind==="rate" ? world.rates[op.zone] : null;
   const before=buildingSnapshot(world),result=applyOperation(world,op,options);
   // Infrastructure is a TILE fact (farms, works, roads, walls): a rate slider or a police interview cannot move it.
   // computeFields already recomputes it on every fields pass (fields.js), so this call is the tile op's immediate
@@ -562,13 +564,21 @@ export function apply(world,op,options) {
   if(result.ok) {
     syncBuildingAge(world,before);
     if(!NON_TILE_OPS.has(op.kind)) refreshServices(world,op,revision!==world._plazaRevision);
+    if (world.flags.campaign) recordCivicAction(world,op,op.kind==="rate" && rate!==world.rates[op.zone]);
   }
   return result;
 }
-const NON_TILE_OPS = new Set(["fundGreatWork", "railOrder", "rate", "toggle", "cheat", "choice", "governance", "interview", "collect"]);
+const NON_TILE_OPS = new Set(["civicFollow", "fundGreatWork", "railOrder", "rate", "toggle", "cheat", "choice", "governance", "interview", "collect"]);
 function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {}) {
   const locked = lockedReason(world, op);
   if (locked) return { ok: false, cost: 0, reason: locked };
+  if (op.kind==="civicFollow") {
+    const person=world.byId.get(op.citizenId);
+    if (!world.flags.campaign?.civic || !person || person.dead) return {ok:false,cost:0,reason:"Select a resident."};
+    if (log && !world.flags.campaign.civic.best.follow)
+      world.log.push({t:world.tick,op:{kind:"civicFollow",citizenId:person.id}});
+    return {ok:true,cost:0};
+  }
   if (op.kind === "fundGreatWork") {
     const {budget,paused}=op;
     const result=setGreatWork(world,{budget,paused});
@@ -901,6 +911,7 @@ export function undo(world) {
   refreshServices(world,u.op,decorated);
   resetMeatRoutes(world);
   if (!Object.hasOwn(ground, u.op.kind)) post(world, "build", u.cost);
+  for (const k of u.civicKeys||[]) delete world.flags.campaign.civic.best[k];
   if (u.op.kind==="bulldoze" && world.last && u.snap.some(s=>s.greatWork)) refreshLast(world);
   world.log.push({ t: world.tick, op: { kind: "undo" } });
   return { ok: true };

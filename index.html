@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/palette.css">
 <link rel="stylesheet" href="css/dialogs.css">
 <link rel="stylesheet" href="css/charter.css">
+<link rel="stylesheet" href="css/assignments.css">
 </head>
 <body>
 <div id="game">
@@ -25,11 +26,13 @@
     <div id="stage">
       <div id="viewport">
         <canvas id="map" tabindex="0" aria-label="Isometric city map. Move with the arrow keys, WASD or right drag. Rotate with Shift and comma or period."></canvas>
+        <div id="civic-site" aria-hidden="true"></div>
         <div id="margins" aria-hidden="true"><img src="img/compass.svg" alt="" width="84" height="84" hidden></div>
         <div id="survey" aria-hidden="true"><span></span></div>
         <div id="flash" role="status"></div>
         <div id="banner"></div>
       </div>
+      <section id="civic-guide" aria-label="Civic assignment guide" hidden></section>
       <div id="status">
         <span id="fitHint"><strong>Whole city</strong> Select a neighborhood to zoom in.</span>
         <span id="brush"></span>

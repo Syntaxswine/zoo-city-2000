@@ -1,6 +1,7 @@
 // tick.js — one month, in the order SPEC §1 states. The only orchestrator.
 
 import { sanitationTick, progressionTick, chapterOf } from "./progression.js";
+import { civicTick } from "./civic-progress.js";
 import { KNOBS } from "./rules.js";
 import { treeMonth, planWalks } from "./walks.js";
 import { finishParkMonth } from "./parks.js";
@@ -182,6 +183,7 @@ export function tick(world) {
   if (previous.water.shortage!==current.water.shortage || previous.power.shortage!==current.power.shortage ||
       previous.upkeep!==current.upkeep) world.last.budget=yearlyFigures(world);
   notices.push(...progressionTick(world));
+  if (world.flags.campaign) notices.push(...civicTick(world));
   const ms = world.flags.campaign ? null : milestone(world, cen);
   if (ms) notices.push(ms);
   // Every line the ticker shows goes into the log too, so a loaded city can
@@ -314,12 +316,12 @@ function advisor(world, cen, dem, fig) {
   const maxRate = Math.max(world.rates.R, world.rates.C, world.rates.I);
   if (maxRate > dem.n + 3) out.push(`ADVISOR: taxes are well above the neutral ${dem.n.toFixed(1)}%. The animals are talking about leaving.`);
   if (cen.P >= 800 && cen.largeParks === 0) out.push(cen.largeParksNoRoad ? `ADVISOR: the large park has no road within ${KNOBS.ROAD_REACH} tiles of it. Nobody can reach it, so nobody works there and no street is worth more for it.` : "ADVISOR: the citizens want a large park.");
-  if (cen.P >= 300 && cen.fireStations === 0) out.push(`ADVISOR: no fire station — a fire burns for two months. A §500 station protects six tiles and can send its engine up to 12 road steps.`);
+  if (cen.P >= 300 && cen.fireStations === 0) out.push(`ADVISOR: no fire station — a fire burns for two months. A §500 station protects ${KNOBS.FIRE_RADIUS} tiles and can send its engine up to ${KNOBS.RESPONSE_RANGE} road steps.`);
   // No station at all is not "less policing", it is NO investigation: filesTick
   // does not roll where there is no force, so every file goes cold. The old
   // line was gated on meanCrime > 50 and a police-less town measured 39.9.
-  if (cen.policeStations === 0 && world.events.files.some((f) => !f.closed)) out.push("ADVISOR: there is no police station, so nothing is investigated — every file goes cold. One covers six tiles (§500); the town's detectives work every case wherever it happened.");
-  else if (cen.meanCrime > 50 && cen.policeStations === 0) out.push(`ADVISOR: crime on the built lots averages ${Math.round(cen.meanCrime)}. A police station covers six tiles (§500).`);
+  if (cen.policeStations === 0 && world.events.files.some((f) => !f.closed)) out.push(`ADVISOR: there is no police station, so nothing is investigated — every file goes cold. One covers ${KNOBS.POLICE_RADIUS} tiles (§500). The town’s detectives work every case wherever it happened.`);
+  else if (cen.meanCrime > 50 && cen.policeStations === 0) out.push(`ADVISOR: crime on the built lots averages ${Math.round(cen.meanCrime)}. A police station covers ${KNOBS.POLICE_RADIUS} tiles (§500).`);
   else if (cen.meanCrime > 50) out.push(`ADVISOR: crime averages ${Math.round(cen.meanCrime)} — the stations do not reach everywhere.`);
   if (cen.meanPol > 40) out.push("ADVISOR: the air is thick. Trees and parks clear it; industry makes it.");
   if (world.cash < 0) out.push("ADVISOR: the treasury is in the red.");

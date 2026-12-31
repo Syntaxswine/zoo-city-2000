@@ -11,7 +11,9 @@ hundredth birthday.
 New Game offers two modes. **Free Play** (the default) opens every tool at
 once. **Campaign** follows seven chapters from a river settlement to the
 dedication of the Great Work. Open **Reports → Overview → City Charter** to
-track goals, civic awards, grants and upcoming tools. Grow from 100 to
+track goals, grants and upcoming tools. Choose **Civic assignments → Show me
+how** for help in your own city. The 29 optional assignments credit earlier
+work and stay available after their chapters end. Grow from 100 to
 350, 650, 950, 1,200 and 1,500 residents as you establish trade, rail
 and city services. Finishing the monument wins the campaign. Read the
 special edition of *The Zoo City Gazette* and choose **Keep building** to

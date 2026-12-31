@@ -1,5 +1,6 @@
 import { readGoods } from "./goods.js";
 import { readCampaign } from "./charter.js";
+import { restoreCivic } from "./civic-progress.js";
 import { validateGreatWork } from "./great-work.js";
 import { readSafety } from "./crossings.js";
 import { legacyOutside } from "./outside.js";
@@ -318,6 +319,7 @@ export function fromPlain(o) {
   world._jobCursor = o.jobCursor || 0;
   world.meatStats = o.meatStats ? JSON.parse(JSON.stringify(o.meatStats)) : null;
   rebuildDerived(world);
+  restoreCivic(world,o.flags?.campaign?.civic===undefined);
   return world;
 }
 

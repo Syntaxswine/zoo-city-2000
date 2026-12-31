@@ -58,6 +58,8 @@ export function installPeople(app){
   const target=pinTarget(app.world,app.walkers.list(),id);
   if(!target||target.state==='gone'||target.tx==null)return false;
   app.input.pinCitizen(id);app.following=id;app.walkers.attend(id);
+  if (app.world.flags.campaign?.civic && !app.world.flags.campaign.civic.best.follow)
+    app.doOp({kind:"civicFollow",citizenId:id});
   restoreCamera(app.camera);
   const at=targetInView(target);
   const [x,y]=toScreen(at.tx,at.ty);app.camera.x=x;app.camera.y=y+HALF_H;

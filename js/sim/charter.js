@@ -32,7 +32,7 @@ export const FREIGHT_GOAL = 40;
 
 export function newCampaign() {
   return {version:2, chapter:0, stable:0, entered:0, waste:0, sewage:0,
-    dates:[0], awards:[], freight:0, peak:0, births:0, deaths:0, victory:null};
+    dates:[0], awards:[], civic:{best:{},paid:[]}, freight:0, peak:0, births:0, deaths:0, victory:null};
 }
 
 // Demolition and the rolling news archive must never erase a dedication.

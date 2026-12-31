@@ -1,16 +1,18 @@
 // A compact, live entry in Overview and the full, browsable municipal record.
-import { CHAPTERS, FINAL, BONUS } from "./sim/charter.js";
+import { CHAPTERS, FINAL } from "./sim/charter.js";
 import { campaignGoals, graceLeft } from "./sim/progression.js";
 import { greatWorkInfo, WORK_STAGES } from "./sim/great-work.js";
 import { dateOf } from "./sim/tick.js";
 import { KNOBS } from "./sim/rules.js";
 import { TOOL_BY_ID, spriteForTool } from "./tools.js";
 import { paintSprite } from "./render.js";
+import { BY_CHAPTER, earned, complete, totals } from "./sim/civic-assignments.js";
+import { createCivicGuide } from "./civic-guide.js";
 
 const roman=["I","II","III","IV","V","VI","VII"];
 const plates=["farm","delivery","passengerStation","freightYard","sanitation","university","greatWork"];
 const number=n=>n.toLocaleString("en-US");
-const cash=n=>(n<0?"−":"")+"§"+number(Math.abs(n));
+const money=n=>(n<0?"−":"")+"§"+number(Math.abs(n));
 const date=(w,t)=>dateOf(w,t).label;
 function elapsed(months) {
   const y=Math.floor(months/12), m=months%12;
@@ -18,7 +20,7 @@ function elapsed(months) {
 }
 function reading(g,live=true) {
   if (g.unit==="flag") return live ? (g.met?"Open":"Needed") : "Required";
-  if (g.unit==="cash") return live ? cash(g.value) : "At least §0";
+  if (g.unit==="cash") return live ? money(g.value) : "At least §0";
   if (g.unit==="tiles" && (!live || !g.target)) return live ? "No demand" : "All tiles";
   if (!live && g.max) return "≤ "+KNOBS.WASTE_GOAL*100+"% of residents";
   const suffix=g.unit==="%"?"%":"";
@@ -32,7 +34,8 @@ function unlocks(index) {
   return names.join(", ");
 }
 
-export function createCharter(app,el,visit) {
+export function createCharter(app,el,actions) {
+  const guide=createCivicGuide(app,el,{...actions,back:a=>open(a.chapter,true,a.id)});
   const host=document.getElementById("charter");
   const entry=document.getElementById("goal");
   const button=(label,fn,cls="")=>{
@@ -42,19 +45,19 @@ export function createCharter(app,el,visit) {
     return b;
   };
   const close=()=>{if (host?.open) host.close();};
-  const go=()=>{close();visit();};
+  const go=()=>{close();actions.project();};
   function show(sheet,label) {
     host.setAttribute("aria-labelledby",label);
     host.replaceChildren(sheet);
     if (!host.open) host.showModal();
     host.scrollTop=0;
   }
-  function picture(index,stage=WORK_STAGES.length-1) {
+  function picture(index,stage=WORK_STAGES.length-1,tool=plates[index]) {
     const frame=el("div","charter-plate");
     frame.setAttribute("aria-hidden","true");
     if (app.art) {
       const canvas=el("canvas");
-      const sprite=index===FINAL ? app.art.civic("greatWork",13,stage) : spriteForTool(app.art,plates[index]);
+      const sprite=tool==="greatWork" ? app.art.civic("greatWork",13,stage) : spriteForTool(app.art,tool);
       paintSprite(canvas,sprite);
       frame.append(canvas);
     }
@@ -67,13 +70,14 @@ export function createCharter(app,el,visit) {
     const copy=el("span");
     copy.append(el("small","","The Zoo City Gazette  ·  Chapter "+roman[index]),
       el("strong","",CHAPTERS[index].name),
-      el("span","",cash(CHAPTERS[index-1].grant)+" received  ·  View City Charter ›"));
+      el("span","",money(CHAPTERS[index-1].grant)+" grant  ·  Goals & civic assignments ›"));
     dispatch.append(picture(index,index===FINAL ? app.world.greatWork?.stage : undefined),copy);
     flash.replaceChildren(dispatch);
   }
 
   // Keep the same button mounted for keyboard focus and clicks during a tick.
   function refresh() {
+    guide.refresh();
     if (!entry) return;
     const w=app.world,p=w.flags.campaign;
     entry.hidden=!p;
@@ -102,6 +106,10 @@ export function createCharter(app,el,visit) {
     bar.value=progress;
     bar.setAttribute("aria-label",ch.target?"Chapter goals met":"Construction progress");
     entry.replaceChildren(head,el("strong","",roman[p.chapter]+" · "+ch.name),bar,el("span","",status));
+    if (p.civic) {
+      const count=totals(p);
+      entry.append(el("span","civic-tally","Civic assignments · "+count.done+" / "+count.total));
+    }
   }
 
   function ledger(w,section,index) {
@@ -130,11 +138,6 @@ export function createCharter(app,el,visit) {
       const hint=next ? next.hint : "All requirements are met. Keep them steady until the next charter is issued.";
       section.append(el("p","charter-hint",(grace ? "Waste starts in "+grace+" month"+(grace===1?"":"s")+". " : "")+hint));
     }
-    const earned=p.awards.includes(index);
-    const bonus=el("div","charter-award"+(earned?" earned":""));
-    bonus.append(el("b","",earned?"★ Awarded":done?"Optional":"☆ Optional"),
-      el("span","",ch.bonus),el("strong","",earned ? "+"+cash(BONUS) : done?"—":cash(BONUS)));
-    section.append(bonus);
   }
 
   function openings(w,section) {
@@ -159,7 +162,75 @@ export function createCharter(app,el,visit) {
     else if (info) section.append(button("Visit the building site",go,"primary"));
   }
 
-  function open(index=app.world.flags.campaign?.chapter) {
+  function assignments(w,section,index,focus) {
+    const p=w.flags.campaign, best=p.civic?.best||{};
+    const tasks=BY_CHAPTER[index], unlocked=index<=p.chapter;
+    const heading=el("div","civic-board-heading");
+    const title=el("div");
+    title.append(el("div","charter-kicker","Chapter "+roman[index]+" · "+CHAPTERS[index].name),
+      el("h2","","Civic assignments"));
+    heading.append(title,button("Chapter goals",()=>open(index)));
+    section.append(heading,el("p","civic-intro",unlocked ?
+      "Optional · Earlier work counts. Unfinished assignments stay open." :
+      "Preview · Credit is saved now. Rewards open in Chapter "+roman[index]+"."));
+    const chosen=tasks.find(a=>a.id===focus) || tasks.find(a=>!earned(p,a) && !complete(best,a)) ||
+      tasks.find(a=>!earned(p,a)) || tasks[0];
+    const board=el("div","civic-board");
+    const buttons=[];
+    for (const a of tasks) {
+      const paid=earned(p,a), ready=complete(best,a), selected=chosen===a;
+      const state=paid?"Awarded":ready?(unlocked?"Due next month":"Ready"):"";
+      const box=el("section","civic-item"+(selected?" chosen":"")+(paid?" paid":""));
+      const summary=button("",()=>open(index,true,a.id),"civic-heading");
+      summary.setAttribute("aria-expanded",String(selected));
+      const count=a.steps.filter(s=>best[s.key]>=s.target).length;
+      summary.append(el("span","civic-check",paid?"✓":ready?"★":"○"),
+        el("b","",a.title),el("small","",state||(a.steps.length>1?count+" / "+a.steps.length:"")),
+        el("strong","",money(a.reward)));
+      buttons.push(summary);
+      box.append(summary);
+      if (selected) {
+        const detail=el("div","civic-detail");
+        const story=el("div","civic-story");
+        const text=el("div");
+        text.append(el("b","charter-kicker",a.by),el("p","",a.story));
+        story.append(text);
+        if (app.art) story.append(picture(index,w.greatWork?.stage,a.steps[0].tool));
+        detail.append(story);
+        const first=Math.max(0,a.steps.findIndex(s=>!(best[s.key]>=s.target)));
+        for (const [j,s] of a.steps.entries()) {
+          const done=paid || best[s.key]>=s.target;
+          const value=done?s.target:best[s.key]||0;
+          const row=el("div","civic-step"+(done?" met":""));
+          const pct=s.key==="approval"?"%":"";
+          row.append(el("span","",done?"✓":"○"),el("span","",s.label));
+          if (s.target>1) row.append(el("b","",value+pct+" / "+s.target+pct));
+          detail.append(row);
+        }
+        detail.append(el("p","civic-benefit",paid||ready?a.impact:a.steps[first].how));
+        const controls=el("div","civic-actions");
+        if (unlocked) {
+          controls.append(button("Show me how",()=>{close();guide.start(a,first);},"primary"));
+          controls.append(el("span","",paid?"✓ "+money(a.reward)+" paid":ready?"Credit earned · Paid next month":"One-time reward · "+money(a.reward)));
+        } else controls.append(el("span","","Guidance opens with this chapter."));
+        detail.append(controls);
+        box.append(detail);
+      }
+      board.append(box);
+    }
+    section.append(board);
+    return focus ? buttons[tasks.indexOf(chosen)] : null;
+  }
+
+  function assignmentLink(p,index) {
+    const tasks=BY_CHAPTER[index], count=tasks.filter(a=>earned(p,a)).length;
+    const link=button("",()=>open(index,true),"civic-link");
+    link.append(el("span","","★"),el("b","","Civic assignments"),
+      el("span","",index>p.chapter?"Preview":count+" / "+tasks.length+" · Optional"),el("b","","›"));
+    return link;
+  }
+
+  function open(index=app.world.flags.campaign?.chapter,board=false,focus="") {
     const w=app.world,p=w.flags.campaign;
     if (!host || !p || w.events.choice) return;
     const ch=CHAPTERS[index], live=p.chapter===index, done=index<p.chapter || !!p.victory;
@@ -176,13 +247,25 @@ export function createCharter(app,el,visit) {
       const when=p.dates[i];
       const state=passed ? (when!=null ? date(w,when):"Completed") : i===p.chapter ? "In progress" :
         c.target ? number(c.target)+" residents" : "Finish the monument";
-      const jump=button("",()=>open(i),passed?"passed":i===p.chapter?"current":"");
+      const jump=button("",()=>open(i,board),passed?"passed":i===p.chapter?"current":"");
       jump.setAttribute("aria-label",roman[i]+" · "+c.name+" · "+state);
       jump.setAttribute("aria-pressed",String(i===index));
-      jump.append(el("b","",roman[i]),el("span","",c.name),el("small","",state));
+      const tasks=BY_CHAPTER[i];
+      const tally=tasks.filter(a=>earned(p,a)).length;
+      jump.append(el("b","",roman[i]),el("span","",c.name),
+        el("small","",board?(i>p.chapter?"Preview":tally+" / "+tasks.length+" awarded"):state));
       nav.append(jump);
     }
     const section=el("section","charter-page");
+    if (board) {
+      const selected=assignments(w,section,index,focus);
+      body.append(nav,section);
+      sheet.append(top,body);
+      show(sheet,"charter-heading");
+      (selected || nav.querySelectorAll("button")[index]).focus({preventScroll:true});
+      if (selected) selected.scrollIntoView({block:"nearest"});
+      return;
+    }
     const lead=el("div","charter-lead"), copy=el("div");
     copy.append(el("div","charter-kicker","Chapter "+roman[index]+" · "+(done?"Completed":live?"In progress":"Coming up")),
       el("h2","",ch.name),el("p","",ch.story));
@@ -190,6 +273,7 @@ export function createCharter(app,el,visit) {
     section.append(lead);
     if (index===FINAL) openings(w,section);
     else ledger(w,section,index);
+    section.append(assignmentLink(p,index));
     const next=index+1, footer=el("footer","charter-footer");
     if (!live) footer.append(button("Back to current chapter",()=>open()));
     if (live && index===FINAL) {
@@ -198,7 +282,7 @@ export function createCharter(app,el,visit) {
     } else {
       const rewards=el("div");
       if (live) {
-        rewards.append(el("b","","Next · "+CHAPTERS[next].name+" · "+cash(ch.grant)+" grant"),
+        rewards.append(el("b","","Next · "+CHAPTERS[next].name+" · "+money(ch.grant)+" grant"),
           el("p","",unlocks(next)||"Open six sections of the monument to win the campaign."));
       } else rewards.append(el("b","","Available in Chapter "+roman[index]),
         el("p","",unlocks(index)||"All building tools are available."));
@@ -227,7 +311,8 @@ export function createCharter(app,el,visit) {
       el("p","",(v.first ? v.first+" was among the first to break ground. " : "")+"The Western Steps opened in "+date(w,v.opened[1])+". Today all six sections belong to the city."));
     const stats=el("div","charter-stats");
     const population=v.people==null ? ["Builders",number(v.builders)] : ["Residents",number(v.people)];
-    for (const [name,value] of [population,["Peak population",number(p.peak)],["Civic awards",p.awards.length+" / "+FINAL],["Project cost",cash(v.spent)]]) {
+    const count=totals(p);
+    for (const [name,value] of [population,["Peak population",number(p.peak)],["Assignments",count.done+" / "+count.total],["Project cost",money(v.spent)]]) {
       const stat=el("div");
       stat.append(el("b","",value),el("span","",name));
       stats.append(stat);
@@ -242,5 +327,6 @@ export function createCharter(app,el,visit) {
   }
 
   entry?.addEventListener("click",()=>open());
-  return {refresh,close,announce,edition,isOpen:()=>!!host?.open};
+  return {refresh,close,announce,edition,isOpen:()=>!!host?.open,
+    position:guide.position,reset:()=>guide.stop(false)};
 }

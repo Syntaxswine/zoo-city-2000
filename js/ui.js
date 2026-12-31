@@ -128,7 +128,10 @@ export function createUI(app) {
     help: $("#help"),
   };
   const overview = $("#overview");
-  const charter = createCharter(app,el,inspectGreatWork);
+  const charter = createCharter(app,el,{
+    project:inspectGreatWork,tab:chooseTab,inspect:inspectAt,
+    dismiss:()=>drawers?.dismiss(),reports:()=>drawers?.reports()
+  });
   let dedicationPending = false;
   const atlas = $("#mini") && createAtlas(app);
   const utilities = createUtilityBoard(app, service => {
@@ -2333,6 +2336,7 @@ export function createUI(app) {
       chapter.append(el("b", "", `Chapter ${chapterOf(w) + 1} · ${CHAPTERS[chapterOf(w)].name}`));
       chapter.append(el("p", "", CHAPTERS[chapterOf(w)].story));
       chapter.append(el("p", "", `Open the City Charter in Overview to see all seven chapters. Reach ${GOALS} residents. Meet the listed goals for three consecutive months, then six in the Metropolis. Earned tools stay unlocked. The Great Work’s final stone wins the campaign. Play can continue indefinitely.`));
+      chapter.append(el("p", "", "Each chapter offers optional Civic assignments. Choose Show me how for a guided example in your city. Earlier work counts, and you can return to unfinished assignments even after victory."));
       chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Automatic improvements raise capacity from 25 to 50, 100, 150, 200 and finally 400 residents per farm. Food assistance does not count toward charter goals. Food shortages pause births and new arrivals and lower mood."));
       chapter.append(el("p", "", `Doctors’ offices unlock in Chapter 3. Each 2×2 office costs §600, employs four people and covers ${KNOBS.DOCTOR_RADIUS} tiles from its edge for §180 a year. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage.`));
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
@@ -2561,7 +2565,7 @@ export function createUI(app) {
     const led = el("table", "ledger");
     const lr = (k, v) => { const r = el("tr"); r.append(el("td", "", k), el("td", "num", v)); led.append(r); };
     const hr = el("tr", "h"); hr.append(el("td", "", "Treasury"), el("td", "num", money(w.cash))); led.append(hr);
-    for (const [k, v] of Object.entries(w.ledger)) lr(k === "charter" ? "City Charter grants" : k === "clearance" ? "crash clearance" : k === "greatWork" ? "The Great Work" : k === "parkingMeters" ? "Parking meters" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
+    for (const [k, v] of Object.entries(w.ledger)) lr(k === "assignments" ? "Civic assignments" : k === "charter" ? "City Charter grants" : k === "clearance" ? "crash clearance" : k === "greatWork" ? "The Great Work" : k === "parkingMeters" ? "Parking meters" : k, (v < 0 ? "−" : "+") + money(Math.abs(v)).slice(1));
     history.append(led);
     body.append(history);
     if (w.ledger.cheat) history.append(el("div", "dim", `cheat: ${money(w.ledger.cheat)} of the treasury came from the GIVE ME CASH button (Options); every press is in the input log.`));
@@ -3059,6 +3063,7 @@ export function createUI(app) {
       dom.flash.classList.remove("on");
     }
     dedicationPending=false;
+    charter.reset();
     charter.close();
     project = null;
     inspectedScope = null;
@@ -3097,7 +3102,7 @@ export function createUI(app) {
     refresh, refreshLighting, onTick, setTool, setCost, flash, flashLayer, updateHover, showChoice, hideChoice, openNewCity,
     closeModals, modalOpen, setWorld, foundForm, savesPanel, savesList, portBox, openHelp,
     inspectGreatWork, dismissTransient, dismissDrawers: () => drawers?.dismiss(),
-    positionAtlas: () => atlas?.position(),
+    positionAtlas() { atlas?.position(); charter.position(); },
     overrideCoverage() { automaticCoverage = false; },
     get coverageTool() {
       if (!automaticCoverage || (app.overlays === "health" && KNOBS.UTILITIES[brush])) return null;

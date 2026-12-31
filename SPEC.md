@@ -252,7 +252,10 @@ Outcomes, location totals and active journeys survive saves and expansion.
 
 **Campaign update (2026-12-31)**. The [seven-chapter City Charter](docs/CAMPAIGN.md)
 tracks food, population, jobs, public services, freight and construction. Pay grants on promotion
-and optional civic awards once per chapter. Completion of the Great Work records a permanent
+and 29 optional [civic assignments](docs/CAMPAIGN.md#civic-assignments) once each at month end.
+Track achievements from the beginning and keep past chapters available. Guidance can select
+tools, show a placement preview or open a report. The player makes every purchase.
+Completion of the Great Work records a permanent
 win and opens a Gazette edition with a choice to continue. Previous five-chapter campaigns
 map into chapters I, II, III, V and VII respectively. Free Play remains the unrestricted default.
 Healthcare applies in both modes (+2%/+3% lifespan under a doctor/hospital, −3% citywide
