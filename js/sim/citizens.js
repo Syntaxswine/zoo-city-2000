@@ -15,7 +15,7 @@ import { greatWorkMonth, WORK_STAGES } from "./great-work.js";
 import { SPECIES, SPECIES_BY_ID, NAME_PARTS, affinity, ARRIVING, PREY_OF, DIET_OF, isPredatorOf, isPredPrey, admits } from "./species.js";
 import { temperOf, compat } from "./temper.js";
 import { computeInfrastructure, medicalLifespanModifier } from "./progression.js";
-import { ZONE, CIVIC, TERRAIN, DECORATION, isWalkway, idx, inBounds, capacityOf, jobsOf, jobZone, absent, civicAnchorOf, anchorOf, smellAt } from "./world.js";
+import { ZONE, CIVIC, TERRAIN, DECORATION, isWaterGarden, isWalkway, idx, inBounds, capacityOf, jobsOf, jobZone, absent, civicAnchorOf, anchorOf, smellAt } from "./world.js";
 import { useName } from "./use.js";
 import { crossable } from "./reach.js";
 import { walkDoorsOf, edgeRoads, commutePath, dial, WALK, nodePath, commuteTime } from "./fields.js";
@@ -254,7 +254,9 @@ function waterNearHome(world, i) {
     const yy = ty + dy;
     if (!inBounds(world, xx, yy)) continue;
     const j = yy * w + xx;
+    const code = world.civic[j];
     if (world.terrain[j] === TERRAIN.WATER || world.decoration[j] === DECORATION.FOUNTAIN ||
+        isWaterGarden(code === CIVIC.PART ? world.civic[civicAnchorOf(world, j)] : code) ||
         (supplied && world.civic[j] === CIVIC.WELL && utilities.sites.get(j)?.active)) return true;
   }
   return false;

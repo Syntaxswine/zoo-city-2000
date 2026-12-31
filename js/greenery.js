@@ -14,6 +14,8 @@ export const GREENERY = Object.freeze({
   tree: { bonus: KNOBS.LV_NATURE, radius: 1, label: "Tree reach" },
   bench: plaza, flowers: plaza, fountain: plaza,
   park: { bonus: KNOBS.LV_PARK, radius: KNOBS.LV_PARK_RADIUS, label: "Park reach" },
+  pond: { bonus: KNOBS.LV_LARGE_PARK, radius: KNOBS.LV_LARGE_PARK_RADIUS, label: "Pond reach", guests: KNOBS.POND_GUESTS, upkeep: KNOBS.UPKEEP_POND },
+  decoFountain: { bonus: KNOBS.LV_LARGE_PARK, radius: KNOBS.LV_LARGE_PARK_RADIUS, label: "Fountain reach", guests: KNOBS.DECO_FOUNTAIN_GUESTS, upkeep: KNOBS.UPKEEP_DECO_FOUNTAIN },
   largePark: { bonus: KNOBS.LV_LARGE_PARK, radius: KNOBS.LV_LARGE_PARK_RADIUS, label: "Park reach" },
 });
 
@@ -22,6 +24,8 @@ export function greeneryAt(world, tile) {
   if (world.terrain[tile] === TERRAIN.TREE) return "tree";
   if (world.decoration[tile]) return ornaments[world.decoration[tile]];
   const owner = world.civic[civicAnchorOf(world, tile)];
+  if (owner === CIVIC.POND) return "pond";
+  if (owner === CIVIC.DECO_FOUNTAIN) return "decoFountain";
   return owner === CIVIC.PARK ? "park" : owner === CIVIC.LARGE_PARK ? "largePark" : null;
 }
 

@@ -65,7 +65,7 @@ Expand a section to see its tools, prices, shortcuts and chapter requirements.
 | --- | --- |
 | **Land & zoning** | Grass, Dirt, Concrete, Tree, Residential, Commercial, Industrial, Farm and both meat markets |
 | **Roads & transport** | Walking path, Road, rail lines, stations and rail yards |
-| **Parks & parking** | Resident spot, Resident lot, Public lot, Public strip, Tree, plaza furniture, parks and Wall |
+| **Parks & parking** | Resident spot, Resident lot, Public lot, Public strip, Tree, plaza furniture, parks, Pond, Deco fountain and Wall |
 | **Culture** | Library, University, Gallery, Amphitheater, Governor’s Mansion, Cemetery and The Great Work |
 | **Water & power** | Well, Water pump, Coal plant, Oil plant, Wind turbine, Solar farm and Nuclear plant |
 | **Infrastructure** | Police, fire and health services, Camera, Zoo, Pacification, Dump, Garbage depot, Delivery depot, Warehouse, Interview and Collect |
@@ -161,7 +161,7 @@ Open **Build → Water & power**. A well and a wind turbine cost §450 together 
 | Solar farm | 4×4 | §1,640 | §96 | 288 power | +3 over 3 tiles |
 | Nuclear plant | 7×7 | §6,800 | §804 | 2,400 power | −12 over 5 tiles |
 
-Beavers and pigs want water near home. A working pump meets that preference at every home receiving water. With wells alone, keep a working well within six tiles. A fountain, river or pond within six tiles also satisfies the preference, even during a shortage. Fountains add no supply.
+Beavers and pigs want water near home. A working pump meets that preference at every home receiving water. With wells alone, keep a working well within six tiles. A fountain, river or pond within six tiles also satisfies the preference, even during a shortage. Decorative water features add no supply.
 
 Each developed tile needs one of each service. Empty zones, roads, tracks, parks, parking and the utilities themselves use none. Facing a shortage, plants supply nearby tiles first. A building can receive partial service. Its main tile controls its night lights.
 
@@ -229,7 +229,24 @@ within three steps of the park and keep the approach clear. Animals
 can also walk straight in from next door. A full park can send a
 visitor to another garden nearby.
 
-Choose a tree or park in **Parks & parking** to preview its reach.
+**Water gardens** open in Chapter 3 alongside the parks. Place them on clear
+land and give visitors a route to the perimeter walk. They use the same
+rest and mood rules as parks. Neither increases the population cap.
+
+| Water garden | Shortcut | Footprint | Build | Per year | Visitors |
+| --- | --- | --- | ---: | ---: | ---: |
+| Pond | Insert | 2×2 | §400 | §60 | 2 |
+| Deco fountain | End | 3×3 | §1,200 | §180 | 5 |
+
+Look for koi among the lily pads in the pond. Three bronze pigs with
+green verdigris crown the Deco fountain’s five travertine terraces. At night,
+amber lights pick out the falls and brass chevrons along the lower rim.
+
+The blue outline shows which homes are within six tiles of the edge.
+Beavers and pigs there get the nearby-water benefit, even during an
+outage. Wells and pumps still supply the water network.
+
+Choose a tree, park or water garden in **Parks & parking** to preview its reach.
 **Tree** is also in **Land & zoning**. Gold marks the site and teal
 marks the lots in range. **Inspect** a planted
 tree or any part of a park to see the same outline and the number of
@@ -239,11 +256,11 @@ tiles it reaches. Select **Layers off** to hide the outline.
 | --- | ---: | --- |
 | Tree | +3 | All eight adjacent tiles |
 | Park | +12 | Up to 4 steps from the park |
-| Large park | +6 | Up to 5 steps from the nearest tile of the park |
+| Large park, Pond or Deco fountain | +6 | Up to 5 steps from the nearest tile of the site |
 
 These land-value effects are separate from the walking bonus. Diagonal
 steps count. Trees and water share a maximum land-value bonus of +24.
-Each park size counts once per lot, so a small and a large park can
+Large parks and water gardens share one bonus per lot. A small park can
 combine for +18. Park reach follows gaps and tunnels around walls.
 While paused, measured land values can take until the next month to update.
 

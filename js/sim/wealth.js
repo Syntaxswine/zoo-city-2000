@@ -74,7 +74,7 @@
 // affluent; the owner: "this applies just to the home, yes harsher punishment".
 
 import { KNOBS } from "./rules.js";
-import { ZONE, CIVIC, isWalkway, TERRAIN, PART, inBounds, anchorOf, sideOf, footprintOf, civicAnchorOf, isPart } from "./world.js";
+import { ZONE, CIVIC, isWaterGarden, isWalkway, TERRAIN, PART, inBounds, anchorOf, sideOf, footprintOf, civicAnchorOf, isPart } from "./world.js";
 import { crossable } from "./reach.js";
 import { walkDoorsOf, REACH } from "./fields.js";
 import { placeHousehold, displaceFrom } from "./citizens.js";
@@ -105,7 +105,7 @@ export function parkLevel(world, i, r) {
     if (!world.civic[j]) continue;
     const owner = world.civic[civicAnchorOf(world, j)];
     if (owner === CIVIC.LARGE_PARK) return 2;
-    if (owner === CIVIC.PARK) best = 1;
+    if (owner === CIVIC.PARK || isWaterGarden(owner)) best = 1;
   }
   return best;
 }

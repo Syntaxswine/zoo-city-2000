@@ -8,6 +8,8 @@ import { crossable } from "./reach.js";
 
 export const parkCapacity = (world,i) => world.civic[i] === CIVIC.PARK ? KNOBS.PARK_GUESTS
   : world.civic[i] === CIVIC.LARGE_PARK ? KNOBS.LARGE_PARK_GUESTS
+  : world.civic[i] === CIVIC.POND ? KNOBS.POND_GUESTS
+  : world.civic[i] === CIVIC.DECO_FOUNTAIN ? KNOBS.DECO_FOUNTAIN_GUESTS
   : world.greatWork?.site===i ? KNOBS.LARGE_PARK_GUESTS*world.greatWork.stage : 0;
 export const parkMood = months => Math.ceil((months || 0) * KNOBS.PARK_MOOD / KNOBS.PARK_MONTHS);
 export const stayLength = () => KNOBS.PARK_STAY + 2; // walk in, linger, walk out
@@ -26,7 +28,8 @@ function network(world) {
   net = { sections, tick: world.tick, revision: world._roadRevision, edits: world.log.length, epoch: world._commercialEpoch, homes:new Map(),
     sellers:new Set((world.street?.sellers || []).map(s=>s.id)) };
   networks.set(world,net);
-  if (!sections && !civic.includes(CIVIC.PARK) && !civic.includes(CIVIC.LARGE_PARK)) return net;
+  if (!sections && !civic.includes(CIVIC.PARK) && !civic.includes(CIVIC.LARGE_PARK) &&
+      !civic.includes(CIVIC.POND) && !civic.includes(CIVIC.DECO_FOUNTAIN)) return net;
   const n = w*h;
   // Recycle the flood buffers. Every pointer read below was written by
   // this flood, so only the ownership sentinel needs clearing.

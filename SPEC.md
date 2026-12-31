@@ -829,7 +829,8 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 - The seven designs use `KNOBS.UTILITIES` and `KNOBS.COST`. Free play offers all seven. The campaign opens wells and wind in chapter 1, pumps and coal in 2, oil and solar in 3, and nuclear in 5.
 - A site works at full capacity day and night anywhere on clear land, independently of roads, staffing and other utilities. Fire, flooding or rubble anywhere on its footprint suspends its output and local effects. Its annual upkeep continues.
 - Allocate each network in expanding square rings from every active footprint. Ties go by source index and then consumer index in row order. Skip served tiles and retire full sources. There is no maximum range. Spare capacity is always available to the rest of the city. The meters read total operating capacity **of** requesting tiles. The map shows actual assignments, and a building's anchor controls its electric lights.
-- Beavers and pigs earn 15 home preference points for nearby water. A working pump qualifies every supplied home. Without a pump, a supplied home needs an active well within six tiles. A river, pond or plaza fountain within the same square radius qualifies independently of utility service. Neither decorative nor natural water increases utility supply.
+- Beavers and pigs earn 15 home preference points for nearby water. A working pump qualifies every supplied home. Without a pump, a supplied home needs an active well within six tiles. A river, natural pond, garden pond, Deco fountain or plaza fountain within the same square radius qualifies independently of utility service. Neither decorative nor natural water increases utility supply.
+- Both water gardens unlock in Chapter 3. The 2×2 Pond costs §400 plus §60 a year and admits two guests. The 3×3 Deco fountain costs §1,200 plus §180 a year and admits five. Each occupies a single civic footprint on clear land and uses normal park routes and rest times. The large-park +6 land-value field extends five steps from any tile and counts once across all three types. Nearby water reaches six tiles from any tile. The blue outline ignores walls. These features add no population capacity or utility demand.
 - Operating coal, oil and nuclear plants emit 60, 35 and 10 pollution next door and reduce land value by 50, 32 and 12. Their effects fade over 10, 8 and 5 tiles respectively. Coal follows the dump's exact land loss. Wind and solar add 3 next door, fading over 3 tiles. Only the strongest local loss, strongest gain and highest plant pollution apply. Plant emissions count in the pollution field and housing checks. The land penalty already includes that pollution, so the ordinary pollution deduction uses the non-plant share.
 - Budget the annual upkeep of all facilities plus emergency provision of §2 per uncovered water tile and §4 per uncovered power tile. Charge these through ordinary monthly upkeep using the service at the opening of the month. Refresh the forecast after construction, growth or a change in outages. Emergency provision keeps essential services operating.
 
@@ -2034,7 +2035,7 @@ supplies the keyboard reference (`?`) and the input bindings.
    Elevated rail, Elevated station, Rail yard, Commercial rail yard and
    Passenger station.
 3. **Parks & parking** contains Resident spot, Resident lot, Public lot,
-   Public strip, Tree, Bench, Flower bed, Fountain, Park, Large park and Wall.
+   Public strip, Tree, Bench, Flower bed, Fountain, Park, Large park, Pond, Deco fountain and Wall.
 4. **Culture** contains Library, University, Gallery, Amphitheater,
    Governor’s Mansion, Cemetery and The Great Work.
 5. **Water & power** contains Well, Water pump, Coal plant, Oil plant,

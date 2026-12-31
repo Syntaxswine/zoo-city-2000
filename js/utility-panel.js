@@ -125,7 +125,7 @@ export function utilityGuide() {
   const guide = node("details","guide");
   guide.append(node("summary","","Water & power"),
     node("p","","Meters show supply out of demand in tiles. Select one to map service. Build on open land anywhere. The closest buildings get service first, with no roads, pipes or wires required."),
-    node("p","",`A working pump counts as nearby water for beavers and pigs in every supplied home. A working well, fountain, river or pond within ${KNOBS.WATER_NEAR_HOME} tiles also meets their preference. Only wells and pumps add to the water supply.`),
+    node("p","",`A working pump counts as nearby water for beavers and pigs in every supplied home. A working well, either fountain, a river or a pond within ${KNOBS.WATER_NEAR_HOME} tiles also meets their preference. Only wells and pumps add to the water supply.`),
     node("p","","Each developed residential, commercial, industrial or civic tile needs both services, including every tile of farms, markets, rail yards and The Great Work. Empty zones, streets, ordinary tracks, parks, utilities and parking areas need neither."),
     node("p","",`Emergency provision costs §${KNOBS.OUTAGE_COST.water} per tile without water and §${KNOBS.OUTAGE_COST.power} per tile without power each year. Electric lighting goes dark without power. City services keep working.`));
   for (const kind of UTILITY_TOOLS) {

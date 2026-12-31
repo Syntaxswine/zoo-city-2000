@@ -1,3 +1,4 @@
+import { paintGarden } from "./water-gardens.js";
 // Paint the visible material of a solid, once per map scale and lighting.
 // A recipe supplies all of the architecture. The view ray supplies each
 // brush's surface coordinates, so a change of zoom never re-rolls a wall.
@@ -66,6 +67,7 @@ for (let y=0; y<256; y++) for (let x=0; x<256; x++) {
 const brush = (x,y) => paper[(Math.floor(x)&255) | (Math.floor(y)&255)<<8];
 
 export function canPaint(sprite) {
+  if (sprite.tags?.includes("water-garden")) return true;
   return (sprite.tags?.includes("building") || sprite.tags?.includes("civic")) && !!RECIPES.get(sprite)?.boxes;
 }
 
@@ -90,6 +92,7 @@ export function workHeight(sprite,x,y) {
 }
 
 export function paintArchitecture(sprite, scale, tint, dusk = 0, powered = true) {
+  if (sprite.tags?.includes("water-garden")) return paintGarden(sprite,scale,dusk);
   const source = RECIPES.get(sprite);
   const plan = paintedPlan(source, scale);
   const {grid, surface, zbuf, anchor, ox, oy} = renderRecipe(plan, scale, true);

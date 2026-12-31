@@ -17,7 +17,7 @@ export const CHAPTERS = Object.freeze([
 // progression, so they open with the road (hostile review 2026-09-13: the U key read "Unlocks in Chapter 5").
 const UNLOCK = { parkingSpot: 2, parking: 2, publicParking: 2, parkingStrip: 2, well: 0, wind: 0, pump: 1, coal: 1, oil: 2, solar: 2, nuclear: 4,
   road: 0, footpath: 0, R: 0, market: 0, largeMarket: 4, farm: 0, fire: 0, inspect: 0, bulldoze: 0, tree: 0, bench: 0, flowers: 0, fountain: 0, grass: 0, dirt: 0, concrete: 0, wall: 0, use: 0,
-  governor: 1, governance: 1, C: 1, I: 1, police: 1, interview: 1, collect: 1, cemetery: 1, doctor: 2, hospital: 3, library: 2, gallery: 2, park: 2, largePark: 2,
+  governor: 1, governance: 1, C: 1, I: 1, police: 1, interview: 1, collect: 1, cemetery: 1, doctor: 2, hospital: 3, library: 2, gallery: 2, park: 2, largePark: 2, pond: 2, decoFountain: 2,
   zoo: 2, centre: 2, sanitation: 3, garbage: 3 };
 export const chapterOf = w => w.flags?.campaign?.chapter ?? 4;
 export const farmYield = w => KNOBS.FARM_CAPACITY[chapterOf(w)];

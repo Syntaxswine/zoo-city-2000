@@ -38,6 +38,7 @@ import { toScreen, toWorld, pickTile, mapBounds, HALF_H, HALF_W, TILE_W, TILE_H 
 import { viewTile, worldTile, viewMask, viewFacing, viewVector } from "./iso/rotation.js";
 import { buildingView } from "./art/building-view.js";
 import { appendCrew, workActorVisible, animateCascade } from "./great-work-display.js";
+import { animateGarden, waterGarden } from "./art/water-gardens.js";
 import { appendMarkets } from "./market-display.js";
 import { drawGreenery, GREENERY } from "./greenery.js";
 import { plazaLayout, plazaPiece } from "./plaza-layout.js";
@@ -1075,7 +1076,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
-    const coverage = !!KNOBS.UTILITIES[tool] || ["farm", "sanitation", "garbage", "delivery", "warehouse", "fire", "police", "doctor", "hospital", "tree", "park", "largePark"].includes(tool);
+    const coverage = !!KNOBS.UTILITIES[tool] || ["farm", "sanitation", "garbage", "delivery", "warehouse", "fire", "police", "doctor", "hospital", "tree", "park", "largePark", "pond", "decoFountain"].includes(tool);
     const streetVisible = ambientDt != null && (!overlays || overlays === "off") && !coverage;
     // Surface wear is part of the street view. Static maps and analytical
     // layers retain the exact road and crossing colours from the legend.
@@ -1409,6 +1410,16 @@ export function createRenderer(canvas, initialWorld, art) {
         } else if (world.civic[i] === CIVIC.GOVERNOR) standing = art.civic("governor", 3, world.variant[i]);
         else if (world.civic[i] === CIVIC.PARK) standing = art.civic("park", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.LARGE_PARK) standing = art.civic("largePark", civicSideOf(world, i), world.variant[i]);
+        else if (world.civic[i] === CIVIC.POND) standing = art.civic("pond", 2);
+        else if (world.civic[i] === CIVIC.DECO_FOUNTAIN) {
+          // Keep the back walk beneath the spilling water in every view.
+          // At survey scale there are no visitors to interleave.
+          if (streetVisible) {
+            standing = waterGarden("decoFountain",0,"walk");
+            items.push({sprite:waterGarden("decoFountain",turns,"basins"),tx,ty,
+              kind:"building",z:Z_BUILDING+1+KNOBS.DECO_FOUNTAIN_GUESTS,alpha:1});
+          } else standing = art.civic("decoFountain", 3);
+        }
         else if (world.civic[i] === CIVIC.ZOO) standing = art.civic("zoo", 3, world.variant[i]);
         else if (world.civic[i] === CIVIC.FIRE) standing = art.civic("fire", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.POLICE) standing = art.civic("police", civicSideOf(world, i), world.variant[i]);
@@ -1617,6 +1628,10 @@ export function createRenderer(canvas, initialWorld, art) {
         at.keyAt = [park%world.w, Math.floor(park/world.w)];
         at.footprint = [side,side];
         at.z = Z_BUILDING + 1 + slot;
+        if (world.civic[park]===CIVIC.DECO_FOUNTAIN) {
+          const [x,y]=viewVector(w.tx-at.keyAt[0]-side/2,w.ty-at.keyAt[1]-side/2,turns);
+          if(x+y>=0)at.z+=KNOBS.DECO_FOUNTAIN_GUESTS+1;
+        }
         if (monument && park===world.greatWork.site) {
           const x=(w.tx-at.keyAt[0])*16,y=(w.ty-at.keyAt[1])*16;
           // Raised treads intersect the path along the two entrances.
@@ -1757,6 +1772,8 @@ export function createRenderer(canvas, initialWorld, art) {
         const blackout=item.blackout || (duskAmount && item.source?.active===false);
         blitScaled(ctx, base, detail, sprite, sx, sy + (item.dy || 0),
           blackout ? UNLIT_GLASS : item.tint || null, false, null, !blackout);
+        if (sprite.tags?.includes("water-garden") && !item.preview && streetVisible && !reducedMotion?.matches)
+          animateGarden(ctx,sprite,sx+sprite.anchor[0],sy+sprite.anchor[1],base,drift,duskAmount);
         if (item.monument && streetVisible && z>=.75 && !reducedMotion?.matches) {
           ctx.setTransform(z,0,0,z,base.tx+(sx+sprite.anchor[0])*z,base.ty+(sy+sprite.anchor[1])*z);
           animateCascade(ctx,sprite,world.greatWork.stage,drift,turns,duskAmount);

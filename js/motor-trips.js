@@ -44,7 +44,7 @@ export function motorGrid(world,exits=new Map()) {
 
 export const RIGHT = .18;
 
-const outings = new Set([CIVIC.PARK, CIVIC.LARGE_PARK, CIVIC.LIBRARY, CIVIC.UNIVERSITY,
+const outings = new Set([CIVIC.PARK, CIVIC.LARGE_PARK, CIVIC.POND, CIVIC.DECO_FOUNTAIN, CIVIC.LIBRARY, CIVIC.UNIVERSITY,
   CIVIC.GALLERY, CIVIC.AMPHITHEATER, CIVIC.DOCTOR, CIVIC.HOSPITAL]);
 
 function address(w, i) {

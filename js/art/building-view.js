@@ -1,3 +1,4 @@
+import { turnGarden } from "./water-gardens.js";
 // A building turns in lot space, about its own ground centre. The camera,
 // sun and z buffer stay fixed. Work from the author's plan every time:
 // successive turns never resample pixels or round a world coordinate.
@@ -264,6 +265,7 @@ export function turnRecipe(plan,t,scale=1,painted=false) {
 export function buildingView(sprite,turns=0) {
   let t = turns & 3;
   if (!t || !sprite) return sprite;
+  if (sprite.tags?.includes("water-garden")) return turnGarden(sprite,t);
   const previous = owners.get(sprite);
   if (previous) {
     t = (t+previous.t)&3;

@@ -1,6 +1,7 @@
 // The city owns the booking. Recreate the same walk at any camera angle,
 // including when the player first sees the park halfway through a stay.
-import { approach, visitStage } from "./sim/parks.js";
+import { isWaterGarden } from "./sim/world.js";
+import { approach, parkCapacity, visitStage } from "./sim/parks.js";
 import { KNOBS } from "./sim/rules.js";
 
 // Points along the paths, in the artwork's 48-unit square. Leave the
@@ -28,16 +29,18 @@ function gardenWalk(world,w,v) {
     tx = nx; ty = ny;
     length += len;
   }
-  if (v.side===13) {
+  const garden = isWaterGarden(world.civic[v.park]);
+  if (v.side===13 || garden) {
     // Stay on the perimeter walk as construction moves up the hill.
     // One slot maps to one resting place. The stroll follows the shorter
     // arc, taking each corner in order instead of cutting through stone.
-    const inset=9.6/16, edge=v.side-2*inset, rim=v.side-inset;
+    const inset=garden ? .16 : 9.6/16, edge=v.side-2*inset, rim=v.side-inset;
     const span=t=>Math.min(edge,Math.max(0,t-inset));
     const ex=w.tx-ax, ey=w.ty-ay;
     const entry=ey<inset ? span(ex) : ex>rim ? edge+span(ey) :
       ey>rim ? 3*edge-span(ex) : 4*edge-span(ey);
-    const destination=((7*v.slot)%30+.5)*4*edge/30;
+    // Rest between the corner lamps. Avoid the pointed ends of the pools.
+    const destination=garden ? (v.slot/parkCapacity(world,v.park)+(v.side===2?.125:.095))*4*edge : ((7*v.slot)%30+.5)*4*edge/30;
     const delta=(destination-entry+6*edge)%(4*edge)-2*edge;
     const go=t=>{
       const s=(t+4*edge)%(4*edge);

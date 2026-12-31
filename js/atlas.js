@@ -1,6 +1,6 @@
 // The overview uses the map's projection. Its paper spans the whole world
 // rectangle, including the half-tile at each edge of the isometric diamond.
-import { TERRAIN, SURFACE, CIVIC, ZONE } from "./sim/world.js";
+import { TERRAIN, SURFACE, CIVIC, ZONE, isWaterGarden, civicAnchorOf } from "./sim/world.js";
 import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
 import { restoreCamera } from "./iso/zoom.js";
 import { viewTile } from "./iso/rotation.js";
@@ -22,6 +22,7 @@ function shade(w, i) {
     if (x<=1 || y<=1) return 0xf1bd65;
     return w.greatWork.stage>=2 ? 0x226b5c : 0xb07749;
   }
+  if (w.civic[i] && isWaterGarden(w.civic[civicAnchorOf(w,i)])) return 0x4b929e;
   if (w.civic[i]) return w.civic[i] <= CIVIC.LARGE_PARK_PART ? 0x377658 : 0x864e43;
   if (w.zone[i] === ZONE.R) return 0x38624a;
   if (w.zone[i] === ZONE.C) return 0x335a86;

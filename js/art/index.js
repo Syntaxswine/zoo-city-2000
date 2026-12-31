@@ -1,3 +1,4 @@
+import { waterGarden } from "./water-gardens.js";
 import { greatWork } from "./great-work.js";
 import { utilitySprite } from "./utilities.js";
 import { parkingSprite } from "./parking.js";
@@ -157,6 +158,7 @@ export const art = Object.freeze({
   building: buildingSprite,
   mansion,
   civic: (kind,side,variant) => kind==="greatWork" ? greatWork(variant) :
+    kind==="pond" || kind==="decoFountain" ? waterGarden(kind) :
     kind==="parking" || kind==="publicParking" || kind==="parkingSpot" || kind==="parkingStrip" ? parkingSprite(kind) :
     utilitySprite(kind) || civicSprite(kind,side,variant),
   market: marketSprite,

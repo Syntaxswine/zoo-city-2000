@@ -1,7 +1,7 @@
 // Utility layers show actual tile assignments. A placement preview adds
 // the proposed plant's local land effect without moving existing customers.
 import { utilityDistance, utilityEffect } from "./sim/utilities.js";
-import { TERRAIN } from "./sim/world.js";
+import { CIVIC_SIDE, TERRAIN } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 import { HALF_W, HALF_H } from "./iso/iso.js";
 
@@ -11,8 +11,12 @@ const missing = "rgba(226,66,65,.92)";
 // This is a home preference, separate from both utility allocation and the
 // one-tile scenery effect. Project only four corners, even on the largest map.
 export function drawNearbyWater(ctx,w,hover,tool,overlays,base,project) {
-  let i;
-  if (hover.greenery?.kind==="fountain") i=hover.greenery.sources.values().next().value;
+  let i, side=1;
+  const kind=hover.greenery?.kind;
+  if (kind==="fountain" || kind==="pond" || kind==="decoFountain") {
+    i=hover.greenery.sources.values().next().value;
+    side=CIVIC_SIDE[kind] || 1;
+  }
   else if (tool==="well" && hover.ghost?.ok) i=hover.ghost.ty*w.w+hover.ghost.tx;
   else if (tool==="inspect" && (!overlays || overlays==="off") && hover.tx>=0 && hover.pinnedCitizen==null) {
     i=hover.ty*w.w+hover.tx;
@@ -20,8 +24,8 @@ export function drawNearbyWater(ctx,w,hover,tool,overlays,base,project) {
     if (site?.kind!=="well" || !site.active) return;
   } else return;
   const x=i%w.w, y=Math.floor(i/w.w), r=KNOBS.WATER_NEAR_HOME;
-  const left=Math.max(0,x-r)-.5, right=Math.min(w.w-1,x+r)+.5;
-  const top=Math.max(0,y-r)-.5, bottom=Math.min(w.h-1,y+r)+.5;
+  const left=Math.max(0,x-r)-.5, right=Math.min(w.w-1,x+side-1+r)+.5;
+  const top=Math.max(0,y-r)-.5, bottom=Math.min(w.h-1,y+side-1+r)+.5;
   const {z,tx,ty}=base;
   ctx.save();
   ctx.setTransform(z,0,0,z,tx,ty);

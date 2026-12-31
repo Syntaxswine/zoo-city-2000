@@ -378,6 +378,22 @@ const icons = Object.freeze({
     shape(wood,"M7 17v-5l-2-3 3 2 3-2-2 3v5Z"),
     shape(copper,"M13 9h9v4h-9Z"),line("M12 15h10m-8 0v3m6-3v3"),
   ],
+  pond: [
+    shape(leaf,"M1 15Q0 8 8 8Q15 5 20 11Q26 17 19 20Q8 24 1 15Z"),
+    shape(teal,"M3 15Q3 10 11 10T21 15Q20 19 12 19T3 15Z"),
+    line("M8 13H13M11 16H17",glass),
+    line("M5 14V5M8 12V3M5 14L2 9",pine),
+    shape(ochre,"M4 4h2v4H4ZM7 2h2v4H7Z"),
+    disk(ivory,17,12,2),
+  ],
+  decoFountain: [
+    shape(teal,"M2 15Q0 19 6 19Q11 24 17 20Q23 20 22 15Q16 9 2 15Z"),
+    shape(gold,"M2 12V16Q4 18 7 17Q11 21 15 17Q22 18 22 14V11Z"),
+    shape(glass,"M2 12Q2 7 11 10Q19 6 22 11Q22 15 16 15Q11 18 7 15Q2 15 2 12Z"),
+    shape(ochre,"M4 6V11Q5 14 11 12Q16 12 16 9V5Z"),
+    shape(teal,"M4 6Q4 3 9 4Q16 1 16 5Q16 8 11 8Q5 10 4 6Z"),
+    line("M7 9V13M13 8V12M10 16V19M19 15V17",ivory),
+  ],
   largePark: [
     shape(leaf, "m1 17 11-4 11 4-11 5Z"),
     shape(pine, "M2 15l3-5H3l5-8 5 8h-2l3 5Z"),

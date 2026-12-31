@@ -200,6 +200,7 @@ export function createUI(app) {
       ["water & power upkeep", fig.utilitiesYr], ["emergency water & power", fig.outagesYr],
       ["shared parking lots", KNOBS.UPKEEP_PARKING * fig.parkingLots],
       ["public parking lots", KNOBS.UPKEEP_PARKING * fig.publicParkingLots],
+      ["ponds", KNOBS.UPKEEP_POND * (fig.ponds || 0)], ["Deco fountains", KNOBS.UPKEEP_DECO_FOUNTAIN * (fig.decoFountains || 0)],
       ["public parking strips", KNOBS.UPKEEP_PARKING_STRIP * fig.parkingStrips],
       ["animals", KNOBS.UPKEEP_CITIZEN * w.citizens.length], ["roads", KNOBS.UPKEEP_ROAD * fig.roads], ["bridges", KNOBS.UPKEEP_BRIDGE * fig.bridges],
       ["buildings", KNOBS.UPKEEP_TIER * tiers], ["parks", KNOBS.UPKEEP_PARK * fig.parks], ["large parks", KNOBS.UPKEEP_LARGE_PARK * fig.largeParks], ["zoos", KNOBS.UPKEEP_ZOO * fig.zoos],
@@ -435,6 +436,7 @@ export function createUI(app) {
       warehouse: "Place the 9×9 warehouse beside a road to collect, deliver and export goods.",
       passengerStation: `Centre the stop on straight rail. Riders need a road or path within ${KNOBS.ROAD_REACH} tiles.`,
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
+      pond: TOOL_BY_ID.pond.hint, decoFountain: TOOL_BY_ID.decoFountain.hint,
       largePark: `Land value +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any edge. Room for ${KNOBS.LARGE_PARK_GUESTS} visitors.`,
       R: "Drag near a road or footpath to zone homes.", C: "Drag near a road or footpath to zone shops.",
       I: "Drag near a road to zone industry.", use: "Drag over lots, roads, paths and rails to set access.",
@@ -692,8 +694,10 @@ export function createUI(app) {
     const otherKey = auto && (brush === "sanitation" || brush === "garbage" || !!green || !!station || !!showGoods);
     const service = works?.service || (!otherKey && !(auto && coverage[brush]) &&
       ["power","water"].includes(app.overlays) && app.overlays);
-    const waterReach = auto && !app.camera.fit && (brush === "inspect" && app.overlays === "off"
-      ? inspectedScope === "well" || inspectedScope === "fountain" : brush === "well" || brush === "fountain");
+    const gardenKind = brush === "inspect" ? inspectedScope : brush;
+    const showGarden = GREENERY[gardenKind]?.guests && (brush !== "inspect" || app.overlays === "off");
+    const waterReach = auto && !app.camera.fit && (showGarden || (brush === "inspect" && app.overlays === "off"
+      ? inspectedScope === "well" || inspectedScope === "fountain" : brush === "well" || brush === "fountain"));
     const showKey = otherKey || !!service || waterReach;
     if (w.flags.campaign && !showKey && w.infrastructure) {
       const chapter = CHAPTERS[chapterOf(w)];
@@ -723,6 +727,10 @@ export function createUI(app) {
           el("span", "frontage", "Reachable land"));
         if (!focus || focus.prevention.size) key.append(el("span", "prevention", `${station.effect} · ${station.radius} tiles`));
         if (focus?.path) key.append(el("span", "dispatch", "Active route"));
+      } else if (showGarden) {
+        const garden = GREENERY[gardenKind];
+        key.append(el("span", "proposed", `Land +${garden.bonus} · ${garden.radius} tiles`),
+          el("span", "delivery", `Site · ${garden.guests} visitors`));
       } else if (green) {
         const local = brush === "tree" || PLAZA_TOOLS.includes(brush);
         const reach = local ? "1 tile, including diagonals" : `${green.radius} tiles from the park`;
@@ -1048,6 +1056,14 @@ export function createUI(app) {
       guests.append(names);
     }
     lines.push(guests);
+    const garden = GREENERY[kind];
+    if (garden?.guests) {
+      lines.push(serviceStatus(`Nearby water · ${KNOBS.WATER_NEAR_HOME} tiles from the edge`,
+        "Beavers and pigs in the blue outline have water nearby. The city supply stays the same."));
+      lines.push(serviceStatus(`Land value +${bonus} · ${radius} tiles`, "Shares its bonus with large parks and other water gardens."));
+      lines.push(el("div","dim",`${side}×${side} · ${money(garden.upkeep)}/year` + (kind==="decoFountain" ? " · Three bronze pigs lit at night" : "")));
+      return;
+    }
     lines.push(serviceStatus(`Land value bonus +${bonus} · ${radius} tiles`,
       `Reaches ${plural(values.size - sources.size, "tile")} outside this ${side}×${side} park. Diagonals count. Walls can shorten reach.`));
     lines.push(el("div", "", `+${large ? KNOBS.CAP_LARGE_PARK : KNOBS.CAP_PARK} base city capacity`));
@@ -1485,6 +1501,7 @@ export function createUI(app) {
     else if (parking) what = parking.spot ? "Parking spot" : parking.strip ? "Public parking strip"
       : parking.publicOnly ? "Public parking lot" : "Shared parking lot";
     else if (utility) what = utility.label;
+    else if (greenery && GREENERY[greenery.kind]?.guests) what = TOOL_BY_ID[greenery.kind].label;
     else if (rep.civic === CIVIC.PARK) what = "Park";
     else if (rep.civic === CIVIC.LARGE_PARK || rep.civic === CIVIC.LARGE_PARK_PART) what = "Large park";
     else if (rep.civic === CIVIC.ZOO) what = "Zoo (prison)";
@@ -2369,10 +2386,11 @@ export function createUI(app) {
       el("p", "", "The outline shows where the direct bonus applies. Total land value also depends on other local conditions. While paused, totals may take until next month to update."),
       el("p", "", `Each adjacent tree, water tile or plaza decoration adds +${KNOBS.LV_NATURE} land value, up to +${8 * KNOBS.LV_NATURE}. Trees also remove up to ${-KNOBS.EMIT_TREE} pollution on their own tiles.`),
       el("p", "", `Small parks add +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Large parks add +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any part of the park. Each size counts once per tile. Land value tops out at 100.`),
+      el("p", "", `Place a 2×2 Pond for ${KNOBS.POND_GUESTS} visitors or a 3×3 Deco fountain for ${KNOBS.DECO_FOUNTAIN_GUESTS} on clear land. Both share the large park land bonus. The blue line marks nearby water within ${KNOBS.WATER_NEAR_HOME} tiles. Neither adds utility supply or city capacity. Give visitors a road or walking path to the edge.`),
       el("p", "", "A diagonal counts as one step. Park value and pollution effects go around walls and along tunnels. Small parks reduce emissions by 12 on site, 8 one step away and 4 two steps away."),
       el("p", "", `Visitors can walk up to ${KNOBS.PARK_WALK} steps, including up to three across open ground near the gate. Small parks hold one guest, large parks hold ${KNOBS.LARGE_PARK_GUESTS}. A place is reserved from entry to exit. Inspect a park to see who is there.`),
       el("p", "", `After ${KNOBS.PARK_STAY} months of rest, the visitor gains +${KNOBS.PARK_MOOD} mood. The bonus fades over ${KNOBS.PARK_MONTHS} months. Inspect a resident to see their visit.`),
-      el("p", "", `Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
+      el("p", "", `Within ${KNOBS.CLASS_PARK_RADIUS} tiles, either park or water garden meets the modest housing park requirement. Affluent homes need a large park. These checks ignore walls.`));
     body.append(greenery);
     const work = el("details","guide");
     const finish = WORK_STAGES.at(-1), high = WORK_BUDGETS.at(-1);

@@ -27,7 +27,7 @@ function toolButton(id, label) {
 }
 
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
-const footprint = {parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3", station:"1×3", market:"3×3 · Light", largeMarket:"9×9 · Heavy"};
+const footprint = {pond:"2×2", decoFountain:"3×3", parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3", station:"1×3", market:"3×3 · Light", largeMarket:"9×9 · Heavy"};
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
   market: `Holds ${KNOBS.MEAT_CAP} fresh cuts. The animal pen grows with trade. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
@@ -79,6 +79,7 @@ export function toolTooltip(world, tool, density) {
   else if (tool.id === "footpath") price += ` · §${KNOBS.COST.bulldozeTree} extra per tree cleared`;
   else if (PLAZA_TOOLS.includes(tool.id)) price += ` · 1×1 · No upkeep\nUp to +${KNOBS.TREE_MOOD} mood for walkers, shared with trees. +${KNOBS.LV_NATURE} land value next door.`;
   else if (price !== "Free" && tool.id !== "tree") price += "; clearing costs extra where needed";
+  if (tool.id === "pond" || tool.id === "decoFountain") price += `\nLand +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles, shared with large parks. No water supply.`;
   const needs = tool.op.kind === "zone" ? ` Needs a ${tool.id === "I" ? "road" : "road or footpath"} within ${KNOBS.ROAD_REACH} tiles. Buildings grow when demand permits.` : "";
   const locked = lockedReason(world, { ...tool.op, density: density ?? 1 });
   const spec = KNOBS.UTILITIES[tool.id];

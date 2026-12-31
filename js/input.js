@@ -689,7 +689,7 @@ export function createInput(canvas, app) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (app.ui.modalOpen()) { if (key === "Backspace") e.preventDefault(); return; }
-    if (key === " " || key === "Backspace" || key === "Home" || (/^F\d+$/.test(key) && TOOL_BY_KEY[key]) || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
+    if (key === " " || key === "Backspace" || key === "Home" || key === "End" || key === "Insert" || (/^F\d+$/.test(key) && TOOL_BY_KEY[key]) || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
     if (e.shiftKey && (e.code === "Comma" || e.code === "Period")) {
       e.preventDefault();
       if (!e.repeat) app.rotate(e.code === "Comma" ? -1 : 1);

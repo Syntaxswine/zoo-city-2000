@@ -70,7 +70,7 @@ export function yearlyFigures(world) {
   let bridges = 0;
   let tiers = 0;
   let parks = 0;
-  let largeParks = 0, zoos = 0;
+  let largeParks = 0, ponds = 0, decoFountains = 0, zoos = 0;
   let fireStations = 0;
   let policeStations = 0;
   let centres = 0;
@@ -107,6 +107,8 @@ export function yearlyFigures(world) {
     if (world.civic[i] === CIVIC.WAREHOUSE) warehouses++;
     if (world.civic[i] === CIVIC.PARK) parks++;
     else if (world.civic[i] === CIVIC.LARGE_PARK) largeParks++;
+    else if (world.civic[i] === CIVIC.POND) ponds++;
+    else if (world.civic[i] === CIVIC.DECO_FOUNTAIN) decoFountains++;
     else if (world.civic[i] === CIVIC.ZOO) zoos++;
     else if (world.civic[i] === CIVIC.FIRE) fireStations++;
     else if (world.civic[i] === CIVIC.POLICE) policeStations++;
@@ -118,6 +120,7 @@ export function yearlyFigures(world) {
   }
   let upkeepYr = KNOBS.UPKEEP_CITIZEN * citizens.length + KNOBS.UPKEEP_ROAD * roads + KNOBS.UPKEEP_BRIDGE * bridges + KNOBS.UPKEEP_TIER * tiers + KNOBS.UPKEEP_PARK * parks + KNOBS.UPKEEP_LARGE_PARK * largeParks + KNOBS.UPKEEP_ZOO * zoos + KNOBS.UPKEEP_STATION * (fireStations + policeStations) + KNOBS.UPKEEP_CENTRE * centres + KNOBS.UPKEEP_WALL * walls + KNOBS.UPKEEP_RAIL * (rails - railBridges) + KNOBS.UPKEEP_RAIL_BRIDGE * railBridges + KNOBS.UPKEEP_STATION_RAIL * stations + (licence ? KNOBS.UPKEEP_LICENCE * markets : 0) + (cams > 0 ? KNOBS.UPKEEP_CAM_NET : 0)
     + KNOBS.UPKEEP_LIBRARY * libraries + KNOBS.UPKEEP_UNIVERSITY * universities + KNOBS.UPKEEP_GALLERY * galleries + KNOBS.UPKEEP_AMPHITHEATER * amphitheaters;
+  upkeepYr += ponds * KNOBS.UPKEEP_POND + decoFountains * KNOBS.UPKEEP_DECO_FOUNTAIN;
   upkeepYr += doctors * KNOBS.UPKEEP_DOCTOR + hospitals * KNOBS.UPKEEP_HOSPITAL;
   upkeepYr += farms * KNOBS.UPKEEP_FARM + cemeteries * KNOBS.UPKEEP_CEMETERY + sanitationWorks * KNOBS.UPKEEP_SANITATION + garbageDepots * KNOBS.UPKEEP_GARBAGE;
   upkeepYr += (parkingLots + publicParkingLots) * KNOBS.UPKEEP_PARKING + parkingStrips * KNOBS.UPKEEP_PARKING_STRIP;
@@ -137,7 +140,7 @@ export function yearlyFigures(world) {
   upkeepYr += greatWorkYr;
   const meterYr = (parkingStrips || publicParkingLots) && policy(world,"parkingMeters") ? paidVisits(world)*KNOBS.PARKING_FEE : 0;
   const netYr = Math.round(incomeYr) + Math.round(cutYr) + meterYr - Math.round(upkeepYr);
-  return { netYr, meterYr, greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, parkingLots, publicParkingLots, parkingStrips, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
+  return { netYr, meterYr, greatWorkYr, utilitiesYr, outagesYr, governance, doctors, hospitals, farms, cemeteries, sanitationWorks, garbageDepots, parkingLots, publicParkingLots, parkingStrips, deliveryDepots, warehouses, missedSales, incomeYr: Math.round(incomeYr), upkeepYr: Math.round(upkeepYr), cutYr: Math.round(cutYr), taxByClass, fc, fi, fm, roads, bridges, parks, largeParks, ponds, decoFountains, zoos, fireStations, policeStations, centres, markets, walls, rails, railBridges, stations, cams, licence, libraries, universities, galleries, amphitheaters };
 }
 
 /** The monthly slice: post tax and upkeep, apply receivership rules. */

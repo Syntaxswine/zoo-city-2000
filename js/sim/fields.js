@@ -10,7 +10,7 @@ import { computeUtilities } from "./utilities.js";
 import { platformTiles, railNeighbour } from "./elevated.js";
 import { groundStationAt, groundStationCenter } from "./ground-station.js";
 import { KNOBS } from "./rules.js";
-import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isRoad, isWalkway, isStation, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
+import { TERRAIN, ROAD, ZONE, CIVIC, YARD_LENGTH, idx, inBounds, N4, isRoad, isWalkway, isStation, isWaterGarden, isCivicEmployer, isKnowledgeCivic, isCultureCivic, isMarket, marketStallTiles, absent, occAt, anchorOf, footprintOf, siteTiles, civicAnchorOf, civicTiles } from "./world.js";
 import { SPECIES_BY_ID, DIET_OF, admits } from "./species.js";
 import { forEachWithin, forEachWithinAll, floodBudget, computeOcclusion, isBarrier, crossable } from "./reach.js";
 
@@ -79,7 +79,7 @@ export function allowsFootAccess(world, i) {
   if (world.rail[i] && groundStationCenter(world,i)>=0) return true;
   if (!world.civic[i]) return false;
   const c = world.civic[civicAnchorOf(world, i)];
-  return c === CIVIC.PASSENGER_STATION || c === CIVIC.PARK || c === CIVIC.LARGE_PARK;
+  return c === CIVIC.PASSENGER_STATION || c === CIVIC.PARK || c === CIVIC.LARGE_PARK || isWaterGarden(c);
 }
 
 /**
@@ -351,11 +351,11 @@ export function computeLandValue(world) {
   nearVan.fill(0);
   for (let i = 0; i < n; i++) {
     const c = world.civic[i];
-    if (c !== CIVIC.PARK && c !== CIVIC.LARGE_PARK && c !== CIVIC.CENTRE) continue;
+    if (c !== CIVIC.PARK && c !== CIVIC.LARGE_PARK && c !== CIVIC.CENTRE && !isWaterGarden(c)) continue;
     // Parks keep their amenities without roads; a centre's van needs access.
     if (c === CIVIC.CENTRE && !served(world, i)) continue;
-    const r = c === CIVIC.PARK ? KNOBS.LV_PARK_RADIUS : c === CIVIC.LARGE_PARK ? KNOBS.LV_LARGE_PARK_RADIUS : KNOBS.LV_VAN_RADIUS;
-    const mask = c === CIVIC.PARK ? nearPark : c === CIVIC.LARGE_PARK ? nearZoo : nearVan;
+    const r = c === CIVIC.PARK ? KNOBS.LV_PARK_RADIUS : c === CIVIC.CENTRE ? KNOBS.LV_VAN_RADIUS : KNOBS.LV_LARGE_PARK_RADIUS;
+    const mask = c === CIVIC.PARK ? nearPark : c === CIVIC.CENTRE ? nearVan : nearZoo;
     // From EVERY tile of the campus (reach.forEachWithinAll), round a wall, not through it. A 1×1 park is the plain flood.
     forEachWithinAll(world, civicTiles(world, i), r, (j) => { mask[j] = 1; });
   }
