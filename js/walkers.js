@@ -30,6 +30,8 @@ import { crossable } from "./sim/reach.js";
 import { ROAD, TERRAIN, inBounds, anchorOf, absent, isWalkway, civicSideOf } from "./sim/world.js";
 import { JOB_STAND, HOME_STAND, STROLL_STAND, walkSpeed, strollPath, walkClock, walkingPlan, timeWalking } from "./sim/walks.js";
 import { ageYears } from "./sim/census.js";
+import { createPlazaReaders } from "./plaza-readers.js";
+import { skirtFurniture } from "./plaza-layout.js";
 import { SPECIES_BY_ID } from "./sim/species.js";
 import { hallAnchor } from "./sim/meat.js";
 import { hash01 } from "./sim/rng.js";
@@ -60,6 +62,7 @@ export function createWalkers(initialWorld) {
   let world = initialWorld;
   let active = [];
   const arrangeQueues = createCrossingQueues();
+  const arrangeReaders = createPlazaReaders();
   let penned = []; // fixed occupants have their own limit, independent of street traffic
   const activeIds = new Set(); // citizen ids with a walker (kinds bound to a citizen)
   let cursor = 0; // round-robin over world.citizens
@@ -239,7 +242,9 @@ export function createWalkers(initialWorld) {
   let elapsed = null, lastClock = null;
   function signalPause(w,plan) {
     const stop=plan.stops?.find(s=>elapsed>=s.at && elapsed<s.end);
-    w.waiting=!!stop;
+    w.trainWait=stop?.train ? stop : null;
+    w.waiting=!!stop && !w.trainWait;
+    if (w.trainWait) { w.riding=false; w.frame=0; return; }
     if (stop) {
       w.waitAt=world.tick*KNOBS.MONTH_SECONDS+stop.at-(stop.at ? 0 : world.safety.waits[w.id]||0);
       w.waitEnd=world.tick*KNOBS.MONTH_SECONDS+stop.end;
@@ -808,6 +813,7 @@ export function createWalkers(initialWorld) {
     const {ax,ay,dx,dy,xt,yt}=sidewalkStep(leg,w.seg,w.lane,w.t);
     w.tx = ax + dx*xt;
     w.ty = ay + dy*yt;
+    if (!w.riding) skirtFurniture(world,w,a,b,w.t);
     w.facing = a % world.w !== b % world.w ? (b > a ? "se" : "nw") : (b > a ? "sw" : "ne");
     w.frame = 1 + (Math.floor(w.dist * 3) & 1);
   }
@@ -883,13 +889,17 @@ export function createWalkers(initialWorld) {
         step(w, w.walkTime==null ? walked : Math.max(0,now-w.walkTime));
         w.walkTime=now;
         signalPause(w,plan);
-      } else step(w, w.routine ? walked : dt);
+      } else {
+        w.trainWait=null;
+        step(w, w.routine ? walked : dt);
+      }
     }
     for (let k = active.length - 1; k >= 0; k--) if (active[k].done) remove(k);
     flushPending(); // before the sampler, so a freed killer is the sack's and not a commuter's
     showVisits(vp,month);
     if (dt > 0) sample(vp);
     arrangeQueues(world,active,clock,walked,sidewalkStep);
+    arrangeReaders(world,active,clock);
   }
 
   function list() {

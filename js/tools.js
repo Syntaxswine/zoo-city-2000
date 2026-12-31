@@ -80,6 +80,12 @@ export const TOOLS = Object.freeze([
     "Paint bare earth or turn a sidewalk into a dirt path. Keeps trees. Use Footpath for walking routes."),
   row(52, "concrete", "F9", "Concrete", {kind:"concrete"}, {kind:"ground",args:["concrete",0]},
     "Pave open land or turn footpaths into sidewalks. Clears trees and blocks planting. Repaint with grass or dirt to plant again."),
+  row(53, "bench", "F3", "Bench", {kind:"bench"}, {kind:"decoration",args:["bench"]},
+    "Give waiting passengers a seat near a station. Place on an open outdoor sidewalk."),
+  row(54, "flowers", "F4", "Flower bed", {kind:"flowers"}, {kind:"decoration",args:["flowers"]},
+    "Plant a flower bed on an open outdoor sidewalk. The path stays walkable."),
+  row(55, "fountain", "F6", "Fountain", {kind:"fountain"}, {kind:"decoration",args:["fountain"]},
+    "Set a fountain on an open outdoor sidewalk. The path stays walkable."),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".
@@ -87,7 +93,8 @@ export const TOOLS = Object.freeze([
 export const TOOL_BY_ID = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.id, tool])));
 export const TOOL_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.key.toUpperCase(), tool])));
 export const SURFACE_TOOLS = Object.freeze(["grass","dirt","concrete"]);
-export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
+export const PLAZA_TOOLS = Object.freeze(TOOLS.filter(t=>t.sprite.kind==="decoration").map(t=>t.id));
+export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => PLAZA_TOOLS.includes(tool.id) || KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
   ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
  * Tools that get a GHOST under the cursor — the ground diamond

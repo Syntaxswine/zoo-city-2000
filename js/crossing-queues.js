@@ -56,7 +56,7 @@ export function createCrossingQueues() {
     // Look ahead only on visible walking legs, never through a train ride.
     if (!lines.size && clock>clearAt) return;
     if (lines.size) for (const w of active) {
-      if (!w.routine || w.release || w.riding || w.standUntil>0 || w.waiting) continue;
+      if (!w.routine || w.release || w.riding || w.standUntil>0 || w.waiting || w.trainWait) continue;
       const leg=w.legs[w.leg];
       for (let j=w.seg;j+1<leg.path.length;j++) {
         const remaining=j+.5-w.seg-w.t;
@@ -101,7 +101,7 @@ export function createCrossingQueues() {
       const q=places.get(w);
       if (!q) continue;
       const elapsed=clock-q.until-q.delay;
-      if (q.leg!==w.leg || w.release || w.riding || w.standUntil>0 || elapsed>=3.5 || q.until-clock>MONTH) {
+      if (q.leg!==w.leg || w.trainWait || w.release || w.riding || w.standUntil>0 || elapsed>=3.5 || q.until-clock>MONTH) {
         places.delete(w);
         continue;
       } else if (elapsed<=0) {

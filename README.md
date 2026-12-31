@@ -293,6 +293,17 @@ under elevated rail works too. Adjoining sidewalks share a border. You can
 also paint concrete under existing paths for free, or restore dirt paths
 by painting grass or dirt.
 
+**Furnish a plaza.** Open **Parks & culture** and click an outdoor sidewalk
+to place a **Bench** (F3, §12), **Flower bed** (F4, §8) or **Fountain**
+(F6, §40). Each tile can hold one decoration and stays walkable. There is
+no upkeep. Bulldoze once to remove just the decoration before repainting.
+
+Each piece adds +3 land value to its eight neighbors, just like a tree.
+Walking on or beside the tile refreshes the same **Scenic walk** mood
+bonus, up to +3. Put benches along the paved approach to a passenger
+station. A commuter with time before their train can sit and read the
+paper. Inspect the bench to see who is reading.
+
 **Crossings.** At normal speed, a small lamp on the curb turns green for
 pedestrians every six seconds. It goes dark when their turn ends.
 Pedestrians queue on each sidewalk and step off in order. They also

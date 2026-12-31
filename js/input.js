@@ -29,7 +29,7 @@ import { RESPONSE_RANGE } from "./sim/response-routes.js";
 import { responseScope, STATIONS } from "./response-scope.js";
 import { goodsScope, HUBS } from "./goods-scope.js";
 import { pinTarget } from "./follow.js";
-import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, labelForOp, spriteForTool } from "./tools.js";
+import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, PLAZA_TOOLS, labelForOp, spriteForTool } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
 const isParking = kind => kind === "parking" || kind === "parkingSpot";
@@ -176,8 +176,12 @@ export function createInput(canvas, app) {
 
   function previewPlan(op) {
     const w = world(), plan = costOf(w,op);
+    if (op.kind==="road" && op.tiles.length===1 && w.decoration[op.tiles[0]])
+      return {...plan,reason:"Bulldoze the decoration first. The path stays."};
     if (!plan.reason && !plan.tiles.length && op.x0!=null && op.x0===op.x1 && op.y0===op.y1) {
       const i = idx(w,op.x0,op.y0);
+      if (SURFACE_TOOLS.includes(op.kind) && w.decoration[i])
+        return {...plan,reason:"Bulldoze the decoration before repainting."};
       if (SURFACE_TOOLS.includes(op.kind) && !canPaint(w,i))
         return {...plan,reason:isPavedGround(w,i) && (w.elevated[i] || elevatedAnchor(w,i)>=0)
           ? "The slab under elevated rail stays paved." : "Paint open land or ordinary footpaths."};
@@ -190,6 +194,11 @@ export function createInput(canvas, app) {
   function costLabel(op, plan, boulevards, entry, drag) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
+    if (PLAZA_TOOLS.includes(op.kind)) {
+      const price = KNOBS.COST[op.kind];
+      const effect = `Walkers +${KNOBS.TREE_MOOD} mood · Nearby land +${KNOBS.LV_NATURE} · No upkeep`;
+      return `${name}: §${price} · ${plan.reason || effect}`;
+    }
     if (op.kind==="footpath" && drag?.plaza && !op.tiles.length) return `Plaza: ${emptyPlaza}`;
     if (op.kind==="footpath" && op.tiles.length===1 && world().footpath[op.tiles[0]])
       return (isPavedGround(world(),op.tiles[0]) ? "Paved sidewalk" : "Dirt footpath")+" · Already here";
@@ -211,6 +220,8 @@ export function createInput(canvas, app) {
     }
     if (!n && op.kind === "tree") return `${name}: Drag over open grass or dirt to plant.`;
     if (!n) return `${name}: nothing to do`;
+    if (op.kind==="bulldoze" && plan.tiles.every(t=>world().decoration[t.i]))
+      return `${name}: Remove ${n} decoration${n===1 ? "" : "s"} · §${plan.cost} · Sidewalk stays`;
     if (op.kind === "greatWork")
       return `${name}: 13×13 · §${plan.cost.toLocaleString()} · Up to §${DEFAULT_BUDGET}/month · Six sections`;
     if (removesGreatWork(op, plan))
@@ -356,6 +367,8 @@ export function createInput(canvas, app) {
     if (!tile && SURFACE_TOOLS.includes(id)) {
       return {text: `${tool.label}: Free · ${tool.hint}`, refused:false};
     }
+    if (!tile && PLAZA_TOOLS.includes(id))
+      return {text: `${tool.label}: §${KNOBS.COST[id]} · ${tool.hint}`, refused:false};
     if (!tile && id==="footpath") return {text: `Footpath: §${KNOBS.COST.footpath}/tile · ${tool.hint}`, refused:false};
     if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
@@ -667,9 +680,9 @@ export function createInput(canvas, app) {
     if (state.tool === "inspect") {
       if ((app.overlays && app.overlays !== "off") || hover.tx < 0 || state.pinnedCitizen != null) return null;
       const tile = idx(w, hover.tx, hover.ty);
-      if (inspection?.world !== w || inspection.tile !== tile || inspection.tick !== w.tick ||
+      if (inspection?.world !== w || inspection.tile !== tile || inspection.tick !== w.tick || inspection.plaza !== w._plazaRevision ||
           inspection.cash !== w.cash || inspection.network !== w.infrastructure || w.wallsDirty) {
-        inspection = { world: w, tile, tick: w.tick, cash: w.cash, network: w.infrastructure, scope: inspectGreenery(w, tile) };
+        inspection = { world: w, tile, tick: w.tick, cash: w.cash, plaza:w._plazaRevision, network: w.infrastructure, scope: inspectGreenery(w, tile) };
       }
       return inspection.scope;
     }
@@ -712,12 +725,18 @@ export function createInput(canvas, app) {
       if (state.tool==="footpath") h.drag.path=true;
       if (state.tool==="elevatedRail") h.drag.elevated=true;
     }
+    const greenery = greeneryForHover(w, h);
+    if (greenery) h.greenery = greenery;
     if (!state.drag && state.hover && GHOST_TOOLS.includes(state.tool) && state.mouse.inside) {
       const [tx, ty] = state.hover;
       // The footprint the ghost paints is the ONE table ops.js builds by (CIVIC_SIDE): a list here that stopped at the centre
       // drew a 1×1 diamond under a 2×2 Library and a 3×3 University (session 17, found in session 18).
       const size = CIVIC_SIDE[state.tool] || 1;
       const ok = !!state.cost && !state.cost.refused && state.cost.tiles.length > 0;
+      if (PLAZA_TOOLS.includes(state.tool)) {
+        h.ghost = {tx,ty,w:1,h:1,ok,kind:state.tool,plaza:true,sprite:app.art.decoration(state.tool)};
+        return h;
+      }
       // An elevated platform is placed on its middle rail. The renderer
       // needs the north corner, even for refused previews at the map edge.
       if (state.tool === "elevatedStation") {
@@ -743,8 +762,6 @@ export function createInput(canvas, app) {
       h.ghost = { tx, ty, w: yard?.width || size, h: yard?.height || size, ok, sprite, yard };
       if (isParking(state.tool)) h.ghost.facing = state.cost?.entry?.facing ?? 0;
     }
-    const greenery = greeneryForHover(w, h);
-    if (greenery) h.greenery = greenery;
     const response = responseForHover(w, h);
     if (response) h.response = response;
     if (app.ui.coverageTool === state.tool && app.overlays !== "health") {

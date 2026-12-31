@@ -16,7 +16,7 @@ import { KNOBS } from "./rules.js";
 import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked } from "./elevated.js";
 import { canLayFootpath } from "./sidewalk.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
-import { setTerrain, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
+import { setTerrain, DECORATION, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
 import { post, canSpend, exitReceivership, yearlyFigures } from "./budget.js";
 import { computeUtilities } from "./utilities.js";
 import { createGreatWork, setGreatWork } from "./great-work.js";
@@ -25,13 +25,14 @@ import { policeAction } from "./police-actions.js";
 import { resolveChoice } from "./events.js";
 import { refreshLast } from "./tick.js";
 import { computeOcclusion } from "./reach.js";
-import { computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields, computeCoverage } from "./fields.js";
+import { computeLandValue, computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields, computeCoverage } from "./fields.js";
 import { closeHall, hallAnchor, hallStock, resetMeatRoutes } from "./meat.js";
 import { clampUse } from "./use.js";
 import { expandedCity } from "./expand.js";
 
 const C = KNOBS.COST;
 const ground = { grass: SURFACE.GRASS, dirt: SURFACE.DIRT, concrete: SURFACE.CONCRETE };
+const furniture = { bench: DECORATION.BENCH, flowers: DECORATION.FLOWERS, fountain: DECORATION.FOUNTAIN };
 
 function rect(world, op) {
   const x0 = Math.max(0, Math.min(op.x0, op.x1));
@@ -50,7 +51,7 @@ const isBuilt = (world, i) => world.tier[i] > 0 || world.burning[i] || world.rub
 export function canPaint(w, i, camps) {
   return Number.isInteger(i) && (w.terrain[i] === TERRAIN.GRASS || w.terrain[i] === TERRAIN.TREE) &&
     !w.zone[i] && !w.civic[i] && !w.big[i] && !isBuilt(w, i) && !w.flooded[i] &&
-    !w.road[i] && !w.rail[i] && !w.wall[i] && !w.cam[i] &&
+    !w.road[i] && !w.rail[i] && !w.wall[i] && !w.cam[i] && !w.decoration[i] &&
     !w.elevated[i] && elevatedAnchor(w, i) < 0 && !(camps ? camps.has(i) : campAt(w, i));
 }
 
@@ -217,6 +218,19 @@ export function costOf(world, op) {
   let evicts = 0;
   const add = (i, c, what) => { tiles.push({ i, cost: c, what }); cost += c; };
   switch (op.kind) {
+    case "bench": case "flowers": case "fountain": {
+      const {tx,ty}=op;
+      const i=Number.isInteger(tx) && Number.isInteger(ty) && inBounds(world,tx,ty) ? idx(world,tx,ty) : -1;
+      if (i>=0 && (world.elevated[i] || elevatedAnchor(world,i)>=0))
+        return {cost:0,tiles,reason:"Choose a sidewalk outside the elevated tracks and platforms."};
+      if (i<0 || !world.footpath[i] || world.surface[i]!==SURFACE.CONCRETE)
+        return {cost:0,tiles,reason:"Choose a paved footpath. Paint Concrete (F9), then lay Footpath (%)."};
+      if (world.decoration[i]) return {cost:0,tiles,reason:"One decoration per tile. Bulldoze it first to keep the paving."};
+      if (world.flooded[i] || world.burning[i] || world.rubble[i] || campAt(world,i))
+        return {cost:0,tiles,reason:"Choose a clear sidewalk."};
+      add(i,C[op.kind],op.kind);
+      break;
+    }
     case "zone": {
       // Meat is placed, not zoned, since 2026-09-26 (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): the Meat market, key 4.
       if (op.zone === ZONE.M) return { cost: 0, tiles: [], reason: "meat is no longer zoned — place a Meat market (4)" };
@@ -246,7 +260,7 @@ export function costOf(world, op) {
       const line = (op.tiles || []).filter((i) => i >= 0 && i < world.w * world.h);
       const lay = new Set();
       for (const i of line) {
-        if (world.road[i] || world.civic[i] || isBuilt(world, i) || underpassBlocked(world,i)) continue;
+        if (world.road[i] || world.civic[i] || world.decoration[i] || isBuilt(world, i) || underpassBlocked(world,i)) continue;
         if (world.rail[i] && !crossable(world, i)) continue; // a station, a tunnel, a bridge — never a crossing
         lay.add(i);
       }
@@ -279,6 +293,7 @@ export function costOf(world, op) {
         if (world.wall[i]) { add(i, C.bulldoze, "wall"); continue; } // a tunnel's wall comes down first; the road stays
         if (world.rail[i] && !world.civic[i]) { add(i, C.bulldoze, world.rail[i] === 2 ? "station" : "rail"); continue; }
         if (world.road[i]) { add(i, C.bulldoze, "road"); continue; }
+        if (world.decoration[i]) { add(i, C.bulldoze, "decoration"); continue; }
         if (world.footpath[i]) { add(i, C.bulldoze, "footpath"); continue; }
         if (world.civic[i]) {
           const a = civicAnchorOf(world, i);
@@ -379,7 +394,7 @@ export function costOf(world, op) {
     case "elevatedRail": {
       for (const i of new Set(op.tiles || [])) {
         if (!Number.isInteger(i) || i<0 || i>=world.rail.length || world.elevated[i] ||
-            world.civic[i] || world.zone[i] || world.wall[i] || world.cam[i] || world.rail[i]===2 ||
+            world.civic[i] || world.zone[i] || world.wall[i] || world.cam[i] || world.decoration[i] || world.rail[i]===2 ||
             isBuilt(world,i) || elevatedAnchor(world,i)>=0) continue;
         add(i,C.elevatedRail+(world.terrain[i]===TERRAIN.TREE ? C.bulldozeTree : 0),"elevated rail");
       }
@@ -391,6 +406,7 @@ export function costOf(world, op) {
       const reason=platformProblem(world,i);
       if (reason) return {cost:0,tiles,reason};
       for (const t of platformTiles(world,i)) {
+        if (world.decoration[t]) return {cost:0,tiles:[],reason:"Remove plaza decorations under the platform first."};
         if (campAt(world,t)) return {cost:0,tiles:[],reason:"Someone is camping here. Provide housing before building."};
         add(t,(i===t ? C.elevatedStation : 0)+(world.terrain[t]===TERRAIN.TREE ? C.bulldozeTree : 0),"elevated station");
       }
@@ -479,14 +495,14 @@ function snapshot(world, tiles) {
     stock: world.railYards[i]?.slice(),
     ...(world.greatWork?.site===i ? { greatWork:world.greatWork } : {}),
     since: world.since[i],
-    terrain: world.terrain[i], surface: world.surface[i], road: world.road[i], footpath: world.footpath[i], zone: world.zone[i], maxTier: world.maxTier[i],
+    terrain: world.terrain[i], surface: world.surface[i], decoration: world.decoration[i], road: world.road[i], footpath: world.footpath[i], zone: world.zone[i], maxTier: world.maxTier[i],
     tier: world.tier[i], civic: world.civic[i], civicSize: world.civicSize[i], rubble: world.rubble[i], wall: world.wall[i], use: world.use[i], rail: world.rail[i], elevated: world.elevated[i], big: world.big[i], theme: world.theme[i], cam: world.cam[i], mansion: world.mansion[i],
   }));
 }
 
 // Siting, road changes, demolition and undo must agree with the pollution
 // and land-value cards even before a paused game advances another month.
-function refreshServices(world,op) {
+function refreshServices(world,op,decorated=false) {
   const facility=KNOBS.UTILITIES[op.kind];
   const changesDemand=op.kind==="bulldoze" || op.kind==="zone" || CIVIC_SIDE[op.kind];
   if (facility || (op.kind==="bulldoze" && (world.utilities?.sites.size ||
@@ -496,19 +512,24 @@ function refreshServices(world,op) {
     computeInfrastructure(world);
     computeCoverage(world);
     if (changesDemand || !world.utilities) computeUtilities(world);
+    if (decorated) computeLandValue(world);
   }
   if (changesDemand && world.last) world.last.budget=yearlyFigures(world);
 }
 
 /** Apply an op. Returns { ok, cost, reason }. */
 export function apply(world,op,options) {
+  const revision=world._plazaRevision;
   const before=buildingSnapshot(world),result=applyOperation(world,op,options);
   // Infrastructure is a TILE fact (farms, works, roads, walls): a rate slider or a police interview cannot move it.
   // computeFields already recomputes it on every fields pass (fields.js), so this call is the tile op's immediate
   // refresh and nothing more; with a hospital standing each recompute floods half the map (1.7 → 8.1 ms an op,
   // hostile review 2026-09-13 — the standing cost lives in computeFields, like the University's halo, and is a
   // knob-free fact of the design, not a defect this line can fix).
-  if(result.ok) { syncBuildingAge(world,before); if(!NON_TILE_OPS.has(op.kind)) refreshServices(world,op); }
+  if(result.ok) {
+    syncBuildingAge(world,before);
+    if(!NON_TILE_OPS.has(op.kind)) refreshServices(world,op,revision!==world._plazaRevision);
+  }
   return result;
 }
 const NON_TILE_OPS = new Set(["fundGreatWork", "railOrder", "rate", "toggle", "cheat", "choice", "governance", "interview", "collect"]);
@@ -620,6 +641,9 @@ function applyOperation(world, op, { log = true } = {}) {
   let civics = false; // a knowledge or culture building placed or razed: its field is rebuilt at the op, like a camera's cover
   for (const { i, what } of plan.tiles) {
     switch (op.kind) {
+      case "bench": case "flowers": case "fountain":
+        world.decoration[i]=furniture[op.kind];
+        break;
       case "zone":
         if (world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
         world.zone[i] = op.zone;
@@ -637,6 +661,7 @@ function applyOperation(world, op, { log = true } = {}) {
         break;
       case "bulldoze":
         if (what === "camera") world.cam[i] = 0;
+        else if (what === "decoration") world.decoration[i]=DECORATION.NONE;
         // A road going takes its camera with it. Once the ladder row above
         // exists this is unreachable (a camera'd tile yields "camera", never
         // "road"), and it stays because it is what makes "no camera without a
@@ -772,6 +797,7 @@ function applyOperation(world, op, { log = true } = {}) {
   if (civics || roads || walls) computeKnowledgeCulture(world);
   resetMeatRoutes(world); // a hall, its door, capacity or the freight graph may have changed inside this tick
   // Painting and its undo leave the books untouched, even on a tree.
+  if (snap.some(s=>s.decoration!==world.decoration[s.i])) world._plazaRevision=(world._plazaRevision||0)+1;
   if (!Object.hasOwn(ground, op.kind)) post(world, "build", -plan.cost);
   if (op.kind==="bulldoze" && world.last && snap.some(s=>s.greatWork)) refreshLast(world);
   world.undoStack = plan.evicts ? [] : [{ op, snap, cost: plan.cost, roads: roads || walls || rails, t: world.tick }];
@@ -814,12 +840,15 @@ export function undo(world) {
   const opened = u.op.kind === "largeMarket" ? idx(world, u.op.tx, u.op.ty) : -1;
   if (opened >= 0 && busyCivic(world, opened)) return { ok: false, reason: "the market is in use" };
   if (u.op.kind==="greatWork") world.greatWork=null;
+  const decorated=u.snap.some(s=>s.decoration!==world.decoration[s.i]);
+  if (decorated) world._plazaRevision=(world._plazaRevision||0)+1;
   for (const s of u.snap) {
     if (s.greatWork) world.greatWork=s.greatWork;
     if (s.i !== opened && world.tier[s.i] > 0 && s.tier === 0) continue;
     if (s.stock) world.railYards[s.i] = s.stock.slice();
     world.since[s.i] = s.since || 0;
     world.surface[s.i] = s.surface;
+    world.decoration[s.i] = s.decoration;
     setTerrain(world, s.i, s.terrain); world.road[s.i] = s.road; world.footpath[s.i] = s.footpath; world.zone[s.i] = s.zone; world.maxTier[s.i] = s.maxTier;
     world.tier[s.i] = s.tier; world.civic[s.i] = s.civic; world.civicSize[s.i] = s.civicSize; world.rubble[s.i] = s.rubble; world.wall[s.i] = s.wall; world.use[s.i] = s.use; world.rail[s.i] = s.rail; world.elevated[s.i]=s.elevated; world.big[s.i] = s.big; world.theme[s.i] = s.theme; world.cam[s.i] = s.cam; world.mansion[s.i] = s.mansion;
   }
@@ -830,7 +859,7 @@ export function undo(world) {
   replanStale(world, { release: false }); // an undo is an op: it rebuilds, and it fires nobody
   computeCamCover(world);
   computeKnowledgeCulture(world); // an undo can put a building or a road back
-  refreshServices(world,u.op);
+  refreshServices(world,u.op,decorated);
   resetMeatRoutes(world);
   if (!Object.hasOwn(ground, u.op.kind)) post(world, "build", u.cost);
   if (u.op.kind==="bulldoze" && world.last && u.snap.some(s=>s.greatWork)) refreshLast(world);

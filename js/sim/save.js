@@ -14,8 +14,8 @@ import { POLICIES } from './governance.js';
 // id maps. Paths are re-derived BEFORE the first tick so a loaded city and
 // the straight run see the same traffic — the save/load hash invariant.
 
-import { validateElevated } from "./elevated.js";
-import { createWorld, jobsOf, LARGE_SIDE, SURFACE, TERRAIN, isRailYard, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
+import { elevatedAnchor, validateElevated } from "./elevated.js";
+import { createWorld, DECORATION, jobsOf, LARGE_SIDE, SURFACE, TERRAIN, isRailYard, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
 import { computeFields, recountRosters, commutePath, walkDoorsOf } from "./fields.js";
@@ -27,9 +27,9 @@ import { refreshLast } from "./tick.js";
 import { migrateLegacyNames } from "./legacy.js";
 import { normalizeUse } from "./use.js";
 
-export const TILE_ARRAYS = Object.freeze(["terrain", "surface", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "elevated", "meat", "big", "theme", "since", "cam", "mansion"]);
+export const TILE_ARRAYS = Object.freeze(["terrain", "surface", "decoration", "road", "footpath", "zone", "maxTier", "tier", "civic", "civicSize", "burning", "rubble", "variant", "flooded", "wall", "use", "rail", "elevated", "meat", "big", "theme", "since", "cam", "mansion"]);
 // Leave new, unused layers out of old town saves and state hashes.
-const optionalLayers = new Set(["surface", "elevated", "footpath", "civicSize", "mansion"]);
+const optionalLayers = new Set(["surface", "decoration", "elevated", "footpath", "civicSize", "mansion"]);
 
 // This expanded shape is the pre-Part-B save shape. stateHash deliberately
 // keeps using it: storage compaction must not redefine simulation identity.
@@ -206,6 +206,8 @@ export function fromPlain(o) {
       if ((s !== SURFACE.DIRT && s !== SURFACE.CONCRETE) || terrain !== TERRAIN.GRASS) throw Error("Invalid surface layer");
     }
   }
+  if (Object.hasOwn(o,"decoration") && (!Array.isArray(o.decoration) || o.decoration.length!==world.decoration.length ||
+      o.decoration.some(v=>!Number.isInteger(v) || v<0 || v>DECORATION.FOUNTAIN))) throw Error("Invalid decoration layer");
   for (const k of TILE_ARRAYS) if (o[k] && k !== "use") world[k].set(o[k]); // an old save without walls keeps its zeros
   if (!o.rail) world.rail.fill(0);
   validateElevated(world,o.elevated);
@@ -216,6 +218,8 @@ export function fromPlain(o) {
       o.footpath.some((v,i)=>v!==0 && (v!==1 || world.terrain[i] !== TERRAIN.GRASS ||
         world.road[i] || world.rail[i] || world.zone[i] || world.civic[i] || world.wall[i] || world.tier[i]))))
     throw Error("Invalid footpath layer");
+  if (o.decoration?.some((v,i)=>v && (!world.footpath[i] || world.surface[i]!==SURFACE.CONCRETE ||
+      world.elevated[i] || elevatedAnchor(world,i)>=0))) throw Error("Invalid decoration site");
   world.outside=Number.isInteger(o.outside) ? o.outside : legacyOutside(world);
   if (world.outside < -1 || world.outside>=world.rail.length) throw Error("Invalid outside connection");
   world.goods=readGoods(world,o.goods);

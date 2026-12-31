@@ -1,13 +1,18 @@
 // Land-value reach, in original world tiles. A click, drag and inspection
 // share the same calculation. These are the direct terms in computeLandValue,
 // before the pollution adjustment, other sources and the overall 0–100 cap.
-import { CIVIC, TERRAIN, civicAnchorOf, civicTiles } from "./sim/world.js";
+import { CIVIC, DECORATION, TERRAIN, civicAnchorOf, civicTiles } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 import { DIRS, forEachWithinAll } from "./sim/reach.js";
 import { HALF_W, HALF_H } from "./iso/iso.js";
 
+const ornaments = Object.freeze({
+  [DECORATION.BENCH]:"bench", [DECORATION.FLOWERS]:"flowers", [DECORATION.FOUNTAIN]:"fountain",
+});
+const plaza = { bonus: KNOBS.LV_NATURE, radius: 1, label: "Plaza reach" };
 export const GREENERY = Object.freeze({
   tree: { bonus: KNOBS.LV_NATURE, radius: 1, label: "Tree reach" },
+  bench: plaza, flowers: plaza, fountain: plaza,
   park: { bonus: KNOBS.LV_PARK, radius: KNOBS.LV_PARK_RADIUS, label: "Park reach" },
   largePark: { bonus: KNOBS.LV_LARGE_PARK, radius: KNOBS.LV_LARGE_PARK_RADIUS, label: "Park reach" },
 });
@@ -15,6 +20,7 @@ export const GREENERY = Object.freeze({
 export function greeneryAt(world, tile) {
   if (tile == null || tile < 0 || tile >= world.w * world.h) return null;
   if (world.terrain[tile] === TERRAIN.TREE) return "tree";
+  if (world.decoration[tile]) return ornaments[world.decoration[tile]];
   const owner = world.civic[civicAnchorOf(world, tile)];
   return owner === CIVIC.PARK ? "park" : owner === CIVIC.LARGE_PARK ? "largePark" : null;
 }
@@ -48,9 +54,9 @@ export function greeneryScope(world, kind, tiles) {
   const { bonus, radius } = GREENERY[kind];
   const sources = new Set(tiles), values = new Map();
   const { w, h } = world;
-  if (kind === "tree") {
-    // Trees count every adjacent tree or water tile, even diagonally. No
-    // wall flood here. A tree alone never increases its own nature score.
+  if (kind === "tree" || GREENERY[kind] === plaza) {
+    // Each natural feature or decoration affects neighbours, including
+    // diagonals. The source itself is excluded from the land-value bonus.
     for (const i of sources) {
       const x = i % w, y = Math.floor(i / w);
       for (const [dx, dy] of DIRS) {
@@ -68,7 +74,7 @@ export function greeneryScope(world, kind, tiles) {
 export function inspectGreenery(world, tile) {
   const kind = greeneryAt(world, tile);
   if (!kind) return null;
-  return greeneryScope(world, kind, kind === "tree" ? [tile] : civicTiles(world, tile));
+  return greeneryScope(world, kind, kind === "tree" || world.decoration[tile] ? [tile] : civicTiles(world, tile));
 }
 
 // Draw one continuous boundary for the union, even across a drag. Only the

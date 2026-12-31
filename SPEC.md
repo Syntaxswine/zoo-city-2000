@@ -866,6 +866,27 @@ concrete, skipping existing paths, zones and obstructions. The operation
 uses the same cost, route, undo and save rules as a regular path.
 Pedestrians and porters can use the whole plaza. Vehicles require a road.
 
+**Plaza decorations.** Bench (F3, §12), Flower bed (F4, §8) and Fountain
+(F6, §40) are single-click tools in Parks & culture. Each occupies one
+concrete footpath outside elevated structures. The path stays open. There
+is no upkeep. Bulldozing removes the decoration first for §2. Clear it
+before repainting the ground, upgrading to road or building overhead.
+Saves without the optional decoration layer start with empty paths.
+
+Each decoration adds the same +3 land value as a tree to each adjacent
+square, including diagonals. The land calculation also records decoration
+counts on those squares and on the decorated tile. Walking there refreshes
+the existing tree memory, shown as Scenic walk. Multiple sightings cannot
+raise the mood bonus above +3. A train ride does not refresh it.
+
+When a commuter approaches a working station on foot, a bench on or
+within three connected paved steps of the approach can trigger a wait
+for the next train serving that trip. The wait reserves time to walk
+to the platform. A visible passenger uses a free bench if there is time
+to walk both ways and sit for at least 1.5 seconds. Others wait standing.
+Each bench seats one reader. The simulation keeps the wait in the existing
+saved commute offset. Drawing a seat or turning a page cannot delay the train.
+
 ## 7. Citizens (`js/sim/citizens.js`, `js/sim/species.js`)
 
 ### 7.1 The individual

@@ -39,7 +39,8 @@ import { viewTile, worldTile, viewMask, viewFacing, viewVector } from "./iso/rot
 import { buildingView } from "./art/building-view.js";
 import { appendCrew, workActorVisible, animateCascade } from "./great-work-display.js";
 import { appendMarkets } from "./market-display.js";
-import { drawGreenery } from "./greenery.js";
+import { drawGreenery, GREENERY } from "./greenery.js";
+import { plazaLayout, plazaPiece } from "./plaza-layout.js";
 import { paintScene, Z_BUILDING } from "./iso/painter.js";
 import { SHADOW_K, SHADOW_ALPHA, CONTACT_ALPHA } from "./art/shadow.js";
 import { duskTable, withDusk, duskBackground } from "./art/dusk.js";
@@ -662,7 +663,7 @@ export function createRenderer(canvas, initialWorld, art) {
           const path = world.footpath[i] ? pathTile(world,i,turns) : null;
           if (path?.stone) {
             sprite=path.sprite;
-            if (path.lamp) G.plazaLamps.push(path.lamp);
+            if (path.lamp && !world.decoration[i]) G.plazaLamps.push(path.lamp);
           }
           else if (paved?.[i]) {
             const edge=viewMask(15 ^ railMaskAt(world,i,paved),turns);
@@ -1194,7 +1195,7 @@ export function createRenderer(canvas, initialWorld, art) {
       drawResponse(ctx,world,hover?.response,service ? tool : null,base,projectTile);
     }
     else if (coverage) {
-      if (!["tree","park","largePark"].includes(tool)) drawOverlay(tool, range, hover?.ghost);
+      if (!GREENERY[tool]) drawOverlay(tool, range, hover?.ghost);
     }
     else if (overlays && overlays !== "off") drawOverlay(overlays, range);
 
@@ -1224,6 +1225,16 @@ export function createRenderer(canvas, initialWorld, art) {
     const scenes=streetVisible && !reducedMotion?.matches && !view.fit
       ? accidentScenes(items,world,range,turns,art.hires?S:1,freightTime,duskAmount>.35) : null;
     const fixedStart = items.length;
+    const placed=[], seated=new Set(), detail=art.hires ? S : 1;
+    function furnish(kind,at,preview=false,person=null) {
+      const phase=person ? (reducedMotion?.matches ? 2 : person.reading.phase) :
+        kind==="fountain" && !reducedMotion?.matches ? (Math.floor(drift*9)+at.i)%12 : 0;
+      const reader=person ? residentSprite(world,person,detail,"still",bodyOf(person)) : null;
+      const facing=viewFacing(at.facing,turns);
+      const sprite=art.decoration(kind,facing,detail,phase,reader);
+      items.push({sprite,tx:at.tx-.5,ty:at.ty-.5,kind:"walker",ambientScale:detail,
+        liftY:0,walker:person,preview,alpha:preview ? .8 : undefined,plaza:kind,facing});
+    }
     if (streetVisible && z>=.5) for (const {tx,ty} of G.plazaLamps) {
       const post=streetMarker("lamp",tx,ty,art.hires ? S : 1,duskAmount>.35);
       post.lights=1;
@@ -1311,6 +1322,7 @@ export function createRenderer(canvas, initialWorld, art) {
         const [sx, sy] = projectTile(tx, ty);
         const i = ty * world.w + tx;
         if (!range.inside(sx, sy) && !world.big[i] && !world.civic[i] && world.elevated[i]!==2) continue;
+        if (world.decoration[i] && !world.flooded[i] && !view.fit) placed.push(i);
         if (world.elevated[i]) {
           const station=elevatedAnchor(world,i);
           if (station===i) {
@@ -1527,7 +1539,9 @@ export function createRenderer(canvas, initialWorld, art) {
             items.push({sprite:art.overlay("cursor"),tx,ty,kind:"ground",z:3,tint:connected ? GATE_OPEN : GATE_PENDING});
           }
         }
-        if (gh.elevated) items.push({preview:true,sprite:art.elevatedStation(deckAxis(gh.axis || "ns",turns)),tx:gh.tx,ty:gh.ty,kind:"building",z:ELEVATED_ORDER,alpha:gh.ok ? .75 : .36});
+        if (gh.plaza) {
+          if (gh.ok) furnish(gh.kind,plazaPiece(world,gh.tx+gh.ty*world.w,gh.kind),true);
+        } else if (gh.elevated) items.push({preview:true,sprite:art.elevatedStation(deckAxis(gh.axis || "ns",turns)),tx:gh.tx,ty:gh.ty,kind:"building",z:ELEVATED_ORDER,alpha:gh.ok ? .75 : .36});
         else if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns+facing), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
       }
       if (hover.tx != null && hover.tx >= 0 && hover.tx < world.w && hover.ty >= 0 && hover.ty < world.h) {
@@ -1559,6 +1573,14 @@ export function createRenderer(canvas, initialWorld, art) {
         continue;
       }
       const at = walkerGround(w);
+      if (w.reading) {
+        const seat=plazaLayout(world).benches.get(w.reading.i);
+        if (seat && !world.flooded[seat.i]) {
+          furnish("bench",seat,false,w);
+          seated.add(seat.i);
+          continue;
+        }
+      }
       if (w.parkInside) {
         // The whole garden is one painted sprite. Sort guests directly
         // above its footprint in every view, below the next street.
@@ -1596,6 +1618,14 @@ export function createRenderer(canvas, initialWorld, art) {
         items.push({ sprite:art.overlay("sack",falling ? 0 : 1 + (Math.floor(w.bag*8) & 1)),
           ...spot, kind:"walker", z:falling ? 999 : undefined,
           ambientScale:1/stature(w), liftY:-at.dy+(falling ? 15*(1-u*u) : 0) });
+      }
+    }
+    if (placed.length) {
+      const {pieces}=plazaLayout(world);
+      for (const i of placed) {
+        if (seated.has(i)) continue;
+        const piece=pieces.get(i);
+        furnish(piece.kind,piece);
       }
     }
     // Turn each item about the middle of its own footprint before depth
@@ -1638,6 +1668,20 @@ export function createRenderer(canvas, initialWorld, art) {
       const cast = [], contact = [];
       for (const item of items) {
         if (item.alpha != null) continue;
+        if (item.plaza) {
+          // Ground the little feet on the flagstones. Three overlapping
+          // prints merge into one narrow shadow along the slats or planter.
+          // The sprites are already at detail scale, the masks start at 1×.
+          const basin=item.plaza==="fountain";
+          const width=(basin ? 12 : 6)/item.sprite.w;
+          const sprite=art.billboardShadow(item.sprite,{width});
+          const alongX=item.facing==="ne" || item.facing==="sw";
+          for (const t of basin ? [0] : [-.17,0,.17]) {
+            contact.push({sprite,source:item.sprite,width,billboard:true,kind:"ground",
+              tx:item.tx+.05+(alongX?t:0),ty:item.ty+.015+(alongX?0:t)});
+          }
+          continue;
+        }
         const mask = art.shadow(item.sprite, { k: kNow, painted:true });
         if (mask) {
           const flat = art.shadow(item.sprite, { k: 0, painted:true }); // at k = 0 this is the same cached sprite: the union pass absorbs it, and the density stays the one a contact patch has at every other k

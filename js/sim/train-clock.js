@@ -4,6 +4,7 @@ import { GAP, PAD, LEAD, ARC, HEADWAY } from "./rail-fleet.js";
 import { boulevardMap, section } from "../boulevards.js";
 import { KNOBS } from "./rules.js";
 const mod = (n,d) => (n%d+d)%d;
+const FIRST_STOP = 1.35;
 
 // The centreline in each tile is either straight or tangent to a quarter
 // circle. Short straight ends guarantee that a reversing train at a fork
@@ -18,7 +19,8 @@ function track(path, world, loop, span) {
     const junction=world.road[i] && boulevardMap(world)[i];
     const len = a === b ? 1 : 2*LEAD + ARC;
     pieces.push({i, crossing:junction ? section(world,i,junction).filter(t=>world.rail[t]) : null, start:length, ax:a%w, ay:Math.trunc(a/w), bx:b%w, by:Math.trunc(b/w), bend:a!==b});
-    if ((i>=n ? world.elevated[i-n] : world.rail[i]) === 2) stops.push({ i, at:length + (len+span)/2 });
+    if ((i>=n ? world.elevated[i-n] : world.rail[i]) === 2)
+      stops.push({ i, at:length + (len+span)/2, index:j });
     length += len;
   }
   if (loop) stops.push({i:path[0], at:length + stops[0].at});
@@ -50,12 +52,20 @@ export function locate(path, s) {
 // On single track the trains run in sequence and reverse together, so
 // they can never meet head-on. A ring shares the open space evenly.
 // All engines on one line read the same curves and station timetable.
-export function timetable(world,net) {
+export function timetable(world,net,calendar) {
   const {paths,loop,running,limit}=net;
   if (net.shifts) {
     // Each engine clears the whole single-track block before the next
     // dispatch. All clocks seek to the same part of this roster on load.
-    const trains=running.map(cars=>timetable(world,{...net,shifts:false,running:[cars]})[0]);
+    const trains=running.map(cars=>{
+      const roster=calendar && { calls:[] };
+      const tr=timetable(world,{...net,shifts:false,running:[cars]},roster)[0];
+      if (calendar) {
+        for (const call of roster.calls) calendar.calls.push({...call,at:calendar.period+call.at});
+        calendar.period+=tr.period;
+      }
+      return tr;
+    });
     const cycle=trains.reduce((t,tr)=>t+tr.period,0);
     let offset=0;
     return trains.map((tr,index)=>{
@@ -86,31 +96,50 @@ export function timetable(world,net) {
   const runs=paths.map(p=>track(p,world,loop,span));
   let offset=0;
   return running.map((cars,index)=>{
-    const train=service(world,runs,loop,span,offset,cars,index);
+    // Simultaneous engines share each departure. A shift has its own.
+    const train=service(world,runs,loop,span,offset,cars,index,index===0 && calendar);
     offset+=cars*GAP+gap;
     return train;
   });
 }
 
-function service(world,runs,loop,span,offset,cars,index) {
+// Exact departures in one repeating cycle, in seconds from street time
+// zero. Track ids here include the upper layer, just like the trains.
+export function departureTimes(world,net) {
+  const calendar={period:0,calls:[]};
+  if (net.running?.length) timetable(world,net,calendar);
+  return calendar;
+}
+
+function service(world,runs,loop,span,offset,cars,index,calendar) {
   let leg = 0, path = runs[0], stop = 0, reverse = false;
-  let dwell = 1.35, clock = 0, distance = path.stops[0].at, odometer = 0;
+  let dwell = FIRST_STOP, clock = 0, distance = path.stops[0].at, odometer = 0;
   let time=0;
   const head = () => distance - (reverse ? span-offset-cars*GAP : offset);
   const centre = k => head() - (reverse ? cars-Number(k) : Number(k))*GAP;
   // Skip whole circuits when a saved town is opened years after a line
   // was built. The first dwell is different from later station calls.
   let period=0;
-  for (const p of runs) for (let j=1;j<p.stops.length;j++) {
+  for (const [run,p] of runs.entries()) for (let j=1;j<p.stops.length;j++) {
+    if (calendar) {
+      const stop=p.stops[j-1];
+      const onward=p.pieces[(stop.index+1)%p.pieces.length].i;
+      calendar.calls.push({station:stop.i,onward,next:p.stops[j].i,at:FIRST_STOP+period,run,index:stop.index});
+    }
     const dist=p.stops[j].at-p.stops[j-1].at;
     const v=Math.min(KNOBS.RIDE_SPEED*.72,Math.sqrt(dist*3.1));
     period+=dist/v+v/3.1+(!loop && j===p.stops.length-1 ? 1.58 : 1.04);
   }
-  if (!loop && runs.length%2) period*=2;
+  if (!loop && runs.length%2) {
+    if (calendar) for (const call of calendar.calls.slice())
+      calendar.calls.push({...call,at:period+call.at});
+    period*=2;
+  }
+  if (calendar) calendar.period=period;
   function seek(at) {
     time=0; leg=0; path=runs[0]; stop=0; reverse=false;
-    dwell=1.35; clock=0; distance=path.stops[0].at; odometer=0;
-    advance(at<1.35 ? at : 1.35+mod(at-1.35,period));
+    dwell=FIRST_STOP; clock=0; distance=path.stops[0].at; odometer=0;
+    advance(at<FIRST_STOP ? at : FIRST_STOP+mod(at-FIRST_STOP,period));
     time=at;
   }
 
@@ -173,7 +202,7 @@ function service(world,runs,loop,span,offset,cars,index) {
   }
 
   return {
-    advance, seek, reserve, centre, cars, index, period:period+1.35, inService:true,
+    advance, seek, reserve, centre, cars, index, period:period+FIRST_STOP, inService:true,
     get path() { return path; }, get reverse() { return reverse; },
     get dwell() { return dwell; }, get time() { return time; },
     get step() { return mod(Math.floor(odometer*16),8); },

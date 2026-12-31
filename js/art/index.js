@@ -63,6 +63,8 @@ import { hires } from "./hires.js";
 import { shadow, billboardShadow } from "./shadow.js"; // what a solid puts on the ground (SPEC §12)
 import { roadSprite, bridgeSprite, allRoads } from "./roads.js";
 import { pedestrianPath } from "./crossings.js";
+import { benchSprite } from "./reading.js";
+import { flowerSprite, fountainSprite } from "./plaza.js";
 import { wallSprite, tunnelSprite, allWalls } from "./walls.js";
 import { elevatedStation, elevatedTrack } from "./elevated.js";
 import { railSprite, railBridgeSprite, stationSprite, crossingSprite, allRail } from "./rail.js";
@@ -170,6 +172,12 @@ export const art = Object.freeze({
   meadow: meadowSprite,
   footpath: footpathSprite,
   pedestrianPath,
+  decoration(kind,facing="se",scale=1,phase=0,reader=null) {
+    if (kind==="bench") return benchSprite(facing,scale,reader,phase);
+    if (kind==="flowers") return flowerSprite(facing,scale);
+    if (kind==="fountain") return fountainSprite(scale,phase);
+    throw new Error("Unknown plaza decoration");
+  },
   tree,
   citizen: citizenSprite,
   overlay,

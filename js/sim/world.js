@@ -13,6 +13,7 @@ export { USE } from "./use.js";
 
 export const TERRAIN = Object.freeze({ GRASS: 0, WATER: 1, TREE: 2 });
 export const SURFACE = Object.freeze({ GRASS: 0, DIRT: 1, CONCRETE: 2 });
+export const DECORATION = Object.freeze({ NONE: 0, BENCH: 1, FLOWERS: 2, FOUNTAIN: 3 });
 export const ROAD = Object.freeze({ NONE: 0, ROAD: 1, BRIDGE: 2 });
 export const ZONE = Object.freeze({ NONE: 0, R: 1, C: 2, I: 3, M: 4 });
 // 9–12 are the knowledge-and-culture buildings (SPEC §9e, 2026-09-05): appended after the Zoo, never renumbered,
@@ -137,6 +138,8 @@ export function createWorld({ seed = "zoo", w = CLASSIC_SIDE, h = CLASSIC_SIDE, 
     terrain: new Uint8Array(n),
     surface: new Uint8Array(n), // dry ground under trees, roads and buildings, retained on demolition
     treeCover: new Uint8Array(n), // adjacent trees, derived and never saved
+    decoration: new Uint8Array(n), // one piece per paved pedestrian tile
+    plazaCover: new Uint8Array(n), // within a step, including this path tile
     road: new Uint8Array(n),
     footpath: new Uint8Array(n), // unpaved pedestrian tiles, independent of roads
     zone: new Uint8Array(n),

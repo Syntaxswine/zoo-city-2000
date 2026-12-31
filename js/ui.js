@@ -19,7 +19,7 @@ import { POLICIES, policy, governanceUnlocked, governorOperational, governanceCo
 import { campaignText, CHAPTERS, chapterOf, farmYield, activeInfrastructure, medicalLifespanModifier } from "./sim/progression.js";
 // The chapter goals, written ONCE (progression.js CHAPTERS) and read here for the Rules tab and the new-city form.
 const GOALS = CHAPTERS.filter((c) => c.target).map((c) => c.target.toLocaleString("en-US")).join(" → ");
-import { ZONE, CIVIC, CIVIC_SIDE, KIND_OF_CIVIC, isRailYard, TERRAIN, SURFACE, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
+import { ZONE, CIVIC, CIVIC_SIDE, KIND_OF_CIVIC, isRailYard, TERRAIN, SURFACE, DECORATION, ROAD, ZONE_NAME, anchorOf, civicAnchorOf, civicTiles, LARGE_SIDE, CLASSIC_SIDE } from "./sim/world.js";
 import { canPaint } from "./sim/ops.js";
 import { canExpand } from "./sim/expand.js";
 import { dateOf, characterLine } from "./sim/tick.js";
@@ -62,7 +62,7 @@ import { coatMap } from "./art/citizens.js";
 import { colourOf } from "./art/palette.js";
 import { pluralSpecies } from "./sim/landmarks.js";
 import { ageYears, isWorker } from "./sim/census.js";
-import { toolHelp, TOOL_BY_ID, SURFACE_TOOLS } from "./tools.js";
+import { toolHelp, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
 import { createAtlas } from "./atlas.js";
 import { icon, createDrawers } from "./controls.js";
 import { newsRows, monthFlashes, inNews } from "./news.js";
@@ -438,6 +438,7 @@ export function createUI(app) {
     // The status bar already names the active brush. Keep the name on
     // previews of other tools, and let the price or instruction stand alone.
     const label = TOOL_BY_ID[brush]?.label || "Use";
+    if (PLAZA_TOOLS.includes(brush)) hint[brush] = `${money(KNOBS.COST[brush])} · Place on a clear outdoor sidewalk · No upkeep`;
     const facility = KNOBS.UTILITIES[brush];
     if (facility) hint[brush] = `${money(KNOBS.COST[brush])} · ${facility.side}×${facility.side} · +${facility.capacity.toLocaleString()} ${facility.service} tiles · §${facility.upkeep}/yr`;
     const prefix = label + (facility && text?.startsWith(label + " · ") ? " · " : ": ");
@@ -715,8 +716,9 @@ export function createUI(app) {
         if (!focus || focus.prevention.size) key.append(el("span", "prevention", `${station.effect} · ${station.radius} tiles`));
         if (focus?.path) key.append(el("span", "dispatch", "Active route"));
       } else if (green) {
-        const reach = brush === "tree" ? "1 tile, including diagonals" : `${green.radius} tiles from the park`;
-        const benefit = brush === "tree" ? `Walkers +${KNOBS.TREE_MOOD} mood · Land +${green.bonus}` : `Land +${green.bonus} · ${brush === "park" ? "1 visitor" : KNOBS.LARGE_PARK_GUESTS + " visitors"}`;
+        const local = brush === "tree" || PLAZA_TOOLS.includes(brush);
+        const reach = local ? "1 tile, including diagonals" : `${green.radius} tiles from the park`;
+        const benefit = local ? `Walkers +${KNOBS.TREE_MOOD} mood · Land +${green.bonus}` : `Land +${green.bonus} · ${brush === "park" ? "1 visitor" : KNOBS.LARGE_PARK_GUESTS + " visitors"}`;
         key.append(el("span", "proposed", `${benefit} · ${reach}`), el("span", "delivery", "Site"));
       } else if (brush === "sanitation") {
         key.append(el("span", "loss", `Red · land value falls up to ${KNOBS.LV_DUMP} points within ${KNOBS.DUMP_RADIUS} tiles`));
@@ -1001,13 +1003,19 @@ export function createUI(app) {
     return box;
   }
 
-  function greeneryStatus(scope, lines) {
+  function greeneryStatus(scope, lines, reader) {
     const { kind, bonus, radius, values, sources } = scope;
+    if (PLAZA_TOOLS.includes(kind)) {
+      lines.push(serviceStatus(`Walkers +${KNOBS.TREE_MOOD} mood · Nearby land +${bonus}`,
+        "Walk here or one tile away, even diagonally. Trees and decorations refresh the same mood bonus."));
+      if (kind==="bench" && !reader) lines.push(el("div","dim","Waiting passengers can walk up to three paved steps to sit and read."));
+      return;
+    }
     if (kind === "tree") {
       lines.push(serviceStatus(`Passersby · +${KNOBS.TREE_MOOD} mood`,
-        `Walking on a teal tile refills Seen a tree. The bonus fades over ${KNOBS.TREE_MONTHS} months.`));
+        `Walking on a teal tile refills Scenic walk. The bonus fades over ${KNOBS.TREE_MONTHS} months.`));
       lines.push(serviceStatus(`Land value bonus +${bonus} · 1 tile away`,
-        `Reaches ${plural(values.size, "tile")}, including diagonals. Nearby trees and water add up to +${8 * bonus} per tile.`));
+        `Reaches ${plural(values.size, "tile")}, including diagonals. Trees, water and plaza decorations add up to +${8 * bonus} per tile.`));
       lines.push(el("div", "dim", `Reduces emissions on this tile by ${-KNOBS.EMIT_TREE}. Zoning here clears the tree for §${KNOBS.COST.bulldozeTree}.`));
       return;
     }
@@ -1329,7 +1337,8 @@ export function createUI(app) {
 
   function crossingStatus(w, i, lines, crossing) {
     if (w.footpath[i]) {
-      const upgrade = underpassBlocked(w,i) ? "Keep the station stairs clear of roads."
+      const upgrade = w.decoration[i] ? `Bulldoze (${money(KNOBS.COST.bulldoze)}) to remove just the decoration.`
+        : underpassBlocked(w,i) ? "Keep the station stairs clear of roads."
         : `Convert to Road (5) for ${money(KNOBS.COST.road - KNOBS.COST.footpath)}.`;
       lines.push(serviceStatus("Pedestrians only",
         `Commuter traffic ${w.traffic[i]} · No upkeep. ${upgrade}`));
@@ -1420,7 +1429,7 @@ export function createUI(app) {
     lines.push(box,el("div","dim",purpose));
   }
 
-  function cardForTile(i, pinned, trips, station, crossing, traffic, parking, homeParking) {
+  function cardForTile(i, pinned, trips, station, crossing, traffic, parking, homeParking, reader) {
     const w = world();
     const rep = lotReport(w, i);
     const utility = KNOBS.UTILITIES[KIND_OF_CIVIC[rep.civic]];
@@ -1437,6 +1446,8 @@ export function createUI(app) {
     const lines = [];
     const head = el("div", "head");
     const ground = w.surface[i] === SURFACE.DIRT ? "Dirt" : w.surface[i] === SURFACE.CONCRETE ? "Concrete" : "Grass";
+    const greenery = inspectGreenery(w, i);
+    const decor = w.decoration[i] && TOOL_BY_ID[greenery?.kind];
     let what;
     if (boulevard) what = w.cam[i] ? "Boulevard · Camera" : "Boulevard";
     else if (w.cam[i]) what = "Camera";
@@ -1446,7 +1457,7 @@ export function createUI(app) {
     else if (w.rail[i]) what = w.road[i] !== ROAD.NONE ? "Level crossing" : "Rail"; // the head names BOTH layers, the way a road under a wall reads "Tunnel"
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
     else if (w.road[i] === ROAD.ROAD) what = "Road";
-    else if (w.footpath[i]) what = isPavedGround(w,i) ? "Paved sidewalk" : "Dirt footpath";
+    else if (w.footpath[i]) what = decor ? decor.label+" · Paved sidewalk" : isPavedGround(w,i) ? "Paved sidewalk" : "Dirt footpath";
     else if (parking) what = parking.spot ? "Parking spot" : parking.strip ? "Public parking" : "Parking lot";
     else if (utility) what = utility.label;
     else if (rep.civic === CIVIC.PARK) what = "Park";
@@ -1480,6 +1491,11 @@ export function createUI(app) {
     const ramp = upper && centre < 0 && rampMask(w, i);
     const upperName = centre >= 0 ? "Elevated station · 3×3" : ramp ? "Elevated rail · Ramp" : "Elevated rail";
     head.append(el("b", "", upper ? upperName : what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
+    if (reader) {
+      const occupied = el("div","doing");
+      occupied.append(document.createTextNode("Reading here · "),personLink(reader));
+      lines.push(occupied);
+    }
     if (upper) {
       if (w.rail[i] || w.road[i] || w.footpath[i]) head.append(el("div","dim","Below · "+what));
       else if (!ramp && isPavedGround(w,i)) head.append(el("div","dim","Below · Concrete slab for sidewalks"));
@@ -1492,10 +1508,9 @@ export function createUI(app) {
     const pathDoor = canWalk && rep.doors.some(j => w.footpath[j]);
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
-    const greenery = inspectGreenery(w, i);
     if (w.footpath[i]) {
-      if (pinned && canPaint(w,i)) lines.push(el("div","dim",isPavedGround(w,i)
-        ? "Paint grass or dirt to restore a dirt path for free."
+      if (pinned && !decor && canPaint(w,i)) lines.push(el("div","dim",isPavedGround(w,i)
+        ? "Add a bench, flower bed or fountain from Parks & culture. Grass or Dirt restores a dirt path."
         : "Paint Concrete (F9) for a free paved sidewalk."));
     } else if (!upper && w.surface[i] !== SURFACE.GRASS && w.terrain[i] !== TERRAIN.TREE) {
       if (canPaint(w,i)) {
@@ -1511,7 +1526,6 @@ export function createUI(app) {
     }
     const service = utilityState(w,i);
     if (service) lines.push(service);
-    if (greenery) greeneryStatus(greenery, lines);
     if (station) stationStatus(w, station, rep, head, lines, pinned);
     else if (traffic) lines.push(trafficPanel(w,traffic,"road",pinned,i));
     if (w.road[i] || w.rail[i] || rep.civic === CIVIC.HOSPITAL || rep.civic === CIVIC.MARKET) {
@@ -1528,9 +1542,11 @@ export function createUI(app) {
       lines.push(serviceStatus(six ? "6 lanes · Three each way" : "4 lanes · Two each way",
         `Commuter traffic ${traffic.toLocaleString()} across ${six ? "all three" : "both"} tiles. Cars and trucks travel faster on clear stretches.`));
     }
-    if ((w.road[i] || w.footpath[i]) && w.treeCover[i]) {
-      lines.push(serviceStatus(`${plural(w.treeCover[i], "tree")} beside this ${w.footpath[i] ? "path" : "road"}`,
-        `Walking here refills Seen a tree for up to +${KNOBS.TREE_MOOD} mood.`));
+    if (greenery) greeneryStatus(greenery, lines, reader);
+    else if ((w.road[i] || w.footpath[i]) && (w.treeCover[i] || w.plazaCover[i])) {
+      const nearby = [w.treeCover[i] && plural(w.treeCover[i],"tree"),w.plazaCover[i] && plural(w.plazaCover[i],"decoration")].filter(Boolean);
+      lines.push(serviceStatus(`${nearby.join(" and ")} beside this ${w.footpath[i] ? "path" : "road"}`,
+        `Walking here refreshes Scenic walk for up to +${KNOBS.TREE_MOOD} mood.`));
     }
     if (waste && s?.refuse) wasteSite(w, rep, gate, lines);
     const drive = rep.civic === CIVIC.FREIGHT_YARD ? freightDrive(w,site) : null;
@@ -1848,6 +1864,12 @@ export function createUI(app) {
         : { commuter: "commuting", stroller: "out for a stroll", arrival: "just arrived — walking home", meeting: "meeting a new friend", cart: wk.leg ? "bringing the hall cart home" : "taking the hall cart to a door", penned: "standing in the market pen", seller: "selling meat off the kerb — no market reaches these streets", departure: "leaving town for the edge road" }[wk.kind] || wk.kind;
   }
 
+  function passengerActivity(wk) {
+    if (wk?.reading) return wk.trainWait ? "Reading the paper while waiting for the train" : "Reading the paper on a bench";
+    if (wk?.trainWait) return "Waiting for the train";
+    return "";
+  }
+
   // Use the same face and wardrobe as the street even between walks. The
   // inspection card owns just its canvas. The sprite cache lives in the art.
   function residentPortrait(w, c, years) {
@@ -1894,8 +1916,8 @@ export function createUI(app) {
   function treeMeter(months, justSeen) {
     const full = KNOBS.TREE_MONTHS, age = full - months;
     const when = justSeen ? "Just now" : age === 0 ? "This month" : plural(age,"month") + " ago";
-    return memoryMeter("Seen a tree", "tree", months ? `${when} · +${treeMood(months)} mood` : "No recent sighting",
-      months, full, `Walking beside a tree refills all ${full} segments. One fades each month. Mood updates at month's end.`);
+    return memoryMeter("Scenic walk", "tree", months ? `${when} · +${treeMood(months)} mood` : "No recent sighting",
+      months, full, `Walking past a tree, bench, flower bed or fountain refills all ${full} segments. One fades each month. Mood updates at month's end.`);
   }
 
   function parkMeter(w,c) {
@@ -1937,6 +1959,8 @@ export function createUI(app) {
       if (app.starIds) title.append(personActions(id));
       head.append(residentPortrait(w, c, y), title);
       lines.push(head);
+      const passenger = passengerActivity(wk);
+      if (passenger) lines.push(el("div","doing",passenger));
       if (traffic) lines.push(trafficPanel(w,traffic,traffic.stop.driverId === id ? "driver" : "other",pinned));
       if (c.tickets) lines.push(el("div","dim","Lifetime traffic tickets · " + c.tickets.toLocaleString()));
       if (w.patients?.has(id)) {
@@ -1978,10 +2002,10 @@ export function createUI(app) {
       const visit = activeVisit(w,c);
       const place = visit ? null : target?.state === "home" ? "at home" : target?.line;
       const task = visit ? parkTask[visitStage(visit,w.tick)] : wk && doingOf(wk);
-      const activity = [cap(place || task || "between walks")];
-      if (place && task && task !== place) activity.push(task);
+      const activity = passenger ? [] : [cap(place || task || "between walks")];
+      if (!passenger && place && task && task !== place) activity.push(task);
       if (c.centenary) activity.push("wears the centenary hat");
-      lines.push(el("div", "doing", activity.join(" · ")));
+      if (activity.length) lines.push(el("div", "doing", activity.join(" · ")));
       lines.push(el("div", "", cap(describeTemper(temperOf(c)))));
       if (risk && pinned) lines.push(el("div","risk-note",riskNote));
       if (!credit && thought) lines.push(el("div","doing",`“${thought}.”`));
@@ -2086,6 +2110,10 @@ export function createUI(app) {
     // monthly settlement. Reading the inspector never changes the city.
     const person = info?.citizen != null && w.byId.get(info.citizen);
     const justSeen = !!person && passesTree(w, person, (app.acc || 0) * app.speed);
+    // A pinned bench changes hands between ticks. Rebuild only for a new
+    // reader, not for each page turned by the same passenger.
+    const reader = info?.pinned && tile!=null && w.decoration[tile]===DECORATION.BENCH
+      ? w.byId.get(app.walkers?.list().find(wk=>wk.reading?.i===tile && !wk.done)?.citizen) : null;
     const traffic = run?.stop ? run : info?.citizen != null ? w.responses?.find(r => r.stop?.driverId === info.citizen ||
       (r.stop?.phase === "crash" && r.stop.impact?.id === info.citizen))
       : info?.pinned && tile != null && w.road[tile] ? stopAt(w,tile,(app.acc || 0) * (app.speed || 1) / KNOBS.MONTH_SECONDS) : null;
@@ -2093,7 +2121,7 @@ export function createUI(app) {
     const dispatchKey = stop ? [traffic.station,traffic.target,stop.tile,stop.driverId,stop.reason,stop.phase,stop.fled,
       stop.impact?.kind,stop.impact?.id].join("/")
       : run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}/${!!run.traffic}` : "";
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}|${occupancy}`;
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}|${occupancy}|${passengerActivity(info?.walker)}|${reader?.id}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;
@@ -2144,7 +2172,7 @@ export function createUI(app) {
       return;
     }
     const lines = info.citizen != null ? cardForCitizen(info.citizen, info.walker, info.pinned, info.target, justSeen, traffic)
-      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station, crossing, traffic, parking, homeParking);
+      : info.walker ? cardForWalker(info.walker) : cardForTile(info.tile, info.pinned, trips, station, crossing, traffic, parking, homeParking, reader);
     for (const l of lines) dom.card.append(l);
     if (expanded && $("details", dom.card)) $("details", dom.card).open = true;
     if (activeAction >= 0) dom.card.querySelectorAll(actionSelector)[activeAction]?.focus({ preventScroll: true });
@@ -2297,10 +2325,10 @@ export function createUI(app) {
     body.append(ground);
     const greenery = el("details", "guide");
     greenery.append(el("summary", "", "Trees, walks & park benefits"),
-      el("p", "", `Pin a resident to see their Seen a tree bar. Walking past a tree on a commute or a stroll refills it, even on a diagonal. The bonus starts at +${KNOBS.TREE_MOOD} mood and fades over ${KNOBS.TREE_MONTHS} months. Another sighting refreshes it. Train rides do not count.`),
-      el("p", "", "Choose Tree, Park or Large park to preview the teal boundary. Inspect any tree or park to see its reach. Gold outlines the site. Choose Layers off to hide the boundary."),
+      el("p", "", `Pin a resident to see their Scenic walk bar. Walking past a tree or plaza decoration refills it, even on a diagonal. The bonus starts at +${KNOBS.TREE_MOOD} mood and fades over ${KNOBS.TREE_MONTHS} months. Another sighting refreshes it. Train rides do not count.`),
+      el("p", "", "Select or inspect a tree, park or plaza decoration to see its reach in teal. Gold outlines the site. Choose Layers off to hide the boundary."),
       el("p", "", "The outline shows where the direct bonus applies. Total land value also depends on other local conditions. While paused, totals may take until next month to update."),
-      el("p", "", `Each of the eight neighboring trees or water tiles adds +${KNOBS.LV_NATURE} land value, up to +${8 * KNOBS.LV_NATURE}. Trees also remove up to ${-KNOBS.EMIT_TREE} pollution on their own tiles.`),
+      el("p", "", `Each adjacent tree, water tile or plaza decoration adds +${KNOBS.LV_NATURE} land value, up to +${8 * KNOBS.LV_NATURE}. Trees also remove up to ${-KNOBS.EMIT_TREE} pollution on their own tiles.`),
       el("p", "", `Small parks add +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Large parks add +${KNOBS.LV_LARGE_PARK} within ${KNOBS.LV_LARGE_PARK_RADIUS} tiles of any part of the park. Each size counts once per tile. Land value tops out at 100.`),
       el("p", "", "A diagonal counts as one step. Park value and pollution effects go around walls and along tunnels. Small parks reduce emissions by 12 on site, 8 one step away and 4 two steps away."),
       el("p", "", `Visitors can walk up to ${KNOBS.PARK_WALK} steps, including up to three across open ground near the gate. Small parks hold one guest, large parks hold ${KNOBS.LARGE_PARK_GUESTS}. A place is reserved from entry to exit. Inspect a park to see who is there.`),
@@ -2327,6 +2355,9 @@ export function createUI(app) {
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
       el("h3", "", "Pedestrian plazas"),
       el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Footpath, then Ctrl-drag a rectangle (Cmd-drag on Mac). Only clear paved tiles get new paths. Roads, plots and existing paths stay in place."),
+      el("p", "", `Parks & culture offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
+      el("p", "", `Set benches within three connected sidewalk steps of a station entrance so waiting passengers can sit and read. Walking on or beside a decoration refreshes the same +${KNOBS.TREE_MOOD} mood bonus as trees. It fades over ${KNOBS.TREE_MONTHS} months. Each decoration adds +${KNOBS.LV_NATURE} land value to adjacent tiles.`),
+      el("p", "", `Bulldoze once (${money(KNOBS.COST.bulldoze)}) to remove the decoration and keep the sidewalk. You can then repaint the tile or convert it to a road.`),
       el("h3", "", `Parking spot (${TOOL_BY_ID.parkingSpot.key}) & lot (${TOOL_BY_ID.parking.key})`),
       el("p", "", `Both open in Chapter 3 under Land & zoning. Each private car needs a space within ${KNOBS.PARKING_HOME} connected road steps of its occupied affluent home. Single spots go to the closest eligible homes first. Lots give homes in high-density zones priority even if low-density homes are closer. Spaces stay reserved while drivers are away.`),
       el("p", "", `A 1×1 resident spot costs ${money(KNOBS.COST.parkingSpot)} with no upkeep. A 3×3 lot holds ${KNOBS.PARKING_SPACES} cars and costs ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Place the middle of one edge against a paved road clear of walls, bridges and rail crossings.`),

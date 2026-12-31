@@ -1,6 +1,7 @@
 // A routine walk has the same clock and street in the simulation and on
 // screen. The camera samples these trips. It never decides who took one.
 import { crossingChoice, waitForPassage, MONTH } from "./signals.js";
+import { boardingPlaces, trainStop } from "./train-wait.js";
 import { KNOBS } from "./rules.js";
 import { ZONE, absent, isWalkway } from "./world.js";
 import { crossable } from "./reach.js";
@@ -112,7 +113,7 @@ export function walkClock(path, speed, stop) {
   return { times, duration, period:2*duration + stop + HOME_STAND };
 }
 
-// Keep a saved offset only for residents who have stopped at a kerb.
+// Keep a saved offset only for residents who have paused along the trip.
 // The same interval is sampled by the animator, tree memory and accidents.
 export function streetPhase(world,id,period) {
   const held=world.safety?.waits[id]||0;
@@ -132,8 +133,9 @@ const trips=new WeakMap();
 export function walkingPlan(world,id,path,speed,stop) {
   let batch=trips.get(world);
   if (!batch || batch.tick!==world.tick || batch.edits!==world.log.length ||
-      batch.revision!==world._roadRevision || batch.state!==world.infrastructure) {
-    batch={tick:world.tick,edits:world.log.length,revision:world._roadRevision,state:world.infrastructure,plans:new Map()};
+      batch.revision!==world._roadRevision || batch.plaza!==world._plazaRevision || batch.state!==world.infrastructure) {
+    batch={tick:world.tick,edits:world.log.length,revision:world._roadRevision,plaza:world._plazaRevision,
+      state:world.infrastructure,plans:new Map()};
     trips.set(world,batch);
   }
   const old=batch.plans.get(id);
@@ -142,10 +144,29 @@ export function walkingPlan(world,id,path,speed,stop) {
   const start=streetPhase(world,id,period), home=2*duration+stop;
   const plan={path,speed,stop,start,held:0};
   batch.plans.set(id,plan);
+  const boarding=times && stop===JOB_STAND && boardingPlaces(world,batch,path);
   // The kerb is half a step before a crossing tile. Binary search the
   // mixed rail/walk clock rather than scanning the full commute.
   function pass(reverse,shift) {
     const base=reverse ? home+shift-start : shift-start;
+    const seats=boarding && (reverse ? boarding.back : boarding.out);
+    const d=reverse?-1:1;
+    let seat=0;
+    // A plaza pause happens at a tile centre. Merge these events with
+    // the half-step kerb events in actual walking order in either direction.
+    function boardBefore(t) {
+      while (seat<seats.length && d*(times[seats[seat].k]-t)<=1e-7) {
+        const leg=seats[seat++];
+        const at=base+d*times[leg.k]/speed+plan.held;
+        if (at>=MONTH-1e-8) break;
+        if (at< -1e-7) continue;
+        const pause=trainStop(world,leg,Math.max(0,at),speed,reverse);
+        if (pause) {
+          (plan.stops??=[]).push(pause);
+          plan.held+=pause.end-pause.at;
+        }
+      }
+    }
     const threshold=(reverse ? base-MONTH : -base)*speed+(reverse ? -.5 : .5);
     let lo=reverse ? 0 : 1, hi=path.length-(reverse?1:0);
     if (times) {
@@ -161,9 +182,10 @@ export function walkingPlan(world,id,path,speed,stop) {
       while (k<path.length-1 && (times?times[k]:k)<=upper+1e-7) k++;
       k--;
     }
-    for (const d=reverse?-1:1; k>=0 && k<path.length; k+=d) {
+    for (; k>=0 && k<path.length; k+=d) {
       if (reverse ? k<lo : k===0) break;
       const t=(times?times[k]:k)-d*.5;
+      if (seats) boardBefore(t);
       let at=base+d*t/speed+plan.held;
       if (at>=MONTH-1e-8) break;
       if (at< -1e-7 || (path[k]|path[k-d])&RIDE) continue;
@@ -180,6 +202,7 @@ export function walkingPlan(world,id,path,speed,stop) {
       }
       (plan.entries??=[]).push({tile,from:path[k-d],at,back:reverse,jay:choice===2});
     }
+    if (seats) boardBefore(d*Infinity);
   }
   if (start<=duration) pass(false,0);
   if (start+MONTH>=duration+stop && start<=home) pass(true,0);
@@ -190,7 +213,7 @@ export function walkingPlan(world,id,path,speed,stop) {
 // Does an on-foot tile centre fall in this part of the trip? No search
 // through trees or other residents. Even a long rail journey is sampled
 // only at the steps passed in this interval.
-function shaded(cover, path, times, start, end) {
+function shaded(world, path, times, start, end) {
   if (end < 0) return false;
   let i = Math.max(0,Math.ceil(start - 1e-8));
   if (times) {
@@ -204,7 +227,7 @@ function shaded(cover, path, times, start, end) {
   }
   for (; i < path.length && (times ? times[i] : i) <= end + 1e-8; i++) {
     const p = path[i];
-    if (!(p & RIDE) && cover[p & TILE]) return true;
+    if (!(p & RIDE) && (world.treeCover[p & TILE] || world.plazaCover?.[p & TILE])) return true;
   }
   return false;
 }
@@ -216,7 +239,7 @@ export function passesTree(world, c, elapsed = KNOBS.MONTH_SECONDS) {
     if (!v || (world.tick >= v.arrive && world.tick < v.leave)) return false;
     const a = approach(v,world.tick);
     const b = approach(v,world.tick+elapsed/KNOBS.MONTH_SECONDS);
-    return shaded(world.treeCover,v.path,null,Math.min(a,b),Math.max(a,b));
+    return shaded(world,v.path,null,Math.min(a,b),Math.max(a,b));
   }
   const years = Math.floor((world.tick-c.born)/12);
   if (years < KNOBS.ADULT_AGE) return false;
@@ -231,9 +254,9 @@ export function passesTree(world, c, elapsed = KNOBS.MONTH_SECONDS) {
   const home = 2 * duration + stop;
   // Forward, return (read the same path backwards), or a new outbound
   // walk after spending a moment at home. Standing still is not a visit.
-  return (a <= duration && shaded(world.treeCover,path,times,a*speed,b*speed)) ||
-    (b >= duration + stop && a <= home && shaded(world.treeCover,path,times,(home-b)*speed,(home-a)*speed)) ||
-    (b >= period && shaded(world.treeCover,path,times,0,(b-period)*speed));
+  return (a <= duration && shaded(world,path,times,a*speed,b*speed)) ||
+    (b >= duration + stop && a <= home && shaded(world,path,times,(home-b)*speed,(home-a)*speed)) ||
+    (b >= period && shaded(world,path,times,0,(b-period)*speed));
 }
 
 export function treeMood(months) {

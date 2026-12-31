@@ -1,7 +1,7 @@
 // palette.js — the build palette. Its open section is local to this view.
 
 import { lockedReason, chapterOf } from "./sim/progression.js";
-import { TOOLS, TOOL_BY_ID, SURFACE_TOOLS } from "./tools.js";
+import { TOOLS, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
 import { KNOBS } from "./sim/rules.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
 import { hasPolice } from "./sim/police-actions.js";
@@ -16,7 +16,7 @@ const GROUPS = [
   ["ground", "Ground", "Grass, dirt & concrete", SURFACE_TOOLS],
   ["utilities", "Water & power", "Wells, pumps & generation", UTILITY_TOOLS],
   ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
-  ["parks", "Parks & culture", "Green spaces, learning & art", ["tree", "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
+  ["parks", "Parks & culture", "Plazas, parks, learning & art", ["tree", ...PLAZA_TOOLS, "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
   ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
   ["safety", "Public safety", "Fire, police & justice", ["fire", "police", "camera", "zoo", "centre"]],
 ];
@@ -87,6 +87,7 @@ export function toolTooltip(world, tool) {
   if (tool.id === "rail") price += `; rail bridges §${KNOBS.COST.railBridge}/tile`;
   if (tool.id === "bulldoze") price += `; trees §${KNOBS.COST.bulldozeTree}/tile; occupied demolition cannot be undone`;
   else if (tool.id === "footpath") price += ` · §${KNOBS.COST.bulldozeTree} extra per tree cleared`;
+  else if (PLAZA_TOOLS.includes(tool.id)) price += ` · 1×1 · No upkeep\nUp to +${KNOBS.TREE_MOOD} mood for walkers, shared with trees. +${KNOBS.LV_NATURE} land value next door.`;
   else if (price !== "Free" && tool.id !== "tree") price += "; clearing costs extra where needed";
   const needs = tool.op.kind === "zone" ? ` Needs a ${tool.id === "I" ? "road" : "road or footpath"} within ${KNOBS.ROAD_REACH} tiles. Buildings grow when demand permits.` : "";
   const locked = lockedReason(world, { ...tool.op, density: 1 });

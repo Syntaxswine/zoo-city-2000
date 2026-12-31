@@ -144,7 +144,7 @@ const plans=new WeakMap();
 export function crossingPlan(w) {
   const old=plans.get(w);
   if (old && old.tick===w.tick && old.edits===w.log.length && old.state===w.infrastructure &&
-      old.revision===w._roadRevision && old.goods===w.goods && old.safety===w.safety && old.fleet===w.responses) return old;
+      old.revision===w._roadRevision && old.plaza===w._plazaRevision && old.goods===w.goods && old.safety===w.safety && old.fleet===w.responses) return old;
   const waits={}, risks=[], crashes=[], points=new Set();
   const pursuit=pursuitWindow(w,routeOpen);
   for (const tile of pursuit.tiles.keys()) points.add(tile);
@@ -223,7 +223,7 @@ export function crossingPlan(w) {
         meterVisits.push(visit.site);
     }
   }
-  const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,
+  const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,plaza:w._plazaRevision,
     goods:w.goods,safety:w.safety,crashes,waits,trainCrashes,fleet:w.responses,
     collisions,sightings,meterVisits};
   plans.set(w,result);

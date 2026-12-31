@@ -364,7 +364,7 @@ export function computeLandValue(world) {
     const tx = i % w;
     const ty = (i / w) | 0;
     const dC = Math.max(Math.abs(tx - cx), Math.abs(ty - cy));
-    let trees = 0, water = 0;
+    let trees = 0, water = 0, ornaments = 0;
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
@@ -374,12 +374,14 @@ export function computeLandValue(world) {
         const t = world.terrain[yy * w + xx];
         if (t === TERRAIN.TREE) trees++;
         else if (t === TERRAIN.WATER) water++;
+        else if (world.decoration[yy * w + xx]) ornaments++;
       }
     }
     // The existing nature pass also reconciles bulk terrain replacements
-    // (loaded cities and scenarios). A walk gets only the tree part.
+    // (loaded cities and scenarios). Walkers can also stand on a furnished tile.
     world.treeCover[i] = trees;
-    const nature = trees + water;
+    world.plazaCover[i] = ornaments + (world.decoration[i] ? 1 : 0);
+    const nature = trees + water + ornaments;
     let v = KNOBS.LV_BASE + KNOBS.LV_CENTRE * Math.max(0, 1 - dC / KNOBS.LV_CENTRE_RADIUS) + KNOBS.LV_NATURE * nature;
     if (nearPark[i]) v += KNOBS.LV_PARK;
     if (nearZoo[i]) v += KNOBS.LV_LARGE_PARK;
