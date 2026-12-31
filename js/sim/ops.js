@@ -228,7 +228,7 @@ export function costOf(world, op) {
       if (i>=0 && (world.elevated[i] || elevatedAnchor(world,i)>=0))
         return {cost:0,tiles,reason:"Choose a sidewalk outside the elevated tracks and platforms."};
       if (i<0 || !world.footpath[i] || world.surface[i]!==SURFACE.CONCRETE)
-        return {cost:0,tiles,reason:"Choose a paved footpath. Paint Concrete (F9), then lay Footpath (%)."};
+        return {cost:0,tiles,reason:"Choose a paved footpath. Paint Concrete (F9), then lay Walking path (%)."};
       if (world.decoration[i]) return {cost:0,tiles,reason:"One decoration per tile. Bulldoze it first to keep the paving."};
       if (world.flooded[i] || world.burning[i] || world.rubble[i] || campAt(world,i))
         return {cost:0,tiles,reason:"Choose a clear sidewalk."};

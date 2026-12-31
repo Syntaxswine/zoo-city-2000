@@ -12,6 +12,57 @@ const line = (d, stroke = ink) => `<path stroke="${stroke}" d="${d}"/>`;
 const disk = (fill, x, y, r) => `<circle fill="${fill}" cx="${x}" cy="${y}" r="${r}"/>`;
 
 const icons = Object.freeze({
+  // Section illustrations share the tools' palette but keep a distinct
+  // outline when the entire menu is collapsed to one narrow column.
+  "menu-land": [
+    shape(leaf,"M1.5 7 8 4l8 3 6.5-3v15L16 22l-8-3-6.5 3Z"),
+    flat(blue,"M8 5l8 3v13l-8-3Z"),
+    flat(gold,"M16 8l5.8-2.8v13.3L16 21Z"),
+    line("m2.5 16 5.5-3 8 3 5.5-3",ivory),
+    line("M8 5v13M16 8v13"),
+    shape(brick,"M12 14C10 11 7.5 9 7.5 6a4.5 4.5 0 1 1 9 0c0 3-2.5 5-4.5 8Z"),
+    disk(ivory,12,6,1.8),
+  ],
+  "menu-transport": [
+    line("m7 17-4 5m14-5 4 5M5 21h14"),
+    shape(brick,"M4 7Q4 2 12 2t8 5v10l-2 2H6l-2-2Z"),
+    flat(wine,"M5 14h14v2H5Z"),
+    shape(glass,"M6 7h12v5H6Z"),
+    flat(ivory,"m7 10 2-2h2l-3 3H7Zm7 0 2-2h1l-3 3Z"),
+    line("M12 7v5"),line("M9.5 4.5h5M6 15h12",gold),
+    disk(gold,12,15,2.5),
+  ],
+  "menu-parks": [
+    disk(gold,18,6,3.5),
+    shape(leaf,"M1 19q9-9 22-2l-3 4H4Z"),
+    flat(ivory,"M16 16q-4 1 2 4H9q-3-2 5-4Z"),
+    shape(pine,"M5 14a4 4 0 0 1-2-7q1-6 7-5 4 0 5 5 5 7-3 7Z"),
+    flat(leaf,"M2.8 10Q3 8 5 7q1-5 7-3-4 0-4 5Z"),
+    shape(copper,"M7 18q2-5-1-8l3 2 4-4-3 6 1 4Z"),
+  ],
+  "menu-culture": [
+    shape(teal,"M4 9h16v10H4Z"),
+    shape(ivory,"M4 8h3v11H4Zm6.5 0h3v11h-3ZM17 8h3v11h-3Z"),
+    shape(gold,"M2 7h20v3H2ZM3 18h18v2H3Z"),
+    shape(wine,"M1 7 12 1.5 23 7Z"),
+    flat(ivory,"m9 6 3-2 3 2Z"),
+    shape(ivory,"M1 20h22v2H1Z"),
+  ],
+  "menu-utilities": [
+    shape(blue,"M9 2C7 7 1.5 11 1.5 15a7.5 7 0 0 0 15 0C16.5 11 11 7 9 2Z"),
+    flat(glass,"M8 7c-1 4-8 9 0 13-3-4 1-7 0-13Z"),
+    shape(gold,"M16 2h6l-5 8h5L11 22l3-9H9Z"),
+    flat(ochre,"m13 18 4-6h-6l-1 1h5Z"),
+  ],
+  "menu-infrastructure": [
+    shape(brick,"M2 10h12v11H2ZM14 5h7v16h-7Z"),
+    shape(teal,"M1 8h13v3H1ZM13 5l4.5-4L22 5v1h-9Z"),
+    shape(ivory,"M4 21v-5a4 4 0 0 1 8 0v5Z"),
+    flat(slate,"M5 21v-4a3 3 0 0 1 6 0v4Z"),
+    line("M6 17h4M6 19h4",steel),
+    disk(gold,17.5,10,2.3),
+    flat(ivory,"M16 14h3v2h-3Zm0 4h3v2h-3Z"),
+  ],
   waterService: [
     shape(blue,"M12 1.5C10 6 4 11 4 15a8 7.5 0 0 0 16 0c0-4-6-9-8-13.5Z"),
     flat(glass,"M12 3.5C10 8 6 11 6 15a5 5 0 0 0 4 5C7 16 12 12 12 3.5Z"),
@@ -90,6 +141,59 @@ const icons = Object.freeze({
     shape(gold, "M2 21V11l7-5v5l7-5v8h6v7Z"),
     flat(ochre, "M3 19h12v-4h6v5H3Z"),
     flat(ink, "M5 14h3v3H5zm5 0h3v3h-3zm6 2h3v5h-3Z"),
+  ],
+  // A low roof and a patch of open ground distinguish a light district.
+  // Its denser partner fills the same frame with a taller skyline.
+  "R-light": [
+    line("M2 21h20M19 13v8"),
+    shape(leaf,"M19 6q-3 0-4 6a4 4 0 1 0 8 0q-1-6-4-6Z"),
+    shape("#d3df98","M3 12 9 7l6 5v9H3Z"),
+    shape(pine,"M1 12 9 5l8 7-2 2-6-5-6 5Z"),
+    shape(wood,"M10 15h3v6h-3Z"),
+    flat(teal,"M5 15h3v3H5Z"),
+  ],
+  "R-heavy": [
+    shape(pine,"M2 8h20v13H2Z"),
+    flat(ivory,"M3.5 10h2v3h-2Zm0 5h2v3h-2Zm15-5h2v3h-2Zm0 5h2v3h-2Z"),
+    shape(leaf,"M7 21V5h2V2h6v3h2v16Z"),
+    flat(teal,"M9 7h2v3H9Zm4 0h2v3h-2Zm-4 5h2v3H9Zm4 0h2v3h-2Z"),
+    shape(wood,"M10 17h4v4h-4Z"),
+    line("M6 5h12"),
+  ],
+  "C-light": [
+    shape(blue,"M4 10h16v11H4Z"),
+    shape(glass,"M6 13h6v5H6Zm8 0h4v8h-4Z"),
+    line("m7.5 16 2-2",ivory),
+    shape(gold,"M7 4h10v3H7Z"),
+    shape(blue,"M4 7h16l2 4q-2 3-4 0-2 3-4 0-2 3-4 0-2 3-4 0-2 3-4 0Z"),
+    flat(ivory,"M7.5 7.7h3l-1 3.3q-1.5 1.5-3 0Zm6 0h3l1 3.3q-1.5 1.5-3 0Z"),
+  ],
+  "C-heavy": [
+    shape(slate,"M12 7h9v14h-9Z"),
+    flat(glass,"M17 9h2v3h-2Zm0 5h2v3h-2Z"),
+    shape(blue,"M3 21V6h2V4h3V2h5v2h2v17Z"),
+    flat(glass,"M5 8h2v6H5Zm4-2h2v8H9Zm4 2h1v6h-1Z"),
+    shape(glass,"M5 16h12v5H5Z"),
+    line("M9 17v4m4-4v4"),
+    shape(blue,"M3 14h14l2 3H1Z"),
+    flat(ivory,"m6 14.6-1 2h3l.5-2Zm5.5 0 .5 2h3l-1-2Z"),
+  ],
+  "I-light": [
+    shape(copper,"M16 5h3l1 13h-5Z"),
+    flat(ivory,"M16.5 7h2v2h-2Z"),
+    shape(gold,"M3 13 10 8l7 5h4v8H3Z"),
+    shape(ochre,"M1 12 10 6l9 6-2 2-7-5-7 5Z"),
+    shape(slate,"M6 14h8v7H6Z"),
+    line("M8 16h4M8 18.5h4",steel),
+    flat(ink,"M17 16h2v2h-2Z"),
+  ],
+  "I-heavy": [
+    shape(brick,"M5 3h3l1 14H4Zm6-1h3l1 15h-5Zm6 2h3l1 13h-5Z"),
+    flat(ivory,"M5.5 5h2v2h-2Zm6-1h2v2h-2Zm6 2h2v2h-2Z"),
+    shape(gold,"M2 21V12l7-4v4l6-4v4l7-4v13Z"),
+    flat(ochre,"M3 17h18v3H3Z"),
+    flat(ink,"M4 14h3v3H4Zm5 0h3v3H9Zm6 0h5v7h-5Z"),
+    flat(steel,"M16 15h3v1h-3Zm0 2h3v1h-3Z"),
   ],
   market: [
     shape(ivory, "M8 13l3 3-4 4q.5 3-2.5 2c-1.1 0-1.5-1-1.5-2-3 0-2.5-4 1-3Z"),

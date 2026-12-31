@@ -30,7 +30,7 @@ import { RESPONSE_RANGE } from "./sim/response-routes.js";
 import { responseScope, STATIONS } from "./response-scope.js";
 import { goodsScope, HUBS } from "./goods-scope.js";
 import { pinTarget } from "./follow.js";
-import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, PLAZA_TOOLS, labelForOp, spriteForTool } from "./tools.js";
+import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, PLAZA_TOOLS, labelForOp, toolForOp, spriteForTool } from "./tools.js";
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
 const isParking = kind => kind === "parking" || kind === "parkingSpot" || kind === "publicParking";
@@ -39,7 +39,7 @@ const emptyPlaza = "No clear paving. Drag over unused concrete (F9) or a rail sl
 export function createInput(canvas, app) {
   const state = {
     tool: "R",
-    density: app.world?.flags.campaign ? 1 : 3, // 3 High, 1 Low
+    density: app.world?.flags.campaign ? 1 : 3, // 3 Heavy, 1 Light
     use: 0, // 16-bit checkbox union; zero is mixed (stable bits in sim/use.js)
     hover: null, // [tx, ty] | null
     lastHover: null, // last map tile, retained only for palette cost previews
@@ -72,17 +72,25 @@ export function createInput(canvas, app) {
     state.pinnedCitizen = null;
     syncThoughts();
   }
-  function setTool(id) {
+  // Number keys keep the current density. Explicit zoning choices must
+  // reach the campaign lock unchanged. A Light market is always available,
+  // including the two chapters between Heavy zoning and Heavy markets.
+  function brushDensity(id, requested) {
+    if (TOOL_BY_ID[id]?.op.kind === "zone" && (requested === 1 || requested === 3)) return requested;
+    return chapterOf(world()) < (id === "market" ? 4 : 2) ? 1 : state.density;
+  }
+  function setTool(id, density) {
     if (id === "greatWork" && app.world.greatWork) {
       app.ui.inspectGreatWork();
       return;
     }
-    if (chapterOf(app.world) < 2) state.density = 1;
-    const reason = lockedReason(app.world, { ...(TOOL_BY_ID[id]?.op || { kind: id }), density: state.density });
+    const next = brushDensity(id, density);
+    const reason = lockedReason(app.world, { ...(TOOL_BY_ID[id]?.op || { kind: id }), density: next });
     if (reason) { app.ui.flash(reason); return; }
     if (id !== "inspect") app.stopFollowing?.();
     if (id !== "use" && !TOOL_BY_ID[id]) throw new Error(`input: unknown tool '${id}'`);
     state.tool = id;
+    state.density = next;
     state.drag = null;
     state.cost = null;
     app.ui.setTool(id, state.density);
@@ -130,7 +138,7 @@ export function createInput(canvas, app) {
   }
 
   // H chooses the 3×3 market's form. The Grand market always opens Heavy.
-  const placeOp = (kind, tx, ty) => (kind === "market" ? { kind, tx, ty, density: state.density } : { kind, tx, ty });
+  const placeOp = (kind, tx, ty, density = state.density) => (kind === "market" ? { kind, tx, ty, density } : { kind, tx, ty });
 
   function clickOp(tx, ty) {
     if (PLACE_TOOLS.includes(state.tool)) return placeOp(TOOL_BY_ID[state.tool].op.kind, tx, ty);
@@ -145,15 +153,17 @@ export function createInput(canvas, app) {
    * rail) still get nothing, exactly as before, because they have no ghost.
    */
   function hoverOp(tx, ty) {
-    return clickOp(tx, ty) || (state.tool === "footpath" || state.tool === "elevatedRail" || GHOST_TOOLS.includes(state.tool) ? previewOp(state.tool, tx, ty) : null);
+    const id = state.tool;
+    const priced = TOOL_BY_ID[id]?.op.kind === "zone" || id === "footpath" || id === "elevatedRail" || GHOST_TOOLS.includes(id);
+    return priced ? previewOp(id, tx, ty) : clickOp(tx, ty);
   }
 
-  function previewOp(id, tx, ty) {
+  function previewOp(id, tx, ty, density = state.density) {
     const tool = TOOL_BY_ID[id];
     if (!tool || tool.op.kind === "inspect") return null;
     const kind = tool.op.kind;
-    if (PLACE_TOOLS.includes(id)) return placeOp(kind, tx, ty);
-    if (kind === "zone") return { kind, zone: tool.op.zone, x0: tx, y0: ty, x1: tx, y1: ty, density: state.density };
+    if (PLACE_TOOLS.includes(id)) return placeOp(kind, tx, ty, density);
+    if (kind === "zone") return { kind, zone: tool.op.zone, x0: tx, y0: ty, x1: tx, y1: ty, density };
     if (["road", "footpath", "wall", "rail", "elevatedRail", "camera"].includes(kind)) return { kind, tiles: [idx(world(), tx, ty)] };
     return { kind, x0: tx, y0: ty, x1: tx, y1: ty };
   }
@@ -197,7 +207,17 @@ export function createInput(canvas, app) {
     return plan;
   }
 
+  function zoneLabel(op, plan) {
+    const tool = toolForOp(op);
+    const name = `${op.density === 1 ? "Light" : "Heavy"} ${tool.label}`;
+    const n = plan.tiles?.length;
+    if (n) return `${name} · ${n} tile${n === 1 ? "" : "s"} · §${plan.cost.toLocaleString()}`;
+    const price = `§${KNOBS.COST["zone" + tool.id]}/tile`;
+    return `${name} · ${price} · ${plan.reason || (plan.tiles ? "No change" : "Drag to zone")}`;
+  }
+
   function costLabel(op, plan, boulevards, entry, drag) {
+    if (op.kind === "zone") return zoneLabel(op, plan);
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
     if (op.kind==="station") {
@@ -381,26 +401,32 @@ export function createInput(canvas, app) {
     app.ui.setCost(refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label, refused);
   }
 
-  function previewTool(id) {
+  function previewTool(id, density) {
     const tool = TOOL_BY_ID[id];
     if (!tool) return { text: "", refused: false };
     if (id === "greatWork" && world().greatWork)
       return { text: "The Great Work: Visit the site to check progress, funding and dedications.", refused: false };
     if (tool.op.kind === "inspect") return { text: `${tool.label}: ${tool.hint}`, refused: false };
     const tile = state.hover || state.lastHover;
+    const next = brushDensity(id, density);
+    if (!tile && tool.op.kind === "zone") {
+      const op = { ...tool.op, density: next };
+      const reason = lockedReason(world(), op);
+      return { text: zoneLabel(op, { reason }), refused: !!reason };
+    }
     if (!tile && SURFACE_TOOLS.includes(id)) {
       return {text: `${tool.label}: Free · ${tool.hint}`, refused:false};
     }
     if (!tile && PLAZA_TOOLS.includes(id))
       return {text: `${tool.label}: §${KNOBS.COST[id]} · ${tool.hint}`, refused:false};
-    if (!tile && id==="footpath") return {text: `Footpath: §${KNOBS.COST.footpath}/tile · ${tool.hint}`, refused:false};
+    if (!tile && id==="footpath") return {text: `${tool.label} · §${KNOBS.COST.footpath}/tile · ${tool.hint}`, refused:false};
     if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "station" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
-      const reason = lockedReason(world(), { kind: id, density: state.density });
+      const reason = lockedReason(world(), { kind: id, density: next });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
       return { text: `${tool.label}: ${reason || `${price} · ${tool.hint}`}`, refused: !!reason };
     }
     if (!tile) return { text: `${tool.label}: point at the map for its cost`, refused: false };
-    const op = previewOp(id, tile[0], tile[1]);
+    const op = previewOp(id, tile[0], tile[1], next);
     const plan = previewPlan(op);
     const refused = !!plan.reason || (plan.tiles.length > 0 && !affordable(plan.cost));
     // Even a single new tile can complete a three-tile stretch.
@@ -573,16 +599,21 @@ export function createInput(canvas, app) {
     const tool = TOOL_BY_KEY[String(k).toUpperCase()];
     if (tool) { setTool(tool.id); return; }
     switch (k) {
-      case "h": case "H":
+      case "h": case "H": {
         if (state.tool === "largeMarket") { app.ui.flash("Grand meat market is always Heavy. Use 4 for a 3×3 market."); break; }
-        if (chapterOf(app.world) < 2) { app.ui.flash("High density unlocks in Chapter 3: The City (Chapter 5 for a Heavy meat market)."); break; }
-        state.density = state.density === 3 ? 1 : 3;
+        const density = state.density === 3 ? 1 : 3;
+        const op = state.tool === "market" ? TOOL_BY_ID.market.op : TOOL_BY_ID.R.op;
+        const reason = lockedReason(world(), { ...op, density });
+        if (reason) { app.ui.flash(reason); break; }
+        state.density = density;
         app.ui.setTool(state.tool, state.density);
+        const level = density === 3 ? "Heavy zoning · Up to tier 3" : "Light zoning · Tier 1 only";
         app.ui.flash(state.tool === "market"
-          ? `Meat market: ${state.density === 3 ? "Heavy — 27 to 180 jobs" : "Light — 3 to 27 jobs"}`
-          : `Density: ${state.density === 3 ? "High (tiers to 3)" : "Low (cottages only)"}`);
+          ? `Meat market · ${density === 3 ? "Heavy · 27 to 180 jobs" : "Light · 3 to 27 jobs"}`
+          : level);
         refreshCost(); // an in-flight zone drag now has a different operation
         break;
+      }
       case " ": app.togglePause(); break;
       case ",": app.setSpeed(-1); break;
       case ".": app.setSpeed(1); break;

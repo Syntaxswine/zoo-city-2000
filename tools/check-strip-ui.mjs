@@ -46,12 +46,12 @@ function shortcut(extra={}) {
   return prevented;
 }
 const tool=app.palette.buttons.get("parkingStrip"),square=app.palette.buttons.get("publicParking");
-assert.deepEqual(q("#tools-land").children.slice(5,9).map(b=>b.dataset.tool),["parkingSpot","parking","parkingStrip","publicParking"]);
+assert.deepEqual(q("#tools-parks").children.slice(0,4).map(b=>b.dataset.tool),["parkingSpot","parking","publicParking","parkingStrip"]);
 assert.match(textOf(tool),/<svg.*Public strip §75 · 1×3 F2/);
 assert.match(textOf(square),/<svg.*Public lot §150 · 3×3 F10/);
 assert.match(tool.title,/5 visitor.*§12.*6 road steps/s);
 assert.match(square.title,/8 visitor.*§24.*6 road steps.*Parking meters.*§2 per visit/s);
-assert.match(read("#help"),/F2 Public strip.*F10 Public lot/s);
+assert.match(read("#help"),/F10 Public lot.*F2 Public strip/s);
 w.flags.campaign={chapter:1};
 app.palette.refresh();
 for(const button of [tool,square]) assert.match(button.title,/Chapter 3/);

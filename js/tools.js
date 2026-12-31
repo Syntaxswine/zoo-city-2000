@@ -57,7 +57,7 @@ export const TOOLS = Object.freeze([
   row(32, "passengerStation", "`", "Passenger station", { kind: "passengerStation" }, { kind: "civic", args: ["passengerStation", CIVIC_SIDE.passengerStation] }, `7×9 rail yard with a central passenger stop. Riders need a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`),
   row(33, "delivery", "{", "Delivery depot", { kind: "delivery" }, { kind: "civic", args: ["delivery", CIVIC_SIDE.delivery] }, `3×3 office and parking beside a road. One van collects and delivers goods within ${KNOBS.DELIVERY_RANGE} road steps.`),
   row(34, "warehouse", "}", "Warehouse", { kind: "warehouse" }, { kind: "civic", args: ["warehouse", CIVIC_SIDE.warehouse] }, `9×9 beside a road. ${KNOBS.WAREHOUSE_TRUCKS} trucks collect, deliver and export within ${KNOBS.WAREHOUSE_RANGE} road steps.`),
-  row(35, "footpath", "%", "Footpath", { kind: "footpath" }, { kind: "pedestrianPath", args: [5] }, "Drag a path. Hold Shift to draw straight. Ctrl-drag over concrete to fill a plaza (Cmd-drag on Mac)."),
+  row(35, "footpath", "%", "Walking path", { kind: "footpath" }, { kind: "pedestrianPath", args: [5] }, "Drag a path. Hold Shift to draw straight. Ctrl-drag over concrete to fill a plaza (Cmd-drag on Mac)."),
   row(36, "largeMarket", "&", "Grand meat market", { kind: "largeMarket" }, { kind: "civic", args: ["largeMarket", 9, 4] }, "9×9 beside a road. Always Heavy. Opens at stage 4 in Chapter 5 or free play."),
   row(37, "elevatedRail", "^", "Elevated rail", { kind: "elevatedRail" }, { kind: "elevatedTrack", args: [5] }, "Drag above roads or rail. Meet a ground track end to end in a straight line for a ramp."),
   row(38, "elevatedStation", "*", "Elevated station", { kind: "elevatedStation" }, { kind: "elevatedStation", args: ["ns"] }, "Centre the 3×3 platform on three straight elevated tracks. Leave the two opposite corner stairs clear."),
@@ -69,16 +69,16 @@ export const TOOLS = Object.freeze([
   utility(44, "wind", ")"),
   utility(45, "nuclear", ":"),
   utility(46, "solar", "\""),
-  row(47, "parkingSpot", "|", "Parking spot", { kind:"parkingSpot" }, { kind:"civic", args:["parkingSpot", 1] },
+  row(47, "parkingSpot", "|", "Resident spot", { kind:"parkingSpot" }, { kind:"civic", args:["parkingSpot", 1] },
     `1×1 · One household car within ${KNOBS.PARKING_HOME} road steps. Place beside a paved road. Affluent homes first, then the nearest occupied low-density home.`),
-  row(48, "parking", "~", "Shared lot", { kind:"parking" }, { kind:"civic", args:["parking", CIVIC_SIDE.parking] },
+  row(48, "parking", "~", "Resident lot", { kind:"parking" }, { kind:"civic", args:["parking", CIVIC_SIDE.parking] },
     `3×3 · ${KNOBS.PARKING_SPACES} spaces · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. Visitors walk up to ${KNOBS.PARKING_WALK} road steps.`),
   row(49, "parkingStrip", "F2", "Public strip", { kind:"parkingStrip" }, { kind:"civic", args:["parkingStrip", CIVIC_SIDE.parkingStrip] },
     `1×3 · ${KNOBS.PARKING_STRIP_SPACES} visitor spaces · §${KNOBS.UPKEEP_PARKING_STRIP}/year. Build along three paved road tiles. Only existing cars park here.`),
   row(50, "grass", "F7", "Grass", {kind:"grass"}, {kind:"ground",args:["grass",0]},
     "Restore grass or turn a sidewalk back into a dirt path. Keeps trees."),
   row(51, "dirt", "F8", "Dirt", {kind:"dirt"}, {kind:"ground",args:["dirt",0]},
-    "Paint bare earth or turn a sidewalk into a dirt path. Keeps trees. Use Footpath for walking routes."),
+    "Paint bare earth or turn a sidewalk into a dirt path. Keeps trees. Use Walking path for pedestrian routes."),
   row(52, "concrete", "F9", "Concrete", {kind:"concrete"}, {kind:"ground",args:["concrete",0]},
     "Pave open land or turn footpaths into sidewalks. Keeps existing trees with exposed soil around each trunk. Paint grass or dirt before planting new trees."),
   row(53, "bench", "F3", "Bench", {kind:"bench"}, {kind:"decoration",args:["bench"]},
@@ -97,6 +97,17 @@ export const TOOL_BY_ID = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [
 export const TOOL_BY_KEY = Object.freeze(Object.fromEntries(TOOLS.map((tool) => [tool.key.toUpperCase(), tool])));
 export const SURFACE_TOOLS = Object.freeze(["grass","dirt","concrete"]);
 export const PLAZA_TOOLS = Object.freeze(TOOLS.filter(t=>t.sprite.kind==="decoration").map(t=>t.id));
+
+// The toolbox and keyboard guide share a reading order. Each id still
+// has a single shortcut and operation, even when shown in two places.
+export const BUILD_MENUS = [
+  ["land", "Land & zoning", [...SURFACE_TOOLS, "tree", "R", "C", "I", "farm", "market", "largeMarket"]],
+  ["transport", "Roads & transport", ["footpath", "road", "rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation"]],
+  ["parks", "Parks & parking", ["parkingSpot", "parking", "publicParking", "parkingStrip", "tree", ...PLAZA_TOOLS, "park", "largePark", "wall"]],
+  ["culture", "Culture", ["library", "university", "gallery", "amphitheater", "governor", "cemetery", "greatWork"]],
+  ["utilities", "Water & power", ["well", "pump", "coal", "oil", "wind", "solar", "nuclear"]],
+  ["infrastructure", "Infrastructure", ["police", "fire", "doctor", "hospital", "camera", "zoo", "centre", "sanitation", "garbage", "delivery", "warehouse"]],
+];
 export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => PLAZA_TOOLS.includes(tool.id) || KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
   ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "publicParking", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
@@ -128,6 +139,6 @@ export function spriteForTool(art, toolOrId) {
 }
 
 /** The build part of the footer is generated from the registry, never copied. */
-export function toolHelp() {
-  return TOOLS.map((tool) => `${tool.key} ${tool.label}`).join(" · ");
+export function toolHelp(ids = TOOLS.map(tool => tool.id)) {
+  return ids.map(id => `${TOOL_BY_ID[id].key} ${TOOL_BY_ID[id].label}`).join(" · ");
 }

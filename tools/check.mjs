@@ -5362,10 +5362,10 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   opWorld.maxTier[at] = 3;
   input.setTool("R");
   canvasEvents.pointerdown(pe(10, 10));
-  const highDragEmpty = input.state.cost?.tiles.length === 0 && /nothing to do/.test(lastCost.text);
+  const highDragEmpty = input.state.cost?.tiles.length === 0 && /^Heavy Residential .*No change/.test(lastCost.text);
   windowEvents.keydown(keyEvent("h", "KeyH"));
   const lowDragReady = input.density === 1 && input.state.cost?.tiles.includes(at)
-    && /^Residential /.test(lastCost.text) && !lastCost.refused;
+    && /^Light Residential /.test(lastCost.text) && !lastCost.refused;
   canvasEvents.pointerup(pe(10, 10));
   const densityOp = madeOps.at(-1);
   const densityDragRefresh = highDragEmpty && lowDragReady && densityOp?.kind === "zone"
@@ -6119,8 +6119,8 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const uiSrc = readFileSync(path.join(ROOT, "js", "ui.js"), "utf8");
   const inputSrc = readFileSync(path.join(ROOT, "js", "input.js"), "utf8");
   const newsSrc = readFileSync(path.join(ROOT, "js", "news.js"), "utf8");
-  // The grouped palette replaces the fixed remote. Walk the real controls:
-  // duplicates would make a tool difficult to find or silently detach its key.
+  // Walk the real controls. Tree is intentionally accessible from two menus,
+  // and each zone has two densities under a single shortcut.
   const paletteCSS = readFileSync(path.join(ROOT, "css", "palette.css"), "utf8");
   const rendered = [];
   function visit(node) {
@@ -6131,11 +6131,14 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const labels = rendered.every(button => {
     const tool = TOOLS.find(t => t.id === button.dataset.tool);
     const field = cls => button.children.find(c => c.className === cls)?.textContent;
+    if (tool?.op.kind === "zone") return field("palette-label") === (button.dataset.density==="3" ? "Heavy" : "Light")
+      && button.attributes["aria-label"].includes(tool.label) && button.attributes["aria-label"].includes("/tile");
     return tool && field("palette-label") === tool.label && field("palette-key") === tool.key && !!field("palette-price");
   });
-  check("palette: all tools mounted once with names, prices and keys in a scrollable rail",
+  check("palette: all tools mounted with the expected shortcuts, densities and two tree entries",
     html.indexOf('id="palette"') < html.indexOf('id="stage"')
-      && rendered.length === TOOLS.length && new Set(rendered.map(button => button.dataset.tool)).size === TOOLS.length
+      && rendered.length === TOOLS.length+4 && TOOLS.every(t=>rendered.filter(b=>b.dataset.tool===t.id).length===(
+        t.id==="tree" || t.op.kind==="zone" ? 2 : 1))
       && labels && /overflow-y:\s*auto/.test(paletteCSS) && html.includes("css/palette.css"));
   const groups = made.filter(e => e.className === "palette-toggle");
   const openGroups = () => groups.filter(e => e.attributes["aria-expanded"] === "true").map(e => e.dataset.group);
@@ -6143,10 +6146,11 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   groups.find(g => g.dataset.group === "parks").events.click();
   const parksOpen = openGroups().join() === "parks";
   palette.setTool("rail");
-  const worksOpen = openGroups().join() === "works";
+  const transportOpen = openGroups().join() === "transport";
   palette.setTool("greatWork");
   check("palette: shortcuts reveal their group and leave the permanent tools available",
-    groups.length === 7 && parksOpen && worksOpen && openGroups().join() === "parks"
+    groups.map(g=>g.dataset.group).join() === "land,transport,parks,culture,utilities,infrastructure"
+    && parksOpen && transportOpen && openGroups().join() === "culture"
     && made.find(e => e.className === "palette-quick").children.map(b => b.dataset.tool).join() === "inspect,bulldoze");
   check("layout: the clock, map controls, live cost and reference have dedicated regions",
     html.includes('id="clock"') && html.includes('id="mapTools"') && html.includes('id="shortcuts"')
@@ -6172,7 +6176,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     JSON.stringify({ canvas: [resizeCanvas.width, resizeCanvas.height], pickedWide, pickedNarrow }));
   check("palette: input, palette and generated footer all read the one registry; build buttons are gone from the strip",
     /from "\.\/tools\.js"/.test(inputSrc) && /labelForOp\(op\)/.test(inputSrc)
-      && /toolHelp\(\)/.test(uiSrc) && !/for \(const t of TOOLS\)/.test(uiSrc)
+      && uiSrc.includes("BUILD_MENUS") && uiSrc.includes("toolHelp(ids)") && !/for \(const t of TOOLS\)/.test(uiSrc)
       && /id="help"/.test(html) && toolHelp().split(" · ").length === ids.length);
   check("palette: WASD has no command or news binding; S/D tap timing is gone; undo/save use their modifiers",
     !/case "Key[WASD]"/.test(newsSrc) && /case "ArrowRight"/.test(newsSrc)

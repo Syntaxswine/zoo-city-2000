@@ -1,25 +1,13 @@
 // palette.js — the build palette. Its open section is local to this view.
 
 import { lockedReason, chapterOf } from "./sim/progression.js";
-import { TOOLS, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
+import { BUILD_MENUS, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
 import { KNOBS } from "./sim/rules.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
 import { hasPolice } from "./sim/police-actions.js";
 
 import { remoteIcon } from "./remote-icons.js";
-import { UTILITY_TOOLS, impactText } from "./utility-panel.js";
-
-// Keep the name, key, operation and shortcut order in tools.js. Here we only
-// decide where to display each tool, including the two permanent controls.
-const GROUPS = [
-  ["land", "Land & zoning", "Zones, streets & parking", ["R", "C", "I", "road", "footpath", "parkingSpot", "parking", "parkingStrip", "publicParking", "farm", "market", "largeMarket"]],
-  ["ground", "Ground", "Grass, dirt & concrete", SURFACE_TOOLS],
-  ["utilities", "Water & power", "Wells, pumps & generation", UTILITY_TOOLS],
-  ["works", "Public works", "Rail, deliveries, waste & walls", ["rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation", "delivery", "warehouse", "wall", "sanitation", "garbage"]],
-  ["parks", "Parks & culture", "Plazas, parks, learning & art", ["tree", ...PLAZA_TOOLS, "park", "largePark", "library", "university", "gallery", "amphitheater", "greatWork"]],
-  ["civic", "Civic services", "Governor, health & cemetery", ["governor", "doctor", "hospital", "cemetery"]],
-  ["safety", "Public safety", "Fire, police & justice", ["fire", "police", "camera", "zoo", "centre"]],
-];
+import { impactText } from "./utility-panel.js";
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -81,7 +69,7 @@ function basePrice(tool) {
   return `§${cost.toLocaleString("en-US")}${perTile ? "/tile" : ""}`;
 }
 
-export function toolTooltip(world, tool) {
+export function toolTooltip(world, tool, density) {
   if (tool.id === "greatWork" && world.greatWork)
     return "The Great Work · Hotkey !\nVisit the monument to see progress, funding and dedications.";
   let price = basePrice(tool);
@@ -92,11 +80,14 @@ export function toolTooltip(world, tool) {
   else if (PLAZA_TOOLS.includes(tool.id)) price += ` · 1×1 · No upkeep\nUp to +${KNOBS.TREE_MOOD} mood for walkers, shared with trees. +${KNOBS.LV_NATURE} land value next door.`;
   else if (price !== "Free" && tool.id !== "tree") price += "; clearing costs extra where needed";
   const needs = tool.op.kind === "zone" ? ` Needs a ${tool.id === "I" ? "road" : "road or footpath"} within ${KNOBS.ROAD_REACH} tiles. Buildings grow when demand permits.` : "";
-  const locked = lockedReason(world, { ...tool.op, density: 1 });
+  const locked = lockedReason(world, { ...tool.op, density: density ?? 1 });
   const spec = KNOBS.UTILITIES[tool.id];
   if (SURFACE_TOOLS.includes(tool.id)) price += " · No upkeep. Click or drag a rectangle over open land or ordinary footpaths.";
   if (spec) price += `\n${impactText(spec)}${spec.radius ? " within "+spec.radius+" tiles" : ""}. No roads, pipes or wires needed.`;
-  return `${tool.label} · Hotkey ${tool.key}\n${price}\n${tool.hint}${needs}${PURPOSE[tool.id] ? `\n${PURPOSE[tool.id]}` : ""}${locked ? `\n🔒 ${locked}` : ""}`;
+  const name = density
+    ? `${tool.label} · ${density===3 ? "Heavy (high density)" : "Light (low density)"}\n${tool.key} selects this zone. H switches density.`
+    : `${tool.label} · Hotkey ${tool.key}`;
+  return `${name}\n${price}\n${tool.hint}${needs}${PURPOSE[tool.id] ? `\n${PURPOSE[tool.id]}` : ""}${locked ? `\n🔒 ${locked}` : ""}`;
 }
 
 export function createPalette(app) {
@@ -112,27 +103,30 @@ export function createPalette(app) {
   host.append(el("h2", "palette-heading", "Toolbox"), quick, supply, groups);
   const picked = () => host.dispatchEvent?.(new CustomEvent("tool-picked", { bubbles: true }));
 
-  const buttons = new Map();
-  const prices = new Map();
-  const preview = (tool) => {
-    const p = app.input.previewTool(tool.id);
-    app.ui.setCost(p.text, p.refused);
-  };
+  // Keep one lookup per tool for keyboard and focus navigation. A zone
+  // has two buttons, and each of the tree's menus owns its own button.
+  const buttons = new Map(), controls = [];
   const restore = () => app.input.refreshCost();
 
-  for (const tool of TOOLS) {
+  function makeButton(id, group, density) {
+    const tool=TOOL_BY_ID[id];
+    const level=density===3 ? "Heavy" : "Light";
+    const preview = () => {
+      const p = app.input.previewTool(id,density);
+      app.ui.setCost(p.text, p.refused);
+    };
     let hovered = false, focused = false;
-    const button = toolButton(tool.id, tool.label);
+    const button = density ? toolButton(id+"-"+level.toLowerCase(),level) : toolButton(id,tool.label);
     button.dataset.tool = tool.id;
     button.setAttribute("aria-describedby", "cost");
-    button.setAttribute("aria-keyshortcuts", tool.key);
     button.setAttribute("aria-pressed", "false");
-    const price = el("span", "palette-price", basePrice(tool));
-    prices.set(tool.id, price);
-    button.append(price, el("kbd", "palette-key", tool.key));
-    if (SURFACE_TOOLS.includes(tool.id)) {
-      const note = {grass:"Restores grass · Keeps trees", dirt:"Bare earth · Keeps trees", concrete:"Keeps trees · No new planting"};
-      button.append(el("span","surface-note",note[tool.id]));
+    const price = el("span", "palette-price");
+    button.append(price);
+    if (density) {
+      button.dataset.density=String(density);
+    } else {
+      button.setAttribute("aria-keyshortcuts", tool.key);
+      button.append(el("kbd", "palette-key", tool.key));
     }
     const spec = KNOBS.UTILITIES[tool.id];
     if (spec) {
@@ -149,61 +143,94 @@ export function createPalette(app) {
         return;
       }
       // A locked button SAYS why (the keyboard path always did; the click was silent — hostile review 2026-09-13).
-      const reason = lockedReason(app.world, { ...tool.op, density: app.input.density ?? 1 });
+      const reason = lockedReason(app.world, { ...tool.op, density: density ?? 1 });
       if (reason) { app.ui.flash(reason); return; }
-      app.input.setTool(tool.id);
-      preview(tool);
+      app.input.setTool(id,density);
+      preview();
       picked();
     });
-    button.addEventListener("pointerenter", () => { hovered = true; preview(tool); });
+    button.addEventListener("pointerenter", () => { hovered = true; preview(); });
     button.addEventListener("pointerleave", () => { hovered = false; if (!focused) restore(); });
-    button.addEventListener("focus", () => { focused = true; preview(tool); });
+    button.addEventListener("focus", () => { focused = true; preview(); });
     button.addEventListener("blur", () => { focused = false; if (!hovered) restore(); });
-    buttons.set(tool.id, button);
+    controls.push({tool,group,density,button,price});
+    if (!buttons.has(id)) buttons.set(id, button);
+    return button;
   }
-  quick.append(buttons.get("inspect"), buttons.get("bulldoze"));
+  quick.append(makeButton("inspect"), makeButton("bulldoze"));
+
+  function zoneRow(id,group) {
+    const tool=TOOL_BY_ID[id], row=el("div","palette-zone");
+    row.setAttribute("role","group");
+    row.setAttribute("aria-label",tool.label);
+    row.setAttribute("aria-keyshortcuts",tool.key);
+    const heading=el("div","zone-heading");
+    heading.append(el("b","",tool.label),el("span","",basePrice(tool)),el("kbd","palette-key",tool.key));
+    row.append(heading,makeButton(id,group,1),makeButton(id,group,3));
+    return row;
+  }
 
   // Each heading remains reachable while another group is open. Keep the
   // current tool named in its collapsed heading while browsing elsewhere.
-  let selected = app.input.tool;
+  let selected, selectedGroup, selectedDensity;
   let open = "land";
   const sections = new Map();
-  for (const [id, title, summary, ids] of GROUPS) {
+  for (const [id, title, ids] of BUILD_MENUS) {
     const section = el("div", "palette-section");
     const toggle = el("button", "palette-toggle");
     toggle.type = "button";
     toggle.dataset.group = id;
-    const note = el("span", "palette-summary", summary);
-    toggle.append(el("span", "palette-name", title), note);
+    const note = el("span", "palette-summary");
+    const icon = el("span","menu-icon");
+    icon.setAttribute("aria-hidden","true");
+    icon.innerHTML = remoteIcon("menu-"+id);
+    toggle.append(icon,el("span", "palette-name", title),note);
     const list = el("div", "palette-list");
     list.id = `tools-${id}`;
     toggle.setAttribute("aria-controls", list.id);
     toggle.addEventListener("click", () => {
       open = open === id ? null : id;
+      if (open && ids.includes(selected)) selectedGroup=open;
       updateGroups();
-      section.scrollIntoView?.({ block: "nearest" });
+      if(open) list.scrollTop=0;
+      toggle.scrollIntoView?.({ block: "nearest" });
     });
-    for (const toolId of ids) list.append(buttons.get(toolId));
+    for (const toolId of ids) {
+      list.append(TOOL_BY_ID[toolId].op.kind==="zone" ? zoneRow(toolId,id) : makeButton(toolId,id));
+    }
     section.append(toggle, list);
     groups.append(section);
-    sections.set(id, { toggle, note, summary, list, ids });
+    sections.set(id, { section, toggle, note, list, ids });
   }
   function updateGroups() {
-    for (const [id, { toggle, note, summary, list, ids }] of sections) {
+    for (const [id, { section, toggle, note, list }] of sections) {
       list.hidden = open !== id;
       toggle.setAttribute("aria-expanded", String(!list.hidden));
-      const active = list.hidden && ids.includes(selected);
+      section.classList.toggle("expanded",!list.hidden);
+      const active = list.hidden && id===selectedGroup;
       toggle.classList.toggle("has-tool", active);
-      note.textContent = active ? `Using ${TOOL_BY_ID[selected].label}` : summary;
+      const level=selectedDensity===3 ? "Heavy" : "Light";
+      note.textContent = active ? TOOL_BY_ID[selected].label + (selectedDensity ? " · "+level : "") : "";
+    }
+    for (const {tool, group, button, density} of controls) {
+      const match=group===selectedGroup && density===selectedDensity;
+      const active=tool.id===selected && match;
+      button.classList.toggle("on",active);
+      button.setAttribute("aria-pressed",String(active));
+      if (active) buttons.set(selected,button);
     }
     utilitySummary();
   }
 
   function utilitySummary() {
-    const { toggle,note,summary } = sections.get("utilities");
+    const { toggle,note } = sections.get("utilities");
     const u = app.world.utilities;
     supply.hidden = !u;
-    if (!u) return;
+    if (!u) {
+      if (!toggle.classList.contains("has-tool")) note.textContent="";
+      note.classList.toggle("shortage",false);
+      return;
+    }
     for (const [meter,label,network] of [[water,"Water",u.water],[power,"Power",u.power]]) {
       meter.textContent = `${label} ${network.supply} of ${network.demand}`;
       meter.classList.toggle("bad",!!network.shortage);
@@ -213,14 +240,14 @@ export function createPalette(app) {
       return;
     }
     const short = [u.water.shortage && "Water", u.power.shortage && "Power"].filter(Boolean);
-    note.textContent = short.length ? short.join(" & ") + " shortage" : summary;
+    note.textContent = short.length ? short.join(" & ") + " shortage" : "";
     note.classList.toggle("shortage", !!short.length);
   }
 
   function openUtilities(service) {
     open = "utilities";
     updateGroups();
-    const id = UTILITY_TOOLS.find(kind => KNOBS.UTILITIES[kind].service === service &&
+    const id = sections.get(open).ids.find(kind => KNOBS.UTILITIES[kind].service === service &&
       !buttons.get(kind).classList.contains("locked"));
     const first = buttons.get(id);
     if (!first) return;
@@ -252,7 +279,7 @@ export function createPalette(app) {
     actions.append(button);
   }
   police.append(el("h3", "palette-name", "Police actions"), actions, el("p", "note", "Inspect a citizen first. Collect cannot be undone."));
-  sections.get("safety").list.append(police);
+  sections.get("infrastructure").list.append(police);
   let previousChapter, previousWork;
   const refresh = () => {
     police.hidden = !hasPolice(app.world);
@@ -262,32 +289,28 @@ export function createPalette(app) {
     if (chapter === previousChapter && previousWork === founded) return;
     previousChapter = chapter;
     previousWork = founded;
-    for (const tool of TOOLS) {
-      const button = buttons.get(tool.id);
-      const reason = lockedReason(app.world, { ...tool.op, density: 1 });
+    for (const {tool, button, price, density} of controls) {
+      const reason = lockedReason(app.world, { ...tool.op, density: density ?? 1 });
       // Keep locked controls focusable so their names and unlock requirements remain readable.
       button.setAttribute("aria-disabled", String(!!reason));
       button.classList.toggle("locked", !!reason);
-      button.title = toolTooltip(app.world, tool);
+      button.title = toolTooltip(app.world, tool, density);
       button.setAttribute("aria-label", button.title);
       const unlock = reason.match(/Chapter \d+/);
       const spec = KNOBS.UTILITIES[tool.id];
       const size = spec ? ` · ${spec.side}×${spec.side}` : footprint[tool.id] ? ` · ${footprint[tool.id]}` : "";
-      prices.get(tool.id).textContent = tool.id === "greatWork" && founded ? "Visit site" : unlock ? unlock[0] : basePrice(tool) + size;
+      price.textContent = tool.id === "greatWork" && founded ? "Visit site" : unlock ? unlock[0] : density ? "" : basePrice(tool) + size;
     }
     // A saved game can replace a free-play city with a locked tool selected.
     if ((chapter < 2 && app.input.density > 1) || buttons.get(app.input.tool)?.classList.contains("locked")) app.input.setTool("R");
   };
 
-  function setTool(id) {
+  function setTool(id,density=app.input.density ?? 1) {
     selected = id;
-    for (const [key, { ids }] of sections) if (ids.includes(id)) open = key;
+    selectedDensity = TOOL_BY_ID[id]?.op.kind==="zone" ? density : undefined;
+    selectedGroup = sections.get(open)?.ids.includes(id) ? open : BUILD_MENUS.find(menu=>menu[2].includes(id))?.[0];
+    if (selectedGroup) open=selectedGroup;
     updateGroups();
-    for (const [toolId, button] of buttons) {
-      const active = toolId === id;
-      button.classList.toggle("on", active);
-      button.setAttribute("aria-pressed", String(active));
-    }
     buttons.get(id)?.scrollIntoView?.({ block: "nearest" });
   }
 

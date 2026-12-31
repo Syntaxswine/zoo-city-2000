@@ -26,7 +26,7 @@ export function lockedReason(w, op) {
   if (["rate", "toggle", "cheat", "choice", "undo"].includes(op.kind)) return "";
   if (op.kind === "zone" && (op.density ?? 3) > 1) {
     const required = 2;
-    if (chapterOf(w) < required) return `High density unlocks in Chapter ${required + 1}: ${CHAPTERS[required].name}. Use Low density.`;
+    if (chapterOf(w) < required) return `Heavy zoning unlocks in Chapter ${required + 1} · ${CHAPTERS[required].name}. Choose Light zoning.`;
   }
   // A HEAVY meat market waits for the Metropolis, as High meat did when it was a zone; a Light one is open from the start.
   if (op.kind === "market" && (op.density ?? 3) > 1 && chapterOf(w) < 4) return `A Heavy meat market unlocks in Chapter 5: ${CHAPTERS[4].name}. Use Light (H).`;

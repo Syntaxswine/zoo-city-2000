@@ -63,7 +63,7 @@ import { coatMap } from "./art/citizens.js";
 import { colourOf } from "./art/palette.js";
 import { pluralSpecies } from "./sim/landmarks.js";
 import { ageYears, isWorker } from "./sim/census.js";
-import { toolHelp, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
+import { BUILD_MENUS, toolHelp, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
 import { createAtlas } from "./atlas.js";
 import { icon, createDrawers } from "./controls.js";
 import { newsRows, monthFlashes, inNews } from "./news.js";
@@ -317,9 +317,9 @@ export function createUI(app) {
       }
       dom.help.append(group);
     }
-    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Shift+, and Shift+. Rotate left or right · Compass Reset rotation · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
-    keys("Building", "H Zoning density or 3×3 market growth · U Use zoning · Shift Draw straight lines · Ctrl-drag Fill a paved plaza with Footpath (Cmd on Mac) · Ctrl+Z Undo this month · ⌫ Undo this month");
-    keys("Tools", toolHelp());
+    keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Shift+,/. Rotate left or right · Compass Reset rotation · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
+    keys("Building", toolHelp(["inspect","bulldoze"]) + " · H Switch Light and Heavy zoning or 3×3 market growth · U Use zoning · Shift Draw straight lines · Ctrl-drag Fill a paved plaza with Walking path (Cmd on Mac) · Ctrl+Z Undo this month · ⌫ Undo this month");
+    for (const [,title,ids] of BUILD_MENUS) keys(title,toolHelp(ids));
     if (shortcuts) {
       const help = $("#btnHelp");
       help.prepend(icon("keys"));
@@ -385,10 +385,10 @@ export function createUI(app) {
     if (brush !== id) automaticCoverage = true;
     brush = id;
     if (KNOBS.UTILITIES[id]) flashLayer();
-    if (app.palette) app.palette.setTool(id);
+    if (app.palette) app.palette.setTool(id,density);
     const d = $("#density");
     const fixed = id === "largeMarket";
-    const level = fixed ? "Always Heavy" : id === "market" ? (density === 3 ? "Heavy market" : "Light market") : (density === 3 ? "High density" : "Low density");
+    const level = fixed ? "Always Heavy" : id === "market" ? (density === 3 ? "Heavy market" : "Light market") : (density === 3 ? "Heavy zoning" : "Light zoning");
     d.disabled = fixed;
     d.lastElementChild.textContent = level;
     d.setAttribute("aria-pressed", String(fixed || density === 3));
@@ -398,7 +398,9 @@ export function createUI(app) {
     ub.lastElementChild.textContent = "Use · " + useShortLabel(app.input ? app.input.state.use : 0);
     ub.classList.toggle("on", id === "use");
     ub.setAttribute("aria-pressed", String(id === "use"));
-    if ($("#brush")) $("#brush").textContent = TOOL_BY_ID[id]?.label || "Use zoning";
+    const tool=TOOL_BY_ID[id];
+    if ($("#brush")) $("#brush").textContent = tool?.op.kind==="zone"
+      ? `${density===3 ? "Heavy" : "Light"} ${tool.label}` : tool?.label || "Use zoning";
     updateLayer();
     refreshBanner(world());
     if (dom.usePicker) {
@@ -441,11 +443,11 @@ export function createUI(app) {
     };
     // The status bar already names the active brush. Keep the name on
     // previews of other tools, and let the price or instruction stand alone.
-    const label = TOOL_BY_ID[brush]?.label || "Use";
+    const label = TOOL_BY_ID[brush]?.op.kind==="zone" ? $("#brush")?.textContent : TOOL_BY_ID[brush]?.label || "Use";
     if (PLAZA_TOOLS.includes(brush)) hint[brush] = `${money(KNOBS.COST[brush])} · Place on a clear outdoor sidewalk · No upkeep`;
     const facility = KNOBS.UTILITIES[brush];
     if (facility) hint[brush] = `${money(KNOBS.COST[brush])} · ${facility.side}×${facility.side} · +${facility.capacity.toLocaleString()} ${facility.service} tiles · §${facility.upkeep}/yr`;
-    const prefix = label + (facility && text?.startsWith(label + " · ") ? " · " : ": ");
+    const prefix = label + (text?.startsWith(label + " · ") ? " · " : ": ");
     const detail = text?.startsWith(prefix) ? text.slice(prefix.length) : text;
     const message = detail && detail !== "point at the map for its cost"
       ? detail : hint[brush] || TOOL_BY_ID[brush]?.hint || "";
@@ -1521,14 +1523,14 @@ export function createUI(app) {
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     if (w.footpath[i]) {
       if (pinned && !decor && canPaint(w,i)) lines.push(el("div","dim",isPavedGround(w,i)
-        ? "Add a bench, flower bed or fountain from Parks & culture. Grass or Dirt restores a dirt path."
+        ? "Add a bench, flower bed or fountain from Parks & parking. Grass or Dirt restores a dirt path."
         : "Paint Concrete (F9) for a free paved sidewalk."));
     } else if (w.terrain[i]===TERRAIN.TREE && w.surface[i]===SURFACE.CONCRETE) {
       lines.push(el("div","dim","Exposed soil surrounds the trunk. New trees need grass or dirt."));
     } else if (!upper && w.surface[i] !== SURFACE.GRASS && w.terrain[i] !== TERRAIN.TREE) {
       if (canPaint(w,i)) {
         lines.push(el("div","dim",w.surface[i] === SURFACE.CONCRETE
-          ? "Use Footpath (%) for a sidewalk. Paint grass or dirt before planting trees."
+          ? "Use Walking path (%) for a sidewalk. Paint grass or dirt before planting trees."
           : "You can plant trees or build here. Use Grass to restore the ground."));
       } else if (pinned && ground!==what) lines.push(el("div","dim","Ground underneath · "+ground));
     }
@@ -2263,7 +2265,7 @@ export function createUI(app) {
     body.append(el('h2','','Governance'));
     if (!running) body.append(el("p", "warn", governanceUnlocked(w)
       ? "Restore the Governor’s Mansion and its road access to change policy. Existing laws and programmes remain in force."
-      : "To change policy, build the Governor’s Mansion beside a road. Find it in Civic services from Chapter 2. The 3×3 estate costs §3,000 plus §360 a year."));
+      : "To change policy, build the Governor’s Mansion beside a road. Find it in Culture from Chapter 2. The 3×3 estate costs §3,000 plus §360 a year."));
     const report = el("details", "governance-outcomes guide");
     report.append(el("summary", "", "Life under these laws"));
     const table=el('table','ledger');table.setAttribute('aria-label','Governance outcomes');
@@ -2341,7 +2343,7 @@ export function createUI(app) {
     const ground = el("details","guide");
     ground.append(el("summary","","Ground · grass, dirt & concrete"),
       el("p","","Click or drag over open land and footpaths. All three brushes are free and have no upkeep. The preview counts only tiles that change. Streets, zones, buildings and water stay untouched."),
-      el("p","","Grass (F7) restores natural ground. Dirt (F8) paints bare earth. Both keep trees. Lay a Footpath for pedestrian access."),
+      el("p","","In Land & zoning, Grass (F7) restores natural ground and Dirt (F8) paints bare earth. Both keep trees. Use Walking path in Roads & transport for pedestrian access."),
       el("p","","Concrete (F9) keeps existing trees and leaves exposed soil around each trunk. To add a tree, paint open ground with Grass or Dirt, plant the tree, then repaint with Concrete. Use Road for traffic."),
       el("p","","Paint Concrete over an ordinary footpath to make a paved sidewalk. Grass and Dirt restore the dirt path. Beneath elevated rail the slab stays paved."),
       el("p","","You can build over any surface. Bulldozing a building leaves the ground underneath. Use Grass to remove the finish."));
@@ -2361,29 +2363,29 @@ export function createUI(app) {
     const work = el("details","guide");
     const finish = WORK_STAGES.at(-1), high = WORK_BUDGETS.at(-1);
     work.append(el("summary","","The Great Work (! or Shift+1)"),
-      el("p","",`Reserve a 13×13 site against a road in Parks & culture. One per city, available in Chapter 5 and free play. The ${money(KNOBS.COST.greatWork)} foundation includes 60 crates.`),
+      el("p","",`Choose The Great Work in Culture and reserve a 13×13 site against a road. One per city, available in Chapter 5 and free play. The ${money(KNOBS.COST.greatWork)} foundation includes 60 crates.`),
       el("p","",`Residents still looking for work after ordinary hiring can join the crew. Each paid month adds one worker-month of progress. Each worker costs §1 per month. A crate covers four worker-months. After the starting stock, crates cost §2 when opened.`),
       el("p","",`A full crew with steady supplies can finish in about ${duration(finish.threshold,capacityAt(DEFAULT_BUDGET))} at the ${money(DEFAULT_BUDGET)} monthly limit, or ${duration(finish.threshold,capacityAt(high))} at ${money(high)}. Inspect to change the limit. Pausing releases the crew and protects all progress for §1 a month.`),
       el("p","",`Link a depot or warehouse by road. Producers within ${KNOBS.WALK_GOODS} steps can also send goods on foot. Shops get priority. Pin the site to follow active deliveries.`),
       el("p","",`Each opening adds room for ${KNOBS.LARGE_PARK_GUESTS} visitors. The finished monument grants +${finish.mood} citywide mood and +${finish.cap.toLocaleString()} population capacity. Visit Milestones for opening dates and Dedications for the builders’ stories.`));
     body.append(work);
     const works = el("details", "guide");
-    works.append(el("summary", "", "Public works · roads, parking, paths, waste & rail"),
+    works.append(el("summary", "", "Roads, parking, paths, waste & rail"),
       el("h3", "", "Roads and boulevards (5)"),
       el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Rail can cross all lanes at right angles. Build either the road or the railway first."),
       el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing, or ${money(KNOBS.COST.road - KNOBS.COST.footpath)} to convert a footpath to a road. Upkeep per road tile and walking times stay the same.`),
       el("p", "", "Vehicles travel faster on clear stretches. Cars can pass on the inside while trucks keep to the outside. Inspect any tile for combined commuter traffic and active routes."),
-      el("h3", "", "Footpaths (% or Shift+5)"),
+      el("h3", "", "Walking path (% or Shift+5)"),
       el("p", "", `Drag a path for ${money(KNOBS.COST.footpath)} per new tile, plus any tree clearing. Shift keeps it straight. Concrete and the slab under elevated rail give you paved sidewalks. Other ground gives you dirt paths. Both are for pedestrians only and have no upkeep.`),
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
       el("h3", "", "Pedestrian plazas"),
-      el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Footpath, then Ctrl-drag a rectangle (Cmd-drag on Mac). The plaza skips trees, roads, plots and existing paths. A regular Footpath line through a tree clears it for the usual fee."),
-      el("p", "", `Parks & culture offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
+      el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Walking path, then Ctrl-drag a rectangle (Cmd-drag on Mac). The plaza skips trees, roads, plots and existing paths. A regular Walking path line through a tree clears it for the usual fee."),
+      el("p", "", `Parks & parking offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
       el("p", "", "On longer walks, residents may stop at a bench to rest or read the paper. Place benches within three connected sidewalk steps of a station entrance for waiting passengers. Pin an occupied bench to see who’s sitting there."),
       el("p", "", `Walking on or beside a decoration refreshes the same +${KNOBS.TREE_MOOD} mood bonus as trees. It fades over ${KNOBS.TREE_MONTHS} months. Each decoration adds +${KNOBS.LV_NATURE} land value to adjacent tiles.`),
       el("p", "", `Bulldoze once (${money(KNOBS.COST.bulldoze)}) to remove the decoration and keep the sidewalk. You can then repaint the tile or convert it to a road.`),
-      el("h3", "", `Parking spot (${TOOL_BY_ID.parkingSpot.key}) & shared lot (${TOOL_BY_ID.parking.key})`),
-      el("p", "", `Find parking in Chapter 3 under Land & zoning. Each private car needs a reserved space within ${KNOBS.PARKING_HOME} connected road steps of its home. Place a spot or the middle of a lot’s edge against a paved road clear of walls, bridges and rail crossings.`),
+      el("h3", "", `Resident spot (${TOOL_BY_ID.parkingSpot.key}) & resident lot (${TOOL_BY_ID.parking.key})`),
+      el("p", "", `Find parking in Chapter 3 under Parks & parking. Each private car needs a reserved space within ${KNOBS.PARKING_HOME} connected road steps of its home. Place a spot or the middle of a lot’s edge against a paved road clear of walls, bridges and rail crossings.`),
       el("p", "", `A 1×1 spot costs ${money(KNOBS.COST.parkingSpot)} with no upkeep. It gives one home a car. The closest affluent household gets first choice. If none needs a spot, it goes to the nearest occupied low-density home of any income.`),
       el("p", "", `A 3×3 shared lot offers ${KNOBS.PARKING_SPACES} spaces for ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Only affluent homes can reserve here. High-density homes get priority. Drivers keep their bays while away. Visitors use spare bays for free.`),
       el("h3", "", `Public strip (${TOOL_BY_ID.parkingStrip.key}) & public lot (${TOOL_BY_ID.publicParking.key})`),

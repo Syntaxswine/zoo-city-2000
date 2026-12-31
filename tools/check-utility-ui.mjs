@@ -56,7 +56,7 @@ assert.ok(q("#tools-utilities").hidden);
 click(q(".utility-build"));
 assert.equal(q("#tools-utilities").hidden,false);
 assert.equal(w.cash,99700);
-const kinds=["well","pump","coal","oil","wind","nuclear","solar"];
+const kinds=["well","pump","coal","oil","wind","solar","nuclear"];
 assert.deepEqual(q("#tools-utilities").children.map(b=>b.dataset.tool),kinds);
 for(const kind of kinds){
   const spec=KNOBS.UTILITIES[kind], tool=app.palette.buttons.get(kind);
@@ -76,7 +76,7 @@ for(const kind of kinds){
 }
 app.camera.fit=true;
 app.ui.refresh();
-assert.equal(app.ui.coverageTool,"solar");
+assert.equal(app.ui.coverageTool,kinds.at(-1));
 app.camera.fit=false;
 click(q(".utility-power"));
 assert.equal(app.ui.coverageTool,null);

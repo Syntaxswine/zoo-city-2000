@@ -167,8 +167,8 @@ industry through demand and have no direct cash payout.
 
 ### Pedestrian routes and crossing safety
 
-The Footpath tool builds a separate dirt surface for §5 a tile plus tree
-clearing. It has no upkeep. Paving an existing path costs the remaining §5.
+**Roads & transport → Walking path** lays a pedestrian route for §5 a tile
+plus tree clearing. It has no upkeep. Converting a path to a road costs another §5.
 Paths meet roads at the curb. They cannot replace a rail, tunnel or bridge.
 Keep separate distance fields and entrances for pedestrians and vehicles.
 Homes, shops, park visitors and passenger platforms can use foot access.
@@ -367,8 +367,9 @@ One lot = one tile = one building. Tiers 0..3 (0 = zoned, empty).
 | Zoo prison (3×3 civic) | 8 C-type jobs; 24 beds | | |
 | Meat market (3×3 or Grand 9×9 civic, §9c) | Jobs by stage (Jm). Light 3 · 9 · 18 · 27. Heavy 27 · 72 · 180. Grand is always Heavy. | | |
 
-`maxTier` is the density brush: Low = 1, High = 3 (one byte per lot; the
-species-selection lever — mice want towers, bears want cottages).
+The density brush sets `maxTier` in one byte per lot. **Light** sets low
+density (1) and **Heavy** sets high density (3). This influences species
+selection because mice want towers and bears want cottages.
 
 ### 3b. Blocks — one building on 2×2 or 3×3 tiles (`js/sim/blocks.js`; session 9, 2026-09-03)
 
@@ -833,18 +834,18 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 
 ### 6e. Residential and public parking (`js/sim/parking.js`, `js/motor-trips.js`, `js/parking-motion.js`)
 
-- A 1×1 spot costs §20 with no upkeep. A 3×3 lot holds eight cars for §150 plus §24 per year. Both open in Chapter 3. Save the civic footprint and derive the front gate, reservations and traffic on load. The centre of one side must touch a functioning paved road clear of walls and rails. Damage on the site closes it. Prefer the better connected street at a corner.
+- In **Parks & parking**, a 1×1 **Resident spot** costs §20 with no upkeep. A 3×3 **Resident lot** holds eight cars for §150 plus §24 per year. Both open in Chapter 3. Save the civic footprint and derive the front gate, reservations and traffic on load. The centre of one side must touch a functioning paved road clear of walls and rails. Damage on the site closes it. Prefer the better connected street at a corner.
 - Each reserved bay creates one car, up to one per occupied address within three connected road steps. Assign single spots to affluent homes first, then to unserved low-density homes of any income. Allocate shared bays to the remaining affluent homes, with high-density zoning first even before the building grows. Within each group use road distance, then home and parking site indices.
 - A private trip requires a reservation and leaves from that gate. Both the street renderer and crossing simulation use this rule. An absent resident keeps the bay. Freight, emergency services, sanitation and logistics operate independently. Old cities gain private trips as players add parking.
 - Visitors can claim a spare bay within six road steps of their destination. Keep the original trip purpose and use the kerb if there is no suitable bay. Drivers take turns on the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
-- **Public lot** (`publicParking`) opens in Chapter 3. It has the same cost, 3×3 footprint, central driveway and eight bays as a shared lot. Every space serves existing visitors. Neither public facility creates cars or accepts resident reservations.
+- **Public lot** (`publicParking`) opens in Chapter 3. It has the same cost, 3×3 footprint, central driveway and eight bays as a resident lot. Every space serves existing visitors. Neither public facility creates cars or accepts resident reservations.
 - **Public strip** (`parkingStrip`) opens in Chapter 3. The §75 strip costs §12 per year and automatically aligns its 1×3 footprint with three consecutive paved road tiles. Store the width on the anchor so removing the road cannot change the footprint. If neither long edge has a working frontage, the strip closes. Open-air parking has no utility demand.
 - Each strip has five visitor bays and no residential reservations. They serve existing private trips within the same six-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Drivers still at home may switch a planned kerb stop to a newly opened bay. Moving cars finish their planned journeys.
-- **Parking meters** in Governance start off. When enabled, each arrival at a public strip or public lot pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, kerb stops, residential spots and shared lots stay free. Occupancy animations and camera movement have no effect on receipts.
+- **Parking meters** in Governance start off. When enabled, each arrival at a public strip or public lot pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, kerb stops, resident spots and resident lots stay free. Occupancy animations and camera movement have no effect on receipts.
 
 ### 6f. Ground
 
-In **Build → Ground**, click a tile or drag a rectangle with **Grass (F7)**,
+In **Build → Land & zoning**, click a tile or drag a rectangle with **Grass (F7)**,
 **Dirt (F8)** or **Concrete (F9)**. All three are free and have no upkeep.
 The preview counts only changes, skips water and buildings, and shows
 how many trees the brush preserves. Concrete leaves a circular opening of
@@ -863,14 +864,15 @@ onto streets, dirt paths and passenger stations. The same footpath costs
 §5 on either surface, with no upkeep. Repainting under a path is free and
 preserves its access rules. Grass or dirt restores a dirt path.
 
-Start a Footpath drag with Ctrl (Cmd on Mac) to fill a rectangle of open
-concrete, skipping existing paths, zones, trees and obstructions. A direct
+Select **Roads & transport → Walking path** and start a drag with Ctrl
+(Cmd on Mac) to fill a rectangle of open concrete, skipping existing
+paths, zones, trees and obstructions. A direct
 footpath stroke through a tree still charges for clearing. The operation
 uses the same cost, route, undo and save rules as a regular path.
 Pedestrians and porters can use the whole plaza. Vehicles require a road.
 
 **Plaza decorations.** Bench (F3, §12), Flower bed (F4, §8) and Fountain
-(F6, §40) are single-click tools in Parks & culture. Each occupies one
+(F6, §40) are single-click tools in **Parks & parking**. Each occupies one
 concrete footpath outside elevated structures. The path stays open. There
 is no upkeep. Bulldozing removes the decoration first for §2. Clear it
 before repainting the ground, upgrading to road or building overhead.
@@ -1325,9 +1327,9 @@ school.
 
 ---
 
-## Police remote actions (`js/sim/police-actions.js`)
+## Police actions (`js/sim/police-actions.js`)
 
-The remote shows **Interview** and **Collect** only while a police station exists.
+**Infrastructure** shows **Interview** and **Collect** only while a police station exists.
 Inspect a citizen first, then press either button. An operational, road-served
 police station is required; missing citizens and citizens already in custody are
 refused without a random draw.
@@ -1947,8 +1949,9 @@ of everything the affluent need — …*. A citizen's card: *the Fangley
 household, affluent*. Census: *class at home (poverty · modest · affluent)*,
 *R tax share by class (×1 / 2 / 5)*, *affluent addresses · mansions*. Budget:
 *— of which the modest, ×2 · — and the affluent, ×5* under the R line. Rules
-W1 is the rule; B1, P1 and P2 carry the class terms. There is NO tool for a
-mansion: it is never placed. Art: `js/art/mansion.js` (§12.2g) — pale stone,
+W1 is the rule; B1, P1 and P2 carry the class terms. Residential mansions
+grow automatically. **Culture → Governor’s Mansion** places a civic building.
+Art: `js/art/mansion.js` (§12.2g) — pale stone,
 two wings round a fountain court, a portico, a glasshouse, gate lamps — lit and
 marked through `characterSprite` like every home; the species-skinned set the
 owner welcomes is a later art arc on the landmark pattern.
@@ -2012,10 +2015,31 @@ stands whenever such a file exists.
 
 ## 11. Zoning UX (`js/tools.js`, `js/palette.js`, `js/input.js`, `js/ui.js`)
 
-The left toolbox groups the tools from `js/tools.js` by task. Inspect
-and Bulldoze are always at the top. Opening a category reveals its illustrated
-rows, costs, keys and any chapter locks. A shortcut reveals its row. The tool
-registry supplies the keyboard reference (`?`) and the input bindings.
+The **Build** toolbox keeps **Inspect** and **Bulldoze** visible above six
+sections. Opening a section reveals its illustrated tools, costs, keys
+and chapter locks. Selecting a tool by shortcut opens its section.
+`BUILD_MENUS` in `js/tools.js` defines the section order. The tool registry
+supplies the keyboard reference (`?`) and the input bindings.
+
+1. **Land & zoning** contains Grass, Dirt, Concrete, Tree, Residential,
+   Commercial, Industrial, Farm, Meat market and Grand meat market.
+2. **Roads & transport** contains Walking path, Road, Rail, Ground station,
+   Elevated rail, Elevated station, Rail yard, Commercial rail yard and
+   Passenger station.
+3. **Parks & parking** contains Resident spot, Resident lot, Public lot,
+   Public strip, Tree, Bench, Flower bed, Fountain, Park, Large park and Wall.
+4. **Culture** contains Library, University, Gallery, Amphitheater,
+   Governor’s Mansion, Cemetery and The Great Work.
+5. **Water & power** contains Well, Water pump, Coal plant, Oil plant,
+   Wind turbine, Solar farm and Nuclear plant.
+6. **Infrastructure** contains Police, Fire station, Doctor’s office,
+   Hospital, Camera, Zoo, Pacification, Dump, Garbage depot, Delivery depot,
+   Warehouse and the police actions Interview and Collect.
+
+Both Tree entries select the same tool (`9`). The Residential (`1`),
+Commercial (`2`) and Industrial (`3`) tools each offer Light and Heavy.
+Their number keys retain the current density. The toolbar retains the
+density control (`H`) and the Use checklist (`U`).
 
 The top bar holds the treasury, yearly balance, residents, approval, Zoo City
 index, simulation date, speed, pause, news, save and menu. On narrower screens
@@ -2045,10 +2069,10 @@ painted on the GROUND, so a building hides its own tile's band.
   busy variant when traffic > 40.
 - **Park 1×1 §150, Large Park 3×3 §2,500, Zoo prison 3×3 §2,500, Meat market 3×3 §12, Grand meat market 9×9 §600** use a red ghost when
   blocked. A zone-M drag is refused: "meat is no longer zoned — place a Meat market (4)".
-- **Density `H`:** toggles the brush; painting R/C/I with Low sets
-  `maxTier = 1`; the chalk shows an inner diamond for High. For the Meat
-  market it picks the FORM — Light (3 to 27 jobs) or Heavy (27 to 180, from
-  Chapter 5) — and the strip says which.
+- **Density** (`H`) toggles the zoning brush. Light sets `maxTier = 1`
+  and Heavy sets `maxTier = 3`. The chalk shows an inner diamond for
+  high density. For the 3×3 Meat market, `H` selects Light (3 to 27 jobs)
+  or Heavy (27 to 180 jobs, from Chapter 5). The price strip shows the choice.
 - **Hover card** (always live; click pins):
   ```
   (23,41) R High  tier 2  occ 8/10  ▲ growing (V_R +0.31 + local +0.12 = +0.43, p 4.3%/mo)

@@ -51,7 +51,7 @@ function key(name,extra={}) {
 }
 
 assert.deepEqual(SURFACE_TOOLS,["grass","dirt","concrete"]);
-assert.deepEqual(q("#tools-ground").children.map(b=>b.dataset.tool),SURFACE_TOOLS);
+assert.deepEqual(q("#tools-land").children.slice(0,4).map(b=>b.dataset.tool),[...SURFACE_TOOLS,"tree"]);
 assert.ok(!GHOST_TOOLS.includes("bulldoze"));
 assert.match(read("#help"),/F7 Grass F8 Dirt F9 Concrete/);
 w.flags.campaign={chapter:0};
@@ -64,7 +64,7 @@ for (const [n,id] of SURFACE_TOOLS.entries()) {
   assert.doesNotMatch(button.title,/§|extra/);
   assert.match(textOf(button),/<svg.*Free/);
   if (id==="concrete") {
-    assert.match(textOf(button),/Keeps trees · No new planting/);
+    assert.match(button.title,/before planting new trees/);
     assert.match(button.title,/Keeps existing trees.*exposed soil/);
   }
   assert.equal(spriteForTool(art,id).name,id+"-0");
@@ -222,5 +222,5 @@ for (const [shortcut,newGround,finish] of [
 }
 q("#tabs").children.find(b=>b.dataset.tab==="rules").dispatch("click");
 assert.match(read("#tabBody"),/All three brushes are free and have no upkeep.*Concrete \(F9\) keeps existing trees.*exposed soil.*Bulldozing a building leaves/s);
-assert.match(read("#tabBody"),/plaza skips trees.*regular Footpath line.*clears it/);
+assert.match(read("#tabBody"),/plaza skips trees.*regular Walking path line.*clears it/);
 console.log("Ground brush UI checks passed.");

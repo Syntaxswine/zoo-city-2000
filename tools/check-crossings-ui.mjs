@@ -163,7 +163,7 @@ for (const x of [35,37,42]) {
   if (x === 37) assert.match(detail,/green light is for pedestrians/);
   if (x === 35) assert.match(detail,/Elevated risk 1 accident here/);
 }
-assert.match(tab("rules"),/Footpaths.*Pedestrian plazas.*Ctrl-drag.*Cmd-drag.*Crossing safety/);
+assert.match(tab("rules"),/Walking path.*Pedestrian plazas.*Ctrl-drag.*Cmd-drag.*Crossing safety/);
 refreshLast(w);
 Object.assign(w.safety,{road:7,rail:2,fatal:3,fled:4,market:1});
 assert.match(tab("census"),/road accidents 7 rail accidents 2 hit-and-runs 4 fatalities 3 victims collected by meat markets 1/);

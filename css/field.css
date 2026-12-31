@@ -627,14 +627,18 @@ button.tool .label:empty { display: none; }
 .governance-policy select { max-width: calc(100% - 70px); margin: 0 6px 6px 0; }
 .governance-policy button { margin-bottom: 6px; }
 #tabBody .warn { padding: 8px; background: #f6e7c2; }
-#shortcuts .modalbox { width: min(780px, 94vw); }
+#shortcuts .modalbox { width: min(900px, 94vw); }
 #shortcuts .shortcuts-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #shortcuts h2 { margin: 0; flex: 1; }
-#help { display: grid; grid-template-columns: 1fr 2fr; column-gap: 25px; font-size: 13px; }
-#help section:last-child { grid-column: 2; grid-row: 1/3; columns: 2; column-gap: 15px; }
-#help h3 { column-span: all; margin: 12px 0 7px; }
-.binding { display: flex; align-items: center; gap: 8px; min-height: 28px; break-inside: avoid; }
-.binding kbd { background: #eee6d2; border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px; min-width: 25px; text-align: center; font: 13px var(--mono); }
+#help { columns: 3; column-gap: 25px; font-size: 13px; }
+#help section { break-inside: avoid; padding-top: 14px; }
+#help h3 { margin-bottom: 5px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.binding { display: flex; align-items: center; gap: 8px; min-height: 25px; break-inside: avoid; }
+.binding kbd { flex: none; white-space: nowrap; background: #eee6d2; border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px; min-width: 25px; text-align: center; font: 13px var(--mono); }
+@media (min-width: 1080px) {
+  #shortcuts .modalbox { width: min(1180px,94vw); }
+  #help { columns: 4; }
+}
 
 /* Room for large treasuries, long dates, unread counts and the optional cash button. */
 @media (max-width: 1440px) {
@@ -715,7 +719,7 @@ button.tool .label:empty { display: none; }
   #usePicker { top: 142px; max-height: calc(100% - 152px); }
   #btnHelp { font-size: 0; gap: 0; padding: 6px; }
   #status { padding: 6px 8px; gap: 8px; }
-  #help { display: block; }
+  #help { columns: 2; }
 }
 @media (max-width: 719px) {
   #mapTools { gap: 4px; display: grid; grid-template-columns: repeat(11, minmax(0,1fr)); }
@@ -748,7 +752,7 @@ button.tool .label:empty { display: none; }
   #mapTools .symbol, #mapTools .symbol svg { width: 17px; height: 17px; }
   #brush { max-width: 100px; }
   #status { font-size: 12px; }
-  #help section:last-child { columns: 1; }
+  #help { columns: 1; }
   #flash { font-size: 12px; top: 8px; max-width: 94%; }
   #stats:has(.cheat:not([hidden])) #stat-approval { display: none !important; }
 }

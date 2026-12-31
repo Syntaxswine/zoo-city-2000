@@ -58,9 +58,26 @@ If browser storage is full, the game stays in the original city.
 
 ## Finding your way around
 
-- **Build** opens the toolbox. Inspect and Bulldoze stay at the top. Expand
-  Land & zoning, Public works, Parks & culture, Civic services or Public safety
-  to see prices, shortcuts and chapter requirements.
+Open **Build** to see the toolbox. **Inspect** and **Bulldoze** stay visible.
+Expand a section to see its tools, prices, shortcuts and chapter requirements.
+
+| Section | What you’ll find |
+| --- | --- |
+| **Land & zoning** | Grass, Dirt, Concrete, Tree, Residential, Commercial, Industrial, Farm and both meat markets |
+| **Roads & transport** | Walking path, Road, rail lines, stations and rail yards |
+| **Parks & parking** | Resident spot, Resident lot, Public lot, Public strip, Tree, plaza furniture, parks and Wall |
+| **Culture** | Library, University, Gallery, Amphitheater, Governor’s Mansion, Cemetery and The Great Work |
+| **Water & power** | Well, Water pump, Coal plant, Oil plant, Wind turbine, Solar farm and Nuclear plant |
+| **Infrastructure** | Police, fire and health services, Camera, Zoo, Pacification, Dump, Garbage depot, Delivery depot, Warehouse, Interview and Collect |
+
+For **Residential**, **Commercial** or **Industrial**, pick a density in
+the toolbox, then drag across the map. **Light** limits buildings to the
+first tier. **Heavy** allows growth through three tiers. The number keys
+(`1`, `2`, `3`) keep the current density.
+
+To **Interview** or **Collect**, build a police station, select a citizen
+with **Inspect**, then open **Infrastructure**.
+
 - **Reports** opens the city overview. Click or drag on its small map to move
   the camera, or use **Start road** to find the original junction. The three
   demand bars show how strongly homes, shops and industry want to grow.
@@ -102,25 +119,29 @@ Use the toolbox or press `1` for Residential, `2` Commercial,
 Tree, `E` Camera, `0` Park, `G` Large Park, `Z` Zoo (prison), `V` Pacification, `P` Police, `F` Fire, `I` Inspect,
 `B` Bulldoze, the four public buildings — `K` Library, `Y` University, `M` Gallery, `T` Amphitheater (knowledge
 raises the town's capacity; culture lifts mood and land value; a University reaches half the map's tiles, an Amphitheater an eighth).
-There is no tool for a mansion: every street is in poverty, modest or affluent by a CHECKLIST of what stands near it — the
+
+The Governor’s Mansion in **Culture** is a civic building. Residential mansions
+grow automatically. Every street is in poverty, modest or affluent by a CHECKLIST of what stands near it — the
 modest need culture in reach and a park within five; the affluent need every one of an Amphitheater, a University, a Library
 and a Gallery in reach, a Large Park within five, a police and a fire station's cover, and a shop within ten road tiles —
 and where a 3×3 of housing sits on an affluent address, dense tenements and apartment blocks included, a mansion rises on its
 own, like a storey: one household keeps the house and the rest are moved out (their tax is ×5, their burglaries are worked
 first and sentenced a step harder; every lot's card says which items are in range and which the next class still wants).
-`H` changes density and `U` opens the use-zoning checklist. WASD and the
-arrows only pan. `Backspace` or `Ctrl+Z` undoes; `Ctrl+S` opens save-as and
+
+The map toolbar lets you change density (`H`) and open the **Use** checklist
+(`U`) to set access rules. WASD and the arrows only pan. `Backspace` or
+`Ctrl+Z` undoes the last edit. `Ctrl+S` opens save-as and
 `L` opens the saves list. Open **Shortcuts** or press `?` for the full
 keyboard reference, including pause, speed, layers, news, zoom and city management.
 
 ## Residential and public parking
 
-Find all four tools in **Build → Land & zoning**. In the campaign they open in Chapter 3. A reserved space gives one occupied address a car within three connected road steps of its doorstep. Each address can have one car, which leaves from its bay and returns there. Trucks and city services keep their own vehicles.
+Find all four tools in **Build → Parks & parking**. In the campaign they open in Chapter 3. A reserved space gives one occupied address a car within three connected road steps of its doorstep. Each address can have one car, which leaves from its bay and returns there. Trucks and city services keep their own vehicles.
 
-- **Parking spot** (`|`) costs §20 on clear ground and has no upkeep. Place it on a single tile beside a paved road. The nearest affluent home gets first choice. If none needs a space, the spot gives a car to the nearest occupied low-density home of any income.
-- **Shared lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. The eight spaces serve affluent homes, with high-density zoning first. Visitors can use spare spaces. Residents keep their spaces while out.
-- **Public strip** (`F2`) costs §75 plus §12 a year. The 1×3 strip turns to follow three consecutive paved road tiles and holds five visiting cars.
+- **Resident spot** (`|`) costs §20 on clear ground and has no upkeep. Place it on a single tile beside a paved road. The nearest affluent home gets first choice. If none needs a space, the spot gives a car to the nearest occupied low-density home of any income.
+- **Resident lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. The eight spaces serve affluent homes, with high-density zoning first. Visitors can use spare spaces. Residents keep their spaces while out.
 - **Public lot** (`F10`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. All eight spaces are for visitors, even beside homes.
+- **Public strip** (`F2`) costs §75 plus §12 a year. The 1×3 strip turns to follow three consecutive paved road tiles and holds five visiting cars.
 
 Public parking never generates cars. Turn on **Governance → Parking meters** to collect §2 per visit at either public facility. Visitors can park within six road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars are parked, how many are on their way and how many spaces are still free. Inspect a home to find its assigned parking.
 
@@ -137,8 +158,8 @@ Open **Build → Water & power**. A well and a wind turbine cost §450 together 
 | Coal plant | 5×5 | §1,150 | §300 | 640 power | −50 over 10 tiles |
 | Oil plant | 4×4 | §1,250 | §240 | 440 power | −32 over 8 tiles |
 | Wind turbine | 2×2 | §360 | §36 | 64 power | +3 over 3 tiles |
-| Nuclear plant | 7×7 | §6,800 | §804 | 2,400 power | −12 over 5 tiles |
 | Solar farm | 4×4 | §1,640 | §96 | 288 power | +3 over 3 tiles |
+| Nuclear plant | 7×7 | §6,800 | §804 | 2,400 power | −12 over 5 tiles |
 
 Each developed tile needs one of each service. Empty zones, roads, tracks, parks, parking and the utilities themselves use none. Facing a shortage, plants supply nearby tiles first. A building can receive partial service. Its main tile controls its night lights.
 
@@ -152,8 +173,9 @@ produce goods every month. Without trucks a producer can send one parcel
 of up to three goods a month on foot. The walk can be at most ten tiles,
 including the gaps between the road and both buildings.
 
-Build either facility in **Public works** alongside a road. The preview
-shows which suppliers and shops its drivers can reach along the streets.
+Choose a **Delivery depot** or **Warehouse** in **Infrastructure** and
+place it alongside a road. The preview shows which suppliers and shops
+its drivers can reach along the streets.
 A depot by a factory delivers across town. A depot near the shops sends
 its van out to collect. Both ends need a continuous road route.
 
@@ -205,8 +227,9 @@ within three steps of the park and keep the approach clear. Animals
 can also walk straight in from next door. A full park can send a
 visitor to another garden nearby.
 
-Choose a tree or park in **Parks & culture** to preview its reach. Gold
-marks the site and teal marks the lots in range. **Inspect** a planted
+Choose a tree or park in **Parks & parking** to preview its reach.
+**Tree** is also in **Land & zoning**. Gold marks the site and teal
+marks the lots in range. **Inspect** a planted
 tree or any part of a park to see the same outline and the number of
 tiles it reaches. Select **Layers off** to hide the outline.
 
@@ -281,22 +304,23 @@ stock. Watch a truck load crates at a factory and drop them at the store.
 Without a supplier, businesses can import from an edge road or deliver
 an order to another shop or a home.
 
-**Footpaths.** Choose **Land & zoning → Footpath** (`%`, or Shift + 5).
+**Footpaths.** Choose **Roads & transport → Walking path** (`%`, or Shift + 5).
 Drag across open ground to link streets, homes, shops, parks and platforms.
 Hold Shift during a drag for a straight path. Each tile costs §5 plus tree
 clearing, with no upkeep. Pedestrians and porters can use either surface.
 Convert a path to **Road** for another §5 per tile to allow vehicles.
 
-**Pedestrian plazas.** Paint the forecourt with **Ground → Concrete** (F9).
-With **Footpath** selected, drag to lay a sidewalk or hold **Ctrl** (**Cmd**
-on Mac) as you start dragging to fill a rectangle of open paving. The slab
-under elevated rail works too. Adjoining sidewalks share a border. You can
-also paint concrete under existing paths for free, or restore dirt paths
+**Pedestrian plazas.** Paint the forecourt with **Land & zoning → Concrete** (F9).
+Select **Roads & transport → Walking path**. Drag to lay a sidewalk or hold
+**Ctrl** (**Cmd** on Mac) as you start dragging to fill a rectangle of
+open paving. The slab under elevated rail works too. Adjoining sidewalks
+share a border. You can also paint concrete under existing paths for free,
+or restore dirt paths
 by painting grass or dirt. Concrete preserves existing trees and leaves a
 small circle of soil around each trunk. A plaza fill goes around the trees.
 Repaint a tile with grass or dirt before planting a new tree there.
 
-**Furnish a plaza.** Open **Parks & culture** and click an outdoor sidewalk
+**Furnish a plaza.** Open **Parks & parking** and click an outdoor sidewalk
 to place a **Bench** (F3, §12), **Flower bed** (F4, §8) or **Fountain**
 (F6, §40). Each tile can hold one decoration and stays walkable. There is
 no upkeep. Bulldoze once to remove just the decoration before repainting.
@@ -547,8 +571,8 @@ travel; only where you step off counts. The `O` overlay keeps rust for
 predators and teal for prey, gives each species a stable colour, and blends
 the checked colours for a combined zone; the tile card names the exact union.
 
-**Waste collection.** Place one 9×9 city dump (`J`) along a road away
-from homes. Red shading shows the drop in land value, up to 50 points at
+**Waste collection.** In **Infrastructure**, place one 9×9 city dump (`J`)
+along a road away from homes. Red shading shows the drop in land value, up to 50 points at
 the edge and fading over ten tiles. Add 2×2 garbage depots (`Q`) along
 roads that lead to the dump. Each sends one truck to collect from up to
 750 residents within 16 road steps of its gate. A truck can haul its
@@ -556,7 +580,7 @@ load any distance to the dump. Preview a depot to see pickup streets in
 teal and the haul to the dump in gold. Amber marks missed homes. Inspect
 any depot for its route, stops and workload. [Campaign details](docs/CAMPAIGN.md#sanitation-and-garbage).
 
-**The Great Work.** In Free Play or Chapter 5, choose **Parks & culture →
+**The Great Work.** In Free Play or Chapter 5, choose **Culture →
 The Great Work** or press `!`. Reserve a 13×13 site with one edge against a
 road. The §2,500 foundation includes 60 crates. Clearing trees costs extra.
 Once the site exists, the same shortcut takes you back to it.
@@ -575,10 +599,11 @@ their neighbours’ names, months on the crew and contributions to each
 section. The finished limestone boar overlooks room for 30 visitors,
 with +8 mood and +1,800 population capacity across the city.
 
-**Rail.** Lay tracks with `7` and add two ground stations with `8`. Each
-§300 platform spans three straight ground rail tiles. Click the middle
-or click the end of the line to fit the platform inward. Leave bends,
-switches and crossings outside the platform. Bulldozing any part removes
+**Rail.** In **Roads & transport**, lay tracks with `7` and add two ground
+stations with `8`. Each §300 platform spans three straight ground rail
+tiles. Click the middle or click the end of the line to fit the platform
+inward. Leave bends, switches and crossings outside the platform.
+Bulldozing any part removes
 the whole station for §6 and keeps the track. Existing one-tile stops
 in saved cities keep their original size.
 
@@ -597,7 +622,7 @@ The gates close across the whole street until the last car clears. A driver
 who runs the gate can hit the train. Crews close the crossing briefly and
 charge the city §25. Inspect the crossing for its collision count.
 
-**Elevated rail.** In **Public works**, choose **Elevated rail** (`Shift+6`,
+**Elevated rail.** In **Roads & transport**, choose **Elevated rail** (`Shift+6`,
 §60 per tile). Bring the straight end of a raised line up to the end of a
 ground line on clear land to form a ramp. A train can then climb from a
 ground yard onto the viaduct. A track crossing underneath stays separate.
@@ -610,7 +635,7 @@ Lay a road, railway or footpath through the middle before or after building
 the station. Keep the stair landings and ramps clear. Bulldozing removes
 the station first, then the raised track, leaving the route underneath.
 
-**Rail yards and stations.** Under **Public works**, choose a design.
+**Rail yards and stations.** Under **Roads & transport**, choose a design.
 
 - **Rail yard** houses the locomotive workshops and water tower.
 - **Commercial rail yard** has a gantry crane, delivery trucks and freight cars.

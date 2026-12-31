@@ -60,7 +60,7 @@ app.doOp({kind:"footpath",tiles:[11,12,13,14,15,17].map(x=>at(x,15))});
 app.doOp({kind:"elevatedRail",tiles:[at(17,15),at(18,15),at(19,15)]});
 assert.deepEqual(PLAZA_TOOLS,["bench","flowers","fountain"]);
 assert.match(app.palette.buttons.get("bench").title,/longer walks.*rest or read.*waiting for a train/);
-assert.deepEqual(q("#tools-parks").children.slice(0,5).map(b=>b.dataset.tool),["tree",...PLAZA_TOOLS,"park"]);
+assert.deepEqual(q("#tools-parks").children.slice(4,9).map(b=>b.dataset.tool),["tree",...PLAZA_TOOLS,"park"]);
 assert.match(read("#help"),/F3 Bench F4 Flower bed F6 Fountain/);
 const prices=[12,8,40], labels=["Bench","Flower bed","Fountain"];
 for (const [n,kind] of PLAZA_TOOLS.entries()) {
