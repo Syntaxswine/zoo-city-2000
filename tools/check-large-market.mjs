@@ -40,6 +40,31 @@ function grand() {
 }
 const raze = i => ({ kind: "bulldoze", x0: i % 64, x1: i % 64, y0: Math.floor(i / 64), y1: Math.floor(i / 64) });
 
+// A density-based Heavy request is exactly the Grand tool at every step.
+{
+  const w = town(true);
+  road(w);
+  const heavy = {kind:"market", density:3, tx:12, ty:10};
+  const light = {kind:"market", tx:12, ty:16};
+  assert.match(costOf(w, heavy).reason, /Chapter 5/);
+  assert.match(apply(w, heavy).reason, /Chapter 5/);
+  assert.equal(costOf(w, light).cost, 12);
+  w.flags.campaign.chapter = 4;
+  assert.deepEqual(costOf(w, heavy), costOf(w, op));
+  assert.equal(build(w, heavy).cost, 600);
+  assert.deepEqual(w.log.at(-1).op, op);
+  assert.equal(civicTiles(w, site).length, 81);
+  assert.ok(undo(w).ok);
+  assert.equal(w.civic[far], CIVIC.NONE);
+  assert.ok(!apply(w, {...light,density:3}).ok, "a Heavy market cannot fit on the small plot");
+  build(w, light);
+  assert.equal(w.maxTier[at(12,16)], 1);
+  assert.equal(w.log.at(-1).op.density, 1);
+  const copy = town();
+  for (const entry of w.log) assert.ok(replay(copy, entry).ok);
+  assert.equal(copy.maxTier[at(12,16)], 1);
+}
+
 // Only the 9×9 tool starts open. Chapter and density checks must not conflate
 // the two tools merely because they share the MARKET anchor.
 {
@@ -109,7 +134,12 @@ const raze = i => ({ kind: "bulldoze", x0: i % 64, x1: i % 64, y0: Math.floor(i 
 for (const [density, large] of [[1, false], [3, false], [3, true]]) {
   const w = town(), i = large ? site : at(12, 16);
   road(w);
-  build(w, large ? op : { kind: "market", tx: 12, ty: 16, density });
+  const request = large ? op : { kind: "market", tx: 12, ty: 16, density };
+  if (!large && density === 3) {
+    // Old action logs still have to fit the original three-tile gap.
+    assert.equal(replay(w, {t:0,op:request}).cost, 12);
+    assert.equal(civicTiles(w,i).length,9);
+  } else build(w, request);
   assert.equal(w.tier[i], large ? 4 : 0);
   assert.equal(hallCapacity(w, i), large ? 160 : 40);
   w.valves.M = 1;
@@ -197,6 +227,41 @@ for (const [density, large] of [[1, false], [3, false], [3, true]]) {
   assert.ok(!undo(w).ok, "undo cannot unbuild a market with stock");
 }
 
+// Check both sites in the same month. Only the Light shop is empty, even
+// with the Grand occupant saved against the very last tile of the pen.
+{
+  const w = grand(), small = at(5,16), home = at(3,20);
+  build(w, {kind:"market",tx:5,ty:16});
+  w.tier[small] = 3;
+  w.zone[home] = ZONE.R;
+  w.tier[home] = 1;
+  const hh = createHousehold(w,"pig",1);
+  placeHousehold(w,hh,home);
+  const c = w.byId.get(hh.members[0]);
+  Object.assign(c,{born:-60,held:132,heldAt:far,pen:true,penSince:0});
+  const alerts = city => meatTick(city).filter(s=>s.startsWith("EMPTY HOOKS"));
+  const first = alerts(w);
+  assert.equal(first.length,1);
+  assert.match(first[0],/\(5,16\).*no fresh cuts.*pens are empty/);
+  assert.deepEqual(alerts(w),[]);
+  const copy = load(save(w));
+  assert.deepEqual(alerts(copy),[]);
+  assert.equal(copy.events.log.filter(e=>e.id==="empty-hooks").length,1);
+  assert.equal(hallStock(copy,site),0);
+  assert.equal(meatBalance(copy).penned,1);
+  copy.tick = 132;
+  penMaturityTick(copy);
+  assert.equal(hallStock(copy,site),KNOBS.PEN_YIELD);
+  assert.deepEqual(alerts(copy),[]);
+  assert.ok(meatBalance(copy).ok && meatBalance(copy).penOk);
+  // A market re-arms after a pen intake even if no cuts arrived.
+  c.heldAt = at(7,18);
+  assert.deepEqual(alerts(w).map(s=>s.includes("(12,10)")),[true]);
+  c.dead = true;
+  assert.deepEqual(alerts(w).map(s=>s.includes("(5,16)")),[true]);
+  assert.deepEqual(alerts(w),[]);
+}
+
 // Full households exercise the real buying routine and overflow release.
 {
   const w = grand();
@@ -213,7 +278,8 @@ for (const [density, large] of [[1, false], [3, false], [3, true]]) {
     for (const stage of [4, 5, 6]) {
       w.tier[site] = stage;
       resetMeatRoutes(w);
-      meatTick(w);
+      const notices = meatTick(w);
+      assert.ok(!notices.some(s=>s.startsWith("EMPTY HOOKS")), "same-month pen purchases count");
       assert.equal(meatBalance(w).penned, [8, 16, 32][stage - 4]);
       assert.equal(meatBalance(w).penned, penCapacity(w, far));
       assert.ok(meatBalance(w).penOk);

@@ -24,8 +24,8 @@ assert.ok(apply(w,{kind:"road",tiles:Array.from({length:42},(_,x)=>at(x,19))}).o
 const sites=[];
 for (const [kind,x,y,side] of [["market",5,16,3],["largeMarket",12,10,9]]) {
   const site=at(x,y), far=at(x+side-1,y+side-1);
-  assert.ok(apply(w,{kind,tx:x,ty:y,density:3}).ok);
-  w.tier[site]=6;
+  assert.ok(apply(w,{kind,tx:x,ty:y}).ok);
+  w.tier[site]=side===3 ? 4 : 6;
   const max=hallCapacity(w,site), total=penCapacity(w,site);
   for (const [units,level] of [[0,0],[1,1],[max/4,1],[max/4+1,2],[max/2+1,3],[max,4]]) {
     w.meat[site]=units;
@@ -46,7 +46,7 @@ rebuildDerived(w);
 const before=stateHash(w), walks=createWalkers(w);
 walks.notify();
 walks.update(.2,null,0);
-assert.equal(walks.pens().length,40);
+assert.equal(walks.pens().length,34);
 const canvas=createCanvas(640,400);
 const r=createRenderer(canvas,w,art);
 const points=roster=>roster.pens().map(({citizen,tx,ty})=>[citizen,tx,ty]);
@@ -64,7 +64,7 @@ for (const {x,y,side,site,total} of sites) {
   }
   const corner={x0:x+side-1,x1:x+side,y0:y+side-1,y1:y+side};
   for (const turns of [0,1,2,3]) {
-    const mask = level => art.shadow(buildingView(art.market(side,6,level),turns),{painted:true});
+    const mask = level => art.shadow(buildingView(art.market(side,w.tier[site],level),turns),{painted:true});
     assert.equal(mask(4),mask(0),"stock changes reuse the canopy shadow");
     const items=[];
     appendMarkets(items,w,art,sites.map(h=>h.site),corner,turns,walks.list(),walker=>({walker,kind:"walker"}));
@@ -89,5 +89,5 @@ assert.equal(stateHash(w),before,"views and picking never change the simulation"
 const far=sites[1].far, x=far%w.w, y=Math.floor(far/w.w);
 assert.ok(apply(w,{kind:"bulldoze",x0:x,y0:y,x1:x,y1:y}).ok);
 walks.notify();
-assert.equal(walks.pens().length,8,"bulldozing while paused removes the right group of figures");
-console.log("Market display: live counters, 40 distinct occupants, culling, depth, picking, four views and release passed.");
+assert.equal(walks.pens().length,2,"bulldozing while paused removes the right group of figures");
+console.log("Market display: live counters, 34 distinct occupants, culling, depth, picking, four views and release passed.");

@@ -439,7 +439,7 @@ export function penMaturityTick(world) {
 
 /** Consolidate block inventory and account for stock on anything no longer a hall. */
 function normalizeStock(world) {
-  meatStats(world);
+  const stats = meatStats(world);
   const stock = new Map();
   let changed = false;
   for (let i = 0; i < world.meat.length; i++) {
@@ -463,10 +463,9 @@ function normalizeStock(world) {
   }
   // Fire, rubble, decay, a lost storey and hand-edited saves can invalidate
   // a pen or shrink its capacity without going through ops.closeHall.
-  const heldBefore = world.citizens.reduce((n, c) => n + (!c.dead && c.pen ? 1 : 0), 0);
+  const released = stats.total.penReleased;
   reconcilePens(world);
-  if (world.citizens.reduce((n, c) => n + (!c.dead && c.pen ? 1 : 0), 0) !== heldBefore) changed = true;
-  if (changed) resetMeatRoutes(world);
+  if (changed || stats.total.penReleased !== released) resetMeatRoutes(world);
 }
 
 // A dispatched market cart is already at the casualty. Credit only its
@@ -557,13 +556,17 @@ function eat(world) {
 function dryNotices(world) {
   const out = [];
   const s = meatStats(world);
+  // Read the final roster once, including purchases made this month. A pen
+  // can be attached to any part of the site, including a Grand market corner.
+  const occupied = new Set();
+  for (const c of world.citizens) if (c.pen && !c.dead) occupied.add(hallAnchor(world, c.heldAt));
   for (let hall = 0; hall < world.meat.length; hall++) {
     const key = String(hall);
     if (!isHall(world, hall)) { delete s.dry[key]; delete s.demand[key]; continue; }
-    if (hallStock(world, hall) > 0) { s.dry[key] = false; continue; }
+    if (occupied.has(hall) || hallStock(world, hall) > 0) { s.dry[key] = false; continue; }
     if (s.dry[key]) continue;
     s.dry[key] = true;
-    const line = `EMPTY HOOKS — the hall at ${at(world, hall)} has nothing on the hooks.`;
+    const line = `EMPTY HOOKS — the market at ${at(world, hall)} has no fresh cuts and its pens are empty.`;
     world.events.log.push({ t: world.tick, id: "empty-hooks", line });
     out.push(line);
   }

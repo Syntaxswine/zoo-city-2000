@@ -3854,7 +3854,7 @@ function cameraJusticeWorld(){
       apply(E, { kind: "centre", tx: 18, ty: 16 });
       apply(E, { kind: "police", tx: 22, ty: 16 });
       apply(E, { kind: "fire", tx: 25, ty: 16 });
-      apply(E, { kind: "market", tx: 28, ty: 16, density: 3 }); // placed like the civics (it too needs a road to be built) …
+      apply(E, { kind: "largeMarket", tx: 28, ty: 16 }); // placed like the civics (it too needs a road to be built) …
       // AND THEN TAKE THE ROAD AWAY AGAIN in the unreached run. A building the
       // player cannot reach can no longer be BUILT (the owner: "if a building
       // meets the requirements to exist it should be functional"), so the only
@@ -3924,8 +3924,8 @@ function cameraJusticeWorld(){
     const hroad = [];
     for (let x = 4; x <= 20; x++) if (x < 11 || x > 13) hroad.push(h4(x, 10)); // one road, straight through, with the market in it
     apply(H4, { kind: "road", tiles: hroad });
-    apply(H4, { kind: "market", tx: 11, ty: 9, density: 3 }); // a 3×3 standing in the road's three-tile gap
-    H4.tier[h4(11, 9)] = 5;
+    apply(H4, { kind: "market", tx: 11, ty: 9, density: 1 }); // a 3×3 standing in the road's three-tile gap
+    H4.tier[h4(11, 9)] = 4;
     apply(H4, { kind: "zone", zone: ZONE.R, x0: 6, y0: 11, x1: 6, y1: 11, density: 3 });
     apply(H4, { kind: "zone", zone: ZONE.R, x0: 18, y0: 11, x1: 18, y1: 11, density: 3 });
     H4.tier[h4(6, 11)] = 1;
@@ -5387,7 +5387,7 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
   const pointerKinds = madeOps.map((op) => op.kind);
   const pointerOpsExact = JSON.stringify(pointerKinds) === JSON.stringify(["zone", "zone", "zone", "market", "road", "wall", "rail", "station", "tree", "park", "zoo", "centre", "police", "fire", "bulldoze", "largePark"])
     && JSON.stringify(madeOps.slice(0, 3).map((op) => op.zone)) === JSON.stringify([ZONE.R, ZONE.C, ZONE.I])
-    && madeOps[3]?.density === input.density; // the market's place op carries the H brush, its form
+    && madeOps[3]?.density === 1; // the regular market always places the Light shop
   globalThis.window = oldWindow;
   check("needs: camera repicks Inspect; a citizen pin survives its walker; explicit unpin synchronizes bubbles",
     pinAttached && panelBubbleKept && escapeCleared && dragRepicked && keyRepicked && zoomRepicked && clampRepicked && costRepicked && roadCleared && citizenPinKept && epitaphKept && linkRepinned && explicitUnpinCleared,

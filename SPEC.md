@@ -1465,10 +1465,11 @@ DIET     herb = rabbit, mouse, beaver, tortoise, pig, cow · omni = bear, raccoo
          (fox and owl hunt without the `predator` flag, which stays the skunk-incident gate)
 
 MARKET   Both sizes use CIVIC.MARKET beside a road. civicSize on the anchor determines the building.
-         Key 4 places a 3×3 shop for §12 at stage 0. H picks Light (maxTier 1) or Heavy (maxTier 3, from Chapter 5).
+         Key 4 places a Light 3×3 shop for §12 at stage 0. H switches between Light and Grand before placement.
          Key & places a 9×9 Grand meat market for §600 at Heavy stage 4 from Chapter 5 or in free play.
          The anchor's tier is the stage, with MARKET_JOBS [0, 3, 9, 18, 27, 72, 180]. Light uses stages 1–4.
          Heavy uses stages 4–6. Both placement previews show the shop at stage 4.
+         New Heavy placements use the Grand tool. Old saves and action logs retain existing Heavy 3×3 shops.
          a Heavy market that falls below 4 closes to its site — it never turns Light
          a stage stands for the zone tier it replaced (MARKET_TIER [0, 1, 1, 1, 1, 2, 3]: stall · hall · cold store) wherever a
          rule read a tier — the smell and crime, the pens, a raid's fine, the licence
@@ -1584,9 +1585,9 @@ moves. Bulldozing a stocked market is non-undoable. `meatBalance()` audits the
 identity, and stock is consolidated in Number space before entering the
 `Uint16Array`, so a block merge cannot wrap.
 
-Pen capacity is independent of stock. A shop holds two animals at stages
-1–4, four at stage 5 and eight at stage 6. The Grand market has four
-enclosures of that size. Each occupant has a clickable spot inside the
+Pen capacity is independent of stock. A Light shop holds two animals at stages
+1–4. A Grand market has four enclosures with a combined capacity of 8, 16
+or 32 at stages 4, 5 and 6. Each occupant has a clickable spot inside the
 ironwork. These figures are separate from the street walker limit.
 
 ```
@@ -1626,8 +1627,11 @@ cart/sack walkers; they are neither saved nor hashed.
 
 The hall card names on-hand stock, yearly sales, source breakdown and every
 pen animal/market date. Census keeps meat units sold separate from
-`events.justice.sold` convicts. `EMPTY HOOKS` flashes once per dry spell and
-resets on any restock; `THE MARKET` reports once each January.
+`events.justice.sold` convicts. `EMPTY HOOKS` flashes once when a market has
+zero fresh cuts and no live pen occupants after monthly purchases and sales.
+Restocking either resets the alert for that site. An empty counter with an
+occupied pen shows the next expected date on the market card. `THE MARKET`
+reports once each January.
 
 Measured with the MARKET (`tools/playtest.mjs`, 30 years, rates 8, two markets, stations, a centre; 01aa0bb): meat jobs
 87–100 → 54–72 in the balanced towns (the zoned halls overshot the valve, V_M −0.36 to −0.40; the markets sit where it wants
@@ -2071,8 +2075,9 @@ painted on the GROUND, so a building hides its own tile's band.
   blocked. A zone-M drag is refused: "meat is no longer zoned — place a Meat market (4)".
 - **Density** (`H`) toggles the zoning brush. Light sets `maxTier = 1`
   and Heavy sets `maxTier = 3`. The chalk shows an inner diamond for
-  high density. For the 3×3 Meat market, `H` selects Light (3 to 27 jobs)
-  or Heavy (27 to 180 jobs, from Chapter 5). The price strip shows the choice.
+  high density. With either market selected, `H` switches between the Light
+  3×3 shop (3 to 27 jobs) and the Heavy 9×9 Grand market (27 to 180 jobs,
+  from Chapter 5). The price and placement preview change together.
 - **Hover card** (always live; click pins):
   ```
   (23,41) R High  tier 2  occ 8/10  ▲ growing (V_R +0.31 + local +0.12 = +0.43, p 4.3%/mo)

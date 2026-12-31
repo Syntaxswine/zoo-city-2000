@@ -318,7 +318,7 @@ export function createUI(app) {
       dom.help.append(group);
     }
     keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Shift+,/. Rotate left or right · Compass Reset rotation · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
-    keys("Building", toolHelp(["inspect","bulldoze"]) + " · H Switch Light and Heavy zoning or 3×3 market growth · U Use zoning · Shift Draw straight lines · Ctrl-drag Fill a paved plaza with Walking path (Cmd on Mac) · Ctrl+Z Undo this month · ⌫ Undo this month");
+    keys("Building", toolHelp(["inspect","bulldoze"]) + " · H Switch zoning density or market size · U Use zoning · Shift Draw straight lines · Ctrl-drag Fill a paved plaza with Walking path (Cmd on Mac) · Ctrl+Z Undo this month · ⌫ Undo this month");
     for (const [,title,ids] of BUILD_MENUS) keys(title,toolHelp(ids));
     if (shortcuts) {
       const help = $("#btnHelp");
@@ -387,12 +387,11 @@ export function createUI(app) {
     if (KNOBS.UTILITIES[id]) flashLayer();
     if (app.palette) app.palette.setTool(id,density);
     const d = $("#density");
-    const fixed = id === "largeMarket";
-    const level = fixed ? "Always Heavy" : id === "market" ? (density === 3 ? "Heavy market" : "Light market") : (density === 3 ? "Heavy zoning" : "Light zoning");
-    d.disabled = fixed;
+    const level = id === "largeMarket" ? "Heavy market" : id === "market" ? "Light market" : (density === 3 ? "Heavy zoning" : "Light zoning");
     d.lastElementChild.textContent = level;
-    d.setAttribute("aria-pressed", String(fixed || density === 3));
-    d.title = fixed ? "Grand meat markets are always Heavy" : level + " · Toggle with H";
+    d.setAttribute("aria-pressed", String(density === 3));
+    d.title = id === "largeMarket" ? "Switch to the 3×3 Light meat market (H)"
+      : id === "market" ? "Switch to the 9×9 Grand meat market (H)" : level + " · Toggle with H";
     d.setAttribute("aria-label", d.title);
     const ub = $("#btnUse");
     ub.lastElementChild.textContent = "Use · " + useShortLabel(app.input ? app.input.state.use : 0);
@@ -423,8 +422,8 @@ export function createUI(app) {
       tree: "Plant on grass or dirt beside a walking route to lift residents’ mood.",
       fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
       hospital: `3×3 beside a road · One ambulance · ${AMBULANCE_RANGE} road steps`,
-      market: `3×3 beside a road · ${money(KNOBS.COST.market)} · H for Light or Heavy growth`,
-      largeMarket: `9×9 beside a road · ${money(KNOBS.COST.largeMarket)} · Always Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space`,
+      market: `3×3 beside a road · ${money(KNOBS.COST.market)} · Light · H for the Grand market`,
+      largeMarket: `9×9 beside a road · ${money(KNOBS.COST.largeMarket)} · Heavy · H for the Light shop`,
       police: "Place a 3×3 station beside a road. Each station has one police car.",
       greatWork: `13×13 beside a road · ${money(KNOBS.COST.greatWork)} · Up to ${money(DEFAULT_BUDGET)} a month`,
       station: `1×3 · ${money(KNOBS.COST.station)} · Click a stretch of three straight rail tiles.`,
@@ -1306,7 +1305,7 @@ export function createUI(app) {
   }
 
   function marketStatus(w, rep, hall, head, lines) {
-    const form = rep.maxTier === 1 ? "Light" : "Heavy";
+    const form = rep.maxTier === 1 ? "Light" : rep.side === CIVIC_SIDE.largeMarket ? "Heavy" : "Heavy (legacy shop)";
     const stage = rep.tier ? `Stage ${rep.tier}/${KNOBS.MARKET_TOP[rep.maxTier]} · ${rep.staff}/${rep.jobs} jobs` : "Bare site";
     head.append(el("div", "market-stage", `${form} · ${stage}`));
     if (policy(w, "meatTrade") === "prohibited") head.append(el("div", "warn", "Closed by Governance"));
@@ -1328,9 +1327,14 @@ export function createUI(app) {
       cell.append(el("div", "", label), value, bar);
       stock.append(cell);
     }
-    meter("Fresh cuts", hallStock(w, hall), hallCapacity(w, hall), "On hand");
+    const cuts = hallStock(w, hall);
+    meter("Fresh cuts", cuts, hallCapacity(w, hall), "On hand");
     meter("Animal pen", pen.length, penCapacity(w, hall), "In pen");
     head.append(stock);
+    if (!cuts && pen.length) {
+      const next = Math.min(...pen.map(c => c.held));
+      head.append(el("div", "dim", `Next cuts from the pen expected ${dateOf(w, next).label}.`));
+    }
 
     const flow = hallYear(w, hall);
     lines.push(el("div", "dim", `This year · ${flow.eaten || 0} sold · ${flow.bought || 0} bought dead · ${flow.killed || 0} killings · ${flow.convicted || 0} convicted · ${flow.slaughtered || 0} from the pen`));
@@ -1865,7 +1869,7 @@ export function createUI(app) {
       }
       case REASON.LV_CAP: return `LV ${rep.lv} < ${rep.tier === 1 ? KNOBS.LV_TIER[0] : KNOBS.LV_TIER[1]} — parks and trees raise it`;
       case REASON.DENSITY_CAP: return "density brush: Low";
-      case REASON.LIGHT_MARKET: return "Light markets stop at stage 4. For stages 5 and 6, build Heavy from Chapter 5.";
+      case REASON.LIGHT_MARKET: return "Light shops stop at stage 4. The 9×9 Grand meat market can reach stage 6.";
       case REASON.PROHIBITED: return "the meat trade is prohibited — Governance";
       case REASON.MARKET_FULL: return `the town would not keep another stage: ${rep.jobs} meat jobs here, and the meat valve is ${f2(s.parts.valve)}`;
       case REASON.WAITING_FILL: return `waiting to fill up (${Math.round(s.fill * 100)}% of ${rep.capacity})`;
@@ -2397,9 +2401,9 @@ export function createUI(app) {
       el("p", "", `At a level crossing, gates close for passing trains. An impatient driver can run a gate and collide with a train, blocking the road briefly. Clearance costs ${money(CLEARANCE_COST)}. Elevated rail carries trains over traffic without gates.`),
       el("p", "", "Inspect a crossing to see gate signals and local accidents. Census counts train–vehicle collisions separately from pedestrian accidents."),
       el("h3", "", "Meat markets"),
-      el("p", "", `Place the 3×3 butcher’s shop (4) beside a road for ${money(KNOBS.COST.market)}. It opens as trade grows. Before placing, press H to choose Light (stages 1–4) or Heavy (4–6). Heavy growth unlocks in Chapter 5.`),
-      el("p", "", `The 9×9 Grand meat market (&) costs ${money(KNOBS.COST.largeMarket)} and needs a road. It opens at stage 4 and is always Heavy. It holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts and has ${KNOBS.LARGE_MARKET_SCALE}× the pen space of a 3×3 market at the same stage.`),
-      el("p", "", "Inspect any part of a market. Fresh cuts are ready for sale. The animal pen holds live animals separately and expands with Heavy growth."),
+      el("p", "", `The Light meat market (4) costs ${money(KNOBS.COST.market)}. This 3×3 shop opens as trade grows and reaches stage 4. Place either market beside a road. Press H to switch sizes before building.`),
+      el("p", "", `The Heavy option is the 9×9 Grand meat market (&). It costs ${money(KNOBS.COST.largeMarket)} and holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts. Available in free play or from Chapter 5, it opens at stage 4 and grows to stage 6.`),
+      el("p", "", "Inspect a market to see fresh cuts for sale and animals in the pens. Empty Hooks appears once when both run out. If only the counter is empty, check when the next cuts are due from the pen."),
       el("h3", "", "Ambulance calls"),
       el("p", "", `Each operating hospital dispatches one ambulance up to ${AMBULANCE_RANGE} steps along open roads. Shorter routes and lighter traffic help crews reach a patient sooner. Preventive care covers a separate area.`),
       el("p", "", `An open meat market with room can send a cart to the same scene. If the ambulance arrives first or ties, the patient’s risk of death falls by ${pct(RISK_REDUCTION)}. If the cart arrives first, the usual risk applies. The cart can collect the patient only after a death.`),

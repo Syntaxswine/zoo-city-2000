@@ -24,7 +24,7 @@ export const TOOLS = Object.freeze([
   row(3, "I", "3", "Industrial", { kind: "zone", zone: ZONE.I }, { kind: "building", args: [ZONE.I, 1, 0] }, "zone industrial (drag)"),
   // THE MEAT MARKET (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): placed, not zoned, since 2026-09-26 — a 3×3 that grows
   // from a bare site a stage at a time; H picks Light (3–27 jobs) or Heavy (27–180, from Chapter 5). Its id is its op kind.
-  row(4, "market", "4", "Meat market", { kind: "market" }, { kind: "civic", args: ["market", 3, 4] }, "3×3 fenced butcher’s shop beside a road. H selects Light or Heavy growth."),
+  row(4, "market", "4", "Meat market", { kind: "market" }, { kind: "civic", args: ["market", 3, 4] }, "Light · 3×3 butcher’s shop beside a road. Grows through stages 1–4. H switches to the Grand market."),
   row(5, "road", "5", "Road", { kind: "road" }, { kind: "road", args: [5, false] }, "Drag beside a road for 3+ tiles to make a 4-lane boulevard. Add a third road for 6 lanes."),
   row(6, "wall", "6", "Wall", { kind: "wall" }, { kind: "wall", args: [5] }, "L-drag; Shift = straight; a road or rail through it is a tunnel"),
   row(7, "rail", "7", "Rail", { kind: "rail" }, { kind: "rail", args: [5] }, "Drag track between two stations to start a steam train. Hold Shift for a straight line."),
@@ -58,7 +58,7 @@ export const TOOLS = Object.freeze([
   row(33, "delivery", "{", "Delivery depot", { kind: "delivery" }, { kind: "civic", args: ["delivery", CIVIC_SIDE.delivery] }, `3×3 office and parking beside a road. One van collects and delivers goods within ${KNOBS.DELIVERY_RANGE} road steps.`),
   row(34, "warehouse", "}", "Warehouse", { kind: "warehouse" }, { kind: "civic", args: ["warehouse", CIVIC_SIDE.warehouse] }, `9×9 beside a road. ${KNOBS.WAREHOUSE_TRUCKS} trucks collect, deliver and export within ${KNOBS.WAREHOUSE_RANGE} road steps.`),
   row(35, "footpath", "%", "Walking path", { kind: "footpath" }, { kind: "pedestrianPath", args: [5] }, "Drag a path. Hold Shift to draw straight. Ctrl-drag over concrete to fill a plaza (Cmd-drag on Mac)."),
-  row(36, "largeMarket", "&", "Grand meat market", { kind: "largeMarket" }, { kind: "civic", args: ["largeMarket", 9, 4] }, "9×9 beside a road. Always Heavy. Opens at stage 4 in Chapter 5 or free play."),
+  row(36, "largeMarket", "&", "Grand meat market", { kind: "largeMarket" }, { kind: "civic", args: ["largeMarket", 9, 4] }, "Heavy · 9×9 beside a road. Opens at stage 4 and grows to stage 6. H switches to the Light shop."),
   row(37, "elevatedRail", "^", "Elevated rail", { kind: "elevatedRail" }, { kind: "elevatedTrack", args: [5] }, "Drag above roads or rail. Meet a ground track end to end in a straight line for a ramp."),
   row(38, "elevatedStation", "*", "Elevated station", { kind: "elevatedStation" }, { kind: "elevatedStation", args: ["ns"] }, "Centre the 3×3 platform on three straight elevated tracks. Leave the two opposite corner stairs clear."),
   row(39, "greatWork", "!", "The Great Work", { kind: "greatWork" }, { kind: "civic", args: ["greatWork", 13, 6] }, "One 13×13 monument per city. Place any edge against a road. Fund crews and deliver goods to open six sections."),

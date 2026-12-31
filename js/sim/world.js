@@ -26,6 +26,8 @@ export const CIVIC = Object.freeze({ NONE: 0, PARK: 1, LARGE_PARK: 2, LARGE_PARK
  * "Why a zone") — a market's jobs are the meat valve's, Jm, and `jobZone` says so.
  */
 export const isMarket = (c) => c === CIVIC.MARKET;
+// A Heavy request selects the Grand footprint before quoting a price or testing access.
+export const marketKind = (kind, density) => kind === "market" && density > 1 ? "largeMarket" : kind;
 export function isLargeMarket(world, i) {
   const a = civicAnchorOf(world, i);
   return a >= 0 && isMarket(world.civic[a]) && world.civicSize[a] === CIVIC_SIDE.largeMarket;

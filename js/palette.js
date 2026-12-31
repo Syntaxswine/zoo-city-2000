@@ -27,7 +27,7 @@ function toolButton(id, label) {
 }
 
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
-const footprint = {parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3", station:"1×3"};
+const footprint = {parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3", station:"1×3", market:"3×3 · Light", largeMarket:"9×9 · Heavy"};
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
   market: `Holds ${KNOBS.MEAT_CAP} fresh cuts. The animal pen grows with trade. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,

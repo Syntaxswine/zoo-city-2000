@@ -12,7 +12,7 @@
 // release. Every mutation goes through `app.doOp(op)`, which is the one
 // place that calls apply() + renderer.invalidate() + walkers.notify().
 
-import { idx, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, TERRAIN, SURFACE } from "./sim/world.js";
+import { idx, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, marketKind, TERRAIN, SURFACE } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 import { canSpend } from "./sim/budget.js";
 import { DEFAULT_BUDGET } from "./sim/great-work.js";
@@ -72,14 +72,15 @@ export function createInput(canvas, app) {
     state.pinnedCitizen = null;
     syncThoughts();
   }
-  // Number keys keep the current density. Explicit zoning choices must
-  // reach the campaign lock unchanged. A Light market is always available,
-  // including the two chapters between Heavy zoning and Heavy markets.
+  // A market tool selects its own size even after zoning at another density.
   function brushDensity(id, requested) {
+    if (id === "market") return 1;
+    if (id === "largeMarket") return 3;
     if (TOOL_BY_ID[id]?.op.kind === "zone" && (requested === 1 || requested === 3)) return requested;
-    return chapterOf(world()) < (id === "market" ? 4 : 2) ? 1 : state.density;
+    return chapterOf(world()) < 2 ? 1 : state.density;
   }
   function setTool(id, density) {
+    id = marketKind(id, density);
     if (id === "greatWork" && app.world.greatWork) {
       app.ui.inspectGreatWork();
       return;
@@ -137,8 +138,7 @@ export function createInput(canvas, app) {
     }
   }
 
-  // H chooses the 3×3 market's form. The Grand market always opens Heavy.
-  const placeOp = (kind, tx, ty, density = state.density) => (kind === "market" ? { kind, tx, ty, density } : { kind, tx, ty });
+  const placeOp = (kind, tx, ty) => (kind === "market" ? { kind, tx, ty, density: 1 } : { kind, tx, ty });
 
   function clickOp(tx, ty) {
     if (PLACE_TOOLS.includes(state.tool)) return placeOp(TOOL_BY_ID[state.tool].op.kind, tx, ty);
@@ -162,7 +162,7 @@ export function createInput(canvas, app) {
     const tool = TOOL_BY_ID[id];
     if (!tool || tool.op.kind === "inspect") return null;
     const kind = tool.op.kind;
-    if (PLACE_TOOLS.includes(id)) return placeOp(kind, tx, ty, density);
+    if (PLACE_TOOLS.includes(id)) return placeOp(kind, tx, ty);
     if (kind === "zone") return { kind, zone: tool.op.zone, x0: tx, y0: ty, x1: tx, y1: ty, density };
     if (["road", "footpath", "wall", "rail", "elevatedRail", "camera"].includes(kind)) return { kind, tiles: [idx(world(), tx, ty)] };
     return { kind, x0: tx, y0: ty, x1: tx, y1: ty };
@@ -280,7 +280,7 @@ export function createInput(canvas, app) {
     }
     if (op.kind === "market" || op.kind === "largeMarket") {
       const side = CIVIC_SIDE[op.kind];
-      const form = op.kind === "largeMarket" ? `Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space` : op.density === 1 ? "Light (H)" : "Heavy (H)";
+      const form = op.kind === "largeMarket" ? `Heavy · ${KNOBS.LARGE_MARKET_SCALE}× storage and pen space` : "Light";
       return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${form}`;
     }
     const utility = KNOBS.UTILITIES[op.kind];
@@ -402,6 +402,7 @@ export function createInput(canvas, app) {
   }
 
   function previewTool(id, density) {
+    id = marketKind(id, density);
     const tool = TOOL_BY_ID[id];
     if (!tool) return { text: "", refused: false };
     if (id === "greatWork" && world().greatWork)
@@ -600,17 +601,16 @@ export function createInput(canvas, app) {
     if (tool) { setTool(tool.id); return; }
     switch (k) {
       case "h": case "H": {
-        if (state.tool === "largeMarket") { app.ui.flash("Grand meat market is always Heavy. Use 4 for a 3×3 market."); break; }
+        if (state.tool === "market" || state.tool === "largeMarket") {
+          setTool(state.tool === "market" ? "largeMarket" : "market");
+          break;
+        }
         const density = state.density === 3 ? 1 : 3;
-        const op = state.tool === "market" ? TOOL_BY_ID.market.op : TOOL_BY_ID.R.op;
-        const reason = lockedReason(world(), { ...op, density });
+        const reason = lockedReason(world(), { ...TOOL_BY_ID.R.op, density });
         if (reason) { app.ui.flash(reason); break; }
         state.density = density;
         app.ui.setTool(state.tool, state.density);
-        const level = density === 3 ? "Heavy zoning · Up to tier 3" : "Light zoning · Tier 1 only";
-        app.ui.flash(state.tool === "market"
-          ? `Meat market · ${density === 3 ? "Heavy · 27 to 180 jobs" : "Light · 3 to 27 jobs"}`
-          : level);
+        app.ui.flash(density === 3 ? "Heavy zoning · Up to tier 3" : "Light zoning · Tier 1 only");
         refreshCost(); // an in-flight zone drag now has a different operation
         break;
       }

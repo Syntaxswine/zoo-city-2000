@@ -666,12 +666,14 @@ track, surplus stock waits in storage until it fits again. Bulldozing a
 yard removes its rolling stock and leaves the railway open.
 Removing a passenger station also converts its central stop back to plain track.
 
-**Meat markets.** Place either market beside a road. Fresh cuts disappear from the counters and hooks as the stock sells. The animals behind the bars are the actual occupants. Inspect a market to see both counts and open the pen roster, or click an animal to see its card.
+**Meat markets.** Place either market beside a road. Press `H` before placing it to switch between Light and Grand. The preview shows the new footprint and cost. Existing shops in older saves keep their original size and growth limits.
+
+The counter shows cuts ready for sale. Each animal in the pen has a scheduled market date. If the counter is bare, inspect the market to see the next expected date. **Empty Hooks** appears only when that market has run out of cuts and its pens are empty.
 
 | Build tool | Cost | Growth | Fresh cuts | Pen places |
 | --- | ---: | --- | ---: | ---: |
-| `4` Meat market, 3×3 | §12 | One open-air shop. `H` picks Light or Heavy. Both start as a site. | 40 | 2 while Light, up to 8 when Heavy |
-| `&` Grand meat market, 9×9 | §600 | Opens at Heavy stage 4 in free play or from Chapter 5. | 160 | 8, 16 or 32 across four enclosures |
+| `4` Meat market, 3×3 | §12 | Light. Grows from a bare site through stages 1–4. | 40 | 2 |
+| `&` Grand meat market, 9×9 | §600 | Heavy. Opens at stage 4 and can reach stage 6. Available in free play or from Chapter 5. | 160 | 8, 16 or 32 across four enclosures |
 
 **Crime and punishment.** Any adult may kill a neighbour — carnivores
 likely, the unemployed twenty times likelier ("no jobs means hungry

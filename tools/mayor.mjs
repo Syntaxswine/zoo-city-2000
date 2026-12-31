@@ -20,7 +20,6 @@
 import { ZONE, CIVIC, TERRAIN, idx, inBounds } from "../js/sim/world.js";
 import { apply, undo } from "../js/sim/ops.js";
 import { served } from "../js/sim/fields.js";
-import { KNOBS } from "../js/sim/rules.js";
 
 const NORMAL_BLOCK = 7;
 const ESTATE_BLOCK = 8;
@@ -162,17 +161,10 @@ export function createMayor(world, opts = {}) {
     // Connect the ring to the start road if this is the first block.
     const r1 = apply(world, { kind: "road", tiles: ring });
     if (zone === ZONE.M) {
-      // MEAT IS PLACED, NOT ZONED (docs/PROPOSAL-MEAT-MARKET-2026-09-26.md): one Heavy market in the block, against the
-      // ring road at the first interior corner that takes it. The estate's old rule — "one unambiguous hall in each
-      // market interior" — is now the only kind there is: a block holds one market, and it grows or it does not.
-      // The FORM a sensible mayor would pick (the H brush): Heavy opens at 27 jobs and a town that wants fewer would
-      // only watch it close again, so Heavy once the town wants 40 meat jobs (demand.js's 0.06 a carnivore + 10), Light below.
-      const cen = world.last?.census;
-      const wanted = cen ? KNOBS.MEAT_PER_CARN * (cen.carnivores || 0) + KNOBS.MEAT_SEED : 0;
-      const density = wanted >= 40 ? 3 : 1;
+      // Both block layouts fit a Light shop inside the ring road.
       let placed = false;
       for (const [tx, ty] of [[x0 + 1, y0 + 1], [x1 - 3, y0 + 1], [x0 + 1, y1 - 3], [x1 - 3, y1 - 3]]) {
-        if (apply(world, { kind: "market", tx, ty, density }).ok) { placed = true; break; }
+        if (apply(world, { kind: "market", tx, ty, density: 1 }).ok) { placed = true; break; }
       }
       opened.add(`${bx},${by}`);
       return (r1.ok || r1.reason === "nothing to do") && placed;

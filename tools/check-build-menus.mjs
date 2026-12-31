@@ -136,8 +136,12 @@ for (const chapter of [0,1,2,3,4]) {
   }
   app.palette.buttons.get("market").dispatch("click");
   assert.equal(app.input.tool,"market");
-  assert.equal(app.input.density,chapter<4?1:3);
+  assert.equal(app.input.density,1);
   key("h");
+  assert.equal(app.input.tool,chapter<4?"market":"largeMarket");
+  assert.equal(app.input.density,chapter<4?1:3);
+  if(chapter===4) key("h");
+  assert.equal(app.input.tool,"market");
   assert.equal(app.input.density,1);
 }
 console.log("Six toolbox menus, keyboard guide, Light and Heavy drags, shortcuts, two Tree controls and campaign locks passed.");

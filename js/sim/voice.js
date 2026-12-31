@@ -44,7 +44,7 @@ export const LINES = Object.freeze({
   SHOPS: { default: ["wish there were shops nearby", "more shops would be nice"] },
   ROOMS: { default: ["my cousins need rooms", "there's no room for cousins"] },
   WORKS: { default: ["a new works means wages", "they say works pays well"] },
-  HOOKS: { carn: ["the hall's hooks are bare", "the meat hall is empty"], default: ["the hooks are empty again", "the hall needs meat"] },
+  HOOKS: { carn: ["any fresh cuts today?", "I could use a steak"], default: ["we need more fresh cuts", "the hall needs meat"] },
   NO_JOB: { default: ["third month. nobody's hiring", "still looking for work"] },
   SMOKE: { default: ["the works gets in my fur", "the smoke stings today"] },
   NO_PARK: { default: ["no walk to the park", "wish I could reach a park"] },

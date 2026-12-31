@@ -17,7 +17,7 @@ import { KNOBS } from "./rules.js";
 import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked } from "./elevated.js";
 import { canLayFootpath } from "./sidewalk.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
-import { setTerrain, DECORATION, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
+import { setTerrain, DECORATION, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket, marketKind } from "./world.js";
 import { post, canSpend, exitReceivership, yearlyFigures } from "./budget.js";
 import { computeUtilities } from "./utilities.js";
 import { createGreatWork, setGreatWork } from "./great-work.js";
@@ -188,6 +188,14 @@ function busyCivic(world, a) {
     (c.held > world.tick && c.heldAt === a) || (c.pen && hallAnchor(world, c.heldAt) === a)));
 }
 
+// Resolve the two forms before checking the site. Quotes, undo and the log
+// must all use the same footprint, including for a density-based request.
+function resolveMarket(op) {
+  if (op.kind !== "market" || op.density === 1) return op;
+  const kind = marketKind(op.kind, op.density);
+  return kind === "largeMarket" ? { kind, tx: op.tx, ty: op.ty } : { ...op, density: 1 };
+}
+
 /** What an op would do: { cost, tiles: [{i, cost, what}], reason }. */
 /**
  * WOULD A BUILDING PUT HERE BE REACHABLE? Asked BEFORE the tile is written, so
@@ -198,6 +206,7 @@ function busyCivic(world, a) {
  * functional."*
  */
 export function costOf(world, op) {
+  op = resolveMarket(op);
   const locked = lockedReason(world, op);
   if (locked) return { cost: 0, tiles: [], reason: locked };
   const utility = KNOBS.UTILITIES[op.kind];
@@ -541,6 +550,7 @@ function refreshServices(world,op,decorated=false) {
 
 /** Apply an op. Returns { ok, cost, reason }. */
 export function apply(world,op,options) {
+  op = resolveMarket(op);
   const revision=world._plazaRevision;
   const before=buildingSnapshot(world),result=applyOperation(world,op,options);
   // Infrastructure is a TILE fact (farms, works, roads, walls): a rate slider or a police interview cannot move it.
@@ -555,7 +565,7 @@ export function apply(world,op,options) {
   return result;
 }
 const NON_TILE_OPS = new Set(["fundGreatWork", "railOrder", "rate", "toggle", "cheat", "choice", "governance", "interview", "collect"]);
-function applyOperation(world, op, { log = true } = {}) {
+function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {}) {
   const locked = lockedReason(world, op);
   if (locked) return { ok: false, cost: 0, reason: locked };
   if (op.kind === "fundGreatWork") {
@@ -739,7 +749,7 @@ function applyOperation(world, op, { log = true } = {}) {
         // Both store a single stage and form on their anchor.
         if (i === a && isMarket(world.civic[i])) {
           const large = op.kind === "largeMarket";
-          world.maxTier[i] = !large && op.density === 1 ? 1 : 3;
+          world.maxTier[i] = large || legacyHeavyShop ? 3 : 1;
           world.tier[i] = large ? KNOBS.MARKET_FLOOR[3] : 0;
         }
         civics = true;
@@ -925,5 +935,9 @@ export function replay(world, entry) {
   // three-tile stations, a station entry had no span and meant one tile.
   if (entry.op.kind==="station" && entry.op.span==null)
     return apply(world,{...entry.op,span:1},{log:false});
+  // Old 3×3 Heavy shops cost §12 and could fit between existing streets.
+  // New log entries always name the Grand tool or explicitly record Light.
+  if (entry.op.kind === "market" && entry.op.density !== 1)
+    return apply(world, { ...entry.op, density: 1 }, { log: false, legacyHeavyShop: true });
   return apply(world, entry.op, { log: false });
 }

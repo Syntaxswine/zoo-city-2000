@@ -48,10 +48,11 @@ async function photograph(tree) {
   for (let stage = 0; stage < 7; stage++) {
     const tx = 6 + 4 * stage, ty = 34 - 4 * stage;
     const road = apply(world, { kind: "road", tiles: [0, 1, 2].map((d) => (ty + 3) * world.w + tx + d) });
-    const placed = apply(world, { kind: "market", tx, ty, density: stage >= 5 ? 3 : 1 });
+    const placed = apply(world, { kind: "market", tx, ty, density: 1 });
     const a = ty * world.w + tx;
     if (!road.ok || !placed.ok || world.civic[a] !== CIVIC.MARKET) throw Error(`stage ${stage}: ${road.reason || placed.reason || "no market at the anchor"}`);
-    world.tier[a] = stage; // the stage is the anchor's tier; the renderer draws the sprite of it
+    if (stage >= 5) world.maxTier[a] = 3; // legacy Heavy shop art survives in old cities
+    world.tier[a] = stage;
   }
   const out = [];
   for (const [label, zoom, dusk] of [["zoom 1", 1, false], ["zoom 2", 2, false], ["dusk, zoom 1", 1, true]]) {

@@ -1,6 +1,6 @@
 import { foodSupport } from './governance.js';
 // Campaign state lives in flags, so saves, undo boundaries and replay share it.
-import { CIVIC, TERRAIN, ZONE, civicTiles, anchorOf } from "./world.js";
+import { CIVIC, TERRAIN, ZONE, civicTiles, anchorOf, marketKind } from "./world.js";
 import { served, doorSearch, motorDoorsOf } from "./fields.js";
 import { driveable, refusePlan } from "./refuse.js";
 import { forEachWithinAll, floodBudget } from "./reach.js";
@@ -28,9 +28,7 @@ export function lockedReason(w, op) {
     const required = 2;
     if (chapterOf(w) < required) return `Heavy zoning unlocks in Chapter ${required + 1} · ${CHAPTERS[required].name}. Choose Light zoning.`;
   }
-  // A HEAVY meat market waits for the Metropolis, as High meat did when it was a zone; a Light one is open from the start.
-  if (op.kind === "market" && (op.density ?? 3) > 1 && chapterOf(w) < 4) return `A Heavy meat market unlocks in Chapter 5: ${CHAPTERS[4].name}. Use Light (H).`;
-  const id = op.kind === "zone" ? ["", "R", "C", "I", "M"][op.zone] : op.kind;
+  const id = op.kind === "zone" ? ["", "R", "C", "I", "M"][op.zone] : marketKind(op.kind, op.density);
   const required = UNLOCK[id] ?? 4;
   return chapterOf(w) < required ? `Unlocks in Chapter ${required + 1}: ${CHAPTERS[required].name}.` : "";
 }

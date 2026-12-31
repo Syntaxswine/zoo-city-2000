@@ -619,7 +619,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "M1", title: "Meat market sizes and jobs",
-    formula: "A 3×3 meat market costs §12 and grows from a bare site. Light markets offer 3, 9, 18 or 27 jobs at stages 1–4. Chapter 5 unlocks Heavy markets and the 9×9 Grand meat market (§600), which opens at stage 4. Both offer 27, 72 or 180 jobs at stages 4–6. Every market needs an adjoining road at construction and enough demand to sustain each new stage. Demand follows (0.06 × carnivores + 10 − Jm) / max(Jm, 20). Hiring weights are 0.9 for carnivores, 0.5 for omnivores and 0.1 for herbivores. Each filled, unlicensed job pays the city §25.",
+    formula: "A 3×3 Light meat market costs §12 and grows from a bare site. It offers 3, 9, 18 or 27 jobs at stages 1–4. The Heavy option is the 9×9 Grand meat market (§600). It unlocks in Chapter 5, opens at stage 4 and offers 27, 72 or 180 jobs at stages 4–6. Every market needs an adjoining road at construction and enough demand to sustain each new stage. Demand follows (0.06 × carnivores + 10 − Jm) / max(Jm, 20). Hiring weights are 0.9 for carnivores, 0.5 for omnivores and 0.1 for herbivores. Each filled, unlicensed job pays the city §25.",
     live: (w) => `${w.last.census.markets} markets · ${w.last.census.Jm} jobs · V_M ${f2(w.valves.M)} · cut §${w.last.budget.cutYr}/yr${w.events.licence ? " · LICENSED (taxed at the C rate, §400/yr each)" : ""}`,
   },
   {
@@ -644,7 +644,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "M6", title: "Livestock grows in the pen",
-    formula: "A full pig or cow household may sell a cub to a market with a reachable pen. Regular markets have 2 places at stages 1–4, 4 at stage 5 and 8 at stage 6. Grand markets have 8, 16 and 32 places at stages 4, 5 and 6. Each animal yields two units on its sixteenth birthday. Closure releases all animals alive, and a drop in capacity releases any surplus.",
+    formula: "A full pig or cow household may sell a cub to a market with a reachable pen. Light shops have 2 places at stages 1–4. Grand markets have 8, 16 and 32 places at stages 4, 5 and 6. Each animal yields two units on its sixteenth birthday. Closure releases all animals alive, and a drop in capacity releases any surplus.",
     live: (w) => `${w.last.census.penned || 0} in pens · ${w.last.census.meatSlaughtered || 0} units from pens this year`,
   },
   {
