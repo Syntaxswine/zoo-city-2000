@@ -2,6 +2,7 @@
 // full-colour architecture cache. Coordinates are screen units about the centre
 // of the paving. Ground plans use world tiles, quarter-turned before projection.
 import { defineSprite } from "./format.js";
+import { drawFountainPigs } from "./fountain-pigs.js";
 import { KEYS, colourOf } from "./palette.js";
 import { CIVIC_SIDE } from "../sim/world.js";
 
@@ -217,12 +218,12 @@ function pond(p) {
 // Plan the travertine as connected pools. Each entry is a bed of
 // overlapping disks in the ground plane, with one common water level.
 // The visible arcs form a single scalloped shelf over the lower pool.
-const terraces=[
+export const FOUNTAIN_TERRACES=[
   [9, [[-39,-1,22],[-25,-14,25],[-21,18,25],[1,28,27],[23,14,24],[38,-2,22],[19,-17,26],[0,-25,28],[0,0,33]]],
-  [15, [[-39,-1,17],[-23,-16,22],[-20,11,23],[-4,30,10],[1,6,18],[16,16,16],[26,6,13],[36,-4,16],[16,-14,23],[0,-20,26]]],
-  [22, [[-33,-5,18],[-14,-16,26],[-16,4,17],[0,1,12],[10,13,9],[7,-17,17],[24,-8,20],[33,3,12]]],
-  [30, [[-26,-13,20],[-13,-19,21],[8,-14,14],[24,-11,11],[-29,1,10]]],
-  [37, [[-25,-18,14],[-17,-24,14],[-10,-12,12],[-5,-9,9]]]
+  [15, [[-39,-1,17],[-23,-16,22],[-20,11,23],[12,36,14],[1,6,18],[16,16,16],[26,6,13],[36,4,20],[16,-14,23],[0,-20,26]]],
+  [22, [[-33,-5,18],[-14,-16,26],[-16,4,17],[0,1,12],[10,13,9],[7,-17,17],[24,-8,20],[37,6,16]]],
+  [30, [[-26,-13,20],[-13,-19,21],[8,-14,14],[20,-15,9],[-29,1,10]]],
+  [37, [[-26,-20,18],[-17,-24,15],[-11,-12,14],[-5,-9,10]]]
 ];
 const flows=[];
 // Split at circle intersections. A section that lies in the next disk
@@ -249,119 +250,6 @@ function rims(bed) {
   return arcs.sort((a,b)=>a.depth-b.depth);
 }
 
-// Three small castings on fluted drums. Work in the local coordinates of
-// each pig, then intersect a camera ray with each part of the sculpture.
-// The depth buffer is shared so snouts, ears and tails occlude correctly
-// from every side. This pass only runs when baking a new sprite.
-function bronzePigs(p,cx,cy) {
-  const {s,w,ox,oy,pixels,turn,project,tone,oval,light,line}=p;
-  const depth=new Float32Array(80*s*64*s).fill(-Infinity);
-  const left=floor((cx+ox-40)*s),top=floor((cy+oy-49)*s);
-  const dark=tone(0x1e2926,0x1f1917), gold=tone(0xefa55b,0xffbf5e);
-  const castings=[
-    // Ground offsets, heading, scale, plinth, neck angle and pose
-    [0,-11,68,1.24,10,.23,true],[-13,0,150,.93,4,.06,false],[11,10,34,.88,5,-.26,false]
-  ];
-  for (const [dx,dy,angle,k,height,tilt,seated] of castings){
-    const [fx,fy]=project((dx+dy)/64,(dy-dx)/64);
-    const x0=cx+fx, y0=cy+fy-height;
-    const yaw=angle*PI/180+turn*PI*.5, a=cos(yaw),b=sin(yaw);
-    const r=6.35*k;
-    // Concentric bronze bands on a patinated, reeded plinth.
-    for(let z=0;z<=height;z+=.5){
-      const ring=z<1||height-z<1.4;
-      oval(x0,y0+height-z,r+(ring?.8:0),r*.44,ring?(z%1?gold:dark):tone(0x396155,0x30534b));
-    }
-    for(let i=-6;i<=6;i++){
-      const x=x0+i*r/7,y=y0+.44*r*sqrt(1-(i/7)**2);
-      line(x,y+1,x,y+height-.5,.57,i%2?dark:tone(0x986643,0xd88c47));
-    }
-    oval(x0,y0,r,.45*r,gold);
-    oval(x0,y0-.1,r-.66,.44*r-.35,tone(0x36564a,0x564433));
-    light(x0,y0+height,13,.68,0xffbf61,.5);
-
-    // Rotate the casting around its shoulders. Normalise the ray by the
-    // three radii to solve a unit sphere, then unscale the normal for light.
-    function cast(x,y,z,l,m,n,pitch=0,roll=0,finish="bronze"){
-      const C=cos(pitch),S=sin(pitch),V=cos(roll),U=sin(roll);
-      const u=x0+k*(a*x-b*y),v=y0+k*((b*x+a*y)*.5-z);
-      const base=2*fy+k*(b*x+a*y);
-      const radius=max(l,m,n)*k*1.18;
-      const basis=(i,j,h,R)=>{
-        const r=1/(k*R);
-        return [(i*a-j*b)*r,-h*r,(i*b+j*a+h*.5)*r,r];
-      };
-      const X=basis(C,0,S,l),Y=basis(-S*U,V,C*U,m),Z=basis(-S*V,-U,C*V,n);
-      const A=X[2]**2+Y[2]**2+Z[2]**2;
-      const j1=ceil((v+oy+radius)*s),i1=ceil((u+ox+radius)*s);
-      for(let j=floor((v+oy-radius)*s);j<j1;j++){
-        const ty=(j+.5)/s-oy-v;
-        for(let i=floor((u+ox-radius)*s);i<i1;i++){
-          const tx=(i+.5)/s-ox-u;
-          let g=tx*X[0]+ty*X[1],h=tx*Y[0]+ty*Y[1],q=tx*Z[0]+ty*Z[1];
-          const B=g*X[2]+h*Y[2]+q*Z[2],D=B*B-A*(g*g+h*h+q*q-1);
-          if(D<0)continue;
-          const d=(sqrt(D)-B)/A,idx=(j-top)*80*s+i-left;
-          if(base+d<depth[idx])continue;
-          depth[idx]=base+d;
-          g+=d*X[2];h+=d*Y[2];q+=d*Z[2];
-          const nx=g*X[0]+h*Y[0]+q*Z[0],nz=-(g*X[1]+h*Y[1]+q*Z[1]);
-          const ny=g*X[2]+h*Y[2]+q*Z[2]-nz*.5;
-          const mag=1/sqrt(nx*nx+ny*ny+nz*nz);
-          const diffuse=(-.58*nx+.43*ny+.7*nz)*mag;
-          const facing=(ny+nz*.5)*mag*.894;
-          const fleck=sin(g*9+h*6+q*3)*.19+sin(g*22-h*11)*.09+sin(i*12.7+j*4.3)*.085;
-          const patina=clamp(1.08+fleck-1.03*diffuse-.19*g+.25*h);
-          let colour=blend(0x503023,0x0e453e,patina);
-          const mid=blend(0xba783a,0x5fc2a3,patina);
-          colour=blend(colour,mid,.43+.57*diffuse);
-          if(finish==="gilt")colour=blend(0x6d4128,0xe1a663,.53+.45*diffuse);
-          if(finish==="ear")colour=blend(0x34251d,0x916040,.45+.3*diffuse);
-          const flash=max(0,(-.35*nx+.72*ny+.59*nz)*mag)**13;
-          colour=blend(colour,0xffdf97,flash*.93);
-          colour=blend(colour,0xffbf62,p.night*clamp(.13-.61*nz*mag)*.71);
-          if(facing<.34)colour=blend(colour,diffuse>.2?gold:dark,.88);
-          pixels[j*w+i]=finish==="black"?0x181917:colour;
-        }
-      }
-    }
-    const rump=seated?4:6.6,head=seated?13.2:10+tilt*6;
-    cast(-.9,0,seated?6.4:6.8,seated?6.8:7.3,4.6,4.6,seated?.94:.03);
-    for(const k of [-1,1]){
-      cast(-4,k*2.57,rump,3.4,2.45,seated?3.88:3.23);
-      for(const leg of [-1,1]){
-        const x=leg===1?3.6:seated?-2:-4.6, y=k*2.86;
-        cast(x,y,3.75,1.31,1.24,3.73,leg>0?.04:-.11);
-        cast(x+.29,y,.78,1.58,1.28,1,0,0,"ear");
-      }
-    }
-    // Snug corkscrew, tapering at the tip.
-    for(let j=0;j<=26;j++){
-      const t=j/26,r=1.9-1.28*t,A=t*7.45-1.4,d=.46-.17*t;
-      cast(-7.15-1.95*t,r*cos(A),rump+2.4+r*sin(A),d,d,d,0,0,"gilt");
-    }
-    const hx=seated?2.8:5.2, C=cos(tilt),S=sin(tilt);
-    const face=(x,y,z,l,m,n,pitch=0,roll=0,finish)=>
-      cast(hx+C*x-S*z,y,head+S*x+C*z,l,m,n,tilt+pitch,roll,finish);
-    face(0,0,0,4.51,4.4,4.37);
-    face(2.18,0,-.9,3.47,3.11,2.38);
-    for(const k of [-1,1]){
-      face(1.39,k*2.45,-1.08,2.48,2.1,2.42);
-      // Taper the ear to a swept-back point. A dark hollow sits just
-      // inside the raised bronze edge.
-      for(let j=0;j<9;j++){
-        const t=j/9;
-        face(-1.1-.94*t,k*(2.35+1.75*t),3+3.65*t,1.28-t,2*(1-t)+.16,1.52-t,0,-k*.34);
-      }
-      face(-.33,k*3.11,4.1,.66,1.02,1.69,-.22,-k*.36,"ear");
-      face(3.18,k*2.77,.77,.57,.66,.67,0,0,"black");
-      face(3.1,k*2.71,1.65,.76,1.05,.37,-.28,k*.1,"gilt");
-    }
-    face(5.3,0,-.61,1.41,2.72,1.87,.16,0,"gilt");
-    for(const k of [-1,1])face(6.53,k*1.04,-.41,.32,.47,.66,.15,0,"black");
-  }
-}
-
 function deco(p,layer) {
   const {turn,tone,poly,oval,line,stroke,project,light}=p;
   const rng=random(1851), streams=[];
@@ -386,7 +274,7 @@ function deco(p,layer) {
     }
   }
   if(layer==="walk")return;
-  const beds=terraces.map(([h,disks])=>[h,disks.map(([x,y,r])=>{
+  const beds=FOUNTAIN_TERRACES.map(([h,disks])=>[h,disks.map(([x,y,r])=>{
     const [u,v]=project((y+x)/64,(y-x)/64);
     return [u,v*2,r];
   })]);
@@ -485,18 +373,18 @@ function deco(p,layer) {
       }
     }
   }
-  // The smallest terrace holds the bronze group and the spring.
-  const [h]=beds.at(-1),[x,y]=project(-36/64,0);
-  bronzePigs(p,x,y-h);
+  const onStatue=drawFountainPigs(p,beds);
   // Cull highlights behind a higher shelf once per view. The same
   // projected drops are reused at all zoom levels and times of day.
-  flows[turn]??=streams.filter(([u,v,kick,drop,level])=>!beds.some(([top,circles],i)=>
-    i>level && circles.some(([cx,cy,r])=>{
+  flows[turn]??=streams.filter(([u,v,kick,drop,level])=>{
+    if(onStatue(u,v)||onStatue(u+kick*.5,v+drop*.5)||onStatue(u+kick,v+drop))return false;
+    return !beds.some(([top,circles],i)=>i>level && circles.some(([cx,cy,r])=>{
       const offset=u+kick*.5-cx;
       if(abs(offset)>=r)return false;
       const half=.5*sqrt(r*r-offset*offset);
       return v+drop*.5>=cy*.5-top-half && v+drop*.5<=cy*.5-beds[i-1][0]+half;
-    })));
+    }));
+  });
 }
 
 const views=new Map(), colours=KEYS.map(k=>[k,...colourOf(k)]);
@@ -563,7 +451,7 @@ export function animateGarden(ctx,sprite,x,y,base,time,dusk) {
     }
   }else{
     ctx.fillStyle=dusk?"#fff9cb":"#f2ffff";
-    // Keep ripples at the foot of each spill, clear of the three drums.
+    // Keep ripples at the foot of each spill, clear of the castings.
     const falls=flows[turn];
     for(let j=0;j<falls.length;j++){
       const [x,y,kick,drop]=falls[j];

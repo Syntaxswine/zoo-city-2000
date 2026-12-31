@@ -238,8 +238,8 @@ rest and mood rules as parks. Neither increases the population cap.
 | Pond | Insert | 2×2 | §400 | §60 | 2 |
 | Deco fountain | End | 3×3 | §1,200 | §180 | 5 |
 
-Look for koi among the lily pads in the pond. Three bronze pigs with
-green verdigris crown the Deco fountain’s five travertine terraces. At night,
+Look for koi among the lily pads in the pond. Three bronze pigs with green
+verdigris stand on separate travertine terraces of the Deco fountain. At night,
 amber lights pick out the falls and brass chevrons along the lower rim.
 
 The blue outline shows which homes are within six tiles of the edge.

@@ -12,7 +12,8 @@ import { createWalkers } from "../js/walkers.js";
 import { art } from "../js/art/index.js";
 import { buildingView } from "../js/art/building-view.js";
 import { paintArchitecture } from "../js/art/paint.js";
-import { animateGarden, waterGarden } from "../js/art/water-gardens.js";
+import { animateGarden, waterGarden, FOUNTAIN_TERRACES } from "../js/art/water-gardens.js";
+import { FOUNTAIN_PIGS, plinthOutline } from "../js/art/fountain-pigs.js";
 import { needOf } from "../js/sim/needs.js";
 import { needFixture } from "./need-fixtures.mjs";
 
@@ -30,6 +31,28 @@ function town() {
   return w;
 }
 const water=(w,x,y,species="beaver")=>homeTerms(w,species,at(x,y)).find(t=>t.code==="WATER").value;
+
+// Every casting needs its own water level, with room for the whole
+// octagonal footing and a clear rim between it and the next fall.
+const summit=FOUNTAIN_TERRACES.length-1;
+const castings=Object.entries(FOUNTAIN_PIGS);
+assert.equal(castings.length,3);
+assert.ok(FOUNTAIN_PIGS[summit]);
+assert.equal(new Set(castings.map(([i])=>FOUNTAIN_TERRACES[i][0])).size,3);
+for(const [level,cast] of castings){
+  const outline=plinthOutline(cast);
+  for(const [j,[a,b]] of outline.entries()){
+    const [c,d]=outline[(j+1)%outline.length];
+    for(let n=0;n<16;n++){
+      const x=a+(c-a)*n/16,y=b+(d-b)*n/16;
+      const gap=([u,v,r])=>Math.hypot(x-u,y-v)-r;
+      assert.ok(FOUNTAIN_TERRACES[level][1].some(circle=>gap(circle)<-1),"base sits inside the rim");
+      assert.ok(FOUNTAIN_TERRACES.slice(+level+1).every(([,bed])=>bed.every(circle=>gap(circle)>1)),
+        "higher terrace clears the plinth");
+    }
+  }
+}
+
 for (const [kind,side,cost,annual,capacity] of [["pond",2,400,60,2],["decoFountain",3,1200,180,5]]) {
   const w=town(), op={kind,tx:12,ty:11};
   const x=12+side-1,y=11+side-1,corner=at(x,y);
@@ -126,16 +149,28 @@ for (const [kind,side,cost,annual,capacity] of [["pond",2,400,60,2],["decoFounta
     if(kind==="decoFountain"){
       const plate=paintArchitecture(moving,2,null,0);
       const top=Math.floor(plate.data.findIndex((v,i)=>i%4===3&&v>100)/(plate.w*4));
-      // The spring is off centre. Turning to look from the rear brings
-      // the statues 18 projection units nearer the bottom of the frame.
-      const spring=plate.anchor[1]-2*(turn<2?46:28);
+      // Project each animal's torso in the current camera, including
+      // the far side where a raised shelf can obscure the base.
+      for(const [level,{x,y,lift,scale}] of castings){
+        const [u,v]=[[x,y],[-y,x],[-x,-y],[y,-x]][turn];
+        const px=plate.anchor[0]+2*u;
+        const py=Math.round(plate.anchor[1]+v-2*(FOUNTAIN_TERRACES[level][0]+lift+12*scale));
+        let metal=0;
+        for(let j=-6;j<=6;j++)for(let i=-6;i<=6;i++){
+          const k=4*((py+j)*plate.w+px+i),c=plate.data;
+          if(c[k+3]>128&&c[k]>c[k+2]+16&&c[k+1]>c[k+2]+8)metal++;
+        }
+        assert.ok(metal>10,`cast bronze visible on terrace ${level} in view ${turn}`);
+      }
+      const {x,y}=FOUNTAIN_PIGS[summit];
+      const spring=plate.anchor[1]+[y,x,-y,-x][turn]-2*FOUNTAIN_TERRACES[summit][0];
       assert.ok(top>0&&top<spring-48,"bronze pigs stand above the pool with clearance");
       let green=0;
       for(let k=0;k<spring*plate.w*4;k+=4) {
         const c=plate.data;
         if(c[k+3]>128&&c[k+1]>c[k]*1.28&&c[k+2]>c[k]*1.14)green++;
       }
-      assert.ok(green>300,"verdigris remains visible in the bronze group");
+      assert.ok(green>300,"verdigris remains visible on the summit pig");
       assert.deepEqual(plate.anchor,paintArchitecture(waterGarden(kind,turn,"walk"),2,null,0).anchor);
     }
     function frame(t,z){
