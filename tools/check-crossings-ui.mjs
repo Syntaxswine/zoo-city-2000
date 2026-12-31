@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { installDom, stubApp, textOf } from "./dom-shim.mjs";
 import { createWorld, TERRAIN, ROAD, ZONE } from "../js/sim/world.js";
-import { apply } from "../js/sim/ops.js";
+import { apply, undo } from "../js/sim/ops.js";
 import { refreshLast } from "../js/sim/tick.js";
 import { crossingInfo } from "../js/sim/crossings.js";
 import { createInput } from "../js/input.js";
@@ -32,8 +32,8 @@ const canvas = {
 window.addEventListener = canvas.addEventListener;
 app.input = createInput(canvas,app);
 app.ui = createUI(app);
-function pointer(type, x, y, shiftKey = false) {
-  listeners["pointer"+type]({ button:0, clientX:x, clientY:y, shiftKey, preventDefault() {} });
+function pointer(type, x, y, shiftKey = false, extra = {}) {
+  listeners["pointer"+type]({ button:0, clientX:x, clientY:y, shiftKey, ...extra, preventDefault() {} });
 }
 function card(tile) {
   app.ui.updateHover({ tile, pinned:true });
@@ -49,7 +49,8 @@ assert.ok(app.doOp({kind:"road",tiles:[at(10,11)]}).ok);
 assert.ok(app.doOp({kind:"tree",x0:8,y0:11,x1:8,y1:11}).ok);
 listeners.keydown({key:"%",code:"Digit5",shiftKey:true,preventDefault() {}});
 assert.equal(app.input.tool,"footpath");
-assert.match(toolTooltip(w,TOOL_BY_ID.footpath),/§5\/tile/);
+assert.match(toolTooltip(w,TOOL_BY_ID.footpath),/§5\/tile.*Ctrl-drag.*Cmd-drag.*Paved sidewalk/s);
+assert.match(text("help"),/Ctrl-drag Fill a paved plaza/);
 const cash = w.cash;
 pointer("down",8,11);
 pointer("move",12,13);
@@ -74,7 +75,7 @@ for (const [x, zone] of [[25,ZONE.R],[27,ZONE.C],[29,ZONE.I]]) {
 }
 app.input.setTool("road");
 pointer("down",29,24);
-assert.match(text("cost"),/§5 · Paves 1 path tile/);
+assert.match(text("cost"),/§5 · Converts 1 path tile/);
 pointer("up",29,24);
 assert.equal(w.footpath[at(29,24)],0);
 assert.match(card(at(29,23)),/road access: 1 tile/);
@@ -94,6 +95,58 @@ pointer("up",26,26);
 assert.equal(w.cash,budget);
 assert.equal(w.footpath[at(26,25)],0);
 
+// One normal line can cross both surfaces. Hover uses the same priced plan.
+assert.ok(app.doOp({kind:"concrete",x0:15,y0:16,x1:17,y1:18}).ok);
+pointer("move",15,16);
+assert.deepEqual(app.input.hover().drag,{path:true,tiles:[at(15,16)],refused:false});
+assert.match(text("cost"),/Paved sidewalk.*§5.*Ctrl-drag/);
+pointer("down",14,16);
+pointer("move",18,16);
+assert.match(text("cost"),/5 tiles · §25 · 3 paved · 2 dirt/);
+pointer("up",18,16);
+assert.match(card(at(15,16)),/Paved sidewalk.*Pedestrians only/);
+assert.match(card(at(14,16)),/Dirt footpath.*Concrete \(F9\)/);
+
+// Ctrl-drag a rectangle in reverse across a road, an open zone, paths and grass.
+assert.ok(app.doOp({kind:"road",tiles:[at(15,17)]}).ok);
+assert.ok(app.doOp({kind:"zone",zone:ZONE.C,density:1,x0:16,y0:17,x1:16,y1:17}).ok);
+const plaza=[at(17,17),at(15,18),at(16,18),at(17,18)], before=w.cash;
+pointer("down",18,18,false,{ctrlKey:true});
+pointer("move",14,16);
+assert.deepEqual(app.input.hover().drag,{path:true,tiles:plaza,refused:false});
+assert.match(text("cost"),/Pedestrian plaza.*4 tiles · §20 · 11 skipped/);
+pointer("up",14,16);
+assert.equal(w.cash,before-20);
+assert.ok(plaza.every(i=>w.footpath[i]));
+assert.equal(w.zone[at(16,17)],ZONE.C);
+assert.equal(w.road[at(15,17)],ROAD.ROAD);
+assert.equal(w.footpath[at(14,18)],0);
+assert.ok(undo(w).ok);
+assert.equal(w.cash,before);
+assert.ok(plaza.every(i=>!w.footpath[i]));
+pointer("down",13,17,false,{ctrlKey:true});
+pointer("move",14,18);
+assert.match(text("cost"),/No clear paving.*F9/);
+pointer("up",14,18);
+assert.equal(w.cash,before);
+
+// Cmd-drag also fills the station slab. Adjacent ground stays untouched.
+assert.ok(app.doOp({kind:"elevatedRail",tiles:[at(18,32),at(19,32),at(20,32),at(21,32)]}).ok);
+assert.ok(app.doOp({kind:"elevatedStation",tx:19,ty:32}).ok);
+pointer("move",21,32);
+assert.match(text("cost"),/Paved sidewalk.*§5/);
+pointer("down",17,31,false,{metaKey:true});
+pointer("move",21,33,false,{metaKey:true});
+assert.match(text("cost"),/10 tiles · §50 · 5 skipped/);
+pointer("up",21,33);
+assert.match(card(at(19,32)),/Elevated station.*Below · Paved sidewalk/);
+assert.match(card(at(20,31)),/Paved sidewalk.*Keep the station stairs clear of roads/);
+assert.match(card(at(21,32)),/Elevated rail.*Below · Paved sidewalk/);
+assert.equal(w.footpath[at(21,33)],0);
+app.input.setTool("grass");
+pointer("move",19,32);
+assert.match(text("cost"),/slab under elevated rail stays paved/);
+
 const buildLine = (kind,x,y,step) => assert.ok(app.doOp({
   kind,tiles:Array.from({length:13},(_,k)=>at(x,y)+k*step)
 }).ok);
@@ -110,8 +163,8 @@ for (const x of [35,37,42]) {
   if (x === 37) assert.match(detail,/green light is for pedestrians/);
   if (x === 35) assert.match(detail,/Elevated risk 1 accident here/);
 }
-assert.match(tab("rules"),/Footpaths.*Crossing safety/);
+assert.match(tab("rules"),/Footpaths.*Pedestrian plazas.*Ctrl-drag.*Cmd-drag.*Crossing safety/);
 refreshLast(w);
 Object.assign(w.safety,{road:7,rail:2,fatal:3,fled:4,market:1});
 assert.match(tab("census"),/road accidents 7 rail accidents 2 hit-and-runs 4 fatalities 3 victims collected by meat markets 1/);
-console.log("Footpath drags, paving, access, crossing inspectors and safety reports passed.");
+console.log("Footpath drags, paved sidewalks, pedestrian plazas, access, crossings and safety reports passed.");

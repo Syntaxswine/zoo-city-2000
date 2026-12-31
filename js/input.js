@@ -18,6 +18,7 @@ import { canSpend } from "./sim/budget.js";
 import { DEFAULT_BUDGET } from "./sim/great-work.js";
 import { lockedReason, chapterOf } from "./sim/progression.js";
 import { costOf, canPaint, roadL } from "./sim/ops.js";
+import { isPavedGround, plazaTiles } from "./sim/sidewalk.js";
 import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { elevatedAxis } from "./sim/elevated.js";
 import { previewDepot } from "./sim/refuse.js";
@@ -32,6 +33,7 @@ import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, label
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
 const isParking = kind => kind === "parking" || kind === "parkingSpot";
+const emptyPlaza = "No clear paving. Drag over unused concrete (F9) or a rail slab.";
 
 export function createInput(canvas, app) {
   const state = {
@@ -42,7 +44,7 @@ export function createInput(canvas, app) {
     lastHover: null, // last map tile, retained only for palette cost previews
     pinned: null, // tile index | null
     pinnedCitizen: null, // stable citizen id; never a short-lived walker object
-    drag: null, // { ax, ay, bx, by, shift }
+    drag: null, // { ax, ay, bx, by, shift, plaza }
     pan: null, // { sx, sy, cx, cy }
     mouse: { x: 0, y: 0, inside: false },
     cost: null, // { op, cost, tiles, refused }
@@ -119,6 +121,7 @@ export function createInput(canvas, app) {
       case "use":
         return { kind: "use", use: state.use, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
       case "road": case "footpath": case "wall": case "rail": case "elevatedRail": case "camera":
+        if (d.plaza) return {kind:"footpath",tiles:plazaTiles(w,d.ax,d.ay,d.bx,d.by)};
         return { kind: spec.kind, tiles: roadL(w, d.ax, d.ay, d.bx, d.by, d.shift) };
       default:
         return null;
@@ -141,7 +144,7 @@ export function createInput(canvas, app) {
    * rail) still get nothing, exactly as before, because they have no ghost.
    */
   function hoverOp(tx, ty) {
-    return clickOp(tx, ty) || (state.tool === "elevatedRail" || GHOST_TOOLS.includes(state.tool) ? previewOp(state.tool, tx, ty) : null);
+    return clickOp(tx, ty) || (state.tool === "footpath" || state.tool === "elevatedRail" || GHOST_TOOLS.includes(state.tool) ? previewOp(state.tool, tx, ty) : null);
   }
 
   function previewOp(id, tx, ty) {
@@ -176,25 +179,35 @@ export function createInput(canvas, app) {
     if (!plan.reason && !plan.tiles.length && op.x0!=null && op.x0===op.x1 && op.y0===op.y1) {
       const i = idx(w,op.x0,op.y0);
       if (SURFACE_TOOLS.includes(op.kind) && !canPaint(w,i))
-        return {...plan,reason:"Paint open land only."};
+        return {...plan,reason:isPavedGround(w,i) && (w.elevated[i] || elevatedAnchor(w,i)>=0)
+          ? "The slab under elevated rail stays paved." : "Paint open land or ordinary footpaths."};
       if (op.kind==="tree" && w.surface[i]===SURFACE.CONCRETE && canPaint(w,i))
         return {...plan,reason:"Repaint concrete with grass or dirt before planting."};
     }
     return plan;
   }
 
-  function costLabel(op, plan, boulevards, entry) {
+  function costLabel(op, plan, boulevards, entry, drag) {
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);
+    if (op.kind==="footpath" && drag?.plaza && !op.tiles.length) return `Plaza: ${emptyPlaza}`;
+    if (op.kind==="footpath" && op.tiles.length===1 && world().footpath[op.tiles[0]])
+      return (isPavedGround(world(),op.tiles[0]) ? "Paved sidewalk" : "Dirt footpath")+" · Already here";
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (SURFACE_TOOLS.includes(op.kind)) {
       const area = (Math.abs(op.x1-op.x0)+1)*(Math.abs(op.y1-op.y0)+1);
       if (!n) return `${name}: ${area===1 ? "Already "+op.kind+" · No change" : "No open tiles to change"}`;
-      const w = world(), trees = plan.tiles.reduce((k,t)=>k+Number(w.terrain[t.i]===TERRAIN.TREE),0);
+      const w = world();
+      let trees=0, paths=0;
+      for (const {i} of plan.tiles) {
+        if (w.terrain[i]===TERRAIN.TREE) trees++;
+        if (w.footpath[i] && isPavedGround(w,i)!==(op.kind==="concrete")) paths++;
+      }
+      const repaint = paths ? ` · ${paths} ${op.kind==="concrete" ? "paved sidewalk" : "dirt path"}${paths===1 ? "" : "s"}` : "";
       const impact = trees ? ` · ${op.kind==="concrete" ? "Clears" : "Keeps"} ${trees} tree${trees===1 ? "" : "s"}` : "";
       const skipped = area>n ? ` · ${area-n} skipped` : "";
       const charge = plan.cost ? `§${plan.cost.toLocaleString()}` : "Free";
-      return `${name}: ${n} tile${n===1 ? "" : "s"} · ${charge}${impact}${skipped}`;
+      return `${name}: ${n} tile${n===1 ? "" : "s"} · ${charge}${impact}${repaint}${skipped}`;
     }
     if (!n && op.kind === "tree") return `${name}: Drag over open grass or dirt to plant.`;
     if (!n) return `${name}: nothing to do`;
@@ -286,24 +299,34 @@ export function createInput(canvas, app) {
       const layer = !station ? "Elevated rail" : track ? "Elevated stations and rail" : "Elevated station · Track stays";
       return `${name}: ${layer} · §${plan.cost.toLocaleString()} · Ground stays`;
     }
-    const bridges = plan.tiles.filter((t) => t.what === "bridge" || t.what === "rail bridge").length;
-    const tunnels = plan.tiles.filter((t) => t.what === "tunnel").length;
-    const crossings = plan.tiles.filter((t) => t.what === "crossing").length;
-    const extra = bridges ? ` (${bridges} bridge)` : tunnels ? ` (${tunnels} tunnel${tunnels === 1 ? "" : "s"})` : crossings ? ` (${crossings} level crossing${crossings === 1 ? "" : "s"})` : "";
     // costOf() counts the empty zoned lots a road paves over (`replaced`, no
     // refund) and the built lots a bulldoze empties of animals (`evicts`, not undoable).
     const repl = plan.replaced ? ` · replaces ${plan.replaced} zoned lot${plan.replaced === 1 ? "" : "s"}` : "";
     if (op.kind === "footpath") {
-      const skipped = op.tiles.length - n;
-      const trees = plan.tiles.filter(t => world().terrain[t.i] === TERRAIN.TREE).length;
+      const plaza = drag?.plaza;
+      const area = plaza ? (Math.abs(drag.bx-drag.ax)+1)*(Math.abs(drag.by-drag.ay)+1) : op.tiles.length;
+      const skipped = area - n;
+      const w = world();
+      let paved=plaza ? n : 0, trees=0;
+      if (!plaza) for (const {i} of plan.tiles) {
+        if (isPavedGround(w,i)) paved++;
+        if (w.terrain[i]===TERRAIN.TREE) trees++;
+      }
+      const type = plaza ? "Pedestrian plaza" : paved===n ? "Paved sidewalk" : paved ? name : "Dirt footpath";
+      const mix = paved && paved<n ? ` · ${paved} paved · ${n-paved} dirt` : "";
       const clearing = trees ? ` · clears ${trees} tree${trees === 1 ? "" : "s"}` : "";
-      return `${name}: ${n} tile${n === 1 ? "" : "s"} · §${plan.cost.toLocaleString()}${skipped ? " · " + skipped + " skipped" : ""}${clearing}${repl}`;
+      const hint = !drag && paved ? " · Ctrl-drag for a plaza" : "";
+      return `${type}: ${n} tile${n === 1 ? "" : "s"} · §${plan.cost.toLocaleString()}${mix}${skipped ? " · " + skipped + " skipped" : ""}${clearing}${repl}${hint}`;
     }
+    const bridges = plan.tiles.filter((t) => t.what === "bridge" || t.what === "rail bridge").length;
+    const tunnels = plan.tiles.filter((t) => t.what === "tunnel").length;
+    const crossings = plan.tiles.filter((t) => t.what === "crossing").length;
+    const extra = bridges ? ` (${bridges} bridge)` : tunnels ? ` (${tunnels} tunnel${tunnels === 1 ? "" : "s"})` : crossings ? ` (${crossings} level crossing${crossings === 1 ? "" : "s"})` : "";
     const ev = plan.evicts ? ` · turns out ${plan.evicts} lot${plan.evicts === 1 ? "" : "s"} (no undo)` : "";
     const fleet = op.kind === "bulldoze" && plan.tiles.some(t => world().railYards[t.i])
       ? " · removes the yard’s purchased trains and cars" : "";
     const paved = op.kind === "road" && plan.tiles.filter(t => world().footpath[t.i]).length;
-    const upgrade = paved ? ` · Paves ${paved} path tile${paved === 1 ? "" : "s"}` : "";
+    const upgrade = paved ? ` · Converts ${paved} path tile${paved === 1 ? "" : "s"}` : "";
     return `${name} ×${n}${extra} = §${plan.cost.toLocaleString()}${upgrade}${boulevardLabel(boulevards)}${repl}${ev}${fleet}`;
   }
 
@@ -319,7 +342,7 @@ export function createInput(canvas, app) {
     // One frontage check for the price and ghost, even on a corner site.
     if (isParking(op.kind)) state.cost.entry = parkingGate(world(),idx(world(),op.tx,op.ty),CIVIC_SIDE[op.kind]);
     if (op.kind === "parkingStrip") state.cost.strip = plan.strip || parkingStrip(world(),idx(world(),op.tx,op.ty));
-    const label = costLabel(op, plan, state.cost.boulevards, state.cost.entry);
+    const label = costLabel(op, plan, state.cost.boulevards, state.cost.entry, state.drag);
     app.ui.setCost(refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label, refused);
   }
 
@@ -333,6 +356,7 @@ export function createInput(canvas, app) {
     if (!tile && SURFACE_TOOLS.includes(id)) {
       return {text: `${tool.label}: Free · ${tool.hint}`, refused:false};
     }
+    if (!tile && id==="footpath") return {text: `Footpath: §${KNOBS.COST.footpath}/tile · ${tool.hint}`, refused:false};
     if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: state.density });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
@@ -397,7 +421,10 @@ export function createInput(canvas, app) {
       refreshCost();
       return;
     }
-    state.drag = { ax: tx, ay: ty, bx: tx, by: ty, shift: e.shiftKey };
+    // Select the fill when starting the drag. Releasing Ctrl before the
+    // pointer mustn't turn the plaza into a path across neighbouring lots.
+    state.drag = { ax: tx, ay: ty, bx: tx, by: ty, shift: e.shiftKey,
+      plaza: state.tool==="footpath" && (e.ctrlKey || e.metaKey) };
     canvas.setPointerCapture(e.pointerId);
     refreshCost();
     e.preventDefault();
@@ -460,6 +487,7 @@ export function createInput(canvas, app) {
     }
     if (!state.drag) return;
     const op = dragOp();
+    if (state.drag.plaza && !op.tiles.length) app.ui.flash(emptyPlaza);
     state.drag = null;
     if (!op) return;
     const plan = costOf(world(), op);
@@ -678,7 +706,7 @@ export function createInput(canvas, app) {
       }
       return h;
     }
-    if ((state.drag || state.tool === "elevatedRail" && state.mouse.inside) && state.cost) {
+    if ((state.drag || (state.tool === "elevatedRail" || state.tool === "footpath") && state.mouse.inside) && state.cost) {
       h.drag = { tiles: state.cost.tiles, refused: state.cost.refused };
       if (state.cost.boulevards) h.drag.boulevards = state.cost.boulevards;
       if (state.tool==="footpath") h.drag.path=true;

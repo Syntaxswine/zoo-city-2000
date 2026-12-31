@@ -71,21 +71,22 @@ function fresh(campaign=false) {
   assert.equal(stateHash(w),before);
 }
 
-// Only changed, open tiles are included. An occupied tent skips one
-// square of a mixed drag, and the whole platform footprint is protected.
+// A path can be refinished. The rest of a mixed drag skips occupied
+// sites, including tents and the whole elevated platform footprint.
 {
   const w=fresh(), y=18, row=y*w.w;
-  const blocked=["road","footpath","rail","elevated","wall","cam","zone","tier","big","civic","burning","flooded","rubble"];
+  const blocked=["road","rail","elevated","wall","cam","zone","tier","big","civic","burning","flooded","rubble"];
   blocked.forEach((field,x)=>{ w[field][row+x]=1; });
+  w.footpath[row+12]=1;
   w.terrain[row+13]=TERRAIN.WATER;
   w.campers.push({tile:row+14,kind:"tent"});
   w.elevated[row+16]=2;
   w.surface[row+18]=SURFACE.CONCRETE;
   w.terrain[row+19]=99;
   const op=rect("concrete",21,y,-10,y);
-  assert.deepEqual(costOf(w,op).tiles.map(t=>t.i),[row+20,row+21]);
+  assert.deepEqual(costOf(w,op).tiles.map(t=>t.i),[row+12,row+20,row+21]);
   assert.equal(costOf(w,op).cost,0);
-  for (let i=row;i<row+18;i++) assert.equal(canPaint(w,i),false);
+  for (let i=row;i<row+18;i++) assert.equal(canPaint(w,i),i===row+12);
   assert.equal(canPaint(w,row+18),true);
   assert.equal(canPaint(w,-1),false);
   assert.equal(canPaint(w,w.surface.length),false);
@@ -114,10 +115,10 @@ function fresh(campaign=false) {
   ops.push({...rect("zone",13,9),zone:ZONE.R},{kind:"park",tx:14,ty:9});
   for (const [k,op] of ops.entries()) {
     build(w,op);
-    assert.equal(canPaint(w,i+k),false);
+    assert.equal(canPaint(w,i+k),op.kind==="footpath");
     assert.equal(w.surface[i+k],SURFACE.CONCRETE);
   }
-  assert.equal(costOf(w,rect("grass",8,9,14,9)).tiles.length,0);
+  assert.deepEqual(costOf(w,rect("grass",8,9,14,9)).tiles.map(t=>t.i),[i+2]);
   const reloaded=load(save(w));
   assert.deepEqual(reloaded.surface,w.surface);
   build(reloaded,rect("bulldoze",8,9,14,9));
@@ -126,7 +127,7 @@ function fresh(campaign=false) {
   assert.ok(!apply(reloaded,rect("bulldoze",8,9,15,9)).ok);
   assert.ok(undo(reloaded).ok);
   assert.deepEqual(reloaded.surface,w.surface);
-  assert.equal(costOf(reloaded,rect("grass",8,9,14,9)).tiles.length,0);
+  assert.deepEqual(costOf(reloaded,rect("grass",8,9,14,9)).tiles.map(t=>t.i),[i+2]);
 }
 
 // Legacy towns have no extra field. A painted town round-trips through

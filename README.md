@@ -283,8 +283,15 @@ an order to another shop or a home.
 **Footpaths.** Choose **Land & zoning → Footpath** (`%`, or Shift + 5).
 Drag across open ground to link streets, homes, shops, parks and platforms.
 Hold Shift during a drag for a straight path. Each tile costs §5 plus tree
-clearing, with no upkeep. Pedestrians and porters can use the dirt path.
-Pave it with **Road** for another §5 per tile when you need vehicle access.
+clearing, with no upkeep. Pedestrians and porters can use either surface.
+Convert a path to **Road** for another §5 per tile to allow vehicles.
+
+**Pedestrian plazas.** Paint the forecourt with **Ground → Concrete** (F9).
+With **Footpath** selected, drag to lay a sidewalk or hold **Ctrl** (**Cmd**
+on Mac) as you start dragging to fill a rectangle of open paving. The slab
+under elevated rail works too. Adjoining sidewalks share a border. You can
+also paint concrete under existing paths for free, or restore dirt paths
+by painting grass or dirt.
 
 **Crossings.** At normal speed, a small lamp on the curb turns green for
 pedestrians every six seconds. It goes dark when their turn ends.

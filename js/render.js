@@ -61,7 +61,8 @@ import { fireEffect } from "./art/emergency.js";
 import { drawResponse } from "./response-overlay.js";
 import { drawGoods, drawOutside } from "./goods-overlay.js";
 import { marked, walkLight, streetTime } from "./sim/signals.js";
-import { walkSignal, pedestrianPath } from "./art/crossings.js";
+import { walkSignal } from "./art/crossings.js";
+import { pathTile, pathPreview } from "./path-tiles.js";
 import { accidentScenes } from "./street-crossings.js";
 import { appendGoods, parkedAt } from "./goods-traffic.js";
 import { createStreetLife } from "./street-life.js";
@@ -81,7 +82,7 @@ import { freightDrive } from "./sim/rail-fleet.js";
 import { yardFront } from "./art/rail-yard.js";
 import { civicHeight, CIVIC_SIDE, KIND_OF_CIVIC } from "./sim/world.js";
 import { dumpLoss, previewDepot, truckPath } from "./sim/refuse.js";
-import { streetFitting, lightSidewalks, lanternGlass } from "./art/streetlights.js";
+import { streetFitting, streetMarker, lightSidewalks, lanternGlass } from "./art/streetlights.js";
 import { boulevardMap, boulevardShape, branchPair, section, isMiddle, viewSide, viewAdjacent, previewLayout,
   taperMap, viewTaper, followKerb } from "./boulevards.js";
 import { boulevardSprite, boulevardRim } from "./art/boulevard.js";
@@ -535,13 +536,6 @@ export function createRenderer(canvas, initialWorld, art) {
   const waterAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.terrain[ty * world.w + tx] === TERRAIN.WATER;
   const gateMasks=new Map(), motorLots=new Map(), stripKerbs=new Map();
   const roadMask = (tx, ty, roads=world.road) => (road(tx, ty - 1,roads) ? 1 : 0) | (road(tx + 1, ty,roads) ? 2 : 0) | (road(tx, ty + 1,roads) ? 4 : 0) | (road(tx - 1, ty,roads) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
-  function pathSprite(i,turns,drag=null) {
-    const x=i%world.w;
-    const connects=j=>world.footpath[j] || world.road[j] || drag?.has(j);
-    const mask=(connects(i-world.w)?1:0) | (x<world.w-1 && connects(i+1)?2:0)
-      | (connects(i+world.w)?4:0) | (x && connects(i-1)?8:0);
-    return pedestrianPath(viewMask(mask,turns),world.variant[i]&3);
-  }
   function wideSprite(i,mask,turns,{wide,roads,tapers}) {
     const strips=section(world,i,wide[i]), first=strips[0], last=strips.at(-1);
     const at=j=>roadMask(j%world.w,Math.floor(j/world.w),roads);
@@ -593,7 +587,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const h = view.fit ? bounds.height : Math.ceil((view.h + 2 * MARGIN) / unit) * unit;
     const { turns } = view;
     G = { left, top, w, h, S, fit:view.fit, turns, weathered, plates:new Map(),
-      wide:boulevardMap(world), tapers:taperMap(world) };
+      wide:boulevardMap(world), tapers:taperMap(world), plazaLamps:[] };
     water = [];
     const range = tileRange(G);
     const items = [];
@@ -663,7 +657,14 @@ export function createRenderer(canvas, initialWorld, art) {
             if (turns) corners.unshift(...corners.splice(4 - turns));
             sprite = art.meadow(corners, world.variant[i]);
           }
-          if (paved?.[i]) {
+          // Flagstones cover the whole diamond, even under a raised
+          // platform. Keep the dirt overlay transparent on other terrain.
+          const path = world.footpath[i] ? pathTile(world,i,turns) : null;
+          if (path?.stone) {
+            sprite=path.sprite;
+            if (path.lamp) G.plazaLamps.push(path.lamp);
+          }
+          else if (paved?.[i]) {
             const edge=viewMask(15 ^ railMaskAt(world,i,paved),turns);
             sprite=railPaving(world.variant[i],edge,tracks,sprite);
           } else if (world.surface[i] && (!sprite || hasRoad || world.rail[i])) {
@@ -675,9 +676,9 @@ export function createRenderer(canvas, initialWorld, art) {
             } else sprite = finish;
           }
           items.push({ sprite, tx, ty, kind: "ground", tint });
-          const path = walked.get(i);
-          if (world.footpath[i]) items.push({sprite:pathSprite(i,turns),tx,ty,kind:"ground",z:1});
-          else if (path && !paved?.[i]) items.push({ sprite: art.footpath(viewMask(path.mask, turns), path.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
+          const wear = !path && walked.get(i);
+          if (path && !path.stone) items.push({sprite:path.sprite,tx,ty,kind:"ground",z:1});
+          else if (wear && !paved?.[i]) items.push({ sprite: art.footpath(viewMask(wear.mask, turns), wear.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx, ty - 1)) items.push({ sprite: art.ground("kerb", turns), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx + 1, ty)) items.push({ sprite: art.ground("kerb", (1 + turns) & 3), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx, ty + 1)) items.push({ sprite: art.ground("kerb", (2 + turns) & 3), tx, ty, kind: "ground", z: 1 });
@@ -1157,16 +1158,26 @@ export function createRenderer(canvas, initialWorld, art) {
     // Paint the proposed finish beneath the same trees, shadows and light
     // as the finished tile. The cost plan has already skipped blocked land.
     const brush=hover?.drag;
-    if (brush?.surface && !brush.refused) {
-      ctx.globalAlpha=.88;
-      for (const i of brush.tiles) {
+    if ((brush?.surface || brush?.path) && !brush.refused) {
+      if (G.draft?.tiles!==brush.tiles || G.draft?.surface!==brush.surface)
+        G.draft=pathPreview(world,brush);
+      const draft=G.draft;
+      function preview(i,selected) {
         const [sx,sy]=projectTile(i%world.w, Math.floor(i/world.w));
-        if (sx<=vl || sx>=vr || sy<=vt || sy>=vb) continue;
-        const tile=art.ground(brush.surface,world.variant[i]);
-        blitScaled(ctx,base,S,tile,sx-HALF_W,sy,null,true);
+        if (sx<=vl || sx>=vr || sy<=vt || sy>=vb) return;
+        if (selected && brush.surface) {
+          ctx.globalAlpha=world.footpath[i] ? 1 : .88;
+          blitScaled(ctx,base,S,art.ground(brush.surface,world.variant[i]),sx-HALF_W,sy,null,true);
+        }
+        if (brush.path || world.footpath[i]) {
+          ctx.globalAlpha=selected ? .93 : 1;
+          blitScaled(ctx,base,S,pathTile(world,i,turns,draft).sprite,sx-HALF_W,sy,null,true);
+        }
       }
+      for (const i of draft.selected) preview(i,true);
+      for (const i of draft.adjacent) preview(i,false);
       ctx.globalAlpha=1;
-    }
+    } else G.draft=null;
     ctx.setTransform(z, 0, 0, z, base.tx, base.ty);
 
     const range = tileRange(view);
@@ -1213,6 +1224,12 @@ export function createRenderer(canvas, initialWorld, art) {
     const scenes=streetVisible && !reducedMotion?.matches && !view.fit
       ? accidentScenes(items,world,range,turns,art.hires?S:1,freightTime,duskAmount>.35) : null;
     const fixedStart = items.length;
+    if (streetVisible && z>=.5) for (const {tx,ty} of G.plazaLamps) {
+      const post=streetMarker("lamp",tx,ty,art.hires ? S : 1,duskAmount>.35);
+      post.lights=1;
+      items.push(post);
+      fittings.push(post);
+    }
     const smoke = turns ? [] : items;
     // A 9×9 tip spans 576×288 projection pixels. Its back corner can
     // leave the normal culling window while most of the yard is on screen.
@@ -1453,7 +1470,7 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     // Cursor, drag ghosts, placement ghost.
     if (hover) {
-      if (hover.drag?.tiles && (!hover.drag.surface || hover.drag.refused)) {
+      if (hover.drag?.tiles && (hover.drag.refused || !(hover.drag.surface || hover.drag.path))) {
         const g = art.overlay("ghost");
         const tint = hover.drag.refused ? RED_TINT : null;
         if (plan) for (const i of plan.patches) {
@@ -1471,9 +1488,6 @@ export function createRenderer(canvas, initialWorld, art) {
           const candidate=previewTracks(hover.drag.tiles);
           for (const i of hover.drag.tiles) if (!world.elevated[i])
             items.push({sprite:upperTrack(candidate,i,turns),tx:i%world.w,ty:Math.floor(i/world.w),kind:"building",preview:true,z:1112,alpha:.72});
-        } else if (hover.drag.path && !hover.drag.refused) {
-          const tiles=new Set(hover.drag.tiles);
-          for (const i of tiles) items.push({sprite:pathSprite(i,turns,tiles),tx:i%world.w,ty:Math.floor(i/world.w),kind:"ground",z:2,alpha:.93});
         } else for (const i of hover.drag.tiles) if (!changes?.has(i))
           items.push({ sprite: g, tx: i % world.w, ty: (i / world.w) | 0, kind: "ground", z: 3, tint });
       }

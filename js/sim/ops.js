@@ -13,7 +13,8 @@ import { buildingSnapshot, syncBuildingAge } from "./building-age.js";
 import { lockedReason, floodplain, computeInfrastructure } from "./progression.js";
 import { parkingGate, parkingStrip } from "./parking.js";
 import { KNOBS } from "./rules.js";
-import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked, rampMask } from "./elevated.js";
+import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked } from "./elevated.js";
+import { canLayFootpath } from "./sidewalk.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
 import { setTerrain, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket } from "./world.js";
 import { post, canSpend, exitReceivership, yearlyFigures } from "./budget.js";
@@ -44,12 +45,12 @@ function rect(world, op) {
 
 const isBuilt = (world, i) => world.tier[i] > 0 || world.burning[i] || world.rubble[i];
 
-// A brush skips occupied squares within the rectangle, including tents.
+// A brush skips occupied squares, but can change the finish of a footpath.
 // The preview can query one square without constructing the whole drag.
 export function canPaint(w, i, camps) {
   return Number.isInteger(i) && (w.terrain[i] === TERRAIN.GRASS || w.terrain[i] === TERRAIN.TREE) &&
     !w.zone[i] && !w.civic[i] && !w.big[i] && !isBuilt(w, i) && !w.flooded[i] &&
-    !w.road[i] && !w.footpath[i] && !w.rail[i] && !w.wall[i] && !w.cam[i] &&
+    !w.road[i] && !w.rail[i] && !w.wall[i] && !w.cam[i] &&
     !w.elevated[i] && elevatedAnchor(w, i) < 0 && !(camps ? camps.has(i) : campAt(w, i));
 }
 
@@ -234,13 +235,11 @@ export function costOf(world, op) {
       // A path ends at the sidewalk. Crossing an existing street costs
       // nothing and does not remove its road, bridge, camera or markings.
       for (const i of new Set(op.tiles || [])) {
-        if (!Number.isInteger(i) || i < 0 || i >= world.w * world.h) continue;
-        if (world.terrain[i] === TERRAIN.WATER || world.road[i] || world.footpath[i] ||
-            world.civic[i] || world.rail[i] || world.wall[i] || rampMask(world,i) || isBuilt(world, i)) continue;
+        if (!canLayFootpath(world, i)) continue;
         add(i, C.footpath + (world.terrain[i] === TERRAIN.TREE ? C.bulldozeTree : 0), "footpath");
         if (world.zone[i]) replaced++;
       }
-      if (!tiles.length) return { cost: 0, tiles, reason: "A dirt path needs clear land. It can meet a street at either end." };
+      if (!tiles.length) return { cost: 0, tiles, reason: "A footpath needs clear land. It can meet a street at either end." };
       break;
     }
     case "road": {

@@ -519,7 +519,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "G1", title: "Street and footpath access",
-    formula: "Homes, shops and passenger stations need a street or dirt path within three tiles of any side. A platform needs a walkable entrance. Walls block access, and tunnels open along their own axis. Industry and public services need roads. Parks stay open without a road. Each dirt path tile costs §5 plus §4 to clear a tree. Paving it costs another §5. Paths have no upkeep. Pedestrians can commute, stroll and carry parcels along them. Vehicles stay on roads.",
+    formula: "Homes, shops and passenger stations need a street or footpath within three tiles of any side. A platform needs a walkable entrance. Walls block access, and tunnels open along their own axis. Industry and public services need roads. Parks stay open without a road. Footpaths become sidewalks on concrete. Each path tile costs §5 plus §4 to clear a tree. Converting it to a road costs another §5. Paths have no upkeep. Pedestrians can commute, stroll and carry parcels along them. Vehicles stay on roads.",
     live: (w) => `${w.last.census.lotsNoRoad} zoned lots lack access`,
   },
   {

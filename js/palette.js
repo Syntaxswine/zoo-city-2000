@@ -43,8 +43,8 @@ const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
   market: `Holds ${KNOBS.MEAT_CAP} fresh cuts. The animal pen grows with trade. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
   largeMarket: `Holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts. The animal pen has ${KNOBS.LARGE_MARKET_SCALE}× the space at each stage. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
-  road: `Pave an existing footpath for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
-  footpath: "Links homes, shops, parks and platforms. Vehicles stay on roads. No upkeep.",
+  road: `Convert a footpath into a road for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
+  footpath: "Paved sidewalk on concrete and under elevated rail. Dirt path elsewhere. Links homes, shops, parks and platforms. Pedestrians only. No upkeep.",
   parkingSpot: "Residents only. One reserved space for a household car. No upkeep.",
   parking: `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density homes get first choice. Visitors use spare spaces or stop at the kerb.`,
   parkingStrip: `Visitors only, within ${KNOBS.PARKING_WALK} road steps of their destination. Homes need a parking spot or a space in a parking lot.`,
@@ -91,7 +91,7 @@ export function toolTooltip(world, tool) {
   const needs = tool.op.kind === "zone" ? ` Needs a ${tool.id === "I" ? "road" : "road or footpath"} within ${KNOBS.ROAD_REACH} tiles. Buildings grow when demand permits.` : "";
   const locked = lockedReason(world, { ...tool.op, density: 1 });
   const spec = KNOBS.UTILITIES[tool.id];
-  if (SURFACE_TOOLS.includes(tool.id)) price += " · No upkeep. Click or drag a rectangle. You can build on painted land.";
+  if (SURFACE_TOOLS.includes(tool.id)) price += " · No upkeep. Click or drag a rectangle over open land or ordinary footpaths.";
   if (spec) price += `\n${impactText(spec)}${spec.radius ? " within "+spec.radius+" tiles" : ""}. No roads, pipes or wires needed.`;
   return `${tool.label} · Hotkey ${tool.key}\n${price}\n${tool.hint}${needs}${PURPOSE[tool.id] ? `\n${PURPOSE[tool.id]}` : ""}${locked ? `\n🔒 ${locked}` : ""}`;
 }

@@ -56,7 +56,7 @@ export const TOOLS = Object.freeze([
   row(32, "passengerStation", "`", "Passenger station", { kind: "passengerStation" }, { kind: "civic", args: ["passengerStation", CIVIC_SIDE.passengerStation] }, `7×9 rail yard with a central passenger stop. Riders need a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`),
   row(33, "delivery", "{", "Delivery depot", { kind: "delivery" }, { kind: "civic", args: ["delivery", CIVIC_SIDE.delivery] }, `3×3 office and parking beside a road. One van collects and delivers goods within ${KNOBS.DELIVERY_RANGE} road steps.`),
   row(34, "warehouse", "}", "Warehouse", { kind: "warehouse" }, { kind: "civic", args: ["warehouse", CIVIC_SIDE.warehouse] }, `9×9 beside a road. ${KNOBS.WAREHOUSE_TRUCKS} trucks collect, deliver and export within ${KNOBS.WAREHOUSE_RANGE} road steps.`),
-  row(35, "footpath", "%", "Footpath", { kind: "footpath" }, { kind: "pedestrianPath", args: [5] }, "Drag a dirt path for pedestrians only. Hold Shift to draw straight."),
+  row(35, "footpath", "%", "Footpath", { kind: "footpath" }, { kind: "pedestrianPath", args: [5] }, "Drag a path. Hold Shift to draw straight. Ctrl-drag over concrete to fill a plaza (Cmd-drag on Mac)."),
   row(36, "largeMarket", "&", "Grand meat market", { kind: "largeMarket" }, { kind: "civic", args: ["largeMarket", 9, 4] }, "9×9 beside a road. Always Heavy. Opens at stage 4 in Chapter 5 or free play."),
   row(37, "elevatedRail", "^", "Elevated rail", { kind: "elevatedRail" }, { kind: "elevatedTrack", args: [5] }, "Drag above roads or rail. Meet a ground track end to end in a straight line for a ramp."),
   row(38, "elevatedStation", "*", "Elevated station", { kind: "elevatedStation" }, { kind: "elevatedStation", args: ["ns"] }, "Centre the 3×3 platform on three straight elevated tracks. Leave the two opposite corner stairs clear."),
@@ -75,11 +75,11 @@ export const TOOLS = Object.freeze([
   row(49, "parkingStrip", "F2", "Public parking", { kind:"parkingStrip" }, { kind:"civic", args:["parkingStrip", CIVIC_SIDE.parkingStrip] },
     `1×3 · ${KNOBS.PARKING_STRIP_SPACES} visitor spaces · §${KNOBS.UPKEEP_PARKING_STRIP}/year. Build along three paved road tiles. Only existing cars park here.`),
   row(50, "grass", "F7", "Grass", {kind:"grass"}, {kind:"ground",args:["grass",0]},
-    "Restore natural grass on open ground. Keeps existing trees."),
+    "Restore grass or turn a sidewalk back into a dirt path. Keeps trees."),
   row(51, "dirt", "F8", "Dirt", {kind:"dirt"}, {kind:"ground",args:["dirt",0]},
-    "Paint bare earth on open ground. Keeps existing trees. Use Footpath for walking routes."),
+    "Paint bare earth or turn a sidewalk into a dirt path. Keeps trees. Use Footpath for walking routes."),
   row(52, "concrete", "F9", "Concrete", {kind:"concrete"}, {kind:"ground",args:["concrete",0]},
-    "Pave open ground. Removes trees and blocks planting. Repaint with grass or dirt to plant again."),
+    "Pave open land or turn footpaths into sidewalks. Clears trees and blocks planting. Repaint with grass or dirt to plant again."),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".

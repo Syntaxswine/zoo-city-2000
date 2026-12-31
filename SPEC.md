@@ -845,7 +845,7 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 
 In **Build → Ground**, click a tile or drag a rectangle with **Grass (F7)**,
 **Dirt (F8)** or **Concrete (F9)**. All three are free and have no upkeep.
-The preview counts only changes, skips water and occupied tiles, and shows
+The preview counts only changes, skips water and buildings, and shows
 how many trees concrete will clear. Grass and dirt preserve trees and allow
 planting. Repaint concrete with either one before planting a tree.
 
@@ -854,6 +854,17 @@ again. Use Grass to restore the original meadow. A dirt finish does not
 create a walking path, and concrete provides no road access. Old cities
 start with the default finish. Permanent conversion to water clears the
 finish, while temporary flooding preserves it.
+
+**Pedestrian plazas.** Footpaths on concrete and on the slab below elevated
+rail use limestone paving. Connected sidewalks share a border that opens
+onto streets, dirt paths and passenger stations. The same footpath costs
+§5 on either surface, with no upkeep. Repainting under a path is free and
+preserves its access rules. Grass or dirt restores a dirt path.
+
+Start a Footpath drag with Ctrl (Cmd on Mac) to fill a rectangle of open
+concrete, skipping existing paths, zones and obstructions. The operation
+uses the same cost, route, undo and save rules as a regular path.
+Pedestrians and porters can use the whole plaza. Vehicles require a road.
 
 ## 7. Citizens (`js/sim/citizens.js`, `js/sim/species.js`)
 

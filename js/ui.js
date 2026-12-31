@@ -28,7 +28,8 @@ import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess } from "./sim/fields.js";
 import { crossingInfo, CLEARANCE_COST } from "./sim/crossings.js";
 import { isRiskTaker, RISK_SHARE, RISK_CRIME_WEIGHT } from "./sim/risk.js";
-import { elevatedAnchor, rampMask, groundApproach } from "./sim/elevated.js";
+import { elevatedAnchor, rampMask, groundApproach, underpassBlocked } from "./sim/elevated.js";
+import { isPavedGround } from "./sim/sidewalk.js";
 import { aidReport, RISK_REDUCTION } from "./sim/aid.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
 import { viewTile } from "./iso/rotation.js";
@@ -315,7 +316,7 @@ export function createUI(app) {
       dom.help.append(group);
     }
     keys("City & map", "Esc Menu or clear selection · Ctrl+S Save · L Load · N New city · R news · Space Pause or resume · ,/. Slower or faster · +/− Zoom · Shift+, and Shift+. Rotate left or right · Compass Reset rotation · Home Fit whole city or return to previous view · WASD Pan or use arrow keys · Drag Pan with right button · O Cycle layers · / Lighting (Auto, Night, Day) · ? Keyboard shortcuts");
-    keys("Building", "H Zoning density or 3×3 market growth · U Use zoning · Shift Draw straight lines · Ctrl+Z Undo this month · ⌫ Undo this month");
+    keys("Building", "H Zoning density or 3×3 market growth · U Use zoning · Shift Draw straight lines · Ctrl-drag Fill a paved plaza with Footpath (Cmd on Mac) · Ctrl+Z Undo this month · ⌫ Undo this month");
     keys("Tools", toolHelp());
     if (shortcuts) {
       const help = $("#btnHelp");
@@ -407,13 +408,13 @@ export function createUI(app) {
 
   function setCost(text, refused = false) {
     const hint = {
-      footpath: `Drag a dirt path · ${money(KNOBS.COST.footpath)}/tile · Pedestrians only · Shift for straight`,
+      footpath: `${money(KNOBS.COST.footpath)}/tile · Shift for straight · Ctrl-drag on concrete for a plaza`,
       parkingSpot: `1×1 · ${money(KNOBS.COST.parkingSpot)} · Beside a paved road within ${KNOBS.PARKING_HOME} road steps of an affluent home.`,
       parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} spaces · Place the middle of one edge against a paved road.`,
       parkingStrip: `1×3 · ${money(KNOBS.COST.parkingStrip)} · ${KNOBS.PARKING_STRIP_SPACES} visitor bays · Place along three paved road tiles.`,
       grass: "Free · Drag to restore grass. Trees stay in place.",
       dirt: "Free · Drag to paint dirt. Trees stay in place.",
-      concrete: "Free · Clears trees and blocks planting. You can build here.",
+      concrete: "Free · Paves footpaths. Clears trees and blocks planting.",
       tree: "Plant on grass or dirt beside a walking route to lift residents’ mood.",
       fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
       hospital: `3×3 beside a road · One ambulance · ${AMBULANCE_RANGE} road steps`,
@@ -1328,8 +1329,10 @@ export function createUI(app) {
 
   function crossingStatus(w, i, lines, crossing) {
     if (w.footpath[i]) {
+      const upgrade = underpassBlocked(w,i) ? "Keep the station stairs clear of roads."
+        : `Convert to Road (5) for ${money(KNOBS.COST.road - KNOBS.COST.footpath)}.`;
       lines.push(serviceStatus("Pedestrians only",
-        `Commuter traffic ${w.traffic[i]} · No upkeep. Pave with Road (5) for ${money(KNOBS.COST.road - KNOBS.COST.footpath)}.`));
+        `Commuter traffic ${w.traffic[i]} · No upkeep. ${upgrade}`));
       return;
     }
     if (!w.road[i] && !w.rail[i]) return;
@@ -1443,7 +1446,7 @@ export function createUI(app) {
     else if (w.rail[i]) what = w.road[i] !== ROAD.NONE ? "Level crossing" : "Rail"; // the head names BOTH layers, the way a road under a wall reads "Tunnel"
     else if (w.road[i] === ROAD.BRIDGE) what = "Bridge";
     else if (w.road[i] === ROAD.ROAD) what = "Road";
-    else if (w.footpath[i]) what = "Dirt footpath";
+    else if (w.footpath[i]) what = isPavedGround(w,i) ? "Paved sidewalk" : "Dirt footpath";
     else if (parking) what = parking.spot ? "Parking spot" : parking.strip ? "Public parking" : "Parking lot";
     else if (utility) what = utility.label;
     else if (rep.civic === CIVIC.PARK) what = "Park";
@@ -1479,6 +1482,7 @@ export function createUI(app) {
     head.append(el("b", "", upper ? upperName : what), el("span", "coords", rep.part ? ` ${rep.at.tx}, ${rep.at.ty}` : ` ${tx}, ${ty}`));
     if (upper) {
       if (w.rail[i] || w.road[i] || w.footpath[i]) head.append(el("div","dim","Below · "+what));
+      else if (!ramp && isPavedGround(w,i)) head.append(el("div","dim","Below · Concrete slab for sidewalks"));
       railStatus(w, centre >= 0 ? centre : i, lines, pinned, true);
       if (ramp) lines.push(el("div","dim","Ramp to ground rail · Keep this tile clear."));
     } else if (w.rail[i] && groundApproach(w, i)) head.append(el("div", "dim", "Ramp to elevated rail"));
@@ -1489,10 +1493,14 @@ export function createUI(app) {
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
     const greenery = inspectGreenery(w, i);
-    if (w.surface[i] !== SURFACE.GRASS && w.terrain[i] !== TERRAIN.TREE) {
+    if (w.footpath[i]) {
+      if (pinned && canPaint(w,i)) lines.push(el("div","dim",isPavedGround(w,i)
+        ? "Paint grass or dirt to restore a dirt path for free."
+        : "Paint Concrete (F9) for a free paved sidewalk."));
+    } else if (!upper && w.surface[i] !== SURFACE.GRASS && w.terrain[i] !== TERRAIN.TREE) {
       if (canPaint(w,i)) {
         lines.push(el("div","dim",w.surface[i] === SURFACE.CONCRETE
-          ? "You can build here. Paint grass or dirt before planting trees."
+          ? "Use Footpath (%) for a sidewalk. Paint grass or dirt before planting trees."
           : "You can plant trees or build here. Use Grass to restore the ground."));
       } else if (pinned && ground!==what) lines.push(el("div","dim","Ground underneath · "+ground));
     }
@@ -2281,9 +2289,10 @@ export function createUI(app) {
     body.append(patrol);
     const ground = el("details","guide");
     ground.append(el("summary","","Ground · grass, dirt & concrete"),
-      el("p","","Click one open tile or drag a rectangle. All three brushes are free and have no upkeep. The preview counts only tiles that change. Streets, paths, zones, buildings and water stay untouched."),
+      el("p","","Click or drag over open land and footpaths. All three brushes are free and have no upkeep. The preview counts only tiles that change. Streets, zones, buildings and water stay untouched."),
       el("p","","Grass (F7) restores natural ground. Dirt (F8) paints bare earth. Both keep trees. Lay a Footpath for pedestrian access."),
       el("p","","Concrete (F9) clears trees for free and blocks planting. Paint grass or dirt to plant again. Use Road for traffic."),
+      el("p","","Paint Concrete over an ordinary footpath to make a paved sidewalk. Grass and Dirt restore the dirt path. Beneath elevated rail the slab stays paved."),
       el("p","","You can build over any surface. Bulldozing a building leaves the ground underneath. Use Grass to remove the finish."));
     body.append(ground);
     const greenery = el("details", "guide");
@@ -2311,11 +2320,13 @@ export function createUI(app) {
     works.append(el("summary", "", "Public works · roads, parking, paths, waste & rail"),
       el("h3", "", "Roads and boulevards (5)"),
       el("p", "", "Lay straight roads side by side for at least 3 tiles. Two roads form a 4-lane boulevard. A third widens it to 6 lanes, three each way. Rail can cross all lanes at right angles. Build either the road or the railway first."),
-      el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing, or ${money(KNOBS.COST.road - KNOBS.COST.footpath)} to pave a footpath. Upkeep per road tile and walking times stay the same.`),
+      el("p", "", `The price strip counts new sections of each width. You pay ${money(KNOBS.COST.road)} per new road tile plus any clearing, or ${money(KNOBS.COST.road - KNOBS.COST.footpath)} to convert a footpath to a road. Upkeep per road tile and walking times stay the same.`),
       el("p", "", "Vehicles travel faster on clear stretches. Cars can pass on the inside while trucks keep to the outside. Inspect any tile for combined commuter traffic and active routes."),
       el("h3", "", "Footpaths (% or Shift+5)"),
-      el("p", "", `Drag a dirt path over dry land for ${money(KNOBS.COST.footpath)} per tile, plus any tree clearing. Hold Shift for a straight line. Paths have no upkeep. The Road tool can pave one for ${money(KNOBS.COST.road - KNOBS.COST.footpath)} per tile.`),
-      el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross rail.`),
+      el("p", "", `Drag a path for ${money(KNOBS.COST.footpath)} per new tile, plus any tree clearing. Shift keeps it straight. Concrete and the slab under elevated rail give you paved sidewalks. Other ground gives you dirt paths. Both are for pedestrians only and have no upkeep.`),
+      el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute, carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
+      el("h3", "", "Pedestrian plazas"),
+      el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Footpath, then Ctrl-drag a rectangle (Cmd-drag on Mac). Only clear paved tiles get new paths. Roads, plots and existing paths stay in place."),
       el("h3", "", `Parking spot (${TOOL_BY_ID.parkingSpot.key}) & lot (${TOOL_BY_ID.parking.key})`),
       el("p", "", `Both open in Chapter 3 under Land & zoning. Each private car needs a space within ${KNOBS.PARKING_HOME} connected road steps of its occupied affluent home. Single spots go to the closest eligible homes first. Lots give homes in high-density zones priority even if low-density homes are closer. Spaces stay reserved while drivers are away.`),
       el("p", "", `A 1×1 resident spot costs ${money(KNOBS.COST.parkingSpot)} with no upkeep. A 3×3 lot holds ${KNOBS.PARKING_SPACES} cars and costs ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Place the middle of one edge against a paved road clear of walls, bridges and rail crossings.`),
@@ -2716,7 +2727,7 @@ export function createUI(app) {
     refreshNews();
     // Roads, buildings and routes can change beneath a stationary preview.
     const pointer = app.input?.state;
-    if (pointer?.mouse?.inside && (SURFACE_TOOLS.includes(brush) || brush === "parkingStrip" || brush === "parking" || brush === "parkingSpot" || brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || ((brush === "road" || brush === "footpath") && pointer.drag))) app.input.refreshCost();
+    if (pointer?.mouse?.inside && (SURFACE_TOOLS.includes(brush) || brush === "parkingStrip" || brush === "parking" || brush === "parkingSpot" || brush === "garbage" || brush === "greatWork" || brush === "elevatedRail" || brush === "elevatedStation" || GREENERY[brush] || STATIONS[brush] || HUBS[brush] || KNOBS.UTILITIES[brush] || brush === "footpath" || (brush === "road" && pointer.drag))) app.input.refreshCost();
     renderTab();
     lastHoverKey = "";
   }

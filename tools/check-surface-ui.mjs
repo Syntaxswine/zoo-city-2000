@@ -101,7 +101,7 @@ assert.equal(w.terrain[a],TERRAIN.TREE);
 assert.equal(key("F9"),true);
 point("move",10,10);
 assert.deepEqual(drag(),{tiles:[road],surface:"concrete",refused:true});
-assert.match(read("#cost"),/Paint open land only/);
+assert.match(read("#cost"),/Paint open land or ordinary footpaths/);
 tap(10,10);
 assert.equal(calls.length,2);
 point("down",11,11);
@@ -145,6 +145,28 @@ app.input.setTool("tree");
 tap(9,11);
 assert.equal(w.terrain[c],TERRAIN.TREE);
 assert.equal(w.surface[c],SURFACE.DIRT);
+
+// An ordinary path keeps its walking access through free changes of finish.
+const path=at(15,12);
+app.doOp({kind:"footpath",tiles:[path]});
+const balance=w.cash;
+for (const [shortcut,newGround,finish] of [
+  ["F9",SURFACE.CONCRETE,"Paved sidewalk"],
+  ["F8",SURFACE.DIRT,"Dirt footpath"],
+  ["F9",SURFACE.CONCRETE,"Paved sidewalk"],
+  ["F7",SURFACE.GRASS,"Dirt footpath"],
+]) {
+  key(shortcut);
+  point("move",15,12);
+  assert.deepEqual(drag().tiles,[path]);
+  assert.match(read("#cost"),/1 tile · Free · 1 (paved sidewalk|dirt path)/);
+  tap(15,12);
+  assert.equal(w.cash,balance);
+  assert.equal(w.surface[path],newGround);
+  assert.equal(w.footpath[path],1);
+  assert.ok(inspect(path).includes(finish));
+  assert.doesNotMatch(inspect(path),/plant trees|before planting/);
+}
 q("#tabs").children.find(b=>b.dataset.tab==="rules").dispatch("click");
 assert.match(read("#tabBody"),/All three brushes are free and have no upkeep.*Concrete \(F9\) clears trees for free.*Bulldozing a building leaves/s);
 console.log("Ground brush UI checks passed.");

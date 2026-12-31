@@ -5,12 +5,13 @@ import { HALF_W, HALF_H, toScreen, toWorld } from "./iso/iso.js";
 import { restoreCamera } from "./iso/zoom.js";
 import { viewTile } from "./iso/rotation.js";
 import { outsideMarkers, drawGate } from "./goods-overlay.js";
+import { isPavedGround } from "./sim/sidewalk.js";
 
 function shade(w, i) {
   if (w.burning[i]) return 0xdb382a;
   if (w.elevated[i]) return w.elevated[i] === 2 ? 0xffce6e : 0x165753;
   if (w.road[i]) return 0xfbf0cc;
-  if (w.footpath[i]) return 0xc68a49;
+  if (w.footpath[i]) return isPavedGround(w,i) ? 0xdfc595 : 0xc68a49;
   if (w.rail[i] || w.wall[i]) return 0x3d433c;
   if (w.terrain[i] === TERRAIN.WATER || w.flooded[i]) return 0x4b929e;
   if (w.civic[i] === CIVIC.GREAT_WORK || w.civic[i]===CIVIC.GREAT_WORK_PART) {

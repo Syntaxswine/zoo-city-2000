@@ -1,6 +1,8 @@
 // node tools/check-footpaths.mjs
 import assert from "node:assert/strict";
-import { createWorld, TERRAIN, ROAD, ZONE, USE, setTerrain, rebuildTreeCover, isWalkway } from "../js/sim/world.js";
+import { createWorld, TERRAIN, SURFACE, ROAD, ZONE, USE, setTerrain, rebuildTreeCover, isWalkway } from "../js/sim/world.js";
+import { isPavedGround, plazaTiles } from "../js/sim/sidewalk.js";
+import { rampMask, platformTiles } from "../js/sim/elevated.js";
 import { apply, costOf, roadL, undo, replay } from "../js/sim/ops.js";
 import { KNOBS } from "../js/sim/rules.js";
 import { createHousehold, placeHousehold } from "../js/sim/citizens.js";
@@ -82,6 +84,124 @@ function town(campaign=false) {
   w.cash=0;
   assert.ok(!apply(w,{kind:"footpath",tiles:[at(15)]}).ok);
   assert.ok(!w.footpath[at(15)]);
+}
+
+// The finish can change in place without replacing the walking route,
+// changing use restrictions, drawing a second fee or admitting vehicles.
+{
+  const {w,build,line}=town(true), i=at(9);
+  line(7,10,11,10);
+  build({...point("use",9),use:USE.PRED});
+  const original=stateHash(w), ledger={...w.ledger};
+  const cost=commutePath(w,"rabbit",at(7),at(11)).cost;
+  assert.ok(!Object.hasOwn(toPlain(w),"surface"));
+  assert.ok(!isPavedGround(load(save(w)),i));
+  const paint=kind=>build({...point(kind,7),x1:11});
+  assert.equal(paint("concrete"),0);
+  assert.ok(isPavedGround(w,i));
+  assert.deepEqual(plazaTiles(w,7,10,11,10),[]);
+  assert.ok(undo(w).ok);
+  assert.equal(stateHash(w),original);
+  for (const kind of ["concrete","dirt","concrete","grass"]) {
+    assert.equal(paint(kind),0);
+    assert.equal(isPavedGround(w,i),kind==="concrete");
+    assert.equal(w.use[i],USE.PRED);
+    assert.ok(w.footpath[i] && !driveable(w,i));
+    assert.equal(commutePath(w,"rabbit",at(7),at(11)).cost,cost);
+    assert.deepEqual(w.ledger,ledger);
+    assert.equal(stateHash(load(save(w))),stateHash(w));
+  }
+  assert.equal(stateHash(w),original);
+  paint("concrete");
+  assert.equal(line(9,10,9,10,"road"),KNOBS.COST.road-KNOBS.COST.footpath);
+  assert.ok(undo(w).ok && isPavedGround(w,i) && w.footpath[i]);
+}
+
+// A fill is an ordinary path operation on the unused paved tiles only.
+// Neither the selection nor a partial fill may convert a zone or a tent.
+{
+  const {w,build,line}=town(true);
+  const slab={kind:"concrete",x0:3,y0:9,x1:7,y1:10};
+  build(slab);
+  build({...point("zone",3),zone:ZONE.R,density:1});
+  line(4,10,4,10,"road");
+  line(5,10,5,10);
+  build(point("dirt",6));
+  w.campers.push({tile:at(7),kind:"tent"});
+  w.flooded[at(5,9)]=1;
+  assert.ok(isPavedGround(w,at(5,9)),"temporary water covers the paving");
+  const tiles=plazaTiles(w,7,10,-4,-3);
+  assert.deepEqual(tiles,[at(3,9),at(4,9),at(6,9),at(7,9)]);
+  assert.deepEqual(plazaTiles(w,64,0,500,64),[]);
+  assert.deepEqual(plazaTiles(w,0,0,4.5,10),[]);
+  assert.equal(build({kind:"footpath",tiles}),tiles.length*KNOBS.COST.footpath);
+  assert.equal(w.zone[at(3)],ZONE.R);
+  assert.equal(w.road[at(4)],ROAD.ROAD);
+  assert.deepEqual(plazaTiles(w,0,0,63,63),[]);
+  assert.ok(undo(w).ok);
+  assert.deepEqual(plazaTiles(w,0,0,63,63),tiles);
+  w.flooded[at(5,9)]=0;
+  w.campers.length=0;
+  const fill=plazaTiles(w,3,9,7,10);
+  build({kind:"footpath",tiles:fill});
+  const replayed=town(true).w;
+  for (const entry of w.log) assert.ok(replay(replayed,entry).ok);
+  assert.equal(stateHash(replayed),stateHash(w));
+  assert.ok(undo(w).ok);
+  for (const field of ["wall","civic","burning","rubble","big","tier","rail","cam"]) {
+    w[field][at(3,9)]=1;
+    assert.deepEqual(plazaTiles(w,3,9,3,9),[]);
+    w[field][at(3,9)]=0;
+  }
+}
+{
+  const {w,line}=town(), span=at(40,25);
+  setTerrain(w,span,TERRAIN.WATER);
+  line(39,25,41,25,"elevatedRail");
+  assert.ok(!isPavedGround(w,span));
+  assert.deepEqual(plazaTiles(w,-1,25,99,25),[span-1,span+1]);
+}
+
+// Under both station orientations a plaza covers all nine squares,
+// including the stairs. Only people can use it to reach the trains.
+for (const vertical of [false,true]) {
+  const {w,build,line}=town();
+  const cell=(x,y)=>vertical?at(y,x):at(x,y);
+  const route=(x,X,y,kind)=>vertical?line(y,x,y,X,kind):line(x,y,X,y,kind);
+  const square=x=>plazaTiles(w,...(vertical?[21,x+1,19,x-1]:[x+1,21,x-1,19]));
+  route(8,32,20,"elevatedRail");
+  route(5,7,20,"rail");
+  const ramp=cell(8,20);
+  assert.ok(rampMask(w,ramp));
+  assert.ok(!plazaTiles(w,0,0,63,63).includes(ramp));
+  for (const x of [10,30]) {
+    const tile=cell(x,20);
+    build({kind:"elevatedStation",tx:tile%w.w,ty:Math.floor(tile/w.w)});
+    assert.deepEqual(square(x),platformTiles(w,tile));
+    assert.equal(build({kind:"footpath",tiles:square(x)}),9*KNOBS.COST.footpath);
+    assert.deepEqual(square(x),[]);
+    for(const i of platformTiles(w,tile)) {
+      assert.ok(isPavedGround(w,i));
+      assert.equal(w.surface[i],SURFACE.GRASS);
+      assert.ok(w.footpath[i] && !driveable(w,i));
+    }
+  }
+  route(6,9,21);
+  route(31,34,21);
+  const a=cell(6,21), b=cell(34,21);
+  const journey=commutePath(w,"rabbit",a,b);
+  assert.ok(rides(journey.path));
+  const restored=load(save(w));
+  const back=commutePath(restored,"rabbit",b,a);
+  assert.ok(rides(back.path));
+  assert.deepEqual(Array.from(back.path,tileOf).reverse(),Array.from(journey.path,tileOf));
+  assert.equal(stateHash(restored),stateHash(w));
+  assert.ok(!Object.hasOwn(toPlain(w),"surface"),"the station supplies paving without painting the land");
+  const corner=cell(9,19);
+  assert.ok(!apply(w,point("dirt",corner%64,corner>>6)).ok);
+  build(point("bulldoze",corner%64,corner>>6));
+  assert.ok(w.footpath[corner] && !isPavedGround(w,corner));
+  assert.ok(undo(w).ok && isPavedGround(w,corner));
 }
 
 // A pedestrian street can sustain a neighbourhood without admitting motor
