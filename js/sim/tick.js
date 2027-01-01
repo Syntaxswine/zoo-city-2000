@@ -68,7 +68,13 @@ export function tick(world) {
   resetMeatRoutes(world);
   const streetLosses=crossingMonth(world);
   notices.push(...streetLosses.notices);
-  if (streetLosses.deaths) compact(world);
+  // COMPACT BEFORE THE CENSUS, WHATEVER REMOVED THEM. Street deaths are not the
+  // only removals above this line: the pens send animals to market at step 0
+  // (meat.penMaturityTick). Compacting only after a street death left a
+  // slaughtered animal on the list in every other month, where the census at
+  // step 2 counted it in the population and put its dead record back into
+  // `byId` (measured: byId 2,227 against 2,226 living, for the whole month).
+  compact(world);
   finishParkMonth(world);
   recountRosters(world);
   computeClass(world); // wealth (SPEC §9f): the class every address attains this month — the census, the budget, the lots and justice read it

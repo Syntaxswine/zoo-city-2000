@@ -204,6 +204,22 @@ export function removeCitizen(world, c, cause, lastHome = c.home) {
     }
   }
   world.byId.delete(c.id);
+  // THE STREET'S BOOKS HOLD IDS TOO, and only a street death used to clear
+  // them (crossings.settle). An animal that died in bed, was killed or moved
+  // away stayed in the ambulance's care, on an ambulance's run sheet and in
+  // the crossing-wait and bench-rest ledgers until the next month rebuilt
+  // them, and a save taken in between carried the ghost.
+  //
+  // An OUTBOUND call for someone who is gone has nobody to reach: drop it now,
+  // as `advanceAid` would have next month. A call already at the scene or
+  // driving home stays - the vehicle is still on the road, and from there on
+  // its `id` is only the name on the sheet (nothing looks it up).
+  world.patients?.delete(c.id);
+  if (world.aid?.calls.some((call) => call.id === c.id && call.phase === "outbound")) {
+    world.aid.calls = world.aid.calls.filter((call) => call.id !== c.id || call.phase !== "outbound");
+  }
+  if (world.safety?.waits) delete world.safety.waits[c.id];
+  if (world.safety?.rests) delete world.safety.rests[c.id]; // a rest must have a wait (crossings.readSafety)
   world._removed = (world._removed || 0) + 1;
 }
 

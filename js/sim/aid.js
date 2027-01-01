@@ -99,7 +99,10 @@ export function advanceAid(w,resolve) {
     const done=cancelled || (c.phase==="return" && c.elapsed>=arrival(c)+1+c.travel-EPS);
     if (!done) {
       keep.push(c);
-      if (inCare(c)) w.patients.add(c.id);
+      // Care needs a patient. One who has since left town or died in another
+      // way is not "in care" for the length of the drive home.
+      const patient=w.byId.get(c.id);
+      if (inCare(c) && patient && !patient.dead) w.patients.add(c.id);
     }
   }
   aid.calls=keep;
@@ -149,5 +152,9 @@ export function readAid(w,data) {
     }
   }
   w.aid=JSON.parse(JSON.stringify(data));
-  w.patients=patients;
+  // Derived by the rule advanceAid uses: care needs a patient who is still
+  // here. A crew driving home from someone who has since left town keeps its
+  // call, and nobody is in its care.
+  const here=new Set(w.citizens.map(c=>c.id));
+  w.patients=new Set([...patients].filter(id=>here.has(id)));
 }

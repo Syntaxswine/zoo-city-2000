@@ -234,9 +234,8 @@ function settle(w,out,c,scene,assisted) {
   }
   const body={id,name:c.name+" "+c.surname,species:c.species,age:ageYears(w,c),home:c.home};
   const friends=c.friends.slice(), family=w.hhById.get(c.household)?.members.slice()||[];
+  // removeCitizen clears the victim from the wait and rest ledgers, as it does for every other way of leaving.
   removeCitizen(w,c,rail ? "train accident" : fled ? "hit-and-run" : "road accident");
-  delete w.safety.waits[id];
-  if (w.safety.rests) delete w.safety.rests[id];
   holdFuneral(w,friends,out);
   for (const member of family) {
     const relative=w.byId.get(member);
