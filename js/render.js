@@ -48,7 +48,7 @@ import { duskTable, withDusk, duskBackground } from "./art/dusk.js";
 import { colourSky } from "./daylight.js";
 import { defineSprite, part, rasterize } from "./art/format.js";
 import { floodplain } from "./sim/progression.js";
-import { ZONE, CIVIC, TERRAIN, SURFACE, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
+import { ZONE, CIVIC, TERRAIN, SURFACE, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf, isParkingStrip } from "./sim/world.js";
 import { DECK_TOP } from "./art/roads.js";
 import { hash, treeConcrete, WORN_WALKS } from "./art/terrain.js";
 import { lotScore, REASON } from "./sim/lots.js";
@@ -585,7 +585,7 @@ export function createRenderer(canvas, initialWorld, art) {
     if (world.big[i]) { const a = anchorOf(world, i); return { tx: a % world.w, ty: (a / world.w) | 0, side: sideOf(world, a) }; }
     if (world.civic[i]) {
       const a = civicAnchorOf(world, i), side = civicSideOf(world, i);
-      if (a >= 0 && (side > 1 || world.civic[a]===CIVIC.PARKING_STRIP))
+      if (a >= 0 && (side > 1 || isParkingStrip(world.civic[a])))
         return { tx: a % world.w, ty: (a / world.w) | 0, side, height:civicHeight(world,a,side) };
     }
     return null;
@@ -625,9 +625,9 @@ export function createRenderer(canvas, initialWorld, art) {
     gateMasks.clear();
     motorLots.clear();
     stripKerbs.clear();
-    // Public stalls open along an existing kerb. Keep that road straight
+    // Strip stalls open along an existing kerb. Keep that road straight
     // and the approach free of lamp posts, even on a boulevard.
-    for (let a=world.civic.indexOf(CIVIC.PARKING_STRIP);a>=0;a=world.civic.indexOf(CIVIC.PARKING_STRIP,a+1)) {
+    for (const code of [CIVIC.PARKING_STRIP,CIVIC.RESIDENT_STRIP]) for (let a=world.civic.indexOf(code);a>=0;a=world.civic.indexOf(code,a+1)) {
       const width=world.civicSize[a], strip=parkingStrip(world,a,width);
       motorLots.set(a,strip?.facing ?? (width===1 ? 1 : 0));
       if (strip) for (const i of strip.gates) stripKerbs.set(i,(stripKerbs.get(i)||0) | (1<<strip.facing));
@@ -1433,7 +1433,7 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.CEMETERY) standing = art.civic("cemetery", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
-        else if (world.civic[i]===CIVIC.PARKING_STRIP) standing=art.civic("parkingStrip",3);
+        else if (isParkingStrip(world.civic[i])) standing=art.civic(world.civic[i]===CIVIC.RESIDENT_STRIP ? "residentStrip" : "parkingStrip",3);
         else if (world.civic[i]===CIVIC.PARKING || world.civic[i]===CIVIC.PUBLIC_PARKING || world.civic[i]===CIVIC.PARKING_SPOT)
           standing=art.civic(KIND_OF_CIVIC[world.civic[i]],civicSideOf(world,i),world.variant[i]);
         else if (world.civic[i] === CIVIC.DELIVERY) standing = parking?.get(i) || art.civic("delivery",3,world.variant[i]);
@@ -1462,7 +1462,7 @@ export function createRenderer(canvas, initialWorld, art) {
             const facing=turns+(motorLots.get(i)||0);
             const sprite = world.wall[i] ? standing : buildingView(standing,facing);
             items.push({ sprite, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
-            if ((world.civic[i]===CIVIC.PARKING_STRIP || world.civic[i]===CIVIC.PUBLIC_PARKING) && streetVisible && !veil) {
+            if ((isParkingStrip(world.civic[i]) || world.civic[i]===CIVIC.PUBLIC_PARKING) && streetVisible && !veil) {
               const front=parkingFront(standing,facing);
               if (front) items.push({sprite:front,tx,ty,kind:"building",z:Z_BUILDING+2,alpha:1});
             }

@@ -15,7 +15,7 @@ function remember(best,key,n=1) {
 // Service and outcome goals below need evidence of actual operation.
 const deeds=new Map(Object.entries({
   tree:"tree", wall:"wall", market:"market", largeMarket:"market",
-  parkingSpot:"residentBay",parking:"residentBay",parkingStrip:"visitorBay",publicParking:"visitorBay",
+  plaza:"paving",residentStrip:"residentBay",parkingSpot:"residentBay",parking:"residentBay",parkingStrip:"visitorBay",publicParking:"visitorBay",
   elevatedStation:"platform",pond:"waterGarden",decoFountain:"waterGarden",
   gallery:"culture",amphitheater:"culture",university:"university",
   bench:"bench",railOrder:"stock",governance:"law",civicFollow:"follow"
@@ -61,7 +61,7 @@ function observe(w,best) {
 
   const built=code=>w.civic.includes(code);
   if (built(CIVIC.MARKET)) remember(best,"market");
-  if (built(CIVIC.PARKING) || built(CIVIC.PARKING_SPOT)) remember(best,"residentBay");
+  if (built(CIVIC.PARKING) || built(CIVIC.PARKING_SPOT) || built(CIVIC.RESIDENT_STRIP)) remember(best,"residentBay");
   if (built(CIVIC.PUBLIC_PARKING) || built(CIVIC.PARKING_STRIP)) remember(best,"visitorBay");
   if (built(CIVIC.UNIVERSITY)) remember(best,"university");
   if (built(CIVIC.GALLERY) || built(CIVIC.AMPHITHEATER)) remember(best,"culture");

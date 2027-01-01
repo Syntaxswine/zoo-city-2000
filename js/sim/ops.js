@@ -16,9 +16,9 @@ import { lockedReason, floodplain, computeInfrastructure } from "./progression.j
 import { parkingGate, parkingStrip } from "./parking.js";
 import { KNOBS } from "./rules.js";
 import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked } from "./elevated.js";
-import { canLayFootpath, isPavedGround } from "./sidewalk.js";
+import { canLayFootpath, isPavedGround, plazaTiles } from "./sidewalk.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
-import { setTerrain, DECORATION, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isWaterGarden, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket, marketKind } from "./world.js";
+import { setTerrain, DECORATION, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isWaterGarden, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket, marketKind, isParkingStrip } from "./world.js";
 import { post, canSpend, exitReceivership, yearlyFigures } from "./budget.js";
 import { computeUtilities } from "./utilities.js";
 import { createGreatWork, setGreatWork } from "./great-work.js";
@@ -204,7 +204,7 @@ function frontageAt(w,i) {
   if (w.footpath[i] && isPavedGround(w,i)) return "plaza";
   if (!w.civic[i]) return;
   const c=w.civic[civicAnchorOf(w,i)];
-  if (c===CIVIC.PARKING || c===CIVIC.PUBLIC_PARKING || c===CIVIC.PARKING_SPOT || c===CIVIC.PARKING_STRIP) return "parking";
+  if (c===CIVIC.PARKING || c===CIVIC.PUBLIC_PARKING || c===CIVIC.PARKING_SPOT || isParkingStrip(c)) return "parking";
 }
 
 export function alternateFrontage(w,x,y,side) {
@@ -224,13 +224,14 @@ export function costOf(world, op) {
   const locked = lockedReason(world, op);
   if (locked) return { cost: 0, tiles: [], reason: locked };
   const utility = KNOBS.UTILITIES[op.kind];
-  const parking = op.kind==="publicParking" || op.kind==="parking" || op.kind==="parkingSpot" || op.kind==="parkingStrip";
+  const stripTool=isParkingStrip(CIVIC_OF_KIND[op.kind]);
+  const parking = op.kind==="publicParking" || op.kind==="parking" || op.kind==="parkingSpot" || stripTool;
   const garden = isWaterGarden(CIVIC_OF_KIND[op.kind]);
   if ((utility || garden || parking) && (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)))
     return { cost: 0, tiles: [], reason: "Select clear land for the whole site." };
-  const strip=op.kind==="parkingStrip" && inBounds(world,op.tx,op.ty)
+  const strip=stripTool && inBounds(world,op.tx,op.ty)
     ? parkingStrip(world,idx(world,op.tx,op.ty)) : null;
-  if (op.kind==="parkingStrip" && !strip)
+  if (stripTool && !strip)
     return {cost:0,tiles:[],reason:"Place the long edge against three clear, paved road tiles."};
   const yard=isRailYard(CIVIC_OF_KIND[op.kind]) ? yardLayout(world,idx(world,op.tx,op.ty)) : null;
   const tiles = [];
@@ -252,7 +253,7 @@ export function costOf(world, op) {
       if (i>=0 && (world.elevated[i] || elevatedAnchor(world,i)>=0))
         return {cost:0,tiles,reason:"Choose a sidewalk outside the elevated tracks and platforms."};
       if (i<0 || !world.footpath[i] || world.surface[i]!==SURFACE.CONCRETE)
-        return {cost:0,tiles,reason:"Choose a paved footpath. Paint Concrete (F9), then lay Walking path (%)."};
+        return {cost:0,tiles,reason:"Choose a paved footpath. Use Plaza (Page Down) or lay Walking path (%) on Concrete (F9)."};
       if (world.decoration[i]) return {cost:0,tiles,reason:"One decoration per tile. Bulldoze it first to keep the paving."};
       if (world.flooded[i] || world.burning[i] || world.rubble[i] || campAt(world,i))
         return {cost:0,tiles,reason:"Choose a clear sidewalk."};
@@ -271,6 +272,12 @@ export function costOf(world, op) {
         if (world.terrain[i] === TERRAIN.TREE) c += C.bulldozeTree;
         add(i, c, "zone");
       }
+      break;
+    }
+    case "plaza": {
+      for (const i of plazaTiles(world,op.x0,op.y0,op.x1,op.y1,true))
+        add(i,world.footpath[i] ? 0 : C.footpath,"plaza");
+      if (!tiles.length) return {cost:0,tiles,reason:"Choose open ground or a dirt path. Existing paving and trees stay in place."};
       break;
     }
     case "footpath": {
@@ -374,7 +381,7 @@ export function costOf(world, op) {
       break;
     }
     case "well": case "pump": case "coal": case "oil": case "wind": case "nuclear": case "solar":
-    case "publicParking": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "pond": case "decoFountain": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
+    case "publicParking": case "residentStrip": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "pond": case "decoFountain": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
       if (op.kind === "greatWork") {
         if (world.greatWork) return {cost:0,tiles:[],reason:"The city already has a Great Work. Inspect it to fund the next section."};
         if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)) return {cost:0,tiles:[],reason:"Select a 13×13 site beside a road, parking or a paved plaza."};
@@ -717,6 +724,14 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
         world.maxTier[i] = op.density === 1 ? 1 : 3;
         world.tier[i] = 0;
         break;
+      case "plaza":
+        // Paving and the walking route share one quote, snapshot and undo.
+        if (!isPavedGround(world,i)) world.surface[i]=SURFACE.CONCRETE;
+        if (!world.footpath[i]) {
+          world.footpath[i]=1;
+          roads=true;
+        }
+        break;
       case "footpath":
       case "road":
         if (world.terrain[i] === TERRAIN.TREE) setTerrain(world, i, TERRAIN.GRASS);
@@ -767,7 +782,7 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
         setTerrain(world, i, TERRAIN.TREE);
         break;
       case "well": case "pump": case "coal": case "oil": case "wind": case "nuclear": case "solar":
-      case "publicParking": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "pond": case "decoFountain": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
+      case "publicParking": case "residentStrip": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "pond": case "decoFountain": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
         setTerrain(world, i, TERRAIN.GRASS);
         const a = idx(world, op.tx, op.ty), dx = i % world.w - op.tx, dy = ((i / world.w) | 0) - op.ty;
         world.civic[i] = i === a ? CIVIC_OF_KIND[op.kind] : op.kind === "greatWork" ? CIVIC.GREAT_WORK_PART : CIVIC.PART;

@@ -74,7 +74,7 @@ export const TOOLS = Object.freeze([
   utility(45, "nuclear", ":"),
   utility(46, "solar", "\""),
   row(47, "parkingSpot", "|", "Resident spot", { kind:"parkingSpot" }, { kind:"civic", args:["parkingSpot", 1] },
-    `1×1 · One household car within ${KNOBS.PARKING_HOME} road steps. Place beside a paved road. Affluent homes first, then the nearest occupied low-density home.`),
+    `1×1 · One car. Place beside a paved road. Nearest occupied home within ${KNOBS.PARKING_WALK} road steps. Affluence breaks ties.`),
   row(48, "parking", "~", "Resident lot", { kind:"parking" }, { kind:"civic", args:["parking", CIVIC_SIDE.parking] },
     `3×3 · ${KNOBS.PARKING_SPACES} spaces · §${KNOBS.UPKEEP_PARKING}/year. Centre one edge on a paved road. Cars go to nearby homes within ${KNOBS.PARKING_WALK} road steps.`),
   row(49, "parkingStrip", "F2", "Public strip", { kind:"parkingStrip" }, { kind:"civic", args:["parkingStrip", CIVIC_SIDE.parkingStrip] },
@@ -97,6 +97,10 @@ export const TOOLS = Object.freeze([
     `2×2 garden pond · §${KNOBS.UPKEEP_POND}/year. Room for ${KNOBS.POND_GUESTS} visitors. Nearby water within ${KNOBS.WATER_NEAR_HOME} tiles.`),
   row(58, "decoFountain", "End", "Deco fountain", {kind:"decoFountain"}, {kind:"civic", args:["decoFountain",3]},
     `3×3 illuminated travertine terraces · §${KNOBS.UPKEEP_DECO_FOUNTAIN}/year. Room for ${KNOBS.DECO_FOUNTAIN_GUESTS} visitors. Nearby water within ${KNOBS.WATER_NEAR_HOME} tiles.`),
+  row(59, "residentStrip", "PageUp", "Resident strip", {kind:"residentStrip"}, {kind:"civic",args:["residentStrip",3]},
+    `1×3 · ${KNOBS.PARKING_STRIP_SPACES} cars · §${KNOBS.UPKEEP_PARKING_STRIP}/year. Place along three paved road tiles. Cars go to the nearest homes within ${KNOBS.PARKING_WALK} road steps.`),
+  row(60, "plaza", "PageDown", "Plaza", {kind:"plaza"}, {kind:"sidewalk",args:[0,0]},
+    "Click or drag a rectangle to lay paved walking paths. Existing dirt paths are paved for free. Trees and plots stay in place."),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".
@@ -110,14 +114,14 @@ export const PLAZA_TOOLS = Object.freeze(TOOLS.filter(t=>t.sprite.kind==="decora
 // has a single shortcut and operation, even when shown in two places.
 export const BUILD_MENUS = [
   ["land", "Land & zoning", [...SURFACE_TOOLS, "tree", "R", "C", "I", "farm", "market", "largeMarket"]],
-  ["transport", "Roads & transport", ["footpath", "road", "rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation"]],
-  ["parks", "Parks & parking", ["parkingSpot", "parking", "publicParking", "parkingStrip", "tree", ...PLAZA_TOOLS, "park", "largePark", "pond", "decoFountain", "wall"]],
+  ["transport", "Roads & transport", ["footpath", "plaza", "road", "rail", "station", "elevatedRail", "elevatedStation", "railYard", "freightYard", "passengerStation"]],
+  ["parks", "Parks & parking", ["parkingSpot", "residentStrip", "parking", "publicParking", "parkingStrip", "plaza", "tree", ...PLAZA_TOOLS, "park", "largePark", "pond", "decoFountain", "wall"]],
   ["culture", "Culture", ["library", "university", "gallery", "amphitheater", "governor", "cemetery", "greatWork"]],
   ["utilities", "Water & power", ["well", "pump", "coal", "oil", "wind", "solar", "nuclear"]],
   ["infrastructure", "Infrastructure", ["police", "fire", "doctor", "hospital", "camera", "zoo", "centre", "sanitation", "garbage", "delivery", "warehouse"]],
 ];
 export const PLACE_TOOLS = Object.freeze(TOOLS.filter((tool) => PLAZA_TOOLS.includes(tool.id) || KNOBS.UTILITIES[tool.id] || isRailYard(CIVIC_OF_KIND[tool.op.kind]) ||
-  ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "publicParking", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "pond", "decoFountain", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
+  ["market", "largeMarket", "parkingSpot", "parking", "parkingStrip", "residentStrip", "publicParking", "greatWork", "governor", "doctor", "hospital", "farm", "cemetery", "sanitation", "garbage", "delivery", "warehouse", "station", "elevatedStation", "park", "largePark", "pond", "decoFountain", "zoo", "centre", "police", "fire", "library", "university", "gallery", "amphitheater"].includes(tool.op.kind)).map((tool) => tool.id));
 /**
  * Tools that get a GHOST under the cursor — the ground diamond
  * (`art.overlay("ghost")`), green where the tile will take the thing and red

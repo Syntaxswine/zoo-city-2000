@@ -134,7 +134,9 @@ function fixture() {
   const path=roadL(service,24,30,26,30);
   service.goods.runs=[{kind:"van",hub:-1,delivered:true,progress:0,next:2,path}];
   let heavy=0, low=0, saloons=0;
-  for (let month=0;month<500;month++) {
+  // Matching the closest driveways shifts trip phases. The first private
+  // crossing collision on this seed now falls in month 812.
+  for (let month=0;month<1000;month++) {
     w.tick=month;
     const arrivals=trainArrivals(w);
     if (!arrivals.length) continue;

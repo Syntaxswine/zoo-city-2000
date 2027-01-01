@@ -17,10 +17,10 @@ export function canLayFootpath(w, i) {
     !w.tier[i] && !w.burning[i] && !w.rubble[i] && !rampMask(w, i);
 }
 
-// A plaza fills only unused paving. Unlike an ordinary path stroke it
-// skips tents and keeps even undeveloped plots intact. Return real tile
-// indices for the usual footpath quote, construction, undo and replay.
-export function plazaTiles(w, x0, y0, x1, y1) {
+// Both plaza brushes leave trees, camps and undeveloped plots intact.
+// Ctrl-drag with Walking path only fills empty paving. The Plaza tool
+// also lays the paving and can resurface an existing dirt path.
+export function plazaTiles(w, x0, y0, x1, y1, pave=false) {
   const tiles = [];
   if (![x0, y0, x1, y1].every(Number.isInteger)) return tiles;
   const left = Math.max(0, Math.min(x0, x1)), right = Math.min(w.w - 1, Math.max(x0, x1));
@@ -30,8 +30,10 @@ export function plazaTiles(w, x0, y0, x1, y1) {
     const i = y * w.w + x;
     // Rectangle fills go around tree wells. A deliberate path stroke
     // across one is still a paid clearance, like a path through woods.
-    if (w.terrain[i]===TERRAIN.TREE || !isPavedGround(w, i) || w.zone[i] || w.big[i] || w.cam[i] || w.flooded[i] || camps.has(i)) continue;
-    if (canLayFootpath(w, i)) tiles.push(i);
+    if (w.terrain[i]!==TERRAIN.GRASS || w.zone[i] || w.big[i] || w.cam[i] || w.flooded[i] || camps.has(i)) continue;
+    if (w.footpath[i]) {
+      if (pave && !isPavedGround(w,i) && !w.decoration[i] && !w.burning[i] && !w.rubble[i]) tiles.push(i);
+    } else if ((pave || isPavedGround(w,i)) && canLayFootpath(w,i)) tiles.push(i);
   }
   return tiles;
 }

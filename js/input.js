@@ -34,6 +34,7 @@ import { TOOL_BY_ID, TOOL_BY_KEY, PLACE_TOOLS, GHOST_TOOLS, SURFACE_TOOLS, PLAZA
 import { clampUse, useBrushLabel } from "./sim/use.js";
 const PAN_SPEED = 700; // projection px per second
 const isParking = kind => kind === "parking" || kind === "parkingSpot" || kind === "publicParking";
+const stripTool = kind => kind==="parkingStrip" || kind==="residentStrip";
 const emptyPlaza = "No clear paving. Drag over unused concrete (F9) or a rail slab.";
 
 export function createInput(canvas, app) {
@@ -126,7 +127,7 @@ export function createInput(canvas, app) {
     switch (spec?.kind || state.tool) {
       case "zone":
         return { kind: "zone", zone: spec.zone, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by, density: state.density };
-      case "tree": case "bulldoze": case "grass": case "dirt": case "concrete":
+      case "tree": case "bulldoze": case "plaza": case "grass": case "dirt": case "concrete":
         return { kind: spec.kind, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
       case "use":
         return { kind: "use", use: state.use, x0: d.ax, y0: d.ay, x1: d.bx, y1: d.by };
@@ -154,7 +155,7 @@ export function createInput(canvas, app) {
    */
   function hoverOp(tx, ty) {
     const id = state.tool;
-    const priced = TOOL_BY_ID[id]?.op.kind === "zone" || id === "footpath" || id === "elevatedRail" || GHOST_TOOLS.includes(id);
+    const priced = TOOL_BY_ID[id]?.op.kind === "zone" || id === "footpath" || id === "plaza" || id === "elevatedRail" || GHOST_TOOLS.includes(id);
     return priced ? previewOp(id, tx, ty) : clickOp(tx, ty);
   }
 
@@ -246,6 +247,13 @@ export function createInput(canvas, app) {
     if (op.kind==="footpath" && op.tiles.length===1 && world().footpath[op.tiles[0]])
       return (isPavedGround(world(),op.tiles[0]) ? "Paved sidewalk" : "Dirt footpath")+" · Already here";
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
+    if (op.kind==="plaza") {
+      const skipped=(Math.abs(op.x1-op.x0)+1)*(Math.abs(op.y1-op.y0)+1)-n;
+      const upgrades=n-plan.cost/KNOBS.COST.footpath;
+      const price=plan.cost ? "§"+plan.cost.toLocaleString() : "Free upgrade";
+      const free=upgrades && upgrades<n ? " · "+upgrades+" paved free" : "";
+      return `Plaza · ${n} tile${n===1?"":"s"} · ${price}${free}${skipped ? " · "+skipped+" skipped" : ""}`;
+    }
     if (SURFACE_TOOLS.includes(op.kind)) {
       const area = (Math.abs(op.x1-op.x0)+1)*(Math.abs(op.y1-op.y0)+1);
       if (!n) return `${name}: ${area===1 ? "Already "+op.kind+" · No change" : "No open tiles to change"}`;
@@ -271,15 +279,15 @@ export function createInput(canvas, app) {
       return `${name}: Removes The Great Work and its dedications · §${plan.cost.toLocaleString()}`;
     if (op.kind === "elevatedStation")
       return `${name}: 3×3 · §${plan.cost.toLocaleString()} · Road or footpath within ${KNOBS.ROAD_REACH} tiles`;
-    if (op.kind === "parkingStrip") {
+    if (stripTool(op.kind)) {
       const {width,height} = plan.strip;
-      return `${name}: ${width}×${height} · §${plan.cost.toLocaleString()} · ${KNOBS.PARKING_STRIP_SPACES} visitor bays · ${KNOBS.PARKING_WALK} road steps`;
+      return `${name}: ${width}×${height} · §${plan.cost.toLocaleString()} · ${KNOBS.PARKING_STRIP_SPACES} ${op.kind==="residentStrip" ? "resident cars" : "visitor bays"} · ${KNOBS.PARKING_WALK} road steps`;
     }
     if (isParking(op.kind)) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       if (entry === undefined) entry = parkingGate(w,idx(w,op.tx,op.ty),side);
       const gate = entry ? `Entrance (${entry.gate % w.w}, ${Math.floor(entry.gate / w.w)})` : "Road needed at edge centre";
-      const purpose = side===1 ? `Home within ${KNOBS.PARKING_HOME} road steps`
+      const purpose = side===1 ? `1 car · Nearest home within ${KNOBS.PARKING_WALK} road steps`
         : op.kind==="publicParking" ? `${KNOBS.PARKING_SPACES} visitor bays` : `${KNOBS.PARKING_SPACES} shared spaces`;
       return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${purpose} · ${gate}`;
     }
@@ -405,7 +413,7 @@ export function createInput(canvas, app) {
     if (op.kind === "station") state.cost.station = plan.station;
     // One frontage check for the price and ghost, even on a corner site.
     if (isParking(op.kind)) state.cost.entry = parkingGate(world(),idx(world(),op.tx,op.ty),CIVIC_SIDE[op.kind]);
-    if (op.kind === "parkingStrip") state.cost.strip = plan.strip || parkingStrip(world(),idx(world(),op.tx,op.ty));
+    if (stripTool(op.kind)) state.cost.strip = plan.strip || parkingStrip(world(),idx(world(),op.tx,op.ty));
     const label = costLabel(op, plan, state.cost.boulevards, state.cost.entry, state.drag);
     app.ui.setCost(refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label, refused);
   }
@@ -429,8 +437,8 @@ export function createInput(canvas, app) {
     }
     if (!tile && PLAZA_TOOLS.includes(id))
       return {text: `${tool.label}: §${KNOBS.COST[id]} · ${tool.hint}`, refused:false};
-    if (!tile && id==="footpath") return {text: `${tool.label} · §${KNOBS.COST.footpath}/tile · ${tool.hint}`, refused:false};
-    if (!tile && (isParking(id) || id === "parkingStrip" || id === "market" || id === "largeMarket" || id === "station" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
+    if (!tile && (id==="footpath" || id==="plaza")) return {text: `${tool.label} · §${KNOBS.COST.footpath}/tile · ${tool.hint}`, refused:false};
+    if (!tile && (isParking(id) || stripTool(id) || id === "market" || id === "largeMarket" || id === "station" || id === "elevatedStation" || id === "elevatedRail" || id === "greatWork")) {
       const reason = lockedReason(world(), { kind: id, density: next });
       const price = `§${KNOBS.COST[id]}${id === "elevatedRail" ? "/tile" : ""}`;
       return { text: `${tool.label}: ${reason || `${price} · ${tool.hint}`}`, refused: !!reason };
@@ -522,7 +530,7 @@ export function createInput(canvas, app) {
     if (tile) state.lastHover = tile;
     syncThoughts(tile);
     if (state.drag) {
-      if (SURFACE_TOOLS.includes(state.tool) && tile && state.drag.bx===tile[0] && state.drag.by===tile[1]) return;
+      if ((state.tool==="plaza" || SURFACE_TOOLS.includes(state.tool)) && tile && state.drag.bx===tile[0] && state.drag.by===tile[1]) return;
       // The pointer can move many times inside a single tile. A linear preview
       // changes only at a tile boundary, on Shift, or when the city refreshes.
       if ((state.tool === "road" || state.tool === "footpath" || state.tool === "elevatedRail") && tile && state.drag.bx === tile[0] && state.drag.by === tile[1] &&
@@ -698,7 +706,7 @@ export function createInput(canvas, app) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (app.ui.modalOpen()) { if (key === "Backspace") e.preventDefault(); return; }
-    if (key === " " || key === "Backspace" || key === "Home" || key === "End" || key === "Insert" || (/^F\d+$/.test(key) && TOOL_BY_KEY[key]) || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
+    if (key === " " || key === "Backspace" || key === "PageUp" || key === "PageDown" || key === "Home" || key === "End" || key === "Insert" || (/^F\d+$/.test(key) && TOOL_BY_KEY[key]) || PAN_KEYS[e.code] || /^[nN+=\-_/]$/.test(key)) e.preventDefault();
     if (e.shiftKey && (e.code === "Comma" || e.code === "Period")) {
       e.preventDefault();
       if (!e.repeat) app.rotate(e.code === "Comma" ? -1 : 1);
@@ -773,14 +781,15 @@ export function createInput(canvas, app) {
     const h = { tx: -1, ty: -1, pinned: false, pinnedCitizen: state.pinnedCitizen, drag: null, ghost: null };
     if (state.pinned != null) { h.tx = state.pinned % w.w; h.ty = (state.pinned / w.w) | 0; h.pinned = true; }
     else if (state.hover) { h.tx = state.hover[0]; h.ty = state.hover[1]; }
-    if (SURFACE_TOOLS.includes(state.tool)) {
+    if (state.tool==="plaza" || SURFACE_TOOLS.includes(state.tool)) {
       const plan = state.cost;
       if (plan && (state.drag || state.mouse.inside)) {
         const {op,refused} = plan;
         // A blocked click gets a red diamond. Unchanged ground stays clear,
         // and a drag paints only the exact squares in the priced plan.
         const blocked = refused && !plan.tiles.length && op.x0===op.x1 && op.y0===op.y1;
-        h.drag = {surface:state.tool,refused,tiles:blocked ? [idx(w,op.x0,op.y0)] : plan.tiles};
+        h.drag = {surface:state.tool==="plaza" ? "concrete" : state.tool,refused,tiles:blocked ? [idx(w,op.x0,op.y0)] : plan.tiles};
+        if (state.tool==="plaza") h.drag.path=true;
       }
       return h;
     }
@@ -821,10 +830,10 @@ export function createInput(canvas, app) {
         h.ghost = { tx:tx-1, ty:ty-1, w:3, h:3, ok, elevated:true, axis, sprite:app.art.elevatedStation(axis) };
         return h;
       }
-      if (state.tool === "parkingStrip") {
+      if (stripTool(state.tool)) {
         const strip = state.cost?.strip;
         h.ghost = { tx, ty, w:strip?.width ?? 3, h:strip?.height ?? 1, facing:strip?.facing ?? 0,
-          strip, ok, sprite:app.art.civic("parkingStrip",3) };
+          strip, ok, sprite:app.art.civic(state.tool,3) };
         return h;
       }
       // The camera gets the ghost DIAMOND and the cost, and no translucent

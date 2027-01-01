@@ -1,6 +1,7 @@
 import { waterGarden } from "./water-gardens.js";
 import { greatWork } from "./great-work.js";
 import { utilitySprite } from "./utilities.js";
+import { sidewalkSprite } from "./sidewalk.js";
 import { parkingSprite } from "./parking.js";
 import { allGovernor } from './governor.js';
 import { allMarket, marketSprite } from './market.js';
@@ -13,7 +14,7 @@ import { allMarket, marketSprite } from './market.js';
 //   art.mansion(variant, character)     the MANSION (mansion.js; SPEC §9f): the affluent address's 3×3, risen not placed, lit and marked like every building
 //   art.civic(kind, side)               'park' | 'largePark' | 'zoo' | 'fire' | 'police' | 'centre'; side 3 selects campuses; legacy saves supply their existing side
 //                                       'well' | 'pump' | 'coal' | 'oil' | 'wind' | 'nuclear' | 'solar' use fixed utility footprints
-//                                       'parking' or 'publicParking' (3), 'parkingStrip' (3×1) and 'parkingSpot' (1) reserve clear bays for live vehicles
+//                                       'parking' or 'publicParking' (3), 'parkingStrip' or 'residentStrip' (3×1) and 'parkingSpot' (1) reserve clear bays for live vehicles
 //                                       'library' | 'gallery' (2) and 'university' | 'amphitheater' (3): knowledge and culture (civics-knowledge.js)
 //                                       'market' (3) | 'largeMarket' (9): the third argument selects the growth stage (market.js)
 //   art.road(mask, busy)                4-bit mask N=1 E=2 S=4 W=8
@@ -159,7 +160,7 @@ export const art = Object.freeze({
   mansion,
   civic: (kind,side,variant) => kind==="greatWork" ? greatWork(variant) :
     kind==="pond" || kind==="decoFountain" ? waterGarden(kind) :
-    kind==="parking" || kind==="publicParking" || kind==="parkingSpot" || kind==="parkingStrip" ? parkingSprite(kind) :
+    kind==="parking" || kind==="publicParking" || kind==="parkingSpot" || kind==="parkingStrip" || kind==="residentStrip" ? parkingSprite(kind) :
     utilitySprite(kind) || civicSprite(kind,side,variant),
   market: marketSprite,
   road: roadSprite,
@@ -176,6 +177,7 @@ export const art = Object.freeze({
   chalk,
   meadow: meadowSprite,
   footpath: footpathSprite,
+  sidewalk: sidewalkSprite,
   pedestrianPath,
   decoration(kind,facing="se",scale=1,phase=0,reader=null) {
     if (kind==="bench") return benchSprite(facing,scale,reader,phase);

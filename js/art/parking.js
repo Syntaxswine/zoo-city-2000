@@ -226,7 +226,7 @@ function home({put,drum}){
   }
 }
 
-// Five head-in, metered spaces, all entered directly from the long edge
+// Five head-in spaces, all entered directly from the long edge
 // at b=16. The strip rotates as one rectangular plan about [24,8].
 const stripPitch=.58*16, stripFirst=.34*16;
 function stripSurface(x,y){
@@ -375,7 +375,7 @@ function foreground(ctx,above=0){
   };
 }
 
-function strip(ctx){
+function strip(ctx,residential){
   const {put,drum}=ctx,inFront=foreground(ctx);
   inFront(0b0110,()=>put(.27,.11,47.46,.72,floorZ,.64,{...steel,top:x=>x%3.1<.16?"Q":"&"}));
   for(let i=0;i<5;i++){
@@ -387,8 +387,26 @@ function strip(ctx){
       return v>.86?"&":"(";
     };
     put(x-2.52,1.83,5.04,1.06,floorZ,.83,{...pewter,top:cap});
-    inFront(0b0110,()=>meter(ctx,x-3.77));
+    if (!residential) inFront(0b0110,()=>meter(ctx,x-3.77));
   }
+  // A continuous brick planter and gilt rail mark the private row.
+  // Keep it behind the wheel stops, clear of the reversing cars.
+  if (residential) inFront(0b0110,()=>{
+    const brick=(u,k)=>k%1.12<.1 || frac((u+floor(k/1.12)*1.3)/2.6)<.06 ? "Q" : "$";
+    put(.5,.12,47,1.32,1.04,2.34,{...stone,side:brick,back:brick});
+    put(.4,.04,47.2,1.54,3.38,.4,stone);
+    for(let j=0;j<25;j++){
+      const x=1.4+1.88*j;
+      drum(x,1,.97,3.78,1.64+sin(j)*.35,"acde",1,1,true);
+      drum(x+.36,.94,.42,5+sin(j)*.35,.74,j%3?"~$":"Vv",1,1,true);
+    }
+    for(let j=0;j<=5;j++){
+      const x=.8+stripPitch*j;
+      put(x-.53,.23,1.06,1.14,3.78,2.52,patina);
+      drum(x,.8,.75,6.3,.7,gold,1,1,true);
+    }
+    put(.8,.65,46.4,.34,5.88,.34,brass);
+  });
   // The pole stands outside the first bay. Its enamel face is above the
   // adjacent saloon roofs even in a fully occupied row on the far side.
   inFront(0b1100,()=>{
@@ -407,12 +425,12 @@ function strip(ctx){
 const cache=new Map();
 export function parkingSprite(kind){
   if(cache.has(kind))return cache.get(kind);
-  const privateDrive=kind==="parkingSpot",row=kind==="parkingStrip",publicLot=kind==="publicParking";
+  const privateDrive=kind==="parkingSpot",row=kind==="parkingStrip" || kind==="residentStrip",publicLot=kind==="publicParking";
   const width=privateDrive?1:3,depth=row?1:width,ctx=yard(width*16);
   Object.assign(ctx.boxes[0],{b1:depth*16,c1:floorZ,
     faces:{...iron,top:privateDrive?driveway:row?stripSurface:publicLot?visitorPavement:pavement}});
   if(privateDrive)home(ctx);
-  else if(row)strip(ctx);
+  else if(row)strip(ctx,kind==="residentStrip");
   else{
     stops(ctx);
     perimeter(ctx);
@@ -440,7 +458,7 @@ export function parkingSprite(kind){
 // extents reserve the full site's crop at every scale and orientation.
 const fronts=new Map();
 export function parkingFront(sprite,turns=0){
-  if(!sprite || sprite!==cache.get("parkingStrip")&&sprite!==cache.get("publicParking"))return null;
+  if(!sprite || sprite!==cache.get("parkingStrip")&&sprite!==cache.get("residentStrip")&&sprite!==cache.get("publicParking"))return null;
   const t=turns&3,name=sprite.name+"-front-"+t;
   if(fronts.has(name))return fronts.get(name);
   const plan=RECIPES.get(sprite);

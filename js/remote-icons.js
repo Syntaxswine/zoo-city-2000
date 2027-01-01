@@ -224,6 +224,16 @@ const icons = Object.freeze({
     line("M5 4v8"), shape(ivory, "M3 3h6l2 2-2 2H3Z"),
     line("M18 16l1-3m0 3 1.5-2", pine),
   ],
+  plaza: [
+    shape(steel, "M1 12 12 6l11 6v3l-11 6-11-6Z"),
+    shape(ivory, "M1 12 12 6l11 6-11 6Z"),
+    line("M5 10l11 6M9 8l11 6M5 14l11-6M9 16l11-6", "#947d55"),
+    shape(teal, "M4 12h5v1H4Zm2-5h1v5H6Z"),
+    shape(gold, "M4 4l2.5-2L9 4 8 8H5Z"),
+    line("M4 4h5"),
+    shape(pine,"M15 10h6l-1 3h-4Z"),
+    disk(leaf,18,8.6,2.5),
+  ],
   parkingSpot: [
     shape(ivory, "M4 9 12 3l8 6v12H4Z"),
     shape(brick, "M1 9 12 1l11 8-1.5 2L12 4 2.5 11Z"),
@@ -238,6 +248,14 @@ const icons = Object.freeze({
     flat("#215368", "M4.5 6.5h2v-2h4v-2h3v2h4v2h2v9h-2v2h-11v-2h-2Z"),
     flat(ivory, "M8.5 6h4.7c5.1 0 5.1 7 0 7H11v3H8.5Zm2.5 2.2v2.6h2.1c1.9 0 1.9-2.6 0-2.6Z"),
     flat(gold, "M5 10h2v1H5zm12.5 0H19v1h-1.5Z"),
+  ],
+  residentStrip: [
+    shape(slate, "M4 14h16l3 8H1Z"),
+    line("M7 17l-1 4m4-4-.3 4m4.3-4 .3 4m2.7-4 1 4", ivory),
+    shape(ivory, "M4 7 12 2l8 5v8H4Z"),
+    shape(brick, "M2 7 12 1l10 6-1.5 2L12 4 3.5 9Z"),
+    flat(teal, "M6 9h12v6H6Z"),
+    flat(gold, "M7 10h2v4H7Zm4 0h2v4h-2Zm4 0h2v4h-2Z"),
   ],
   parkingStrip: [
     shape(slate, "M4 14h16l3 8H1Z"),

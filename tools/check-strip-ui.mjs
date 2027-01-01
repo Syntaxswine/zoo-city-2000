@@ -46,7 +46,7 @@ function shortcut(extra={}) {
   return prevented;
 }
 const tool=app.palette.buttons.get("parkingStrip"),square=app.palette.buttons.get("publicParking");
-assert.deepEqual(q("#tools-parks").children.slice(0,4).map(b=>b.dataset.tool),["parkingSpot","parking","publicParking","parkingStrip"]);
+assert.deepEqual(q("#tools-parks").children.slice(0,5).map(b=>b.dataset.tool),["parkingSpot","residentStrip","parking","publicParking","parkingStrip"]);
 assert.match(textOf(tool),/<svg.*Public strip §75 · 1×3 F2/);
 assert.match(textOf(square),/<svg.*Public lot §150 · 3×3 F10/);
 assert.match(tool.title,/5 visitor.*§12.*12 road steps/s);

@@ -40,8 +40,8 @@ const point=(type,x)=>handlers["pointer"+type]({button:0,clientX:x,clientY:10,pr
 const q=id=>doc.querySelector("#"+id);
 const menus={
   land:"grass dirt concrete tree R1 R3 C1 C3 I1 I3 farm market largeMarket",
-  transport:"footpath road rail station elevatedRail elevatedStation railYard freightYard passengerStation",
-  parks:"parkingSpot parking publicParking parkingStrip tree bench flowers fountain park largePark pond decoFountain wall",
+  transport:"footpath plaza road rail station elevatedRail elevatedStation railYard freightYard passengerStation",
+  parks:"parkingSpot residentStrip parking publicParking parkingStrip plaza tree bench flowers fountain park largePark pond decoFountain wall",
   culture:"library university gallery amphitheater governor cemetery greatWork",
   utilities:"well pump coal oil wind solar nuclear",
   infrastructure:"police fire doctor hospital camera zoo centre sanitation garbage delivery warehouse",

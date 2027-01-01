@@ -71,8 +71,8 @@ the top to go back without changing your selected tool. You can also press
 | Section | What you’ll find |
 | --- | --- |
 | **Land & zoning** | Grass, Dirt, Concrete, Tree, Residential, Commercial, Industrial, Farm and both meat markets |
-| **Roads & transport** | Walking path, Road, rail lines, stations and rail yards |
-| **Parks & parking** | Resident spot, Resident lot, Public lot, Public strip, Tree, plaza furniture, parks, Pond, Deco fountain and Wall |
+| **Roads & transport** | Walking path, Plaza, Road, rail lines, stations and rail yards |
+| **Parks & parking** | Resident spot, Resident strip, Resident lot, Public lot, Public strip, Plaza, Tree, plaza furniture, parks, Pond, Deco fountain and Wall |
 | **Culture** | Library, University, Gallery, Amphitheater, Governor’s Mansion, Cemetery and The Great Work |
 | **Water & power** | Well, Water pump, Coal plant, Oil plant, Wind turbine, Solar farm and Nuclear plant |
 | **Infrastructure** | Police, fire and health services, Camera, Zoo, Pacification, Dump, Garbage depot, Delivery depot, Warehouse, Interview and Collect |
@@ -143,10 +143,11 @@ keyboard reference, including pause, speed, layers, news, zoom and city manageme
 
 ## Residential and public parking
 
-Find all four tools in **Build → Parks & parking**. In the campaign they open in Chapter 3. Each occupied address can claim one car, which leaves from its bay and returns there. Trucks and city services keep their own vehicles.
+Find all five parking tools in **Build → Parks & parking**. They open in Chapter 3. Resident cars appear as soon as you build, even while paused. Each occupied home can claim one car within 12 connected road steps. The shortest walk wins. Affluence breaks equal-distance ties. If still tied, a single spot favours low density and strips and lots favour high density. Pin the parking site to see which homes have cars.
 
-- **Resident spot** (`|`) costs §20 on clear ground and has no upkeep. Place it beside a paved road within three road steps of a home. The nearest affluent home gets first choice. If none needs a space, the spot gives a car to the nearest occupied low-density home of any income.
-- **Resident lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. It opens with eight cars, even while paused. High-density homes within three road steps get first choice. The remaining cars go to the nearest occupied homes of any income within 12 connected road steps. Unassigned cars wait at the lot and make room for visitors. Pin the lot to see which homes have cars.
+- **Resident spot** (`|`) costs §20 with no upkeep. It holds one car on a single tile beside a paved road.
+- **Resident strip** (`Page Up`) costs §75 plus §12 a year. Place its long edge along three paved road tiles. Five resident cars park beside the flower border. Each driver backs out onto the road and returns to the same bay.
+- **Resident lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. It holds eight cars. Unassigned cars wait at the lot and make room for visitors.
 - **Public lot** (`F10`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. All eight spaces are for visitors, even beside homes.
 - **Public strip** (`F2`) costs §75 plus §12 a year. The 1×3 strip turns to follow three consecutive paved road tiles and holds five visiting cars.
 
@@ -336,7 +337,11 @@ Hold Shift during a drag for a straight path. Each tile costs §5 plus tree
 clearing, with no upkeep. Pedestrians and porters can use either surface.
 Convert a path to **Road** for another §5 per tile to allow vehicles.
 
-**Pedestrian plazas.** Paint the forecourt with **Land & zoning → Concrete** (F9).
+**Pedestrian plazas.** Choose **Plaza** (`Page Down`) in **Roads & transport** or **Parks & parking**.
+Click one tile or drag a rectangle. Each new paved walking path costs §5.
+Existing dirt paths upgrade for free. One undo restores the whole area.
+
+You can also paint the forecourt with **Land & zoning → Concrete** (F9).
 Select **Roads & transport → Walking path**. Drag to lay a sidewalk or hold
 **Ctrl** (**Cmd** on Mac) as you start dragging to fill a rectangle of
 open paving. The slab under elevated rail works too. Adjoining sidewalks

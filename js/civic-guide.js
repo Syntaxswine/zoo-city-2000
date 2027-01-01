@@ -97,7 +97,7 @@ export function createCivicGuide(app,el,actions) {
     if (!plan) {
       active.note=({
         farm:"No clear riverside site by a road. Extend a road along the shaded riverbank first.",
-        bench:"No empty paved path. Paint concrete and lay a walking path on it first.",
+        bench:"No empty paved path. Use Plaza or lay a walking path on concrete first.",
         station:"Lay three straight rail tiles first. Leave bends and crossings clear.",
         elevatedStation:"Lay a straight elevated run with room on each side for stairs.",
         road:"Leave one clear strip beside at least three straight road tiles.",

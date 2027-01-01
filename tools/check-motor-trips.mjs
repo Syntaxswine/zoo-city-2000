@@ -105,6 +105,8 @@ count(0);
 w.occupants[home] = 1;
 count(1);
 w.klass[home] = CLASS.POVERTY;
+count(1); // An income change alone cannot displace the nearest driver.
+w.civic[at(12,9)]=w.civicSize[at(12,9)]=0;
 count(0);
 
 // Big blocks get just one vehicle. A dry shop can sell to a local family

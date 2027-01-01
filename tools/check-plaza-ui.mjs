@@ -1,7 +1,8 @@
 // node tools/check-plaza-ui.mjs
 import assert from "node:assert/strict";
 import {El, installDom, stubApp, textOf} from "./dom-shim.mjs";
-import {createWorld, TERRAIN, ZONE, DECORATION} from "../js/sim/world.js";
+import {createWorld, TERRAIN, ZONE, DECORATION, SURFACE} from "../js/sim/world.js";
+import {pathTile, pathPreview} from "../js/path-tiles.js";
 import {createHousehold, placeHousehold} from "../js/sim/citizens.js";
 import {apply, undo} from "../js/sim/ops.js";
 import {KNOBS} from "../js/sim/rules.js";
@@ -55,12 +56,46 @@ function shortcut(key,extra={}) {
   handlers.keydown({key,code:key,preventDefault(){handled=true;},...extra});
   return handled;
 }
+// Both menus and the keyboard lead to the same one-stroke Plaza tool.
+{
+  const plaza=app.palette.buttons.get("plaza");
+  assert.match(textOf(plaza),/Plaza §5\/tile PgDn/);
+  assert.ok(shortcut("PageDown"));
+  assert.equal(app.input.tool,"plaza");
+  for (const group of ["transport","parks"]) {
+    q("#tools-"+group).children.find(b=>b.dataset.tool==="plaza").dispatch("click");
+    assert.equal(app.input.tool,"plaza");
+  }
+  app.doOp({kind:"footpath",tiles:[at(21,20)]});
+  const cash=w.cash;
+  point("move",21,20);
+  assert.match(read("#cost"),/1 tile · Free upgrade/);
+  point("down",20,20);
+  point("move",22,21);
+  assert.match(read("#cost"),/6 tiles.*§25.*1 paved free/);
+  const drag=app.input.hover().drag;
+  assert.equal(drag.tiles.length,6);
+  assert.ok(drag.path && drag.surface==="concrete");
+  const preview=pathPreview(w,drag);
+  const sprites=drag.tiles.map(i=>pathTile(w,i,0,preview).sprite);
+  point("up",22,21);
+  assert.equal(calls.at(-1).kind,"plaza");
+  assert.equal(w.cash,cash-25);
+  for (const [k,i] of drag.tiles.entries()) {
+    assert.ok(w.footpath[i] && w.surface[i]===SURFACE.CONCRETE);
+    assert.equal(pathTile(w,i,0).sprite,sprites[k]);
+  }
+  assert.ok(undo(w).ok);
+  assert.equal(w.cash,cash);
+  assert.ok(w.footpath[at(21,20)] && !w.footpath[at(22,20)]);
+  assert.equal(w.surface[at(21,20)],SURFACE.GRASS);
+}
 app.doOp({kind:"concrete",x0:12,y0:15,x1:16,y1:15});
 app.doOp({kind:"footpath",tiles:[11,12,13,14,15,17].map(x=>at(x,15))});
 app.doOp({kind:"elevatedRail",tiles:[at(17,15),at(18,15),at(19,15)]});
 assert.deepEqual(PLAZA_TOOLS,["bench","flowers","fountain"]);
 assert.match(app.palette.buttons.get("bench").title,/longer walks.*rest or read.*waiting for a train/);
-assert.deepEqual(q("#tools-parks").children.slice(4,9).map(b=>b.dataset.tool),["tree",...PLAZA_TOOLS,"park"]);
+assert.deepEqual(q("#tools-parks").children.slice(5,11).map(b=>b.dataset.tool),["plaza","tree",...PLAZA_TOOLS,"park"]);
 assert.match(read("#help"),/F3 Bench F4 Flower bed F6 Fountain/);
 const prices=[12,8,40], labels=["Bench","Flower bed","Fountain"];
 for (const [n,kind] of PLAZA_TOOLS.entries()) {

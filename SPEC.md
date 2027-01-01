@@ -847,13 +847,13 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 ### 6e. Residential and public parking (`js/sim/parking.js`, `js/motor-trips.js`, `js/parking-motion.js`)
 
 - In **Parks & parking**, a 1×1 **Resident spot** costs §20 with no upkeep. A 3×3 **Resident lot** holds eight cars for §150 plus §24 per year. Both open in Chapter 3. Save the civic footprint and derive the front gate, reservations and traffic on load. The centre of one side must touch a functioning paved road clear of walls and rails. Damage on the site closes it. Prefer the better connected street at a corner.
-- Allow one car per occupied address. Assign single spots within three connected road steps to affluent homes first, then to unserved low-density homes of any income.
-- Each open resident lot starts with eight parked cars. Match homes of all incomes within 12 connected road steps. Give high-density zones priority within the first three steps, then match by shortest road distance. Break ties by density, home index and parking site index. Unassigned cars wait at the lot and yield their bays to visitors. Rebuild matches on load, edits and monthly updates, independent of the traffic animation.
+- **Resident strip** (`residentStrip`, civic 41) opens in Chapter 3. It uses the public strip’s orientation, five bays, three kerb entrances, §75 price and §12 annual upkeep. Only residents use these bays. No metering applies.
+- Open resident spots, strips and lots start with one, five and eight cars respectively. Match one car per occupied address within 12 connected road steps of its door. Sort all candidate pairs by shortest walk first, then prefer affluent homes at equal distance. Break remaining ties by density (low for spots, high for strips and lots), then home and parking indices. Unassigned cars wait at the site. Only the 3×3 lot yields unassigned bays to visitors. Rebuild matches on load, edits and monthly updates, independent of the traffic animation.
 - A private trip requires a reservation and leaves from that gate. Both the street renderer and crossing simulation use this rule. An absent resident keeps the bay. Freight, emergency services, sanitation and logistics operate independently. Old cities gain private trips as players add parking.
 - Visitors can claim a spare bay within 12 road steps of their destination. Keep the original trip purpose and use the kerb if there is no suitable bay. Drivers take turns on the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
 - **Public lot** (`publicParking`) opens in Chapter 3. It has the same cost, 3×3 footprint, central driveway and eight bays as a resident lot. Every space serves existing visitors. Neither public facility creates cars or accepts resident reservations.
 - **Public strip** (`parkingStrip`) opens in Chapter 3. The §75 strip costs §12 per year and automatically aligns its 1×3 footprint with three consecutive paved road tiles. Store the width on the anchor so removing the road cannot change the footprint. If neither long edge has a working frontage, the strip closes. Open-air parking has no utility demand.
-- Each strip has five visitor bays and no residential reservations. They serve existing private trips within the same six-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Drivers still at home may switch a planned kerb stop to a newly opened bay. Moving cars finish their planned journeys.
+- Each public strip has five visitor bays and no residential reservations. They serve existing private trips within the same 12-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Drivers still at home may switch a planned kerb stop to a newly opened bay. Moving cars finish their planned journeys.
 - **Parking meters** in Governance start off. When enabled, each arrival at a public strip or public lot pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, kerb stops, resident spots and resident lots stay free. Occupancy animations and camera movement have no effect on receipts.
 
 ### 6f. Ground
@@ -877,7 +877,12 @@ onto streets, dirt paths and passenger stations. The same footpath costs
 §5 on either surface, with no upkeep. Repainting under a path is free and
 preserves its access rules. Grass or dirt restores a dirt path.
 
-Select **Roads & transport → Walking path** and start a drag with Ctrl
+The **Plaza** tool (Page Down) lays concrete and a pedestrian path in one
+operation, billed at §5 per new path. Existing dirt paths upgrade free.
+The rectangular brush skips trees, tents, zones, obstructions and existing
+sidewalks. The two layers share one preview, undo and replay entry.
+
+Alternatively, select **Roads & transport → Walking path** and start a drag with Ctrl
 (Cmd on Mac) to fill a rectangle of open concrete, skipping existing
 paths, zones, trees and obstructions. A direct
 footpath stroke through a tree still charges for clearing. The operation
@@ -2044,11 +2049,11 @@ supplies the keyboard reference (`?`) and the input bindings.
 
 1. **Land & zoning** contains Grass, Dirt, Concrete, Tree, Residential,
    Commercial, Industrial, Farm, Meat market and Grand meat market.
-2. **Roads & transport** contains Walking path, Road, Rail, Ground station,
+2. **Roads & transport** contains Walking path, Plaza, Road, Rail, Ground station,
    Elevated rail, Elevated station, Rail yard, Commercial rail yard and
    Passenger station.
-3. **Parks & parking** contains Resident spot, Resident lot, Public lot,
-   Public strip, Tree, Bench, Flower bed, Fountain, Park, Large park, Pond, Deco fountain and Wall.
+3. **Parks & parking** contains Resident spot, Resident strip, Resident lot, Public lot,
+   Public strip, Plaza, Tree, Bench, Flower bed, Fountain, Park, Large park, Pond, Deco fountain and Wall.
 4. **Culture** contains Library, University, Gallery, Amphitheater,
    Governor’s Mansion, Cemetery and The Great Work.
 5. **Water & power** contains Well, Water pump, Coal plant, Oil plant,

@@ -153,13 +153,9 @@ export function createStreetLife(world, crossing = () => false) {
       return {space,pose:parkedPose(space,w),home:-1,model:taxi?"taxi":"saloon",
         paint:taxi ? 2 : world.variant[anchor]+bay};
     }
-    for (const anchor of requests.reserved.keys()) {
-      const {gate,facing}=requests.lots.get(anchor);
-      garages.set(anchor,Array.from({length:KNOBS.PARKING_SPACES},(_,bay)=>
-        car({anchor,gate,facing,bay,side:3},(anchor+bay)%5===0)));
-    }
+    for (const [anchor,spaces] of requests.residentBays)
+      garages.set(anchor,spaces.map(space=>car(space,space.side===1 ? ++singles%5===0 : (anchor+space.bay)%5===0)));
     for (const [home,space] of requests.homes) {
-      if (space.side===1) garages.set(space.anchor,[car(space,++singles%5===0)]);
       garages.get(space.anchor)[space.bay].home=home;
     }
   }
@@ -442,7 +438,7 @@ export function createStreetLife(world, crossing = () => false) {
     return next.home ? run.spot : next.visit ? run.parking : null;
   }
 
-  // Only the square lot has a shared driveway. Public strip bays open
+  // Only the square lot has a shared driveway. Strip bays open
   // straight onto the road, with ordinary swept turn clearance.
   function aisleBusy(car,lot) {
     return cars.some(b=>b!==car && ((b.road.parking?.anchor===lot && !resting(b)) ||

@@ -1,6 +1,6 @@
 // Street trips read this month's lots and commuters. Neither route searches
 // nor vehicle movement write to the world or draw from its random stream.
-import { CIVIC, ROAD, ZONE, absent, isPart, siteTiles } from "./sim/world.js";
+import { CIVIC, ROAD, ZONE, absent, isPart, isParkingStrip, siteTiles } from "./sim/world.js";
 import { ageYears } from "./sim/census.js";
 import { KNOBS } from "./sim/rules.js";
 import { CLASS } from "./sim/wealth.js";
@@ -88,7 +88,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     }
   }
   for (let i = 0; i < n; i++) {
-    if (w.civic[i] === CIVIC.PARKING_STRIP) {
+    if (isParkingStrip(w.civic[i])) {
       const strip=parkingStrip(w,i,w.civicSize[i]);
       if (strip) strips.set(i,strip);
       continue;
@@ -123,16 +123,26 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   // Index each gate's nearby addresses once per layout. The bounded walk
   // follows public road edges, including legal tunnel axes. A destination
   // with several doors gets the shortest walk from that particular gate.
-  const homes = new Map(), reserved = new Map(), candidates = [];
+  const homes = new Map(), reserved = new Map(), candidates = [], residentBays = new Map();
   seen.fill(0);
   function indexParking(anchor,{gate,facing,width,height},side,bays) {
-    const publicLot=w.civic[anchor]===CIVIC.PUBLIC_PARKING;
-    if (side===3 && !publicLot) reserved.set(anchor,0);
+    const code=w.civic[anchor], publicLot=code===CIVIC.PUBLIC_PARKING;
+    const visitors=side===3 || code===CIVIC.PARKING_STRIP;
+    // Give each private bay a persistent address before looking for a
+    // household. Strip bays have separate entrances along the kerb.
+    let spaces;
+    if (!publicLot && code!==CIVIC.PARKING_STRIP) {
+      spaces=bays ? bays.map(bay=>({anchor,gate,facing,strip:true,width,height,bay}))
+        : Array.from({length:side===1 ? 1 : KNOBS.PARKING_SPACES},(_,bay)=>({anchor,gate,facing,side,bay}));
+      if (!residentBays.has(anchor)) residentBays.set(anchor,[]);
+      residentBays.get(anchor).push(...spaces);
+      if (side===3) reserved.set(anchor,0);
+    }
     if (!exits.has(gate)) return;
     const queue=[gate], found=new Set();
     let head=0;
     seen[gate]=1;
-    const limit=side===1 ? KNOBS.PARKING_HOME : KNOBS.PARKING_WALK;
+    const limit=KNOBS.PARKING_WALK;
     for (let steps=0;steps<=limit && head<queue.length;steps++) {
       const end=queue.length;
       while (head<end) {
@@ -140,15 +150,11 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
         for (const dest of stops.get(i) || []) {
           if (dest.type==="edge" || found.has(dest.i)) continue;
           found.add(dest.i);
-          if (!bays && !publicLot && dest.type==="home") {
+          if (spaces && dest.type==="home") {
             const affluent=w.klass[dest.i]===CLASS.AFFLUENT, low=w.maxTier[dest.i]===1;
-            if (side===3 || affluent || low) {
-              const priority=side===1 ? (affluent ? 0 : 1)
-                : steps>KNOBS.PARKING_HOME ? 4 : low ? 3 : 2;
-              candidates.push({home:dest.i,anchor,gate,facing,side,steps,priority,low});
-            }
+            candidates.push({home:dest.i,anchor,spaces,steps,affluent,preferred:side===1 ? low : !low});
           }
-          if (steps<=KNOBS.PARKING_WALK && (bays || side===3)) {
+          if (visitors) {
             const slots=dest.parking ??= [];
             if (bays) {
               for (const bay of bays) slots.push({anchor,strip:true,width,height,gate,facing,steps,bay});
@@ -174,24 +180,21 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       indexParking(a,{...strip,gate:strip.gates[k]},null,stripBays[k]);
   }
 
-  // Match individual spots first. Resident lots give nearby high-density
-  // homes first pick, then offer spare cars in walking distance order.
-  // Every income qualifies. Public lots and strips never produce cars.
-  candidates.sort((a,b)=>a.priority-b.priority || a.steps-b.steps ||
-    (a.side===3 && a.low-b.low) || a.home-b.home || a.anchor-b.anchor);
-  for (const {home,anchor,gate,facing,side} of candidates) {
+  // Use the shortest connected walk to an available bay. Only break
+  // equal distances by affluence, then by the site's density preference.
+  candidates.sort((a,b)=>a.steps-b.steps || b.affluent-a.affluent ||
+    b.preferred-a.preferred || a.home-b.home || a.anchor-b.anchor);
+  const assigned=new Set();
+  for (const {home,anchor,spaces} of candidates) {
     if (homes.has(home)) continue;
-    const bay=reserved.get(anchor) || 0;
-    if (side===1) {
-      if (!spots.delete(anchor)) continue;
-    } else {
-      if (bay>=KNOBS.PARKING_SPACES) continue;
-      reserved.set(anchor,bay+1);
-    }
-    homes.set(home,{anchor,gate,facing,side,bay});
+    const space=spaces.find(s=>!assigned.has(s));
+    if (!space) continue;
+    assigned.add(space);
+    if (space.side===3) reserved.set(anchor,space.bay+1);
+    homes.set(home,space);
     // Keep the house as a destination for guests and deliveries. Its
     // car starts at the parking gate and returns to this exact bay.
-    sources.set(home,{...sites.get(home),doors:[gate],freight:false,jobs:new Set()});
+    sources.set(home,{...sites.get(home),doors:[space.gate],freight:false,jobs:new Set()});
   }
   // Assign drivers while matching destinations, once per route refresh.
   // A commute belongs to a resident with that job. Other outings use
@@ -630,5 +633,5 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     const next=plan(source,new Set(),false,loads);
     return next?.priority<run.priority || !!(parking && next?.parking && next.destination===run.destination);
   }
-  return { queue, plan, current, upgrade, visitorAvailable, collection, homes, reserved, lots };
+  return { queue, plan, current, upgrade, visitorAvailable, collection, homes, reserved, residentBays };
 }

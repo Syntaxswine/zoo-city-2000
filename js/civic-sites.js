@@ -7,12 +7,12 @@ import { previewBoulevards } from "./boulevards.js";
 import { KNOBS } from "./sim/rules.js";
 
 const line=new Set(["camera","rail","road","elevatedRail","wall","footpath"]);
-const square=new Set(["tree","concrete","R"]);
+const square=new Set(["tree","concrete","plaza","R"]);
 
 // A valid plot on the empty entrance road can be miles from the people
 // who need it. Measure proximity with two linear sweeps on demand only.
 function neighbours(w,id) {
-  const plaza=id==="concrete" || id==="footpath" || id==="bench";
+  const plaza=id==="plaza" || id==="concrete" || id==="footpath" || id==="bench";
   const stops=plaza && (w.rail.includes(2) || w.elevated.includes(2));
   const freight=id==="delivery" || id==="warehouse";
   const byRail=yards.has(id);
@@ -102,8 +102,8 @@ export function suggestSite(w,id,origin) {
   const near=neighbours(w,id);
   const x0=origin%w.w,y0=Math.floor(origin/w.w);
   const rail=id==="station", raised=id==="elevatedStation", camera=id==="camera";
-  const beside=["tree","footpath","park","pond","decoFountain","concrete","R","parkingSpot","parkingStrip"].includes(id);
-  const needRoad=!yards.has(id) && (id==="farm" || (side>1 && !KNOBS.UTILITIES[id] && !["cemetery","pond","decoFountain","parkingStrip"].includes(id)));
+  const beside=["tree","footpath","park","pond","decoFountain","concrete","plaza","R","parkingSpot","parkingStrip","residentStrip"].includes(id);
+  const needRoad=!yards.has(id) && (id==="farm" || (side>1 && !KNOBS.UTILITIES[id] && !["cemetery","pond","decoFountain","parkingStrip","residentStrip"].includes(id)));
   const frontage=(i,x,y)=>{
     for (let d=0;d<side;d++) {
       if ((x && w.road[i-1+w.w*d]) || (x+side<w.w && w.road[i+side+w.w*d]) ||

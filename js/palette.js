@@ -27,15 +27,16 @@ function toolButton(id, label) {
 }
 
 const fleetPrices = `One engine and car cost §${KNOBS.COST.train}. Each extra car costs §${KNOBS.COST.railCar}.`;
-const footprint = {pond:"2×2", decoFountain:"3×3", parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", publicParking:"3×3", station:"1×3", market:"3×3 · Light", largeMarket:"9×9 · Heavy"};
+const footprint = {pond:"2×2", decoFountain:"3×3", parkingSpot:"1×1", parking:"3×3", parkingStrip:"1×3", residentStrip:"1×3", publicParking:"3×3", station:"1×3", market:"3×3 · Light", largeMarket:"9×9 · Heavy"};
 const PURPOSE = {
   R: "Homes for villagers.", C: "Shops and commercial jobs.", I: "Industrial jobs; produces pollution.",
   market: `Holds ${KNOBS.MEAT_CAP} fresh cuts. The animal pen grows with trade. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
   largeMarket: `Holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts. The animal pen has ${KNOBS.LARGE_MARKET_SCALE}× the space at each stage. Creates jobs, spreads dread and attracts crime. A cart can race an ambulance.`,
   road: `Convert a footpath into a road for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
   footpath: "Paved sidewalk on concrete and under elevated rail. Dirt path elsewhere. Links homes, shops, parks and platforms. Pedestrians only. No upkeep.",
-  parkingSpot: "Residents only. No upkeep.",
-  parking: `Opens with ${KNOBS.PARKING_SPACES} cars. Homes of any income qualify. High-density homes within ${KNOBS.PARKING_HOME} road steps get first choice. Visitors can use unassigned bays.`,
+  parkingSpot: "The car waits in its bay until assigned. No upkeep.",
+  residentStrip: "Residents only. Affluence breaks equal-distance ties. No parking meters.",
+  parking: `Opens with ${KNOBS.PARKING_SPACES} cars. Nearest home first. Affluence breaks ties. Visitors can use unassigned bays.`,
   parkingStrip: `Visitors only, within ${KNOBS.PARKING_WALK} road steps of their destination. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
   publicParking: `Visitors only. No home reservations. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
   wall: "Blocks passage and service coverage except through road or rail tunnels.",
@@ -63,6 +64,7 @@ const PURPOSE = {
 
 function basePrice(tool) {
   if (SURFACE_TOOLS.includes(tool.id)) return "Free";
+  if (tool.id==="plaza") return `§${KNOBS.COST.footpath}/tile`;
   const cost = KNOBS.COST[tool.op.kind === "zone" ? `zone${tool.id}` : tool.id];
   if (cost == null) return "Free";
   const perTile = ["zone", "road", "footpath", "rail", "elevatedRail", "wall", "tree", "camera", "bulldoze"].includes(tool.op.kind);
@@ -76,6 +78,7 @@ export function toolTooltip(world, tool, density) {
   if (tool.id === "road") price += ` · Bridges §${KNOBS.COST.bridge}/tile`;
   if (tool.id === "rail") price += `; rail bridges §${KNOBS.COST.railBridge}/tile`;
   if (tool.id === "bulldoze") price += `; trees §${KNOBS.COST.bulldozeTree}/tile; occupied demolition cannot be undone`;
+  else if (tool.id === "plaza") price += " · Pedestrians only · No upkeep";
   else if (tool.id === "footpath") price += ` · §${KNOBS.COST.bulldozeTree} extra per tree cleared`;
   else if (PLAZA_TOOLS.includes(tool.id)) price += ` · 1×1 · No upkeep\nUp to +${KNOBS.TREE_MOOD} mood for walkers, shared with trees. +${KNOBS.LV_NATURE} land value next door.`;
   else if (price !== "Free" && tool.id !== "tree") price += "; clearing costs extra where needed";
@@ -106,8 +109,8 @@ export function createPalette(app) {
   const picked = () => host.dispatchEvent?.(new CustomEvent("tool-picked", { bubbles: true }));
 
   // Keep one lookup per tool for keyboard and focus navigation. A zone
-  // has two buttons, and each of the tree's menus owns its own button.
-  const buttons = new Map(), controls = [];
+  // has two buttons. Tree and Plaza each appear in two menus.
+  const buttons = new Map(), sharedDefaults = new Map(), controls = [];
   const restore = () => app.input.refreshCost();
 
   function makeButton(id, group, density) {
@@ -128,7 +131,7 @@ export function createPalette(app) {
       button.dataset.density=String(density);
     } else {
       button.setAttribute("aria-keyshortcuts", tool.key);
-      button.append(el("kbd", "palette-key", tool.key));
+      button.append(el("kbd", "palette-key", ({PageUp:"PgUp",PageDown:"PgDn"})[tool.key] || tool.key));
     }
     const spec = KNOBS.UTILITIES[tool.id];
     if (spec) {
@@ -157,6 +160,7 @@ export function createPalette(app) {
     button.addEventListener("blur", () => { focused = false; if (!hovered) restore(); });
     controls.push({tool,group,density,button,price});
     if (!buttons.has(id)) buttons.set(id, button);
+    else if (!density) sharedDefaults.set(id, buttons.get(id));
     return button;
   }
   quick.append(makeButton("inspect"), makeButton("bulldoze"));
@@ -241,12 +245,14 @@ export function createPalette(app) {
       const level=selectedDensity===3 ? "Heavy" : "Light";
       note.textContent = active ? TOOL_BY_ID[selected].label + (selectedDensity ? " · "+level : "") : "";
     }
+    // Target the visible copy of a shared tool, falling back to its first menu.
+    for (const [id, button] of sharedDefaults) buttons.set(id, button);
     for (const {tool, group, button, density} of controls) {
       const match=group===selectedGroup && density===selectedDensity;
       const active=tool.id===selected && match;
       button.classList.toggle("on",active);
       button.setAttribute("aria-pressed",String(active));
-      if (active) buttons.set(selected,button);
+      if (active || (group===open && sharedDefaults.has(tool.id))) buttons.set(tool.id,button);
     }
     utilitySummary();
   }

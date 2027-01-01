@@ -9,6 +9,7 @@ import { load, save, rebuildDerived, stateHash } from "../js/sim/save.js";
 import { yearlyFigures } from "../js/sim/budget.js";
 import { computeUtilities } from "../js/sim/utilities.js";
 import { createStreetLife } from "../js/street-life.js";
+import { parkingStrip } from "../js/sim/parking.js";
 
 const at=(x,y=30)=>x+64*y;
 function town() {
@@ -74,6 +75,83 @@ function lots(w,visitorKind="parking") {
   assert.ok(undo(w).ok);
   life.refresh();
   assert.equal(life.parkingAt(owner).parked,0);
+}
+
+// All three strip gates are active. One car lives in each bay, even
+// before the first household moves in. Preserve both possible footprints.
+for (const vertical of [false,true]) {
+  const w=town(), life=createStreetLife(w);
+  if (vertical) {
+    w.road.fill(0);
+    for (let y=1;y<62;y++) w.road[at(30,y)]=ROAD.ROAD;
+    w.roadsDirty=true;
+    rebuildDerived(w);
+  }
+  const tile=(x,y)=>vertical ? at(y,x) : at(x,y);
+  const a=tile(10,29), spot=tile(45,29);
+  const op={kind:"residentStrip",tx:a%64,ty:Math.floor(a/64)};
+  const cash=w.cash, before=yearlyFigures(w);
+  const copy=load(save(w));
+  assert.equal(costOf(w,op).tiles.length,3);
+  assert.ok(apply(w,op).ok);
+  assert.ok(replay(copy,w.log.at(-1)).ok);
+  assert.equal(stateHash(w),stateHash(copy));
+  assert.equal(cash-w.cash,75);
+  assert.equal(w.civic[a],CIVIC.RESIDENT_STRIP);
+  assert.equal(w.civicSize[a],vertical ? 1 : 3);
+  const gates=parkingStrip(w,a,w.civicSize[a]).gates;
+  assert.equal(civicAnchorOf(w,tile(12,29)),a);
+  assert.equal(civicTiles(w,a).length,3);
+  const bill=yearlyFigures(w);
+  assert.equal(bill.upkeepYr-before.upkeepYr,12);
+  assert.deepEqual([bill.residentStrips,bill.parkingStrips,bill.meterYr],[1,0,0]);
+  for (const utility of ["power","water"]) assert.equal(computeUtilities(w)[utility].demand,0);
+  const end=tile(12,29);
+  assert.ok(apply(w,{kind:"bulldoze",x0:end%64,x1:end%64,y0:end>>6,y1:end>>6}).ok);
+  assert.ok(!w.civic[a] && !w.civic[end]);
+  assert.ok(undo(w).ok);
+  assert.ok(apply(w,{kind:"parkingSpot",tx:spot%64,ty:spot>>6}).ok);
+  life.refresh();
+  for (const sim of [life,createStreetLife(load(save(w,{compact:true})))]) {
+    assert.equal(sim.parkingAt(a).waiting,5);
+    assert.equal(sim.parkingAt(spot).waiting,1);
+    assert.equal(sim.list().length,0);
+    for (let turns=0;turns<4;turns++) {
+      const items=[];
+      sim.append(items,{x0:0,x1:63,y0:0,y1:63},1,false,false,false,turns);
+      assert.equal(new Set(items.filter(i=>i.tint && i.keyAt).map(i=>[i.tx,i.ty].join())).size,6);
+    }
+  }
+  for (let k=0;k<5;k++) {
+    const home=tile(9+k,31), job=tile(33+k,31);
+    w.zone[home]=ZONE.R;
+    w.klass[home]=CLASS.POVERTY;
+    w.occupants[home]=w.tier[home]=1;
+    w.zone[job]=ZONE.C;
+    w.staff[job]=w.tier[job]=1;
+    w.citizens.push({home,job,id:k+1,born:-360,species:"fox"});
+  }
+  life.refresh();
+  const cars=life.list();
+  assert.equal(life.parkingAt(a).reserved,5);
+  assert.equal(life.parkingAt(spot).waiting,1);
+  assert.deepEqual(new Set(cars.map(c=>c.run.gate)),new Set(gates));
+  assert.deepEqual(new Set(cars.map(c=>c.run.spot.bay)),new Set([0,1,2,3,4]));
+  const away=new Set(), back=new Set();
+  for (let t=0;t<1900 && back.size<5;t++) {
+    life.update(.05);
+    if (t%60===0) life.refresh();
+    for (const c of life.list()) {
+      assert.equal(c.run.spot.anchor,a);
+      if (c.index!==0) away.add(c.run.origin);
+      else if (c.hold>0 && away.has(c.run.origin)) back.add(c.run.origin);
+    }
+  }
+  assert.equal(back.size,5,"every driver returned to the residential strip");
+  w.road[gates[1]]=0;
+  life.refresh();
+  assert.equal(life.parkingAt(a).parked,0);
+  assert.equal(civicTiles(w,a).length,3);
 }
 
 // The public 3×3 lot has the same driveway and upkeep as a residential

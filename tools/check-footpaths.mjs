@@ -204,6 +204,51 @@ for (const vertical of [false,true]) {
   assert.ok(undo(w).ok && isPavedGround(w,corner));
 }
 
+// One drag must give exactly the same walking surface as Concrete + path,
+// charging once only on new paths and undoing both layers together.
+{
+  const {w,build,line}=town(true);
+  const op={kind:"plaza",x0:15,y0:11,x1:10,y1:10};
+  line(10,10,11,10);
+  build(point("dirt",10));
+  build(point("concrete",11));
+  build({kind:"bench",tx:11,ty:10});
+  build(point("tree",12));
+  build({kind:"zone",zone:ZONE.R,density:1,x0:13,x1:13,y0:10,y1:10});
+  line(14,10,14,10,"road");
+  build(point("concrete",15));
+  const before=load(save(w)), copy=load(save(w));
+  const plan=costOf(w,op);
+  assert.equal(plan.tiles.length,8);
+  assert.equal(plan.cost,7*KNOBS.COST.footpath);
+  const cash=w.cash;
+  w.cash=plan.cost-1;
+  assert.equal(apply(w,op).ok,false);
+  assert.deepEqual(w.surface,before.surface);
+  assert.deepEqual(w.footpath,before.footpath);
+  w.cash=cash;
+  assert.equal(build(op),35);
+  assert.equal(w.flags.campaign.civic.best.paving,1);
+  assert.ok(replay(copy,w.log.at(-1)).ok);
+  assert.equal(stateHash(copy),stateHash(w));
+  assert.equal(costOf(w,op).tiles.length,0);
+  assert.ok(!apply(w,op).ok);
+  assert.deepEqual(load(save(w)).surface,w.surface);
+  for (const {i} of plan.tiles) {
+    assert.equal(w.surface[i],SURFACE.CONCRETE);
+    assert.ok(w.footpath[i] && isPavedGround(w,i) && !driveable(w,i));
+  }
+  for (const x of [11,12,13,14]) for(const k of ["surface","footpath","terrain","zone","road","decoration"])
+    assert.equal(w[k][at(x)],before[k][at(x)]);
+  assert.equal(costOf(w,{kind:"fire",tx:10,ty:12}).frontage,"plaza");
+  assert.ok(undo(w).ok);
+  assert.equal(w.cash,cash);
+  assert.deepEqual(w.footpath,before.footpath);
+  assert.deepEqual(w.surface,before.surface);
+  assert.equal(build(point("plaza",10)),0);
+  assert.ok(isPavedGround(w,at(10)));
+}
+
 // The placement preview and the click accept a paved plaza or any edge of a
 // parking facility. These are still pedestrian space and private driveways.
 {
@@ -232,7 +277,7 @@ for (const vertical of [false,true]) {
   assert.deepEqual(motorDoorsOf(w,at(10,11)),[at(11,9)]);
   assert.deepEqual(load(save(w)).civic,w.civic);
 }
-for (const [kind,x,y] of [["parking",12,14],["publicParking",12,14],["parkingStrip",12,12],["parkingSpot",10,12]]) {
+for (const [kind,x,y] of [["parking",12,14],["publicParking",12,14],["parkingStrip",12,12],["residentStrip",12,12],["parkingSpot",10,12]]) {
   const {w,build,line}=town();
   line(7,10,16,10,"road");
   build({kind,tx:10,ty:11});

@@ -94,9 +94,8 @@ function commute(w,home,job) {
   w.citizens.push({id:w.citizens.length+1,born:-360,home,job,species:"fox"});
 }
 
-// A single bay produces one car. A wealthy neighbour gets first refusal
-// even if a low-density family lives closer. After that, follow road
-// distance, not wealth, current building height or straight-line distance.
+// A closer household always wins. Only an equal walk calls for a
+// tie-break, first by affluence, then by density and stable addresses.
 {
   const w=street(), spot=build(w,at(12,29),1);
   const high=address(w,at(12,31),ZONE.R), near=address(w,at(13,31),ZONE.R);
@@ -106,21 +105,28 @@ function commute(w,home,job) {
   w.klass[near]=CLASS.POVERTY;
   w.maxTier[near]=w.maxTier[far]=w.maxTier[outside]=1;
   const first=network(w);
-  assert.deepEqual([...first.homes.keys()],[rich]);
-  const trip=journey(first,rich);
-  w.occupants[rich]=0;
+  assert.deepEqual([...first.homes.keys()],[high]);
+  const trip=journey(first,high);
+  w.occupants[high]=0;
   assert.ok(!network(w).current(trip));
   assert.deepEqual([...network(w).homes.keys()],[near]);
+  const tied=address(w,at(11,31),ZONE.R);
+  assert.deepEqual([...network(w).homes.keys()],[tied]);
+  w.klass[tied]=CLASS.MODEST;
+  assert.deepEqual([...network(w).homes.keys()],[near]);
+  w.occupants[tied]=0;
   w.flooded[at(13)]=1;
   assert.deepEqual([...network(w).homes.keys()],[far]);
   w.occupants[far]=0;
   assert.equal(network(w).homes.size,0);
   w.flooded[at(13)]=0;
+  w.occupants[near]=w.occupants[rich]=0;
+  assert.equal(network(w).homes.get(outside).anchor,spot);
   const extra=build(w,at(11,29),1);
   assert.deepEqual([...network(w).homes.values()].map(s=>s.anchor),[spot]);
-  w.occupants[rich]=w.occupants[far]=1;
+  w.occupants[near]=w.occupants[far]=1;
   const both=network(w);
-  assert.equal(both.homes.get(rich).anchor,spot);
+  assert.equal(both.homes.get(near).anchor,spot);
   assert.equal(both.homes.get(far).anchor,extra);
   assert.equal(both.queue.length,2);
 }
@@ -169,7 +175,7 @@ for (const width of [1,2,3]) {
   w.burning[lot+1]=0;
   w.civic[lot]=CIVIC.PARKING;
   assert.ok(!network(w).current(run),"a shared lot is a different type of booking");
-  assert.deepEqual([...network(w).homes.keys()],[home,neighbour]);
+  assert.deepEqual(new Set(network(w).homes.keys()),new Set([home,neighbour]));
   w.klass[neighbour]=CLASS.MODEST;
   w.maxTier[neighbour]=1;
   assert.equal(network(w).homes.get(neighbour)?.anchor,lot,"a modest low-density home can claim a lot car");
@@ -218,14 +224,17 @@ for (const width of [1,2,3]) {
   assert.equal(journey(network(w),home),undefined);
 }
 
-// A private space is reserved first even if a shared lot is closer.
+// A private space cannot pull a household away from a closer lot.
 // Shared home reservations occupy the lowest bays, even while away.
 {
   const w=street();
   const privateBay=build(w,at(16,29),1), lot=build(w,at(18,27));
-  const homes=[18,19,20,21].map(x=>address(w,at(x,31),ZONE.R));
+  const nearer=address(w,at(18,31),ZONE.R);
+  assert.equal(network(w).homes.get(nearer).anchor,lot);
+  w.occupants[nearer]=0;
   const out=address(w,at(5,31),ZONE.R), shop=address(w,at(18,32),ZONE.C);
   build(w,at(5,29),1);
+  const homes=[16,19,20,21].map(x=>address(w,at(x,31),ZONE.R));
   commute(w,out,shop);
   const routes=network(w);
   assert.equal(routes.homes.get(homes[0]).anchor,privateBay);
@@ -263,6 +272,27 @@ for (const width of [1,2,3]) {
   assert.equal(next.reserved.get(east),2);
 }
 
+// Four residents take the first four places. The fifth car belongs to
+// the nearer household until an affluent neighbour is just as close.
+{
+  const w=street();
+  assert.ok(apply(w,{kind:"residentStrip",tx:12,ty:29}).ok);
+  for (const x of [11,12,13,14]) address(w,at(x,31),ZONE.R);
+  const near=address(w,at(15,31),ZONE.R), far=address(w,at(16,31),ZONE.R);
+  w.klass[near]=CLASS.POVERTY;
+  const first=network(w).homes;
+  assert.equal(first.size,5);
+  assert.equal(first.get(near).gate,at(14));
+  assert.ok(!first.has(far));
+  const tied=address(w,at(15,29),ZONE.R);
+  w.maxTier[tied]=1;
+  const next=network(w).homes;
+  assert.equal(next.get(tied).gate,at(14));
+  assert.ok(!next.has(near) && !next.has(far));
+  w.klass[tied]=CLASS.MODEST;
+  assert.ok(network(w).homes.has(near),"density only decides after distance and affluence");
+}
+
 // At most eight households can use a shared lot. One additional home
 // remains a destination even though it cannot send out a car of its own.
 {
@@ -276,8 +306,8 @@ for (const width of [1,2,3]) {
   assert.deepEqual(network(w).homes,routes.homes);
 }
 
-// A just-opened high-density home still gets priority over a closer
-// low-density one. Free bays pass to other residents before visitors.
+// Closer low-density homes beat apartments further down the road.
+// At equal distance and wealth an apartment gets a space first.
 {
   const w=street(), lot=build(w,at(18,27));
   const low=[19,20].map(x=>address(w,at(x,31),ZONE.R));
@@ -288,18 +318,21 @@ for (const width of [1,2,3]) {
   build(w,at(5,29),1);
   commute(w,visitor,destination);
   let routes=network(w);
-  assert.ok(high.every(i=>routes.homes.get(i)?.anchor===lot && w.tier[i]===1));
-  assert.ok(low.every(i=>!routes.homes.has(i)));
+  assert.ok(low.every(i=>routes.homes.has(i)));
+  assert.equal(routes.homes.get(low[0]).bay,0);
+  assert.ok(routes.homes.get(high[2]).bay<routes.homes.get(low[1]).bay);
+  assert.equal(routes.reserved.get(lot),8);
+  assert.ok(high.some(i=>!routes.homes.has(i)));
   assert.equal(journey(routes,visitor).parking,undefined);
   w.occupants[high[0]]=0;
   routes=network(w);
-  assert.equal(routes.homes.get(low[0]).bay,7);
-  assert.ok(!routes.homes.has(low[1]));
+  assert.equal(routes.homes.get(low[0]).bay,0);
+  assert.ok(routes.homes.has(low[1]));
   assert.equal(journey(routes,visitor).parking,undefined);
   w.occupants[high[1]]=w.occupants[high[2]]=0;
   routes=network(w);
   assert.equal(routes.reserved.get(lot),7);
-  assert.equal(routes.homes.get(low[1]).bay,6);
+  assert.ok(routes.homes.has(low[1]));
   assert.equal(journey(routes,visitor).parking.anchor,lot);
   assert.equal(journey(routes,visitor,new Map([[lot,1]])).parking,undefined);
 }

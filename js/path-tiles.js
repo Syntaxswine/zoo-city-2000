@@ -36,7 +36,7 @@ function cornerLamp(w,i,join) {
 export function pathTile(w,i,turns,preview=null) {
   const paved = j => preview?.surface && preview.selected.has(j)
     ? preview.surface==="concrete" : isPavedGround(w,j);
-  const path = j => w.footpath[j] || (preview && !preview.surface && preview.selected.has(j));
+  const path = j => w.footpath[j] || (preview?.path && preview.selected.has(j));
   const stone=paved(i);
   let join=0, open=0;
   neighbours(w,i,(j,bit)=>{
@@ -61,12 +61,12 @@ export function pathTile(w,i,turns,preview=null) {
 export function pathPreview(w,brush) {
   const selected=new Set(brush.tiles), adjacent=new Set();
   for (const i of selected) {
-    if (brush.surface && !w.footpath[i]) continue;
+    if (brush.surface && !brush.path && !w.footpath[i]) continue;
     const x=i%w.w;
     for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) {
       const j=i+dy*w.w+dx;
       if (x+dx>=0 && x+dx<w.w && w.footpath[j] && !selected.has(j)) adjacent.add(j);
     }
   }
-  return { tiles:brush.tiles, surface:brush.surface, selected, adjacent };
+  return { tiles:brush.tiles, surface:brush.surface, path:brush.path || !brush.surface, selected, adjacent };
 }
