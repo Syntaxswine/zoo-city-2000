@@ -191,6 +191,12 @@ for (const parkingKind of ["parkingStrip","publicParking"]) {
   }
   const closed=load(save(w));
   assert.ok(apply(closed,{kind:"bulldoze",x0:18,y0:12,x1:18,y1:12}).ok);
+  if (!isStrip) {
+    // The square lot still has separate entrances to both road ends.
+    // Remove those as well before testing the no-revenue case.
+    assert.equal(parkingGate(closed,site).court.group.entrances.length,2);
+    assert.ok(apply(closed,{kind:"bulldoze",x0:17,y0:12,x1:19,y1:12}).ok);
+  }
   assert.equal(isStrip ? parkingStrip(closed,site,3) : parkingGate(closed,site),null);
   const shared=load(save(w));
   assert.ok(apply(shared,{kind:"bulldoze",x0:18,y0:11,x1:18,y1:11}).ok);

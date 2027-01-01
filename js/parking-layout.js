@@ -4,6 +4,8 @@
 import { viewVector } from "./iso/rotation.js";
 
 export const courtRows=[.67,1.085,1.50,1.915,2.33];
+const soloRows=[.69,1.23,1.77,2.31];
+export const bayRows=court=>court.group?.lots===1 ? soloRows : courtRows;
 export const courtInset=.88;
 const edge=1.22;
 const rim=[[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1],[1,0],[1,1]];
@@ -14,9 +16,13 @@ function junction(p,next,w) {
   if (!next) return 0;
   const [x,y]=viewVector(next.anchor%w-p.anchor%w,
     Math.floor(next.anchor/w)-Math.floor(p.anchor/w),-p.facing);
-  if (Math.abs(x)===3) return x<0 ? 2-y/(2*edge) : 6+y/(2*edge);
-  if (y<0) return 4+x/(2*edge);
-  return (x>0 ? 8 : 0)-x/(2*edge);
+  return rimPosition(x/2,y/2);
+}
+
+function rimPosition(x,y) {
+  if (Math.abs(x)>1) return x<0 ? 2-y/edge : 6+y/edge;
+  if (y<0) return 4+x/edge;
+  return (x>0 ? 8 : 0)-x/edge;
 }
 
 // Build both paths from the street end. Reverse the second one when
@@ -32,11 +38,16 @@ export function courtDrive(court,w,returning=false) {
     if (b && (tx===a.tx && tx===b.tx || ty===a.ty && ty===b.ty)) path.pop();
     path.push({tx,ty});
   }
-  point(chain.at(-1),0,1.6);
+  // The street can be on any side. Keep the painted bays fixed, and
+  // meet the rim exactly opposite the selected street tile.
+  const root=chain.at(-1), gate=root.street;
+  const [gx,gy]=gate==null ? [0,2] : viewVector(gate%w-root.anchor%w-1,
+    Math.floor(gate/w)-Math.floor(root.anchor/w)-1,-root.facing);
+  point(root,Math.abs(gx)===2 ? gx*.8 : gx,Math.abs(gy)===2 ? gy*.8 : gy);
   for (let i=chain.length-1;i>=0;i--) {
     const p=chain[i];
     const turn=q=>returning ? 8-q : q;
-    const start=turn(junction(p,chain[i+1],w));
+    const start=turn(i===chain.length-1 ? rimPosition(gx,gy) : junction(p,chain[i+1],w));
     let end=turn(junction(p,chain[i-1],w));
     if (end<start) end+=8;
     function visit(t) {

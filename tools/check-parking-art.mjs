@@ -4,7 +4,7 @@ import { art } from "../js/art/index.js";
 import { buildingView } from "../js/art/building-view.js";
 import { motorcar } from "../js/art/motorcars.js";
 import { parkingFront,parkingSprite } from "../js/art/parking.js";
-import { courtInset,courtRows } from "../js/parking-layout.js";
+import { bayRows,courtInset,courtRows } from "../js/parking-layout.js";
 import { RECIPES } from "../js/art/solid.js";
 import { T,ink } from "../js/art/format.js";
 import { paintArchitecture } from "../js/art/paint.js";
@@ -146,4 +146,24 @@ for (const kind of ["parking","publicParking"]) for (const parent of [false,true
 }
 const stagger=RECIPES.get(parkingSprite("publicParking",{parent:true,edges:1<<6})).boxes[0].faces.top;
 assert.deepEqual([4,20,36].map(x=>stagger(x,.2)==="]"),[true,false,false]);
+// A short street can end at any tile on any side. The kerb cuts and
+// paint follow it without adding bays or retaining a fence in its path.
+for(const kind of ["parking","publicParking"]) for(const shift of [-1,0,1]){
+  const openings=(1<<(1+shift)) | (1<<(4+shift)) | (1<<(7-shift)) | (1<<(10-shift));
+  const court={edges:0,openings,group:{lots:1}},site=parkingSprite(kind,court);
+  const plan=RECIPES.get(site), top=plan.boxes[0].faces.top;
+  const a=24+shift*16,b=48-a;
+  for(const [x,y] of [[a,47],[1,a],[b,1],[47,b]]){
+    clear(plan,x-3.5,y-3.5,x+3.5,y+3.5,8);
+    assert.ok(["2","S"].includes(top(x,y)),"chequered driveway threshold");
+  }
+  assert.equal(bayRows(court).length,4);
+  for(const x of [courtInset,3-courtInset])for(const y of bayRows(court))
+    clear(plan,16*x-4.8,16*y-2,16*x+4.8,16*y+2,9);
+  for(let t=0;t<4;t++){
+    const view=buildingView(site,t);
+    assert.deepEqual(view.footprint,[3,3]);
+    assert.deepEqual(parkingFront(site,t)?.anchor,view.anchor);
+  }
+}
 console.log("Parking art passed for single, linked and standalone lots, four angles, three scales, day and night.");

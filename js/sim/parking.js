@@ -8,7 +8,7 @@ import { elevatedAnchor } from "./elevated.js";
 const faces = [[0,1],[-1,0],[0,-1],[1,0]];
 const clear = (w,i) => !w.burning[i] && !w.flooded[i] && !w.rubble[i];
 const frontage = (w,i) => w.road[i]===ROAD.ROAD && !w.wall[i] && !w.rail[i] && clear(w,i);
-export const lotSpaces = entry => entry?.court ? KNOBS.PARKING_LINKED_SPACES : KNOBS.PARKING_SPACES;
+export const lotSpaces = entry => entry?.court?.group.lots>1 ? KNOBS.PARKING_LINKED_SPACES : KNOBS.PARKING_SPACES;
 
 // Prefer a connected frontage to an isolated stub when several streets
 // touch the site. Keep the preview local, even in a map full of roads.
@@ -43,24 +43,39 @@ function usable(w,anchor,side) {
   return true;
 }
 
-function directGate(w,anchor,side) {
-  const x = anchor%w.w, y = Math.floor(anchor/w.w), centre = side>>1;
-  let best = null, score = 0;
+// One opening per uninterrupted length of paved kerb. Use the middle
+// wherever possible, including on a wide street. A short end-on road
+// can also meet the first or last tile without touching the middle.
+function frontages(w,anchor,side) {
+  const x=anchor%w.w, y=Math.floor(anchor/w.w), centre=side>>1;
+  const gates=[];
   for (let facing=0;facing<4;facing++) {
-    const [sx,sy] = faces[facing];
-    const dx = centre + sx*(centre+1), dy = centre + sy*(centre+1);
-    if (!inBounds(w,x+dx,y+dy)) continue;
-    const gate = anchor+dx+dy*w.w;
-    if (!frontage(w,gate)) continue;
-    if (best) {
-      if (!score) score = reach(w,best.gate);
-      const candidate = reach(w,gate);
-      if (candidate<=score) continue;
-      score = candidate;
+    const [sx,sy]=faces[facing];
+    const u=x+centre+sx*(centre+1), v=y+centre+sy*(centre+1);
+    for (const offset of side===1 ? [0] : [0,-1,1]) {
+      const gx=u+sy*offset, gy=v-sx*offset, gate=gx+gy*w.w;
+      if (!inBounds(w,gx,gy) || !frontage(w,gate)) continue;
+      gates.push({anchor,gate,facing,offset});
+      if (!offset) break;
     }
-    best = {gate,facing};
   }
-  return best;
+  // This chooses the default orientation only. Every opening stays live.
+  if (gates.length>1) {
+    const scores=gates.map(g=>reach(w,g.gate));
+    let best=0;
+    for (let k=1;k<gates.length;k++)
+      if (scores[k]>scores[best] || (scores[k]===scores[best] && !gates[k].offset && gates[best].offset)) best=k;
+    if (best) gates.unshift(...gates.splice(best,1));
+  }
+  return gates;
+}
+
+function primary(g) {
+  return g ? {gate:g.gate,facing:g.facing} : null;
+}
+
+export function parkingEntrances(entry) {
+  return entry?.court?.group.entrances ?? (entry ? [entry] : []);
 }
 
 // A 3×3 neighbour shares at least one tile of edge, including staggered
@@ -79,17 +94,29 @@ function *neighbours(w,a,preview) {
   }
 }
 
-// Multi-source breadth-first search. Each court stores just its predecessor
-// towards the road, so even a large block takes linear space. Prefer a
-// working street over a one-tile stub, then the fewest private crossings.
+// Locate kerb cuts in the same rotating coordinates as the lane stripes.
+// Three bits per face from low to high local x (or y on the sides).
+function openings(gates,facing) {
+  let mask=0;
+  for (const g of gates) {
+    const edge=(g.facing-facing)&3;
+    const offset=edge>=2 ? -g.offset : g.offset;
+    mask|=1<<(3*edge+offset+1);
+  }
+  return mask;
+}
+
+// Build a default route from the nearest street and a single directory of
+// all the entrances in each connected block. No gate-by-lot routing table.
 export function parkingLots(w,preview) {
-  const lots=new Map(), queue=[], stubs=[];
+  const lots=new Map(), roads=new Map(), queue=[], stubs=[];
   function seed(a) {
     if (!usable(w,a,3)) return;
-    const door=directGate(w,a,3);
-    if (!door) return;
-    if (reach(w,door.gate,1)===1) stubs.push([a,door]);
-    else { lots.set(a,door); queue.push(a); }
+    const gates=frontages(w,a,3);
+    if (!gates.length) return;
+    roads.set(a,gates);
+    if (reach(w,gates[0].gate,1)===1) stubs.push(a);
+    else { lots.set(a,primary(gates[0])); queue.push(a); }
   }
   for (const code of [CIVIC.PARKING,CIVIC.PUBLIC_PARKING]) {
     for (let a=w.civic.indexOf(code);a>=0;a=w.civic.indexOf(code,a+1)) seed(a);
@@ -97,39 +124,88 @@ export function parkingLots(w,preview) {
   if (preview!=null && w.civic[preview]!==CIVIC.PARKING && w.civic[preview]!==CIVIC.PUBLIC_PARKING) seed(preview);
   function connect() {
     for (const a of queue) {
-      const door=lots.get(a);
-      for (const [b,from] of neighbours(w,a,preview)) {
-        if (!usable(w,b,3)) continue;
-        door.court ??= {anchor:a,facing:door.facing,parent:null,depth:0,edges:0,group:{lots:1}};
-        // Three bits per edge in local coordinates. The two halves of a
-        // divider must agree down to the last tile of a staggered overlap.
+      const door=lots.get(a), gates=roads.get(a) ?? [];
+      const links=Array.from(neighbours(w,a,preview)).filter(([b])=>usable(w,b,3));
+      // Preserve the original eight-bay forecourt and ticket office
+      // where the only approach is straight into the central aisle.
+      if (!links.length && gates.length===1 && !gates[0].offset) continue;
+      const parent=door.court?.parent ?? null;
+      const court=door.court={anchor:a,facing:door.facing,parent,depth:parent ? parent.depth+1 : 0,
+        street:parent ? null : door.gate,openings:openings(gates,door.facing),edges:0};
+      for (const [b,from] of links) {
+        // The two halves of a divider must agree even on a short overlap.
         const edge=(from+2-door.facing)&3;
         const sx=b%w.w-a%w.w, sy=Math.floor(b/w.w)-Math.floor(a/w.w);
         const [dx,dy]=faces[door.facing], along=sx*dx+sy*dy;
         const offset=edge%2 ? along : sx*dy-sy*dx;
         const shared=offset<0 ? 7>>-offset : (7<<offset)&7;
-        door.court.edges |= shared<<(edge*3);
+        court.edges |= shared<<(edge*3);
         if (lots.has(b)) continue;
-        // Keep five-bay rows parallel throughout this drive. A side turn
-        // at the far end enters the adjacent aisle from the opposite end.
         const facing=along<0 ? door.facing : (door.facing+2)&3;
-        const court={anchor:b,facing,parent:door.court,depth:door.court.depth+1,edges:0,group:door.court.group};
-        court.group.lots++;
-        lots.set(b,{gate:door.gate,facing,court});
+        lots.set(b,{gate:door.gate,facing,court:{parent:court}});
         queue.push(b);
       }
     }
     queue.length=0;
   }
   connect();
-  for (const [a,door] of stubs) if (!lots.has(a)) { lots.set(a,door); queue.push(a); }
+  for (const a of stubs) if (!lots.has(a)) { lots.set(a,primary(roads.get(a)[0])); queue.push(a); }
   connect();
+  // Two independently road-facing lots still share the entire block.
+  for (const [start,{court}] of lots) {
+    if (!court || court.group) continue;
+    const group=court.group={lots:0,entrances:[]};
+    const block=[start];
+    for (const a of block) {
+      group.lots++;
+      if (roads.has(a)) group.entrances.push(...roads.get(a));
+      for (const [b] of neighbours(w,a,preview)) {
+        const other=lots.get(b)?.court;
+        if (!other || other.group) continue;
+        other.group=group;
+        block.push(b);
+      }
+    }
+    group.gateKey=group.entrances.map(e=>e.gate).join(",");
+  }
   return lots;
+}
+
+// Only a selected trip needs an alternate private path. Walk back from
+// the bay to the chosen road, then rebuild that chain with the same fixed
+// bay orientations, even if we now enter from the side or the far end.
+export function parkingVia(w,lots,anchor,gate) {
+  const entry=lots.get(anchor);
+  if (entry?.gate===gate) return entry;
+  const group=entry?.court?.group;
+  if (!group) return null;
+  const starts=new Set(group.entrances.filter(e=>e.gate===gate).map(e=>e.anchor));
+  if (!starts.size) return null;
+  const next=new Map([[anchor,null]]), queue=[anchor];
+  for (const a of queue) {
+    if (starts.has(a)) {
+      let parent=null, depth=0;
+      for (let i=a;i!=null;i=next.get(i)) {
+        parent={...lots.get(i).court,parent,depth:depth++,street:i===a ? gate : null};
+      }
+      return {gate,facing:entry.facing,court:parent};
+    }
+    for (const [b] of neighbours(w,a)) {
+      if (next.has(b) || lots.get(b)?.court?.group!==group) continue;
+      next.set(b,a);
+      queue.push(b);
+    }
+  }
+  return null;
 }
 
 export function parkingGate(w,anchor,side=3) {
   if (!usable(w,anchor,side)) return null;
-  if (side===1 || neighbours(w,anchor).next().done) return directGate(w,anchor,side);
+  if (side===1) return primary(frontages(w,anchor,side)[0]);
+  if (neighbours(w,anchor).next().done) {
+    const gates=frontages(w,anchor,side);
+    if (!gates.length || (gates.length===1 && !gates[0].offset)) return primary(gates[0]);
+  }
   // Include the unbuilt lot in the same search as completed sites.
   return parkingLots(w,anchor).get(anchor) ?? null;
 }

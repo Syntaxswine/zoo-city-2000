@@ -84,15 +84,15 @@ function lots(w,visitorKind="parking") {
     assert.equal(parkingGate(w,far),null);
     w[field][neck+1]=0;
   }
-  w.road[gate]=ROAD.NONE;
+  w.road[gate-1]=w.road[gate]=w.road[gate+1]=ROAD.NONE;
   assert.equal(parkingLots(w).size,0);
-  w.road[gate]=ROAD.ROAD;
+  w.road[gate-1]=w.road[gate]=w.road[gate+1]=ROAD.ROAD;
   w.road[at(8,17)]=w.road[at(8,16)]=ROAD.ROAD;
   assert.equal(parkingGate(w,far).gate,at(8,17));
   w.rail[at(8,17)]=1;
   assert.equal(parkingGate(w,far).gate,gate);
   w.rail[at(8,17)]=0;
-  w.road[gate]=ROAD.NONE;
+  w.road[gate-1]=w.road[gate]=w.road[gate+1]=ROAD.NONE;
   assert.equal(parkingGate(w,owner).gate,at(8,17));
   assert.equal(parkingLots(w).size,6);
 }
@@ -231,12 +231,17 @@ for (const vertical of [false,true]) {
   }
   for (const blocked of [ROAD.NONE,ROAD.BRIDGE]) {
     w.road[gate]=blocked;
-    assert.match(costOf(w,op).reason,/middle/);
+    assert.equal(costOf(w,op).entry.court.group.entrances.length,2);
+    w.road[gate-1]=w.road[gate+1]=ROAD.NONE;
+    assert.match(costOf(w,op).reason,/paved road/);
+    w.road[gate-1]=w.road[gate+1]=ROAD.ROAD;
   }
   w.road[gate]=ROAD.ROAD;
   w.rail[gate]=1;
-  assert.match(costOf(w,op).reason,/middle/);
-  w.rail[gate]=0;
+  assert.equal(costOf(w,op).entry.court.group.entrances.length,2);
+  w.rail[gate-1]=w.rail[gate+1]=1;
+  assert.match(costOf(w,op).reason,/paved road/);
+  w.rail[gate-1]=w.rail[gate+1]=w.rail[gate]=0;
   const before=yearlyFigures(w), cash=w.cash, copy=load(save(w));
   assert.equal(costOf(w,op).tiles.length,9);
   assert.ok(apply(w,op).ok);
@@ -270,7 +275,7 @@ for (const vertical of [false,true]) {
 
 {
   const w=town(), before=yearlyFigures(w), cash=w.cash;
-  assert.match(apply(w,{kind:"parking",tx:9,ty:23}).reason,/middle/);
+  assert.match(apply(w,{kind:"parking",tx:9,ty:23}).reason,/paved road/);
   assert.match(apply(w,{kind:"parkingSpot",tx:11,ty:28}).reason,/paved/);
   assert.equal(w.cash,cash);
   assert.ok(apply(w,{kind:"parkingSpot",tx:7,ty:29}).ok);
@@ -351,7 +356,11 @@ for (const visitorKind of ["parking","publicParking"]) {
   assert.ok(returned.size>=10,"multiple rounds of visits");
   w.road[at(10)]=0;
   life.refresh();
+  assert.equal(life.parkingAt(owner).reserved,8,"both remaining ends of the street serve homes");
+  w.road[at(9)]=w.road[at(11)]=0;
+  life.refresh();
   assert.equal(life.parkingAt(owner).reserved,0);
-  assert.equal(life.list().length,0);
+  assert.equal(life.list().length,visitorKind==="parking" ? 4 : 0);
+  assert.ok(life.list().every(c=>c.run.spot.anchor===visitor),"only the remaining residential lot can supply cars");
 }
 console.log("Parking costs, utilities, save, undo, reservations and two-way driveway traffic passed.");

@@ -430,23 +430,52 @@ export function createStreetLife(world, crossing = () => false) {
   // Reserve the driveway before the turn. Leaving the waiting car at
   // the tile edge would put its nose in the departing car's swept path.
   const APPROACH=.64;
-  function nextSpace(c) {
+  function nextSpace(c,ahead=1) {
     const run=c.run;
     if (!run?.spot) return null;
-    const next=run.route[(c.index+1)%run.route.length];
+    const next=run.route[(c.index+ahead)%run.route.length];
     return next.home ? run.spot : next.visit ? run.parking : null;
   }
 
-  // Protect the single street entrance and the narrow manoeuvre at each
-  // bay. The paired lanes between them can carry traffic simultaneously.
+  // A short road into a car park often starts with a bend off the main
+  // street. Wait before the bend, keeping the intersection clear for
+  // through traffic and for drivers coming out of the same driveway.
+  function approach(c) {
+    const direct=nextSpace(c);
+    if (direct) return c.road.turn ? null : direct;
+    const atBend=nextSpace(c,2);
+    if (!atBend) return null;
+    const d=direction(nextTile(c.road),atBend.gate);
+    return (d-c.road.outgoing)&1 ? atBend : null;
+  }
+
+  // Protect each street entrance and the narrow manoeuvre at each bay.
+  // Two gates into the same lot still lead to a single parking aisle.
+  const privatePaths=new WeakMap();
   function sameAisle(a,b) {
-    return b?.side===3 && a.gate===b.gate;
+    if (b?.side!==3) return false;
+    if (a.gate===b.gate || a.anchor===b.anchor) return true;
+    if (!a.court || !b.court || a.court.group.entrances.length<2) return false;
+    // A different street can lead across the same narrow centre aisle.
+    // Compare anchors, since a refresh can replace the route objects.
+    let path=privatePaths.get(a.court);
+    if (!path) {
+      path=new Set();
+      for (let p=a.court;p;p=p.parent) path.add(p.anchor);
+      privatePaths.set(a.court,path);
+    }
+    for (let q=b.court;q;q=q.parent) if (path.has(q.anchor)) return true;
+    return false;
   }
   function blocksDrive(space,b,leaving) {
     const other=b.road.parking;
-    if (!sameAisle(space,other) || resting(b)) return false;
-    if (!space.court || !other.court || space.anchor===other.anchor) return true;
+    if (resting(b) || !sameAisle(space,other)) return false;
     const outgoing=b.t>b.road.flow.parkAt;
+    // A driver already back on the street may be waiting in traffic.
+    // Holding a second entrance at this point can block that very queue.
+    if (space.gate!==other.gate) return !outgoing || toEdge(b)>1.45;
+    if (!space.court || !other.court || space.anchor===other.anchor) return true;
+    if (space.court.group.entrances.length>1) return true;
     // A driver turning in waits for departures to clear the gate and
     // leaves a car length behind the last arrival.
     if (!leaving) return outgoing || b.t*b.road.length<1.5;
@@ -458,7 +487,8 @@ export function createStreetLife(world, crossing = () => false) {
   }
   function aisleBusy(car,space,leaving=false) {
     return cars.some(b=>b!==car && (blocksDrive(space,b,leaving) ||
-      (toEdge(b)<APPROACH && sameAisle(space,nextSpace(b)))));
+      (b.road.turn && sameAisle(space,nextSpace(b))) ||
+      (toEdge(b)<APPROACH && sameAisle(space,approach(b)))));
   }
 
   function obstruction(car, pose) {
@@ -645,7 +675,7 @@ export function createStreetLife(world, crossing = () => false) {
     let t = car.t + seconds * speed / r.length;
     car.atGate=false;
     if (toEdge(car)>=APPROACH && (1-t)*r.length<APPROACH) {
-      const entry=nextSpace(car);
+      const entry=approach(car);
       if (entry?.side===3 && aisleBusy(car,entry)) {
         car.atGate=true;
         car.drive=0;

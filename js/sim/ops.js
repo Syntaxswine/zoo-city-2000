@@ -408,7 +408,7 @@ export function costOf(world, op) {
       if (parking) {
         const entry=parkingGate(world,idx(world,op.tx,op.ty),side);
         if (entry) return {cost,tiles,replaced,evicts,entry};
-        return {cost:0,tiles:[],reason:side===1 ? "Place the spot beside a paved road clear of rails, walls and floodwater." : "Place the middle of one edge on a clear paved road or share an edge with a connected 3×3 lot."};
+        return {cost:0,tiles:[],reason:side===1 ? "Place the spot beside a paved road clear of rails, walls and floodwater." : "Place any edge beside a clear paved road or share an edge with a connected 3×3 lot."};
       }
       if (op.kind === "farm") {
         const fertile = floodplain(world);

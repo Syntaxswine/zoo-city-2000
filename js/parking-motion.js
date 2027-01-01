@@ -3,7 +3,7 @@
 // Keep the heading of the chassis while backing out of a space.
 import { bookVisitor } from "./sim/parking.js";
 import { viewVector } from "./iso/rotation.js";
-import { courtDrive, courtInset, courtRows } from "./parking-layout.js";
+import { bayRows, courtDrive, courtInset } from "./parking-layout.js";
 
 const Q=Math.PI/2;
 
@@ -25,7 +25,7 @@ export function parkedPose(space,w) {
   }
   if (space.side===1) return local(space,w,.5,.5,-Q);
   const right=space.bay&1;
-  if (space.court) return local(space,w,right ? 3-courtInset : courtInset,courtRows[space.bay>>1],right ? 0 : Math.PI);
+  if (space.court) return local(space,w,right ? 3-courtInset : courtInset,bayRows(space.court)[space.bay>>1],right ? 0 : Math.PI);
   return local(space,w,right ? 2.40 : .60,.41+.59*(space.bay>>1),right ? 0 : Math.PI);
 }
 
@@ -69,7 +69,7 @@ export function parkingFlow(space,w,entry,exit) {
   } else if (drive) {
     bend(drive[0],.38,.34);
     for (let i=1;i<drive.length;i++) follow(drive[i]);
-    const y=courtRows[space.bay>>1];
+    const y=bayRows(space.court)[space.bay>>1];
     if (y<2.3) follow(at(1.5,y+.4,-Q));
     bend(stall,y<2.3 ? .27 : .08,.43);
   } else {
@@ -102,7 +102,7 @@ export function parkingFlow(space,w,entry,exit) {
     bend({tx:exit.tx-.53*dx,ty:exit.ty-.53*dy,angle:exit.angle},.48,.31,true);
     bend(exit,.17,.17);
   } else if (drive) {
-    const y=courtRows[space.bay>>1];
+    const y=bayRows(space.court)[space.bay>>1];
     bend(at(1.5,Math.max(.35,y-.39),Q),.48,.26,true);
     const outward=courtDrive(space.court,w,true);
     for (let i=outward.length-1;i>=0;i--) follow({...outward[i],angle:outward[i].angle+Math.PI});
