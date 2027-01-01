@@ -20,15 +20,18 @@
 //   last month counted. A rule inside the tick that reads it decides twice.
 //
 // One scripted town: three edits, each compared against its own reload, and a
-// year in which the panel is scribbled on before every month.
+// year in which the panel is scribbled on before every month. Then one street
+// with affluent addresses, because the scripted town has none.
 import assert from "node:assert/strict";
-import { createWorld, ZONE, anchorOf } from "../js/sim/world.js";
+import { createWorld, ZONE, ROAD, anchorOf } from "../js/sim/world.js";
 import { KNOBS } from "../js/sim/rules.js";
 import { tick } from "../js/sim/tick.js";
 import { apply } from "../js/sim/ops.js";
-import { save, load, stateHash } from "../js/sim/save.js";
+import { save, load, stateHash, rebuildDerived } from "../js/sim/save.js";
 import { tileOf, computeFields } from "../js/sim/fields.js";
-import { bestHome, householdSpecies } from "../js/sim/citizens.js";
+import { bestHome, householdSpecies, createHousehold, placeHousehold } from "../js/sim/citizens.js";
+import { CLASS } from "../js/sim/wealth.js";
+import { foodSupport } from "../js/sim/governance.js";
 import { USE } from "../js/sim/use.js";
 import { createMayor } from "./mayor.mjs";
 
@@ -163,12 +166,31 @@ function sameCityFor(live, twin, months, what) {
 // month's CLASS layer (who owns a parking space, so who drives).
 // So scribble over all of it before every month - the panel, the class, the
 // fields, the street - and the month must come out the same.
+// A SCRIBBLE MUST CHANGE WHAT IT WRITES OVER. Five of the fourteen field
+// layers used to be "scribbled" with the value they already held on every
+// tile of the scripted town (no fire or police cover, no knowledge, culture
+// or civic reach there), and a boolean of the panel passed through untouched:
+// the check said fourteen and covered nine (review 2027-01-01). So every
+// layer is asserted to change on at least one tile, every month, and the
+// panel's booleans are flipped.
+const scribble = (v) => typeof v === "number" && Number.isFinite(v) ? v * 3 + 7
+  : typeof v === "boolean" ? !v
+  : Array.isArray(v) ? v.map(scribble)
+  : v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scribble(x)]))
+  : v;
+const flips = (v) => typeof v === "boolean" ? 1 : v && typeof v === "object" ? Object.values(v).reduce((n, x) => n + flips(x), 0) : 0;
+function scribbleOver(w, layers) {
+  const n = w.last.demand.n;
+  w.last = scribble(w.last);
+  assert.notEqual(w.last.demand.n, n, "the panel really was scribbled on");
+  for (const [layer, value] of Object.entries(layers)) {
+    assert.ok(w[layer].some((v) => v !== value), `the ${layer} layer really was scribbled on`);
+    w[layer].fill(value);
+  }
+  w.street = { unserved: 0, prohibited: false, sellers: [], pitches: [], near: null };
+}
 {
-  const scribble = (v) => typeof v === "number" && Number.isFinite(v) ? v * 3 + 7
-    : Array.isArray(v) ? v.map(scribble)
-    : v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scribble(x)]))
-    : v;
-  const LAYERS = { klass: 2, majority: 5, carnAt: 40, lv: 0, pol: 100, crime: 100, dread: 100, streetDread: 100, traffic: 50, fireCov: 0, policeCov: 0, camCov: 200, knowledge: 0, culture: 0, civicReach: 0 };
+  const LAYERS = { klass: 2, majority: 5, carnAt: 40, lv: 0, pol: 100, crime: 100, dread: 100, streetDread: 100, traffic: 50, fireCov: 9, policeCov: 9, camCov: 200, knowledge: 9, culture: 9, civicReach: 9 };
   // Driveways first, so that a home's class decides who drives: without one
   // nobody owns a car, and the crossings never ask.
   const lot = load(base);
@@ -180,13 +202,11 @@ function sameCityFor(live, twin, months, what) {
   assert.equal(drives, 40, "forty driveways along the streets");
   const streets = save(lot), plain = load(streets), scribbled = load(streets);
   plain.cash = scribbled.cash = KNOBS.RECEIVERSHIP - 30000; // the county takes the books, and keeps them all year
+  assert.ok(flips(plain.last) > 0, "the panel holds booleans to flip");
   let forced = 0;
   for (let m = 1; m <= 12; m++) {
-    const saved = m === 1 ? save(scribbled) : "", n = scribbled.last.demand.n;
-    scribbled.last = scribble(scribbled.last);
-    for (const [layer, value] of Object.entries(LAYERS)) scribbled[layer].fill(value);
-    scribbled.street = { unserved: 0, prohibited: false, sellers: [], pitches: [], near: null };
-    assert.notEqual(scribbled.last.demand.n, n, "the panel really was scribbled on");
+    const saved = m === 1 ? save(scribbled) : "";
+    scribbleOver(scribbled, LAYERS);
     if (m === 1) assert.equal(save(scribbled), saved, "and nothing a save carries was touched");
     tick(plain);
     tick(scribbled);
@@ -196,4 +216,76 @@ function sameCityFor(live, twin, months, what) {
   assert.ok(forced >= 10, "the county forced the rate from this month's demand, all year");
   console.log(`same-month reload: ${forced} months in receivership with the panel, the class layer, ${Object.keys(LAYERS).length - 1} fields and the street scribbled on; every month came out the same`);
 }
-console.log("Same-month reload passed. A road cut, a use line and thirteen evictions each match their own reload, and the tick reads nothing a save does not carry.");
+
+// 5. A STREET WITH AFFLUENT ADDRESSES.
+// The scripted town above holds no affluent home: 72 occupied homes at month
+// 36 and 81 a year on, all in poverty. The crossings ask the class one
+// question - is this address affluent (motor-trips: who owns a reserved
+// space, so who drives) - so the only class that could reach a crossing in
+// part 4 was the hand-written 2. It caught "the crossings read the class a
+// month late"; it could NOT see "the class was derived from fields the save
+// does not carry": moving the class pass in front of the fields pass left the
+// whole suite green, and on a street that does attain affluence the twins
+// then part in month +5 (review 2027-01-01, round 3). This is check-strip's
+// metered street: a gallery, an amphitheater, a library, a university, a
+// large park, police and fire beside two homes with a driveway each and a
+// metered strip, plus a third family down the road whom none of it reaches.
+//
+// The third family is also what Food assistance is for. It counts the POOR,
+// by the class layer; the count is made inside the fields pass, before the
+// class is derived. On load the layer was empty, every resident counted as
+// poor, and a loaded city showed food for everyone until its first edit or
+// month (the same on the commit before this branch). Here two of the three
+// homes are not poor, so the count decides: a loaded city must count the poor
+// by its own class, and a scribbled class must not reach a running one's.
+{
+  const at = (x, y) => x + 64 * y;
+  const w = createWorld({ seed: "Meter Row" });
+  w.terrain.fill(0); w.road.fill(0); w.rail.fill(0);
+  for (let x = 3; x < 43; x++) w.road[at(x, 12)] = ROAD.ROAD;
+  rebuildDerived(w);
+  assert.ok(apply(w, { kind: "cheat", amount: 100000 }).ok);
+  for (const [kind, tx, ty] of [["gallery", 13, 10], ["amphitheater", 4, 13], ["library", 14, 13], ["university", 20, 13], ["largePark", 16, 6], ["police", 9, 13], ["fire", 16, 13], ["governor", 28, 13],
+    ["oil", 4, 5], ["pump", 25, 8], ["parkingSpot", 10, 11], ["parkingSpot", 11, 11], ["parkingStrip", 17, 11]]) assert.ok(apply(w, { kind, tx, ty }).ok, kind);
+  const homes = [at(11, 10), at(12, 10), at(40, 11)];
+  homes.forEach((home, k) => {
+    w.zone[home] = ZONE.R; w.tier[home] = 1;
+    const family = createHousehold(w, "fox", 2);
+    placeHousehold(w, family, home);
+    if (k === 2) return; // the family down the road has no work
+    const job = at(16 + 4 * k, 11);
+    w.zone[job] = ZONE.C; w.tier[job] = 1;
+    for (const id of family.members) w.byId.get(id).job = job;
+  });
+  rebuildDerived(w);
+  for (const key of ["parkingMeters", "foodAid"]) assert.ok(apply(w, { kind: "governance", key, value: true }).ok, key);
+  assert.ok(apply(w, { kind: "toggle", key: "noDisasters", value: true }).ok);
+  assert.deepEqual(homes.map((i) => w.klass[i]), [CLASS.AFFLUENT, CLASS.AFFLUENT, 0], "two affluent addresses and one in poverty");
+  const living = (x) => x.citizens.filter((c) => !c.dead).length;
+  const fed = (x) => x.infrastructure.food - x.infrastructure.farmFood;
+  assert.equal(fed(w), 2, "Food assistance feeds the two who are poor");
+  assert.ok(fed(w) < living(w), "and not everyone: the class decides the count");
+  // every layer here holds something other than the value written over it
+  const LAYERS = { klass: 0, majority: 5, carnAt: 40, lv: 0, pol: 100, crime: 100, dread: 100, streetDread: 100, traffic: 50, fireCov: 0, policeCov: 0, camCov: 200, knowledge: 0, culture: 0, civicReach: 0 };
+  const text = save(w), plain = load(text), scribbled = load(text);
+  assert.equal(fed(plain), fed(w), "a loaded city shows the food the running one shows");
+  for (let m = 1; m <= 12; m++) {
+    scribbleOver(scribbled, LAYERS);
+    if (m === 1) assert.equal(save(scribbled), text, "nothing a save carries was touched");
+    tick(plain);
+    tick(scribbled);
+    assert.equal(stateHash(scribbled), stateHash(plain), `the affluent street, month +${m}: a rule inside the tick read something the save does not carry`);
+    assert.equal(fed(scribbled), fed(plain), `month +${m}: the food count read a class layer the save does not carry`);
+    // A running city's figure is as of its count inside the month (a cub born
+    // later in the month shows after the next edit or month); a loaded one
+    // counts at the boundary. What both must do is count the POOR.
+    const copy = load(save(plain));
+    assert.equal(fed(copy), foodSupport(copy), `month +${m}: a loaded city counts the poor by its own class`);
+    assert.ok(fed(copy) < living(copy), `month +${m}: and not every resident, as an empty class layer would`);
+  }
+  const meters = plain.ledger.parkingMeters || 0;
+  assert.ok(meters > 0, "the affluent homes drove to the metered strip: the class reached a crossing");
+  assert.ok(fed(plain) < living(plain), "and to the end the class decided who was fed");
+  console.log(`same-month reload: an affluent street, ${meters} meter receipts and food for ${fed(plain)} of ${living(plain)} on aid; scribbled, loaded and running agree for a year`);
+}
+console.log("Same-month reload passed. A road cut, a use line and thirteen evictions each match their own reload, and the tick reads nothing a save does not carry, on a poor town and on an affluent street.");

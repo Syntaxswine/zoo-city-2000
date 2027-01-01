@@ -105,6 +105,22 @@ export function computeInfrastructure(w) {
   return w.infrastructure;
 }
 
+/**
+ * FOOD ASSISTANCE COUNTS THE POOR, AND WHO IS POOR IS THE CLASS LAYER - which
+ * is derived from the fields, and the fields pass is what calls the count
+ * above. So the count above reads the class as it stood BEFORE this pass: last
+ * month's in a tick, an empty layer on load (where every resident then counted
+ * as poor: a hungry campaign town, loaded, said it had food for everyone -
+ * the panel, the law report's shortfall and the FOOD hurt on every Inspect
+ * card - until the first edit or month; review 2027-01-01). Whoever derives
+ * the class calls this next. It assigns the one figure and keeps the object,
+ * because four caches key on its identity (crossings, goods, signals, walks).
+ */
+export function recountFood(w) {
+  const s = w.infrastructure;
+  if (s) s.food = s.farmFood + foodSupport(w);
+}
+
 // Current home coverage determines care; one operating facility removes the
 // citywide penalty even for residents outside its reach or without a home.
 export function medicalLifespanModifier(w, home = -1) {
