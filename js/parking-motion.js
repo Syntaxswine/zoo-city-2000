@@ -3,6 +3,7 @@
 // Keep the heading of the chassis while backing out of a space.
 import { bookVisitor } from "./sim/parking.js";
 import { viewVector } from "./iso/rotation.js";
+import { courtDrive, courtInset, courtRows } from "./parking-layout.js";
 
 const Q=Math.PI/2;
 
@@ -24,6 +25,7 @@ export function parkedPose(space,w) {
   }
   if (space.side===1) return local(space,w,.5,.5,-Q);
   const right=space.bay&1;
+  if (space.court) return local(space,w,right ? 3-courtInset : courtInset,courtRows[space.bay>>1],right ? 0 : Math.PI);
   return local(space,w,right ? 2.40 : .60,.41+.59*(space.bay>>1),right ? 0 : Math.PI);
 }
 
@@ -50,6 +52,13 @@ export function parkingFlow(space,w,entry,exit) {
     }
   }
   const stall=parkedPose(space,w);
+  const drive=space.court && courtDrive(space.court,w);
+  // Give right angles circular tangents and straight sections equal spacing.
+  function follow(p) {
+    const a=samples.at(-1), distance=Math.hypot(p.tx-a.tx,p.ty-a.ty);
+    const handle=distance*(Math.cos(p.angle-a.angle)<.5 ? .39 : .33);
+    bend(p,handle,handle);
+  }
   if (space.strip) {
     // Some bays are half a car length past the gate centre. Complete
     // the lateral part of the turn on the street, clear of the next bay.
@@ -57,6 +66,12 @@ export function parkingFlow(space,w,entry,exit) {
     bend(stall,Math.max(.07,along*.62),.68);
   } else if (side===1) {
     bend(stall,.42,.46);
+  } else if (drive) {
+    bend(drive[0],.38,.34);
+    for (let i=1;i<drive.length;i++) follow(drive[i]);
+    const y=courtRows[space.bay>>1];
+    if (y<2.3) follow(at(1.5,y+.4,-Q));
+    bend(stall,y<2.3 ? .27 : .08,.43);
   } else {
     bend(at(1.5,2.82,-Q),.38,.34);
     const y=.41+.59*(space.bay>>1);
@@ -86,6 +101,12 @@ export function parkingFlow(space,w,entry,exit) {
     const dx=Math.cos(exit.angle),dy=Math.sin(exit.angle);
     bend({tx:exit.tx-.53*dx,ty:exit.ty-.53*dy,angle:exit.angle},.48,.31,true);
     bend(exit,.17,.17);
+  } else if (drive) {
+    const y=courtRows[space.bay>>1];
+    bend(at(1.5,Math.max(.35,y-.39),Q),.48,.26,true);
+    const outward=courtDrive(space.court,w,true);
+    for (let i=outward.length-1;i>=0;i--) follow({...outward[i],angle:outward[i].angle+Math.PI});
+    bend(exit,.34,.38);
   } else {
     const y=.41+.59*(space.bay>>1);
     bend(at(1.5,Math.max(.36,y-.49),Q),.59,y<.5 ? .09 : .32,true);

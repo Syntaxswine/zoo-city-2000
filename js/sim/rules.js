@@ -40,10 +40,11 @@ export const KNOBS = {
   UPKEEP_GARBAGE: 180,
   UPKEEP_PARKING: 24,
   PARKING_SPACES: 8,
+  PARKING_LINKED_SPACES: 10, // five bays per row when the cross aisle moves to the ends
   UPKEEP_PARKING_STRIP: 12,
   PARKING_STRIP_SPACES: 5,
   PARKING_FEE: 2,           // one payment per arrival at a metered public lot or strip
-  PARKING_WALK: 12,          // road steps between a lot and a home or visitor destination
+  PARKING_WALK: 20,          // road steps between a gate and a home or visitor destination
   UPKEEP_DELIVERY: 120,
   UPKEEP_WAREHOUSE: 720,
   WALK_GOODS: 20,          // total walking steps, including both doorways

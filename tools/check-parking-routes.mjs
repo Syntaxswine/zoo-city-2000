@@ -8,6 +8,7 @@ import { KNOBS } from "../js/sim/rules.js";
 import { parkingGate, parkingLots } from "../js/sim/parking.js";
 import { motorTrips, motorGrid } from "../js/motor-trips.js";
 import { createStreetLife } from "../js/street-life.js";
+import { courtDrive } from "../js/parking-layout.js";
 import { boulevardMap } from "../js/boulevards.js";
 
 const at = (x,y=30)=>x+y*64;
@@ -408,6 +409,126 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
   computeRoadDist(w);
   assert.ok(!network(w).current(run));
   assert.notEqual(network(w).homes.get(home)?.anchor,spot);
+}
+
+// Both ends can be inside a court. Reach follows the public street even
+// when the final lot is offset and one or more aisles behind the entrance.
+{
+  const w=street(), add=(kind,tx,ty)=>{
+    const result=apply(w,{kind,tx,ty});
+    assert.ok(result.ok,result.reason);
+    return at(tx,ty);
+  };
+  const front=add("publicParking",4,27);
+  const corner=add("publicParking",4,24);
+  const back=add("parking",7,22);
+  const home=address(w,at(25,31),ZONE.R);
+  const far=address(w,at(26,31),ZONE.R);
+  const job=address(w,at(36,31),ZONE.I);
+  commute(w,home,job);
+  const workGate=add("publicParking",55,27);
+  const workBack=add("publicParking",56,24);
+  const routes=network(w), loads=new Map([[workGate,10]]);
+  assert.equal(routes.homes.get(home).anchor,back);
+  assert.ok(!routes.homes.has(far));
+  assert.equal(routes.residentBays.size,1);
+  const run=journey(routes,home,loads);
+  assert.deepEqual([run.gate,run.stop,run.parking.anchor,run.parking.steps],[at(5),at(56),workBack,20]);
+  assert.equal(run.spot.court.parent.anchor,corner);
+  assert.equal(run.spot.court.parent.parent.anchor,front);
+  assert.equal(run.parking.court.parent.anchor,workGate);
+  assert.ok(network(w).current(run));
+  legal(w,run);
+  loads.set(workBack,10);
+  assert.equal(journey(routes,home,loads).parking,undefined);
+  w.staff[job]=0;
+  w.citizens[0].job=address(w,at(35,31),ZONE.I);
+  assert.equal(journey(network(w),home).parking,undefined,"21 steps requires a kerb stop");
+  w.citizens[0].job=job;
+  w.staff[job]=1;
+  w.flooded[corner+1]=1;
+  assert.ok(!network(w).current(run));
+  assert.equal(network(w).homes.size,0);
+}
+
+// Work trips use a real private aisle. In particular a right turn and
+// a one-tile overlap must not cause a straight sweep across empty land.
+{
+  const w=street();
+  for (const [kind,tx,ty] of [["publicParking",8,27],["publicParking",8,24],["parking",11,22],
+      ["publicParking",39,27],["publicParking",39,24]]) assert.ok(apply(w,{kind,tx,ty}).ok);
+  const back=at(11,22), links=[at(8,27),at(8,24),back];
+  for (let x=6;x<14;x++) commute(w,address(w,at(x,31),ZONE.R),address(w,at(36+x-6,31),ZONE.I));
+  const life=createStreetLife(w), visits=new Set(), returned=new Set(), covered=new Set();
+  assert.equal(life.parkingAt(back).reserved,8);
+  for (let t=0;t<6600;t++) {
+    if (t%60===0) life.refresh();
+    life.update(.05);
+    const busy=new Set();
+    for (const car of life.list()) {
+      const p=car.road.parking;
+      if (!p) continue;
+      if (car.t===car.road.flow.parkAt) {
+        if (car.index) visits.add(car.id);
+        else if (visits.has(car.id)) returned.add(car.id);
+      } else {
+        assert.ok(!busy.has(p.gate),"two cars moving in one shared driveway");
+        busy.add(p.gate);
+      }
+      if (p.anchor!==back || car.pose.ty>=29.5) continue;
+      const a=links.find(i=>Math.abs(car.pose.tx-i%64-1)<=1.5 && Math.abs(car.pose.ty-Math.floor(i/64)-1)<=1.5);
+      assert.ok(a,"car crossed the grass");
+      covered.add(a);
+    }
+    if (returned.size>=8) break;
+  }
+  assert.deepEqual(covered,new Set(links));
+  assert.ok(returned.size>=8,"drivers made the full round trip through the connected lots");
+}
+
+// Each lot contributes the lane on its own side of the divider. With
+// two rows of five, drivers can pass between lots while another parks.
+{
+  const w=street(), front=build(w,at(12,27)), rear=build(w,at(12,24));
+  const seats=parkingLots(w);
+  assert.equal(seats.get(front).court.edges,7<<6);
+  assert.equal(seats.get(rear).court.edges,7);
+  const side=build(w,at(15,25));
+  const door=parkingGate(w,side);
+  assert.equal(door.gate,at(13));
+  for (const returning of [true,false]) {
+    const path=courtDrive(door.court,64,returning);
+    assert.ok(path.every(p=>Number.isFinite(p.angle)));
+    const seam=14.5;
+    const lanes=new Set();
+    for (const p of path) if (Math.abs(p.tx-seam)<.4 && Math.abs(Math.sin(p.angle))>.99) {
+      const dy=Math.sin(p.angle)*(returning ? -1 : 1);
+      assert.ok((p.tx-seam)*dy<0,"drive on the right of the divider");
+      lanes.add(Math.sign(dy));
+    }
+    assert.equal(lanes.size,2);
+  }
+  assert.ok(undo(w).ok);
+  for(const ty of [27,24]) assert.ok(apply(w,{kind:"publicParking",tx:41,ty}).ok);
+  for(let x=4;x<24;x++) commute(w,address(w,at(x,31),ZONE.R),address(w,at(35+x%16,31),ZONE.I));
+  const life=createStreetLife(w), returns=new Set();
+  for (const site of [front,rear]) assert.equal(life.parkingAt(site).reserved,10);
+  let passing=false;
+  for (let t=0;t<8000;t++) {
+    if (t%60===0) life.refresh();
+    life.update(.05);
+    let inbound=false, outbound=false;
+    for (const c of life.list()) {
+      if (c.road.parking?.gate!==at(13)) continue;
+      if (c.t<c.road.flow.parkAt) inbound=true;
+      else if (c.t>c.road.flow.parkAt) outbound=true;
+      else if (c.trip) returns.add(c.run.origin);
+    }
+    passing ||= inbound && outbound;
+    if (returns.size===20 && passing) break;
+  }
+  assert.equal(returns.size,20);
+  assert.ok(passing,"opposing movements can coexist in linked lots");
 }
 
 // Commercial freight and out-of-town journeys retain their original stops.

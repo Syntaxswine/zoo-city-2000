@@ -73,6 +73,9 @@ for (const [x, zone] of [[25,ZONE.R],[27,ZONE.C],[29,ZONE.I]]) {
   assert.ok(app.doOp({kind:"zone",zone,density:1,x0:x,y0:23,x1:x,y1:23}).ok);
   assert.match(card(at(x,23)),zone===ZONE.I ? /no road within/ : /footpath access: 1 tile/);
 }
+// The path alone can't serve vehicles. Test before converting the tile
+// four steps away, which is inside the six-tile civic access range.
+assert.equal(app.doOp({kind:"fire",tx:24,ty:25}).ok,false);
 app.input.setTool("road");
 pointer("down",29,24);
 assert.match(text("cost"),/§5 · Converts 1 path tile/);
@@ -80,9 +83,9 @@ pointer("up",29,24);
 assert.equal(w.footpath[at(29,24)],0);
 assert.match(card(at(29,23)),/road access: 1 tile/);
 
-// A path can provide an entrance to a platform without granting vehicle
-// access to a service building. Refused drags must never charge the city.
-assert.equal(app.doOp({kind:"fire",tx:24,ty:25}).ok,false);
+// The same site still lacks a parking gate or an adjoining connected lot.
+// A path can provide an entrance to a platform. Refused drags are free.
+assert.match(app.doOp({kind:"parking",tx:24,ty:25}).reason,/connected 3×3 lot/);
 assert.ok(app.doOp({kind:"rail",tiles:[at(26,25),at(26,26),at(26,27)]}).ok);
 assert.ok(app.doOp({kind:"station",tx:26,ty:25}).ok);
 assert.match(card(at(26,25)),/Board at the centre.*Nearest footpath · 1 tile to the platform/);

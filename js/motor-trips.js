@@ -8,7 +8,7 @@ import { tunnelAxis } from "./sim/reach.js";
 import { motorDoorsOf, rides } from "./sim/fields.js";
 import { hash01 } from "./sim/rng.js";
 import { freightDrive } from "./sim/rail-fleet.js";
-import { parkingGate, parkingLots, parkingStrip, stripBayFree } from "./sim/parking.js";
+import { lotSpaces, parkingGate, parkingLots, parkingStrip, stripBayFree } from "./sim/parking.js";
 import { SIX, boulevardMap, isMiddle, section, taperMap, taperProgress } from "./boulevards.js";
 
 // Shared with the crossing simulation. A painted strip alone doesn't
@@ -125,21 +125,10 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   // with several doors gets the shortest walk from that particular gate.
   const homes = new Map(), reserved = new Map(), candidates = [], residentBays = new Map();
   seen.fill(0);
-  function indexParking(anchor,{gate,facing,width,height},side,bays) {
-    const code=w.civic[anchor], publicLot=code===CIVIC.PUBLIC_PARKING;
-    const visitors=side===3 || code===CIVIC.PARKING_STRIP;
-    // Give each private bay a persistent address before looking for a
-    // household. Strip bays have separate entrances along the kerb.
-    let spaces;
-    if (!publicLot && code!==CIVIC.PARKING_STRIP) {
-      spaces=bays ? bays.map(bay=>({anchor,gate,facing,strip:true,width,height,bay}))
-        : Array.from({length:side===1 ? 1 : KNOBS.PARKING_SPACES},(_,bay)=>({anchor,gate,facing,side,bay}));
-      if (!residentBays.has(anchor)) residentBays.set(anchor,[]);
-      residentBays.get(anchor).push(...spaces);
-      if (side===3) reserved.set(anchor,0);
-    }
-    if (!exits.has(gate)) return;
-    const queue=[gate], found=new Set();
+  const walks=new Map();
+  function nearby(gate) {
+    if (walks.has(gate)) return walks.get(gate);
+    const queue=[gate], found=new Map();
     let head=0;
     seen[gate]=1;
     const limit=KNOBS.PARKING_WALK;
@@ -149,17 +138,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
         const i=queue[head++];
         for (const dest of stops.get(i) || []) {
           if (dest.type==="edge" || found.has(dest.i)) continue;
-          found.add(dest.i);
-          if (spaces && dest.type==="home") {
-            const affluent=w.klass[dest.i]===CLASS.AFFLUENT, low=w.maxTier[dest.i]===1;
-            candidates.push({home:dest.i,anchor,spaces,steps,affluent,preferred:side===1 ? low : !low});
-          }
-          if (visitors) {
-            const slots=dest.parking ??= [];
-            if (bays) {
-              for (const bay of bays) slots.push({anchor,strip:true,width,height,gate,facing,steps,bay});
-            } else slots.push(publicLot ? {anchor,gate,facing,steps,publicLot} : {anchor,gate,facing,steps});
-          }
+          found.set(dest.i,{dest,steps});
         }
         if (steps===limit) continue;
         for (const d of exits.get(i)) {
@@ -169,6 +148,36 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       }
     }
     for (const i of queue) seen[i]=0;
+    walks.set(gate,found);
+    return found;
+  }
+  function indexParking(anchor,entry,side,bays) {
+    const {gate,facing,width,height,court}=entry;
+    const code=w.civic[anchor], publicLot=code===CIVIC.PUBLIC_PARKING;
+    const visitors=side===3 || code===CIVIC.PARKING_STRIP;
+    // The public address can be shared, but each bay, reservation and
+    // meter belongs to the actual lot at the end of the private drive.
+    let spaces;
+    if (!publicLot && code!==CIVIC.PARKING_STRIP) {
+      spaces=bays ? bays.map(bay=>({anchor,gate,facing,strip:true,width,height,bay}))
+        : Array.from({length:side===1 ? 1 : lotSpaces(entry)},(_,bay)=>({anchor,...entry,side,bay}));
+      if (!residentBays.has(anchor)) residentBays.set(anchor,[]);
+      residentBays.get(anchor).push(...spaces);
+      if (side===3) reserved.set(anchor,0);
+    }
+    if (!exits.has(gate)) return;
+    for (const {dest,steps} of nearby(gate).values()) {
+      if (spaces && dest.type==="home") {
+        const affluent=w.klass[dest.i]===CLASS.AFFLUENT, low=w.maxTier[dest.i]===1;
+        candidates.push({home:dest.i,anchor,spaces,steps,affluent,preferred:side===1 ? low : !low,depth:court?.depth||0});
+      }
+      if (visitors) {
+        const slots=dest.parking ??= [];
+        if (bays) {
+          for (const bay of bays) slots.push({anchor,strip:true,width,height,gate,facing,steps,bay});
+        } else slots.push(publicLot ? {anchor,...entry,steps,publicLot} : {anchor,...entry,steps});
+      }
+    }
   }
   for (const [a,entry] of spots) indexParking(a,entry,1);
   for (const [a,entry] of lots) indexParking(a,entry,3);
@@ -183,7 +192,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   // Use the shortest connected walk to an available bay. Only break
   // equal distances by affluence, then by the site's density preference.
   candidates.sort((a,b)=>a.steps-b.steps || b.affluent-a.affluent ||
-    b.preferred-a.preferred || a.home-b.home || a.anchor-b.anchor);
+    b.preferred-a.preferred || a.home-b.home || a.depth-b.depth || a.anchor-b.anchor);
   const assigned=new Set();
   for (const {home,anchor,spaces} of candidates) {
     if (homes.has(home)) continue;
@@ -521,7 +530,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
 
   function free(slot,loads) {
     if (slot.strip) return stripBayFree(loads,slot);
-    return (reserved.get(slot.anchor)||0)+(loads.get(slot.anchor)||0)<KNOBS.PARKING_SPACES;
+    return (reserved.get(slot.anchor)||0)+(loads.get(slot.anchor)||0)<lotSpaces(slot);
   }
 
   // A short walk to a different door does not guarantee a short drive.
@@ -554,7 +563,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
           best = { i, dest, label:offer[1], priority:offer[0] };
         }
         // A job normally ends the search immediately. Continue at most
-        // six more layers if a visitor gate might serve the same job.
+        // one parking walk if a visitor gate might serve the same job.
         if (!rank) {
           if (source.freight || !best.dest.parking) return true;
           cutoff=distance[i]+KNOBS.PARKING_WALK;
@@ -588,6 +597,15 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     }
     return delivery;
   }
+  // A link can move while both the final bay and street gate stay put.
+  // Only keep cached manoeuvres if every private turn is still legal.
+  function sameDrive(a,b) {
+    while (a && b) {
+      if (a.anchor!==b.anchor || a.facing!==b.facing) return false;
+      a=a.parent; b=b.parent;
+    }
+    return !a && !b;
+  }
   function current(run) {
     const from = sources.get(run.origin), to = sites.get(run.destination);
     if (from) run.driverId = driver(from,run.destination);
@@ -601,16 +619,16 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (!run.freight) {
       const spot=homes.get(run.origin);
       if (!spot || spot.anchor!==run.spot?.anchor || spot.facing!==run.spot.facing ||
-          spot.bay!==run.spot.bay || spot.side!==run.spot.side) return false;
+          spot.bay!==run.spot.bay || spot.side!==run.spot.side || !sameDrive(spot.court,run.spot.court)) return false;
       if (run.route.some(({i},k,path)=>!exits.get(i)?.includes(step.indexOf(path[(k+1)%path.length].i-i)))) return false;
     }
     if (!run.parking) return to.doors.includes(run.stop);
     const p=run.parking;
     const match=to.parking?.find(s=>s.anchor===p.anchor && s.gate===run.stop && p.gate===run.stop &&
-      s.facing===p.facing && s.strip===p.strip && s.publicLot===p.publicLot &&
+      s.facing===p.facing && s.strip===p.strip && s.publicLot===p.publicLot && sameDrive(s.court,p.court) &&
       (!s.strip || (s.width===p.width && s.height===p.height && s.bay===p.bay)));
     const held=reserved.get(p.anchor)||0;
-    if (!match || held>=KNOBS.PARKING_SPACES || (p.bay!=null && p.bay<held)) return false;
+    if (!match || held>=lotSpaces(p) || (p.bay!=null && p.bay<held)) return false;
     p.steps=match.steps;
     return true;
   }

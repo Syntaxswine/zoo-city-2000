@@ -36,7 +36,7 @@ const PURPOSE = {
   footpath: "Paved sidewalk on concrete and under elevated rail. Dirt path elsewhere. Links homes, shops, parks and platforms. Pedestrians only. No upkeep.",
   parkingSpot: "The car waits in its bay until assigned. No upkeep.",
   residentStrip: "Residents only. Affluence breaks equal-distance ties. No parking meters.",
-  parking: `Opens with ${KNOBS.PARKING_SPACES} cars. Nearest home first. Affluence breaks ties. Visitors can use unassigned bays.`,
+  parking: `Starts with ${KNOBS.PARKING_SPACES} cars, or ${KNOBS.PARKING_LINKED_SPACES} when linked. Nearest home first. Affluence breaks ties. Visitors can use unassigned bays.`,
   parkingStrip: `Visitors only, within ${KNOBS.PARKING_WALK} road steps of their destination. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
   publicParking: `Visitors only. No home reservations. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
   wall: "Blocks passage and service coverage except through road or rail tunnels.",

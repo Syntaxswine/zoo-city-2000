@@ -58,7 +58,7 @@ import { createUtilityBoard, utilityState, utilityLegend, utilityGuide } from ".
 import { greatWorkPanel, greatWorkCredit, workNotice, duration } from "./great-work-panel.js";
 import { DEFAULT_BUDGET, WORK_STAGES, WORK_BUDGETS, capacityAt, greatWorkInfo } from "./sim/great-work.js";
 import { freightDrive } from "./sim/rail-fleet.js";
-import { parkingGate, parkingStrip } from "./sim/parking.js";
+import { lotSpaces, parkingGate, parkingStrip } from "./sim/parking.js";
 import { SPECIES, SPECIES_BY_ID, admits } from "./sim/species.js";
 // Each species' census bar is drawn in its COAT — the art's table, not the sim's.
 import { coatMap } from "./art/citizens.js";
@@ -424,9 +424,9 @@ export function createUI(app) {
       plaza: `${money(KNOBS.COST.footpath)}/tile · Drag a paved plaza · Existing paths upgrade for free`,
       parkingSpot: `1×1 · ${money(KNOBS.COST.parkingSpot)} · One car · Place beside a paved road.`,
       residentStrip: `1×3 · ${money(KNOBS.COST.residentStrip)} · ${KNOBS.PARKING_STRIP_SPACES} resident cars · Place along three paved road tiles.`,
-      parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} cars · Centre one edge on a paved road.`,
+      parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} cars · ${KNOBS.PARKING_LINKED_SPACES} per linked lot · Start on a paved road.`,
       parkingStrip: `1×3 · ${money(KNOBS.COST.parkingStrip)} · ${KNOBS.PARKING_STRIP_SPACES} visitor bays · Place along three paved road tiles.`,
-      publicParking: `3×3 · ${money(KNOBS.COST.publicParking)} · ${KNOBS.PARKING_SPACES} visitor bays · Place the middle of one edge against a paved road.`,
+      publicParking: `3×3 · ${money(KNOBS.COST.publicParking)} · ${KNOBS.PARKING_SPACES} visitor bays · ${KNOBS.PARKING_LINKED_SPACES} per linked lot · Start on a paved road.`,
       grass: "Free · Drag to restore grass. Trees stay in place.",
       dirt: "Free · Drag to paint dirt. Trees stay in place.",
       concrete: "Free · Paves footpaths. Keeps trees and blocks new planting.",
@@ -1398,7 +1398,7 @@ export function createUI(app) {
 
   function parkingStatus(w, site, p, lines, pinned) {
     const {entry,spot,strip,publicOnly,parked,reserved,away,visitors,arriving,home,waiting=0} = p;
-    const capacity = spot ? 1 : strip ? KNOBS.PARKING_STRIP_SPACES : KNOBS.PARKING_SPACES;
+    const capacity = spot ? 1 : strip ? KNOBS.PARKING_STRIP_SPACES : lotSpaces(entry);
     // A driver who is away still owns the space. Parked residents are
     // included in reserved, so only visiting cars count separately.
     const free = capacity - (publicOnly ? parked : reserved + visitors) - arriving;
@@ -1421,9 +1421,15 @@ export function createUI(app) {
           ...(strip ? [] : [el("div","",`Visitors · ${visitors} parked · ${arriving} approaching`)]));
       }
       const xy = i => `(${i % w.w}, ${Math.floor(i/w.w)})`;
-      const frontage = strip ? `Road ${xy(entry.gates[0])}–${xy(entry.gates[2])}` : "Entrance " + xy(entry.gate);
+      const count=entry.court?.group.lots ?? 1;
+      const frontage = strip ? `Road ${xy(entry.gates[0])}–${xy(entry.gates[2])}`
+        : (count>1 ? "Shared entrance " : "Entrance ") + xy(entry.gate);
       const price = strip ? KNOBS.UPKEEP_PARKING_STRIP : KNOBS.UPKEEP_PARKING;
       box.append(el("div","dim",`${frontage} · ${spot ? "No upkeep" : money(price)+"/year"}`));
+      if (count>1) {
+        box.append(el("div","",`${count} lots share this entrance · ${count*capacity} bays total`));
+        if (pinned && entry.court.parent) box.append(parkingLink(w,entry.gate,"Show entrance"));
+      }
       if (pinned && !spot && p.homes?.length) {
         const links=el("div","parking-homes");
         for (const i of p.homes) links.append(parkingLink(w,i,"Home"));
@@ -1435,7 +1441,7 @@ export function createUI(app) {
       const problem = tiles.some(i=>w.flooded[i]) ? "Floodwater covers the site."
         : tiles.some(i=>w.burning[i]) ? "Fire on the site." : tiles.some(i=>w.rubble[i]) ? "Rubble blocks the site."
         : strip ? "Restore three clear paved road tiles along the long edge."
-        : spot ? "Needs a clear paved road beside the spot." : "Needs a clear paved road at the middle of one edge.";
+        : spot ? "Needs a clear paved road beside the spot." : "Restore a clear paved road at the middle of one edge or reconnect to an open 3×3 lot.";
       box.append(el("div","warn",problem));
     }
     if (publicOnly) {
@@ -2146,13 +2152,16 @@ export function createUI(app) {
     const spot = site >= 0 && w.civic[site] === CIVIC.PARKING_SPOT;
     const strip = site >= 0 && isParkingStrip(w.civic[site]);
     const publicOnly = site>=0 && (w.civic[site]===CIVIC.PARKING_STRIP || w.civic[site]===CIVIC.PUBLIC_PARKING);
-    const parking = spot || strip || publicOnly || (site>=0 && w.civic[site]===CIVIC.PARKING)
-      ? {spot,strip,publicOnly,entry:strip ? parkingStrip(w,site,w.civicSize[site]) : parkingGate(w,site,spot ? 1 : 3),
+    const hasParking = spot || strip || publicOnly || (site>=0 && w.civic[site]===CIVIC.PARKING);
+    const cachedEntry = hasParking && !strip ? app.renderer?.parkingEntry?.(site) : undefined;
+    const parking = hasParking
+      ? {spot,strip,publicOnly,entry:strip ? parkingStrip(w,site,w.civicSize[site])
+          : cachedEntry===undefined ? parkingGate(w,site,spot ? 1 : 3) : cachedEntry,
         parked:0,arriving:0,home:-1,reserved:0,highDensity:0,away:0,visitors:0,
         ...app.renderer?.parkingAt?.(site)} : null;
     const homeParking = site>=0 && w.zone[site]===ZONE.R && w.occupants[site]
       ? app.renderer?.parkingSpotFor?.(site) : null;
-    const occupancy = parking ? [parking.entry?.gate,parking.parked,parking.arriving,parking.home,
+    const occupancy = parking ? [parking.entry?.gate,parking.entry?.court?.group.lots,parking.parked,parking.arriving,parking.home,
       parking.reserved,parking.highDensity,parking.away,parking.visitors,parking.waiting,parking.homes].join("/") : homeParking ?? "";
     const trips = site >= 0 && !parking ? app.renderer?.tripsAt?.(site) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length, t.driverId].join("/")).join(",");
@@ -2408,7 +2417,7 @@ export function createUI(app) {
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute up to ${KNOBS.COMMUTE_MAX} walking steps. A shorter trip earns a mood bonus based on the species. Residents can also carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
       el("h3", "", "Pedestrian plazas"),
       el("p", "", `Choose Plaza (Page Down) in Roads & transport or Parks & parking. Click a tile or drag a rectangle. Each new paved path costs ${money(KNOBS.COST.footpath)}. Upgrading dirt paths is free. One undo restores the whole area.`),
-      el("p", "", `A road up to ${KNOBS.ROAD_REACH} tiles from the nearest edge can serve buildings across parking or a plaza. You can also place a building beside a paved sidewalk or parking space before connecting the street. Truck gates and parking entrances need direct road access.`),
+      el("p", "", `A road up to ${KNOBS.ROAD_REACH} tiles from the nearest edge can serve buildings across parking or a plaza. You can also place a building beside a paved sidewalk or parking space before connecting the street. Truck gates need direct road access. Adjoining 3×3 parking lots can share an entrance.`),
       el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Walking path, then Ctrl-drag a rectangle (Cmd-drag on Mac). The plaza skips trees, roads, plots and existing paths. A regular Walking path line through a tree clears it for the usual fee."),
       el("p", "", `Parks & parking offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
       el("p", "", `A fountain also meets the nearby water preference of beavers and pigs within ${KNOBS.WATER_NEAR_HOME} tiles. The blue outline marks this area. Homes still need water service from a well or pump.`),
@@ -2418,7 +2427,8 @@ export function createUI(app) {
       el("h3", "", `Resident spot (${TOOL_BY_ID.parkingSpot.key}), strip (Page Up) & lot (${TOOL_BY_ID.parking.key})`),
       el("p", "", `Find parking in Chapter 3 under Parks & parking. Cars appear immediately and go to the nearest occupied homes within ${KNOBS.PARKING_WALK} connected road steps. Each address gets at most one car. Affluence breaks ties. If still tied, spots favour low density and strips and lots favour high density. Cars without a home wait in their bays.`),
       el("p", "", `A 1×1 spot costs ${money(KNOBS.COST.parkingSpot)} and comes with one car and no upkeep. Place it beside a paved road clear of walls, bridges and rail crossings. A 1×3 resident strip comes with ${KNOBS.PARKING_STRIP_SPACES} cars for ${money(KNOBS.COST.residentStrip)} plus ${money(KNOBS.UPKEEP_PARKING_STRIP)} a year. Place its long side along a paved road.`),
-      el("p", "", `A 3×3 resident lot comes with ${KNOBS.PARKING_SPACES} cars for ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Centre one edge on a paved road. Drivers keep their bays while away. Visitors can use unassigned bays.`),
+      el("p", "", `A 3×3 resident lot comes with ${KNOBS.PARKING_SPACES} cars for ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Drivers keep their bays while away. Visitors can use unassigned bays.`),
+      el("p", "", `Centre one edge of the first lot on a paved road. Add resident or public lots along any shared edge, even in staggered rows. Linked lots each hold ${KNOBS.PARKING_LINKED_SPACES} cars in two rows of five. The yellow divider marks a two-way driveway. Corners alone do not connect. Walking distance starts at the street entrance. If every route to a road closes, the lots reopen when you restore access.`),
       el("h3", "", `Public strip (${TOOL_BY_ID.parkingStrip.key}) & public lot (${TOOL_BY_ID.publicParking.key})`),
       el("p", "", `A 1×3 strip turns to follow three clear paved road tiles. It has ${KNOBS.PARKING_STRIP_SPACES} visitor bays for ${money(KNOBS.COST.parkingStrip)} plus ${money(KNOBS.UPKEEP_PARKING_STRIP)} a year. A 3×3 public lot offers ${KNOBS.PARKING_SPACES} visitor bays for ${money(KNOBS.COST.publicParking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year.`),
       el("p", "", `Homes cannot reserve public bays. Existing cars look for a visitor space within ${KNOBS.PARKING_WALK} connected road steps of their destination, then stop at the kerb if none are free. Freight vehicles skip parking.`),

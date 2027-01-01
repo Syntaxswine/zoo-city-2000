@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { art } from "../js/art/index.js";
 import { buildingView } from "../js/art/building-view.js";
 import { motorcar } from "../js/art/motorcars.js";
-import { parkingFront } from "../js/art/parking.js";
+import { parkingFront,parkingSprite } from "../js/art/parking.js";
+import { courtInset,courtRows } from "../js/parking-layout.js";
 import { RECIPES } from "../js/art/solid.js";
 import { T,ink } from "../js/art/format.js";
 import { paintArchitecture } from "../js/art/paint.js";
@@ -12,8 +13,8 @@ import { duskTable } from "../js/art/dusk.js";
 const publicBays=[.41,1,1.59,2.18].flatMap(y=>[[.6,y,16],[2.4,y,0]]);
 const homeBay=[[.5,.5,24]];
 
-function clear(plan,x0,y0,x1,y1){
-  assert.ok(!plan.boxes.some(p=>p.c1>.4 && p.a1>x0 && p.a0<x1 && p.b1>y0 && p.b0<y1),
+function clear(plan,x0,y0,x1,y1,height=Infinity){
+  assert.ok(!plan.boxes.some(p=>p.c1>.4 && p.c0<height && p.a1>x0 && p.a0<x1 && p.b1>y0 && p.b0<y1),
     plan.name+" obstructed in "+[x0,y0,x1,y1]);
 }
 
@@ -120,4 +121,29 @@ for(const [kind,side,bays] of [["parking",3,publicBays],["publicParking",3,publi
   }
   assert.equal(views.size,4);
 }
-console.log("Parking art passed for both eight-bay lots and one home drive, four angles, three scales, day and night.");
+// Fences and booths move out of all shared aisles. Check both types
+// with three-way street entrances and four-way interior connections.
+for (const kind of ["parking","publicParking"]) for (const parent of [false,true]) {
+  const court={parent,edges:parent?4095:4088}, sprite=parkingSprite(kind,court);
+  const plan=RECIPES.get(sprite);
+  assert.notEqual(sprite,art.civic(kind,3));
+  assert.equal(sprite,parkingSprite(kind,court));
+  for (const x of [courtInset,3-courtInset]) for (const y of courtRows)
+    clear(plan,16*x-4.8,16*y-2,16*x+4.8,16*y+2,9); // the elevated P clears the roof
+  clear(plan,18.6,0,29.4,48);
+  clear(plan,1.5,2.5,46.5,5.25);
+  clear(plan,1.5,42.75,46.5,45.5);
+  const top=plan.boxes[0].faces.top;
+  assert.equal(top(12,.2),"]","yellow divider at the shared edge");
+  assert.equal(top(12,47.8)==="]",parent,"no line across a street entrance");
+  assert.notEqual(top(24,12),"]","no yellow stripe down the private aisle");
+  for (let turn=0;turn<4;turn++) {
+    const view=buildingView(sprite,turn), front=parkingFront(sprite,turn);
+    assert.deepEqual(view.footprint,[3,3]);
+    if (front) assert.deepEqual(front.anchor,view.anchor);
+    assert.ok(ink(art.hires(view,2).rows)>36000);
+  }
+}
+const stagger=RECIPES.get(parkingSprite("publicParking",{parent:true,edges:1<<6})).boxes[0].faces.top;
+assert.deepEqual([4,20,36].map(x=>stagger(x,.2)==="]"),[true,false,false]);
+console.log("Parking art passed for single, linked and standalone lots, four angles, three scales, day and night.");

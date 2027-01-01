@@ -143,15 +143,17 @@ keyboard reference, including pause, speed, layers, news, zoom and city manageme
 
 ## Residential and public parking
 
-Find all five parking tools in **Build → Parks & parking**. They open in Chapter 3. Resident cars appear as soon as you build, even while paused. Each occupied home can claim one car within 12 connected road steps. The shortest walk wins. Affluence breaks equal-distance ties. If still tied, a single spot favours low density and strips and lots favour high density. Pin the parking site to see which homes have cars.
+Find all five parking tools in **Build → Parks & parking**. They open in Chapter 3. Resident cars appear as soon as you build, even while paused. Each occupied home can claim one car within 20 connected road steps of the parking entrance. The shortest walk wins. Affluence breaks equal-distance ties. If still tied, a single spot favours low density and strips and lots favour high density. Pin the parking site to see which homes have cars.
 
 - **Resident spot** (`|`) costs §20 with no upkeep. It holds one car on a single tile beside a paved road.
 - **Resident strip** (`Page Up`) costs §75 plus §12 a year. Place its long edge along three paved road tiles. Five resident cars park beside the flower border. Each driver backs out onto the road and returns to the same bay.
-- **Resident lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. It holds eight cars. Unassigned cars wait at the lot and make room for visitors.
-- **Public lot** (`F10`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. All eight spaces are for visitors, even beside homes.
+- **Resident lot** (`~`) costs §150 plus §24 a year. It holds eight cars on its own. Unassigned cars wait at the lot and make room for visitors.
+- **Public lot** (`F10`) costs §150 plus §24 a year. All eight standalone spaces are for visitors, even beside homes.
 - **Public strip** (`F2`) costs §75 plus §12 a year. The 1×3 strip turns to follow three consecutive paved road tiles and holds five visiting cars.
 
-Public parking never generates cars. Turn on **Governance → Parking meters** to collect §2 per visit at either public facility. Visitors can park within 12 road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars are parked, how many are on their way and how many spaces are still free. Inspect a home to find its assigned parking.
+**Build a larger parking area.** Centre one edge of a 3×3 lot on a clear paved road. Add resident or public lots along any edge, even in staggered rows. Each linked lot holds **10 cars** in two rows of five. Each side contributes one lane to a two-way driveway with a yellow divider. One shared tile of edge is enough. Diagonal corners do not connect. Cars follow the private aisles to the street. Pin a lot to see how many bays use that entrance and select **Show entrance** from a back lot to find it. If a link closes, cars use another available entrance. Isolated lots reopen when you restore the connection.
+
+Public parking never generates cars. Turn on **Governance → Parking meters** to collect §2 per visit at either public facility. Visitors can park within 20 road steps of their destination or stop at the kerb. Pin a lot or strip to see how many cars are parked, how many are on their way and how many spaces are still free. Inspect a home to find its assigned parking.
 
 ## Water & power
 
@@ -581,7 +583,7 @@ or factories. The seventh row from the road needs another connection.
 
 Homes, shops and passenger stations also accept footpaths. Stations need a
 clear walk across the forecourt. Factories and city services need a road.
-Parking entrances, truck depots, warehouses and the dump need a street
+Parking areas need one street entrance. Truck depots, warehouses and the dump need a street
 along their edge for vehicles. Parks can stand on their own.
 
 Press `O` to cycle to **Roads & paths**. The six shades run from sand

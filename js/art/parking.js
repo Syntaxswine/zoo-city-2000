@@ -5,6 +5,7 @@ import { defineSprite } from "./format.js";
 import { buildingView } from "./building-view.js";
 import { RECIPES } from "./solid.js";
 import { hash } from "./terrain.js";
+import { courtInset, courtRows } from "../parking-layout.js";
 import { yard, brass, copper, dark, frac, gold, iron, nickel,
   patina, pewter, steel, stone } from "./utility-detail.js";
 
@@ -422,15 +423,89 @@ function strip(ctx,residential){
   });
 }
 
+// The cross drives run along the ends of two uninterrupted rows of five.
+// Keep the shared edge clear, even when only one tile overlaps.
+function joinedCourt(ctx,publicLot,edges,street) {
+  const {put,drum,shrub}=ctx, inFront=foreground(ctx,floorZ);
+  const rows=courtRows.map(t=>16*t), x0=16*courtInset, pitch=rows[1]-rows[0];
+  const edge=(x,y,w,d)=>{
+    put(x,y,w,d,floorZ,.84,pewter);
+    put(x+.25,y+.25,w-.5,d-.5,2,.38,iron);
+    for(let k=0;k<5;k++){
+      const a=x+.6+(w-1.2)*k/4,b=y+.6+(d-1.2)*k/4;
+      drum(a,b,.49,1.24,1.37,dark);
+      drum(a,b,.61,2.61,.27,gold);
+      if(k===0 || k===4) {
+        drum(a,b,.57,2.88,1.29,()=>"-");
+        drum(a,b,.66,4.17,.56,patina,1,.57);
+      }
+    }
+  };
+  const [front,left,back,right]=[0,3,6,9].map(shift=>(edges>>shift)&7);
+  if(!left)edge(.22,1.34,1.2,45.32);
+  if(!back)edge(1.34,.22,45.32,1.2);
+  if(!right)edge(46.58,1.34,1.2,45.32);
+  if(street){
+    // One porcelain roundel and a pair of striped posts at the street.
+    inFront(0b1001,()=>{
+      roundel(ctx,41.05,38.4,17.6,.86,.32);
+      for(const x of [16.62,31.38]){
+        drum(x,47.27,.65,.4,1.22,patina);
+        drum(x,47.27,.47,1.62,3.34,(cap,l,t,z,k)=>k%1.5<.7?"[":"j");
+        drum(x,47.27,.56,4.96,.69,()=>"-");
+        drum(x,47.27,.61,5.65,.48,gold,1,.54);
+      }
+    });
+    if(!front && !left && !right){
+      put(2.8,46.45,11.96,1.48,floorZ,1.32,stone);
+      for(let k=0;k<7;k++)shrub(3.79+1.62*k,47.18,.76);
+    }
+  }
+  for (const x of [x0-5.8,48-x0+5.8]) {
+    for (const y of rows) {
+      put(x-.48,y-2.28,.96,4.56,floorZ,.73,{...pewter,top:(u,v)=>v<.81 || v>3.75?"]":"&"});
+    }
+    if(publicLot) for (const y of [rows[0]+pitch/2,24,rows[4]-pitch/2])
+      inFront(x<24?0b1100:0b0011,()=>meter(ctx,x,y,true));
+  }
+  ctx.boxes[0].faces.top=(x,y)=>{
+    const a=min(x,48-x),b=min(y,48-y), grit=hash(floor(x*4),floor(y*4),531);
+    const wear=grit*.55+.45*hash(floor(x*1.6),floor(y*1.6),311);
+    const paint=wear<.14?"3":wear>.61?"v":"S";
+    if(a>7.72 && a<19.69 && b>rows[0]-pitch/2-.26) {
+      const u=abs(frac((y-rows[0])/pitch+.5)-.5)*pitch;
+      if(u>pitch/2-.24 || a<8.2)return paint;
+      if(a>19.08 && u>pitch/2-1.12)return publicLot?"]":paint;
+      if(publicLot && u>2.53 && u<2.8 && a>14.44)return "]";
+      if((a-x0+2)**2+u*u<grit*2.56)return wear<.4?"1":">";
+      if(abs(u-1.56)<.41 && wear<.73)return "2";
+    }
+    // One lane per lot. Paint half the dashed yellow line on each side
+    // of a shared boundary, in phase even when the next lot is rotated.
+    if((a<.4 && ((x<24?left:right)&(1<<floor(y/16))) && abs(y%8-4)<2.48) ||
+       (b<.4 && ((y<24?back:front)&(1<<floor(x/16))) && abs(x%8-4)<2.48))return "]";
+    if(a>18.89 && a<20.32 && b>17.12 && b<19.58)return frac(y*1.83)<.47?"1":"_";
+    if(street && y>46.26 && y<47.49 && a>17.66)
+      return (floor(x/1.53)+floor((y-46.26)*1.62))%2?"S":"2";
+    if(a<.38 || b<.38)return wear<.6?"2":"?";
+    if(grit<.023)return "1";
+    if(grit>.973)return "4";
+    return wear<.21?">":publicLot?";":"3";
+  };
+}
+
 const cache=new Map();
-export function parkingSprite(kind){
-  if(cache.has(kind))return cache.get(kind);
+export function parkingSprite(kind,court){
+  const suffix=court ? `-${court.parent?"aisle":"gate"}-${court.edges}` : "";
+  const key=kind+suffix;
+  if(cache.has(key))return cache.get(key);
   const privateDrive=kind==="parkingSpot",row=kind==="parkingStrip" || kind==="residentStrip",publicLot=kind==="publicParking";
   const width=privateDrive?1:3,depth=row?1:width,ctx=yard(width*16);
   Object.assign(ctx.boxes[0],{b1:depth*16,c1:floorZ,
     faces:{...iron,top:privateDrive?driveway:row?stripSurface:publicLot?visitorPavement:pavement}});
   if(privateDrive)home(ctx);
   else if(row)strip(ctx,kind==="residentStrip");
+  else if(court)joinedCourt(ctx,publicLot,court.edges,!court.parent);
   else{
     stops(ctx);
     perimeter(ctx);
@@ -447,10 +522,10 @@ export function parkingSprite(kind){
     }
     entrance(ctx);
   }
-  const name=`civic-${kind}-${width}x${depth}`;
+  const name=`civic-${kind}-${width}x${depth}${suffix}`;
   const hub=row?[width*8,depth*8]:width*8;
   const site=solidSprite(name,ctx.boxes,{hub,footprint:[width,depth],tags:["civic","parking"]});
-  cache.set(kind,site);
+  cache.set(key,site);
   return site;
 }
 
@@ -458,7 +533,7 @@ export function parkingSprite(kind){
 // extents reserve the full site's crop at every scale and orientation.
 const fronts=new Map();
 export function parkingFront(sprite,turns=0){
-  if(!sprite || sprite!==cache.get("parkingStrip")&&sprite!==cache.get("residentStrip")&&sprite!==cache.get("publicParking"))return null;
+  if(!sprite || !sprite.tags?.includes("parking"))return null;
   const t=turns&3,name=sprite.name+"-front-"+t;
   if(fronts.has(name))return fronts.get(name);
   const plan=RECIPES.get(sprite);

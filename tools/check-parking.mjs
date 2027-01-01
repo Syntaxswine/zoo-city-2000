@@ -9,7 +9,7 @@ import { load, save, rebuildDerived, stateHash } from "../js/sim/save.js";
 import { yearlyFigures } from "../js/sim/budget.js";
 import { computeUtilities } from "../js/sim/utilities.js";
 import { createStreetLife } from "../js/street-life.js";
-import { parkingStrip } from "../js/sim/parking.js";
+import { parkingGate, parkingLots, parkingStrip } from "../js/sim/parking.js";
 
 const at=(x,y=30)=>x+64*y;
 function town() {
@@ -37,6 +37,66 @@ function lots(w,visitorKind="parking") {
   assert.ok(apply(w,{kind:visitorKind,tx:31,ty:27}).ok);
 }
 
+// A ring, a staggered extension, and a second way out. A broken link must
+// not leave an island of lots granting each other phantom street access.
+{
+  const w=town(), copy=load(save(w)), original=w.road.slice(), start=w.cash;
+  const put=(kind,tx,ty)=>{
+    const op={kind,tx,ty}, plan=costOf(w,op);
+    assert.ok(plan.entry,plan.reason);
+    assert.ok(apply(w,op).ok);
+    assert.deepEqual(parkingGate(w,at(tx,ty)),plan.entry);
+    assert.ok(replay(copy,w.log.at(-1)).ok);
+  };
+  put("parking",9,27);
+  assert.match(costOf(w,{kind:"publicParking",tx:12,ty:24}).reason,/share an edge/);
+  assert.ok(!apply(w,{kind:"parkingSpot",tx:10,ty:26}).ok);
+  assert.ok(!apply(w,{kind:"parkingStrip",tx:9,ty:26}).ok);
+  put("publicParking",9,24);
+  put("parking",12,24);
+  put("publicParking",12,21);
+  put("parking",9,21);
+  put("parking",7,18); // one tile in common
+  const far=at(7,18), neck=at(9,24), gate=at(10);
+  assert.equal(parkingLots(w).size,6);
+  assert.equal(parkingGate(w,far).court.depth,3);
+  assert.equal(parkingGate(w,far).court.group.lots,6);
+  assert.equal(w.cash,start-6*KNOBS.COST.parking);
+  assert.deepEqual(w.road,original);
+  assert.equal(stateHash(copy),stateHash(w));
+  for (const compact of [true,false]) {
+    const loaded=load(save(w,{compact}));
+    const life=createStreetLife(loaded);
+    assert.equal(life.parkingAt(far).waiting,10);
+    assert.equal(life.parkingAt(neck).waiting,0);
+    assert.equal(parkingGate(loaded,far).gate,gate);
+    assert.ok(apply(loaded,{kind:"bulldoze",x0:10,y0:25,x1:10,y1:25}).ok);
+    life.refresh();
+    assert.equal(life.parkingAt(far).waiting,0);
+    assert.equal(parkingLots(loaded).size,1);
+    assert.match(costOf(loaded,{kind:"parking",tx:7,ty:15}).reason,/connected/);
+    assert.ok(undo(loaded).ok);
+    life.refresh();
+    assert.equal(life.parkingAt(far).waiting,10);
+  }
+  for (const field of ["burning","flooded","rubble"]) {
+    w[field][neck+1]=1;
+    assert.equal(parkingGate(w,far),null);
+    w[field][neck+1]=0;
+  }
+  w.road[gate]=ROAD.NONE;
+  assert.equal(parkingLots(w).size,0);
+  w.road[gate]=ROAD.ROAD;
+  w.road[at(8,17)]=w.road[at(8,16)]=ROAD.ROAD;
+  assert.equal(parkingGate(w,far).gate,at(8,17));
+  w.rail[at(8,17)]=1;
+  assert.equal(parkingGate(w,far).gate,gate);
+  w.rail[at(8,17)]=0;
+  w.road[gate]=ROAD.NONE;
+  assert.equal(parkingGate(w,owner).gate,at(8,17));
+  assert.equal(parkingLots(w).size,6);
+}
+
 // A paused city gets the full fleet on the placement frame. These cars
 // wait in distinct bays without consuming active street traffic slots.
 {
@@ -54,9 +114,9 @@ function lots(w,visitorKind="parking") {
     assert.equal(cars.length,8);
     assert.equal(new Set(cars.map(it=>[it.tx,it.ty].join())).size,8);
   }
-  // The gate is at (10,30). A new modest home exactly twelve road steps
-  // away can claim a car. A thirteenth step or a broken street prevents it.
-  const edge=at(22,31), far=at(23,31);
+  // The gate is at (10,30). A new modest home exactly twenty road steps
+  // away can claim a car. A twenty-first step or a broken street prevents it.
+  const edge=at(30,31), far=at(31,31);
   for (const i of [edge,far]) {
     w.zone[i]=ZONE.R;
     w.tier[i]=w.occupants[i]=1;

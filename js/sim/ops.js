@@ -403,8 +403,11 @@ export function costOf(world, op) {
         add(i, (dx || dy ? 0 : C[op.kind]) + (world.terrain[i] === TERRAIN.TREE ? C.bulldozeTree : 0), dx || dy ? "civicPart" : op.kind);
       }
       if (strip) return {cost,tiles,replaced,evicts,strip};
-      if (parking && !parkingGate(world,idx(world,op.tx,op.ty),side))
-        return {cost:0,tiles:[],reason:side===1 ? "Place the spot beside a paved road clear of rails, walls and floodwater." : "The middle of one side needs a paved road clear of rails, walls and floodwater."};
+      if (parking) {
+        const entry=parkingGate(world,idx(world,op.tx,op.ty),side);
+        if (entry) return {cost,tiles,replaced,evicts,entry};
+        return {cost:0,tiles:[],reason:side===1 ? "Place the spot beside a paved road clear of rails, walls and floodwater." : "Place the middle of one edge on a clear paved road or share an edge with a connected 3×3 lot."};
+      }
       if (op.kind === "farm") {
         const fertile = floodplain(world);
         if (!tiles.some(t => fertile[t.i])) return { cost: 0, tiles: [], reason: "farms need floodplain within 3 tiles of the river (isolated ponds do not count)" };

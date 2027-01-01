@@ -23,7 +23,7 @@ import { freightDrive, yardLayout } from "./sim/rail-fleet.js";
 import { elevatedAxis } from "./sim/elevated.js";
 import { groundStationPlan } from "./sim/ground-station.js";
 import { previewDepot } from "./sim/refuse.js";
-import { parkingGate, parkingStrip } from "./sim/parking.js";
+import { lotSpaces, parkingGate, parkingStrip } from "./sim/parking.js";
 import { previewBoulevards, previewCounts } from "./boulevards.js";
 import { GREENERY, greeneryScope, inspectGreenery } from "./greenery.js";
 import { RESPONSE_RANGE } from "./sim/response-routes.js";
@@ -286,9 +286,9 @@ export function createInput(canvas, app) {
     if (isParking(op.kind)) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       if (entry === undefined) entry = parkingGate(w,idx(w,op.tx,op.ty),side);
-      const gate = entry ? `Entrance (${entry.gate % w.w}, ${Math.floor(entry.gate / w.w)})` : "Road needed at edge centre";
+      const gate = entry ? `${entry.court?.parent ? "Shared entrance" : "Entrance"} (${entry.gate % w.w}, ${Math.floor(entry.gate / w.w)})` : "Road needed at edge centre";
       const purpose = side===1 ? `1 car · Nearest home within ${KNOBS.PARKING_WALK} road steps`
-        : op.kind==="publicParking" ? `${KNOBS.PARKING_SPACES} visitor bays` : `${KNOBS.PARKING_SPACES} shared spaces`;
+        : op.kind==="publicParking" ? `${lotSpaces(entry)} visitor bays` : `${lotSpaces(entry)} shared spaces`;
       return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${purpose} · ${gate}`;
     }
     if (op.kind === "elevatedRail") {
@@ -412,7 +412,7 @@ export function createInput(canvas, app) {
     if (op.kind === "road") state.cost.boulevards = previewBoulevards(world(), plan.tiles);
     if (op.kind === "station") state.cost.station = plan.station;
     // One frontage check for the price and ghost, even on a corner site.
-    if (isParking(op.kind)) state.cost.entry = parkingGate(world(),idx(world(),op.tx,op.ty),CIVIC_SIDE[op.kind]);
+    if (isParking(op.kind)) state.cost.entry = plan.entry ?? null;
     if (stripTool(op.kind)) state.cost.strip = plan.strip || parkingStrip(world(),idx(world(),op.tx,op.ty));
     const label = costLabel(op, plan, state.cost.boulevards, state.cost.entry, state.drag);
     app.ui.setCost(refused && !plan.reason ? `${label} — ${world().flags.receivership ? "receivership" : "cannot afford"}` : label, refused);
@@ -845,7 +845,11 @@ export function createInput(canvas, app) {
         : app.art.civic(state.tool, size);
       const yard = isRailYard(CIVIC_OF_KIND[state.tool]) ? yardLayout(w,idx(w,tx,ty)) : null;
       h.ghost = { tx, ty, w: yard?.width || size, h: yard?.height || size, ok, sprite, yard };
-      if (isParking(state.tool)) h.ghost.facing = state.cost?.entry?.facing ?? 0;
+      if (isParking(state.tool)) {
+        h.ghost.kind=state.tool;
+        h.ghost.entry=state.cost?.entry;
+        h.ghost.facing=h.ghost.entry?.facing ?? 0;
+      }
     }
     const response = responseForHover(w, h);
     if (response) h.response = response;

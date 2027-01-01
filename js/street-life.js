@@ -1,6 +1,6 @@
 // Road animation follows real addresses without changing commute counts
 // or save data. Positions are in painter coordinates (integer = centre).
-import { ROAD, YARD_LENGTH, civicHeight } from "./sim/world.js";
+import { CIVIC, ROAD, YARD_LENGTH, civicAnchorOf, civicHeight } from "./sim/world.js";
 import { hash01 } from "./sim/rng.js";
 import { marked, stopCars, impatient, streetTime, MONTH } from "./sim/signals.js";
 import { activeTrainCrashes } from "./sim/crossings.js";
@@ -9,8 +9,7 @@ import { along, passingPose, tryPass } from "./overtaking.js";
 import { appendRiskWake } from "./art/risky-driving.js";
 import { isRiskTaker } from "./sim/risk.js";
 import { collectionRound, truckBody } from "./collection.js";
-import { KNOBS } from "./sim/rules.js";
-import { bookVisitor } from "./sim/parking.js";
+import { bookVisitor, lotSpaces } from "./sim/parking.js";
 import { holdsVisitorBay, parkedPose, parkingFlow, reserveVisitor, visitorLoads } from "./parking-motion.js";
 import { motorTrips, motorGrid, RIGHT } from "./motor-trips.js";
 import { boulevardMap, isMiddle, section, taperMap, taperProgress, followKerb } from "./boulevards.js";
@@ -306,7 +305,7 @@ export function createStreetLife(world, crossing = () => false) {
       if (atScene(run)) continue;
       if ((returning.size || merging.size) &&
           run.route.some(p => merging.has(p.i) || ((p.inner || p.flow?.inner) && returning.has(p.i)))) continue;
-      if (run.parking && !reserveVisitor(run,cars,KNOBS.PARKING_SPACES,reserved.get(run.parking.anchor)||0)) continue;
+      if (run.parking && !reserveVisitor(run,cars,lotSpaces(run.parking),reserved.get(run.parking.anchor)||0)) continue;
       const incoming = direction(run.route.at(-1).i, run.gate);
       const road = leg(run, 0, incoming), t = road.flow?.parkAt ?? .73, pose = position(road, t, w);
       if (cars.some(c => run.spot ? overlaps(pose,c.pose) :
@@ -438,11 +437,28 @@ export function createStreetLife(world, crossing = () => false) {
     return next.home ? run.spot : next.visit ? run.parking : null;
   }
 
-  // Only the square lot has a shared driveway. Strip bays open
-  // straight onto the road, with ordinary swept turn clearance.
-  function aisleBusy(car,lot) {
-    return cars.some(b=>b!==car && ((b.road.parking?.anchor===lot && !resting(b)) ||
-      (toEdge(b)<APPROACH && nextSpace(b)?.anchor===lot)));
+  // Protect the single street entrance and the narrow manoeuvre at each
+  // bay. The paired lanes between them can carry traffic simultaneously.
+  function sameAisle(a,b) {
+    return b?.side===3 && a.gate===b.gate;
+  }
+  function blocksDrive(space,b,leaving) {
+    const other=b.road.parking;
+    if (!sameAisle(space,other) || resting(b)) return false;
+    if (!space.court || !other.court || space.anchor===other.anchor) return true;
+    const outgoing=b.t>b.road.flow.parkAt;
+    // A driver turning in waits for departures to clear the gate and
+    // leaves a car length behind the last arrival.
+    if (!leaving) return outgoing || b.t*b.road.length<1.5;
+    if (outgoing) return false;
+    // Once the arrival has reached a different, equally deep or deeper
+    // court, it cannot need any single-lane aisle on our way out.
+    return other.court.depth<space.court.depth ||
+      civicAnchorOf(world,Math.round(b.pose.tx)+w*Math.round(b.pose.ty))!==other.anchor;
+  }
+  function aisleBusy(car,space,leaving=false) {
+    return cars.some(b=>b!==car && (blocksDrive(space,b,leaving) ||
+      (toEdge(b)<APPROACH && sameAisle(space,nextSpace(b)))));
   }
 
   function obstruction(car, pose) {
@@ -606,10 +622,9 @@ export function createStreetLife(world, crossing = () => false) {
       if (!car.hold) car.unloading = false;
       return true;
     }
-    // One manoeuvre at a time in a shared aisle. Wait in the bay until
-    // an incoming car has stopped or the preceding car has cleared the gate.
+    // Wait in the bay while an incoming driver still needs this aisle.
     if (resting(car) && car.road.parking.side===3 &&
-        aisleBusy(car,car.road.parking.anchor)) return true;
+        aisleBusy(car,car.road.parking,true)) return true;
     if (car.passedBy) {
       const other=car.passedBy;
       if (other.pass?.target===car.id && elapsed-other.pass.started<3 &&
@@ -631,7 +646,7 @@ export function createStreetLife(world, crossing = () => false) {
     car.atGate=false;
     if (toEdge(car)>=APPROACH && (1-t)*r.length<APPROACH) {
       const entry=nextSpace(car);
-      if (entry?.side===3 && aisleBusy(car,entry.anchor)) {
+      if (entry?.side===3 && aisleBusy(car,entry)) {
         car.atGate=true;
         car.drive=0;
         return true;
@@ -696,7 +711,7 @@ export function createStreetLife(world, crossing = () => false) {
     }
     // A short bend or taper may skip the approach line.
     if (advanced && r.parking?.side===3 && cars.some(b=>b!==car &&
-        b.road.parking?.anchor===r.parking.anchor && !resting(b))) {
+        blocksDrive(r.parking,b,false))) {
       car.drive=0;
       return true;
     }
@@ -884,7 +899,13 @@ export function createStreetLife(world, crossing = () => false) {
       const sprite = motorcar(model, heading, scale);
       const liftY = lift(car);
       const item = { tx, ty, sprite, kind: "walker", ambientScale: scale, liftY, tint: carPaint(car.paint, night) };
-      const space=car.road.parking;
+      let space=car.road.parking;
+      if (space?.court) {
+        // Sort a moving car over the paving it is actually crossing.
+        const anchor=civicAnchorOf(world,Math.round(x)+w*Math.round(y));
+        if (world.civic[anchor]===CIVIC.PARKING || world.civic[anchor]===CIVIC.PUBLIC_PARKING)
+          space={anchor,side:3};
+      }
       if (space) {
         const {anchor,width=space.side,height=space.side}=space;
         if (x>=anchor%w-.65 && x<=anchor%w+width-.35 &&

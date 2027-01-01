@@ -49,8 +49,8 @@ const tool=app.palette.buttons.get("parkingStrip"),square=app.palette.buttons.ge
 assert.deepEqual(q("#tools-parks").children.slice(0,5).map(b=>b.dataset.tool),["parkingSpot","residentStrip","parking","publicParking","parkingStrip"]);
 assert.match(textOf(tool),/<svg.*Public strip §75 · 1×3 F2/);
 assert.match(textOf(square),/<svg.*Public lot §150 · 3×3 F10/);
-assert.match(tool.title,/5 visitor.*§12.*12 road steps/s);
-assert.match(square.title,/8 visitor.*§24.*12 road steps.*Parking meters.*§2 per visit/s);
+assert.match(tool.title,/5 visitor.*§12.*20 road steps/s);
+assert.match(square.title,/8 visitor.*§24.*20 road steps.*Parking meters.*§2 per visit/s);
 assert.match(read("#help"),/F10 Public lot.*F2 Public strip/s);
 w.flags.campaign={chapter:1};
 app.palette.refresh();
@@ -85,7 +85,7 @@ for (const [tx,ty,width,height] of [[8,9,3,1],[15,7,1,3]]) {
   assert.deepEqual([ghost.tx,ghost.ty,ghost.w,ghost.h,ghost.facing,ghost.ok],[tx,ty,width,height,plan.strip.facing,true]);
   assert.equal(ghost.sprite.name,art.civic("parkingStrip",3).name);
   assert.ok(read("#cost").includes(width+"×"+height+" · §75"));
-  assert.match(read("#cost"),/5 visitor bays.*12 road steps/);
+  assert.match(read("#cost"),/5 visitor bays.*20 road steps/);
   point("down",tx,ty);
   assert.equal(w.civic[site],CIVIC.PARKING_STRIP);
   assert.equal(w.civicSize[site],width);
@@ -140,7 +140,7 @@ assert.match(inspect(pin),/2 of 5 parked · 0 free.*3 approaching/);
 Object.assign(live.get(b),{parked:5,visitors:5,arriving:0});
 assert.match(inspect(pin),/5 of 5 parked · Full/);
 assert.match(tab("budget"),/public parking lots §24.*public parking strips §24/);
-assert.match(tab("rules"),/Public strip \(F2\).*public lot \(F10\).*1×3.*5 visitor bays.*§75.*§12.*3×3.*8 visitor bays.*§150.*§24.*cannot reserve.*12 connected road steps/);
+assert.match(tab("rules"),/Public strip \(F2\).*public lot \(F10\).*1×3.*5 visitor bays.*§75.*§12.*3×3.*8 visitor bays.*§150.*§24.*cannot reserve.*20 connected road steps/);
 assert.match(read("#tabBody"),/Governance.*Parking meters.*§2 per visit/);
 tab("overview");
 assert.match(inspect(pin),/Free parking/);

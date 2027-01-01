@@ -68,8 +68,8 @@ import { pathTile, pathPreview } from "./path-tiles.js";
 import { accidentScenes } from "./street-crossings.js";
 import { appendGoods, parkedAt } from "./goods-traffic.js";
 import { createStreetLife } from "./street-life.js";
-import { parkingGate, parkingStrip } from "./sim/parking.js";
-import { parkingFront } from "./art/parking.js";
+import { parkingGate, parkingLots, parkingStrip } from "./sim/parking.js";
+import { parkingFront, parkingSprite } from "./art/parking.js";
 import { canPaint, paintArchitecture } from "./art/paint.js";
 import { drawMist } from "./art/atmosphere.js";
 import { weatherRoad } from "./art/asphalt.js";
@@ -554,6 +554,7 @@ export function createRenderer(canvas, initialWorld, art) {
   const road = (tx, ty, roads) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && roads[ty * world.w + tx] !== ROAD.NONE;
   const waterAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < world.w && ty < world.h && world.terrain[ty * world.w + tx] === TERRAIN.WATER;
   const gateMasks=new Map(), motorLots=new Map(), stripKerbs=new Map();
+  let courts=new Map();
   const roadMask = (tx, ty, roads=world.road) => (road(tx, ty - 1,roads) ? 1 : 0) | (road(tx + 1, ty,roads) ? 2 : 0) | (road(tx, ty + 1,roads) ? 4 : 0) | (road(tx - 1, ty,roads) ? 8 : 0) | (gateMasks.get(ty*world.w+tx) || 0);
   function wideSprite(i,mask,turns,{wide,roads,tapers}) {
     const strips=section(world,i,wide[i]), first=strips[0], last=strips.at(-1);
@@ -627,11 +628,16 @@ export function createRenderer(canvas, initialWorld, art) {
       motorLots.set(a,strip?.facing ?? (width===1 ? 1 : 0));
       if (strip) for (const i of strip.gates) stripKerbs.set(i,(stripKerbs.get(i)||0) | (1<<strip.facing));
     }
-    for (const [code,side] of [[CIVIC.PARKING,3],[CIVIC.PUBLIC_PARKING,3],[CIVIC.PARKING_SPOT,1]]) {
-      for (let a=world.civic.indexOf(code);a>=0;a=world.civic.indexOf(code,a+1)) {
-        const door=parkingGate(world,a,side);
-        motorLots.set(a,door?.facing || 0);
-        if (door) gateMasks.set(door.gate,(gateMasks.get(door.gate)||0) | (1<<door.facing));
+    courts=parkingLots(world);
+    for (let a=world.civic.indexOf(CIVIC.PARKING_SPOT);a>=0;a=world.civic.indexOf(CIVIC.PARKING_SPOT,a+1)) {
+      const door=parkingGate(world,a,1);
+      if (door) courts.set(a,door);
+    }
+    for (const [a,door] of courts) {
+      motorLots.set(a,door.facing);
+      if (!door.court?.parent) {
+        gateMasks.set(door.gate,(gateMasks.get(door.gate)||0) | (1<<door.facing));
+        if (door.court) stripKerbs.set(door.gate,(stripKerbs.get(door.gate)||0) | (1<<door.facing));
       }
     }
     for (const [site,{facing}] of railway().yards()) {
@@ -1429,8 +1435,10 @@ export function createRenderer(canvas, initialWorld, art) {
         else if (world.civic[i] === CIVIC.SANITATION && !dumps?.has(i)) standing = art.civic("sanitation", civicSideOf(world, i), world.variant[i]);
         else if (world.civic[i] === CIVIC.GARBAGE) standing = art.civic("garbage", civicSideOf(world, i), world.variant[i]);
         else if (isParkingStrip(world.civic[i])) standing=art.civic(world.civic[i]===CIVIC.RESIDENT_STRIP ? "residentStrip" : "parkingStrip",3);
-        else if (world.civic[i]===CIVIC.PARKING || world.civic[i]===CIVIC.PUBLIC_PARKING || world.civic[i]===CIVIC.PARKING_SPOT)
-          standing=art.civic(KIND_OF_CIVIC[world.civic[i]],civicSideOf(world,i),world.variant[i]);
+        else if (world.civic[i]===CIVIC.PARKING || world.civic[i]===CIVIC.PUBLIC_PARKING || world.civic[i]===CIVIC.PARKING_SPOT) {
+          const kind=KIND_OF_CIVIC[world.civic[i]], court=courts.get(i)?.court;
+          standing=court ? parkingSprite(kind,court) : art.civic(kind,civicSideOf(world,i),world.variant[i]);
+        }
         else if (world.civic[i] === CIVIC.DELIVERY) standing = parking?.get(i) || art.civic("delivery",3,world.variant[i]);
         else if (world.civic[i] === CIVIC.AMPHITHEATER) standing = art.civic("amphitheater", civicSideOf(world, i), world.variant[i]);
         else if (world.wall[i]) {
@@ -1457,7 +1465,7 @@ export function createRenderer(canvas, initialWorld, art) {
             const facing=turns+(motorLots.get(i)||0);
             const sprite = world.wall[i] ? standing : buildingView(standing,facing);
             items.push({ sprite, tx, ty, kind:"building", alpha:veil ? .49 : undefined });
-            if ((isParkingStrip(world.civic[i]) || world.civic[i]===CIVIC.PUBLIC_PARKING) && streetVisible && !veil) {
+            if (standing.tags?.includes("parking") && streetVisible && !veil) {
               const front=parkingFront(standing,facing);
               if (front) items.push({sprite:front,tx,ty,kind:"building",z:Z_BUILDING+2,alpha:1});
             }
@@ -1548,10 +1556,10 @@ export function createRenderer(canvas, initialWorld, art) {
           for (const i of gh.strip.gates)
             items.push({sprite:art.overlay("cursor"),tx:i%world.w,ty:Math.floor(i/world.w),kind:"ground",z:3,tint:GATE_OPEN});
         } else if (gh.ok && gh.sprite?.tags.includes("parking")) {
-          const door=parkingGate(world,gh.tx+gh.ty*world.w,gh.w);
+          const door=gh.entry ?? parkingGate(world,gh.tx+gh.ty*world.w,gh.w);
           if (door) {
             const i=door.gate, tx=i%world.w,ty=Math.floor(i/world.w);
-            const mask=roadMask(tx,ty) | (1<<facing);
+            const mask=roadMask(tx,ty) | (door.court?.parent ? 0 : 1<<facing);
             items.push({sprite:G.wide[i] ? wideSprite(i,mask,turns,G) : art.road(viewMask(mask,turns),false),tx,ty,kind:"ground",z:2});
             items.push({sprite:art.overlay("cursor"),tx,ty,kind:"ground",z:3,tint:GATE_OPEN});
           }
@@ -1577,7 +1585,10 @@ export function createRenderer(canvas, initialWorld, art) {
         if (gh.plaza) {
           if (gh.ok) furnish(gh.kind,plazaPiece(world,gh.tx+gh.ty*world.w,gh.kind),true);
         } else if (gh.elevated) items.push({preview:true,sprite:art.elevatedStation(deckAxis(gh.axis || "ns",turns)),tx:gh.tx,ty:gh.ty,kind:"building",z:ELEVATED_ORDER,alpha:gh.ok ? .75 : .36});
-        else if (gh.sprite) items.push({ preview:true, sprite: buildingView(gh.sprite,turns+facing), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
+        else if (gh.sprite) {
+          const sprite=gh.entry?.court ? parkingSprite(gh.kind,gh.entry.court) : gh.sprite;
+          items.push({ preview:true, sprite: buildingView(sprite,turns+facing), tx: gh.tx, ty: gh.ty, kind: "building", z: Z_BUILDING + 3, alpha: gh.ok ? 0.55 : 0.3 });
+        }
       }
       if (hover.tx != null && hover.tx >= 0 && hover.tx < world.w && hover.ty >= 0 && hover.ty < world.h) {
         // On a tile of an oblong (the zoo, a block) the cursor is keyed as
@@ -1901,5 +1912,6 @@ export function createRenderer(canvas, initialWorld, art) {
 
   return { get rail() { return railway(); }, tripsAt: i => street?.tripsAt(i) || [],
     parkingAt: a => street?.parkingAt(a), parkingSpotFor: i => street?.parkingSpotFor(i) ?? -1,
+    parkingEntry: a => dirty ? undefined : courts.get(a) ?? null,
     draw, drawBubbles, invalidate, pick, pickWalker, resize, setWorld, viewportTiles, tileToScreen, setShadows, get shadows() { return shadowsOn; }, setMist(on) { mist=!!on; }, setDusk, setSky, get dusk() { return sky?.night ?? duskAmount; }, get view() { return view; } };
 }
