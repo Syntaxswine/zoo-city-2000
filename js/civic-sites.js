@@ -1,7 +1,7 @@
 // Offer suggestions only on request. Rank the current terrain once,
 // then ask the normal placement preview about likely sites. Never apply.
 import { CIVIC, CIVIC_SIDE, SURFACE, TERRAIN, ZONE } from "./sim/world.js";
-import { costOf, roadL } from "./sim/ops.js";
+import { alternateFrontage, costOf, roadL } from "./sim/ops.js";
 import { floodplain } from "./sim/progression.js";
 import { previewBoulevards } from "./boulevards.js";
 import { KNOBS } from "./sim/rules.js";
@@ -125,7 +125,7 @@ export function suggestSite(w,id,origin) {
       if (id==="concrete" && w.surface[i]===SURFACE.CONCRETE) continue;
       if (id==="tree" && (w.surface[i]===SURFACE.CONCRETE || w.terrain[i]===TERRAIN.TREE)) continue;
       if (fertile && !(fertile[i]||fertile[i+1]||fertile[i+w.w]||fertile[i+w.w+1])) continue;
-      if (needRoad && !frontage(i,x,y)) continue;
+      if (needRoad && !frontage(i,x,y) && !alternateFrontage(w,x,y,side)) continue;
       if (id==="R" && w.roadDist[i]>KNOBS.ROAD_REACH) continue;
     }
     let score=Math.abs(x-x0)+Math.abs(y-y0)+(near ? 10*near[i] : 0);

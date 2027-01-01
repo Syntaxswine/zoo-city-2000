@@ -91,6 +91,26 @@ assert.match(read("#cost"),/3×3 · §150 · 8 shared spaces · Entrance \(11, 1
 point("down",10,11);
 assert.equal(w.civic[lot],CIVIC.PARKING);
 assert.equal(before-w.cash,170);
+app.input.setTool("library");
+point("move",11,14);
+assert.equal(app.input.hover().ghost.ok,true);
+assert.match(read("#cost"),/Parking.*Road needed for service/);
+point("move",13,12);
+assert.equal(app.input.hover().ghost.ok,true);
+assert.match(read("#cost"),/Parking/);
+assert.doesNotMatch(read("#cost"),/Road needed/);
+app.input.setTool("delivery");
+point("move",13,12);
+assert.equal(app.input.hover().ghost.ok,true);
+assert.match(read("#cost"),/Parking.*Trucks need a road along one edge/);
+app.input.setTool("library");
+assert.ok(app.doOp({kind:"concrete",x0:25,x1:25,y0:10,y1:10}).ok);
+point("move",25,11);
+assert.equal(app.input.hover().ghost.ok,false);
+assert.ok(app.doOp({kind:"footpath",tiles:[at(25,10)]}).ok);
+point("move",25,11);
+assert.equal(app.input.hover().ghost.ok,true);
+assert.match(read("#cost"),/Paved plaza.*Road needed for service/);
 app.input.setTool("inspect");
 assert.match(tab("budget"),/shared parking lots §24/);
 assert.match(tab("rules"),/Resident spot \(\|\).*lot \(~\).*Parks & parking.*3 connected road steps.*nearest occupied low-density home.*High-density homes get priority.*12 connected road steps.*kerb/);
@@ -152,8 +172,8 @@ w.flooded[spot]=1;
 street.refresh();
 assert.match(inspect(home),/Reserved at shared lot \(10, 11\)/);
 assert.match(inspect(lot),/1 reserved.*High-density zones get priority/);
-// A low-density household of modest means can have its own spot, but
-// cannot reserve a bay in the shared lot. The inspector follows the car.
+// A single spot takes precedence. A resident lot serves both densities and
+// every income when the spot closes. Both ends of the assignment are linked.
 w.klass[home]=CLASS.MODEST;
 w.flooded[spot]=0;
 street.refresh();
@@ -161,9 +181,11 @@ assert.match(inspect(home),/Reserved parking spot \(8, 9\)/);
 assert.match(inspect(spot),/Assigned home \(8, 11\).*nearest occupied low-density home/);
 w.flooded[spot]=1;
 street.refresh();
-assert.match(inspect(home),/1×1 parking spot within 3 road steps/);
-assert.doesNotMatch(read("#card"),/Reserved at shared lot/);
+assert.match(inspect(home),/Reserved at shared lot/);
 w.maxTier[home]=3;
 street.refresh();
-assert.doesNotMatch(inspect(home),/1×1 parking spot|Reserved at shared lot|No reserved parking/);
+assert.match(inspect(home),/Reserved at shared lot/);
+assert.match(inspect(lot),/7 awaiting homes.*Home \(8, 11\).*any income/);
+click(q(".parking-jump"));
+assert.equal(app.input.state.pinned,home);
 console.log("Parking UI passed. Tools, costs, chapter, facing, pinned occupancy, reservations, home links, closures, budget and Rules.");

@@ -172,7 +172,7 @@ for (const width of [1,2,3]) {
   assert.deepEqual([...network(w).homes.keys()],[home,neighbour]);
   w.klass[neighbour]=CLASS.MODEST;
   w.maxTier[neighbour]=1;
-  assert.ok(!network(w).homes.has(neighbour),"the low-density fallback is for single spaces");
+  assert.equal(network(w).homes.get(neighbour)?.anchor,lot,"a modest low-density home can claim a lot car");
 }
 
 for (const width of [1,2,3]) {
@@ -244,6 +244,25 @@ for (const width of [1,2,3]) {
   assert.ok(!network(w).current(use));
 }
 
+// Where the two walks overlap, use the closer gate for each occupied
+// address. Closing a gate transfers those cars to the other lot.
+{
+  const w=street(), west=build(w,at(9,27)), east=build(w,at(21,27));
+  const a=address(w,at(15,31),ZONE.R), b=address(w,at(17,31),ZONE.R);
+  w.klass[a]=CLASS.POVERTY;
+  w.klass[b]=CLASS.MODEST;
+  w.maxTier[b]=1;
+  const routes=network(w);
+  assert.equal(routes.homes.get(a).anchor,west);
+  assert.equal(routes.homes.get(b).anchor,east);
+  assert.equal(routes.reserved.get(west)+routes.reserved.get(east),2);
+  w.flooded[at(10,29)]=1;
+  const next=network(w);
+  assert.equal(next.homes.get(a).anchor,east);
+  assert.equal(next.homes.get(b).anchor,east);
+  assert.equal(next.reserved.get(east),2);
+}
+
 // At most eight households can use a shared lot. One additional home
 // remains a destination even though it cannot send out a car of its own.
 {
@@ -294,15 +313,16 @@ for (const width of [1,2,3]) {
 }
 
 // Picking a visitor bay changes neither the outing nor its destination.
-// An occupied home too far from a bay to own a car can still receive visits.
+// A home with its own single bay can still receive visitors at a shared lot.
 for (const purpose of ["Shopping","Outing","Visit"]) {
   const w=street(), home=address(w,at(5,29),ZONE.R), destination=at(25,29);
   build(w,at(5,31),1);
   if (purpose==="Outing") w.civic[destination]=CIVIC.PARK;
   else address(w,destination,purpose==="Visit" ? ZONE.R : ZONE.C);
+  if (purpose==="Visit") build(w,at(25,31),1);
   const near=build(w,at(28,27)), far=build(w,at(18,27));
   const routes=network(w);
-  assert.equal(routes.homes.has(destination),false);
+  assert.equal(routes.homes.get(destination)?.anchor,purpose==="Visit" ? at(25,31) : undefined);
   const run=journey(routes,home);
   assert.deepEqual([run.purpose,run.destination,run.parking.anchor,run.parking.steps],[purpose,destination,near,4]);
   const next=journey(routes,home,new Map([[near,8]]));

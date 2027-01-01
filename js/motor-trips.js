@@ -132,7 +132,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     const queue=[gate], found=new Set();
     let head=0;
     seen[gate]=1;
-    const limit=side===1 ? KNOBS.PARKING_HOME : Math.max(KNOBS.PARKING_HOME,KNOBS.PARKING_WALK);
+    const limit=side===1 ? KNOBS.PARKING_HOME : KNOBS.PARKING_WALK;
     for (let steps=0;steps<=limit && head<queue.length;steps++) {
       const end=queue.length;
       while (head<end) {
@@ -140,11 +140,12 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
         for (const dest of stops.get(i) || []) {
           if (dest.type==="edge" || found.has(dest.i)) continue;
           found.add(dest.i);
-          if (!bays && !publicLot && steps<=KNOBS.PARKING_HOME && dest.type==="home") {
+          if (!bays && !publicLot && dest.type==="home") {
             const affluent=w.klass[dest.i]===CLASS.AFFLUENT, low=w.maxTier[dest.i]===1;
-            if (affluent || (side===1 && low)) {
-              const priority=side===1 ? (affluent ? 0 : 1) : (low ? 3 : 2);
-              candidates.push({home:dest.i,anchor,gate,facing,side,steps,priority});
+            if (side===3 || affluent || low) {
+              const priority=side===1 ? (affluent ? 0 : 1)
+                : steps>KNOBS.PARKING_HOME ? 4 : low ? 3 : 2;
+              candidates.push({home:dest.i,anchor,gate,facing,side,steps,priority,low});
             }
           }
           if (steps<=KNOBS.PARKING_WALK && (bays || side===3)) {
@@ -173,10 +174,11 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       indexParking(a,{...strip,gate:strip.gates[k]},null,stripBays[k]);
   }
 
-  // Single spaces go to affluent homes first, then to the nearest
-  // unserved low-density home. Shared lots still favour high-density
-  // affluent addresses. A visitor bay alone can never create a car.
-  candidates.sort((a,b)=>a.priority-b.priority || a.steps-b.steps || a.home-b.home || a.anchor-b.anchor);
+  // Match individual spots first. Resident lots give nearby high-density
+  // homes first pick, then offer spare cars in walking distance order.
+  // Every income qualifies. Public lots and strips never produce cars.
+  candidates.sort((a,b)=>a.priority-b.priority || a.steps-b.steps ||
+    (a.side===3 && a.low-b.low) || a.home-b.home || a.anchor-b.anchor);
   for (const {home,anchor,gate,facing,side} of candidates) {
     if (homes.has(home)) continue;
     const bay=reserved.get(anchor) || 0;
@@ -628,5 +630,5 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     const next=plan(source,new Set(),false,loads);
     return next?.priority<run.priority || !!(parking && next?.parking && next.destination===run.destination);
   }
-  return { queue, plan, current, upgrade, visitorAvailable, collection, homes, reserved };
+  return { queue, plan, current, upgrade, visitorAvailable, collection, homes, reserved, lots };
 }

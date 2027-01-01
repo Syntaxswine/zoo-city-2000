@@ -204,6 +204,57 @@ for (const vertical of [false,true]) {
   assert.ok(undo(w).ok && isPavedGround(w,corner));
 }
 
+// The placement preview and the click accept a paved plaza or any edge of a
+// parking facility. These are still pedestrian space and private driveways.
+{
+  const {w,build,line}=town();
+  const library={kind:"library",tx:10,ty:11};
+  const plaza=at(11);
+  build(point("concrete",11));
+  assert.match(costOf(w,library).reason,/paved plaza/);
+  line(11,10,11,10);
+  assert.equal(costOf(w,library).frontage,"plaza");
+  build(point("dirt",11));
+  assert.ok(costOf(w,library).reason);
+  assert.ok(undo(w).ok);
+  build({kind:"bench",tx:11,ty:10});
+  assert.ok(costOf(w,{...library,tx:12}).reason,"diagonal contact is insufficient");
+  assert.equal(costOf(w,library).needsRoad,true);
+  assert.match(costOf(w,{kind:"parkingSpot",tx:11,ty:11}).reason,/paved road/);
+  build(library);
+  assert.ok(!driveable(w,plaza));
+  assert.deepEqual(motorDoorsOf(w,at(10,11)),[]);
+  assert.ok(undo(w).ok);
+  line(11,9,14,9,"road");
+  assert.equal(costOf(w,library).needsRoad,false);
+  build(library);
+  assert.ok(served(w,at(10,11)));
+  assert.deepEqual(motorDoorsOf(w,at(10,11)),[at(11,9)]);
+  assert.deepEqual(load(save(w)).civic,w.civic);
+}
+for (const [kind,x,y] of [["parking",12,14],["publicParking",12,14],["parkingStrip",12,12],["parkingSpot",10,12]]) {
+  const {w,build,line}=town();
+  line(7,10,16,10,"road");
+  build({kind,tx:10,ty:11});
+  const op={kind:"police",tx:x,ty:y},plan=costOf(w,op);
+  assert.equal(plan.frontage,"parking",kind);
+  assert.equal(plan.tiles.length,9);
+  assert.ok(costOf(w,{...op,tx:x+1}).reason);
+  build(op);
+  assert.ok(!driveable(w,at(x,y-1)));
+  assert.ok(undo(w).ok);
+  build(point("bulldoze",x,y-1));
+  assert.ok(costOf(w,op).reason);
+  assert.ok(undo(w).ok);
+  assert.equal(costOf(w,op).frontage,"parking");
+}
+{
+  const {w,build,line}=town();
+  build(point("concrete",63,10));
+  line(63,10,63,10);
+  assert.ok(costOf(w,{kind:"doctor",tx:0,ty:11}).reason,"no wrapping at map edges");
+}
+
 // A pedestrian street can sustain a neighbourhood without admitting motor
 // traffic. The actual worker, visitor and browsing paths follow the tiles.
 {

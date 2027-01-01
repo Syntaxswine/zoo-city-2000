@@ -35,7 +35,7 @@ const PURPOSE = {
   road: `Convert a footpath into a road for §${KNOBS.COST.road - KNOBS.COST.footpath}/tile. Drag to bend or hold Shift to draw straight. Span water for a bridge or cross rail at right angles.`,
   footpath: "Paved sidewalk on concrete and under elevated rail. Dirt path elsewhere. Links homes, shops, parks and platforms. Pedestrians only. No upkeep.",
   parkingSpot: "Residents only. No upkeep.",
-  parking: `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density homes get first choice. Visitors use spare spaces for free.`,
+  parking: `Opens with ${KNOBS.PARKING_SPACES} cars. Homes of any income qualify. High-density homes within ${KNOBS.PARKING_HOME} road steps get first choice. Visitors can use unassigned bays.`,
   parkingStrip: `Visitors only, within ${KNOBS.PARKING_WALK} road steps of their destination. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
   publicParking: `Visitors only. No home reservations. Parking meters can earn §${KNOBS.PARKING_FEE} per visit.`,
   wall: "Blocks passage and service coverage except through road or rail tunnels.",

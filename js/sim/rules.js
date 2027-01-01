@@ -43,8 +43,8 @@ export const KNOBS = {
   UPKEEP_PARKING_STRIP: 12,
   PARKING_STRIP_SPACES: 5,
   PARKING_FEE: 2,           // one payment per arrival at a metered public lot or strip
-  PARKING_HOME: 3,           // road steps between a home and its reserved space
-  PARKING_WALK: 12,          // road steps from the gate to a destination's doorstep
+  PARKING_HOME: 3,           // single-spot reach and high-density priority around resident lots
+  PARKING_WALK: 12,          // road steps between a lot and a home or visitor destination
   UPKEEP_DELIVERY: 120,
   UPKEEP_WAREHOUSE: 720,
   WALK_GOODS: 20,          // total walking steps, including both doorways

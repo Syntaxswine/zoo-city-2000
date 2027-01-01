@@ -16,7 +16,7 @@ import { lockedReason, floodplain, computeInfrastructure } from "./progression.j
 import { parkingGate, parkingStrip } from "./parking.js";
 import { KNOBS } from "./rules.js";
 import { elevatedAnchor, platformProblem, platformTiles, underpassBlocked } from "./elevated.js";
-import { canLayFootpath } from "./sidewalk.js";
+import { canLayFootpath, isPavedGround } from "./sidewalk.js";
 import { yardLayout, yardInfo, quoteOrder, orderStock } from "./rail-fleet.js";
 import { setTerrain, DECORATION, TERRAIN, SURFACE, ROAD, ZONE, CIVIC, CIVIC_SIDE, CIVIC_OF_KIND, isWaterGarden, isRailYard, idx, inBounds, anchorOf, footprintOf, civicAnchorOf, civicTiles, isMarket, marketKind } from "./world.js";
 import { post, canSpend, exitReceivership, yearlyFigures } from "./budget.js";
@@ -197,15 +197,28 @@ function resolveMarket(op) {
   return kind === "largeMarket" ? { kind, tx: op.tx, ty: op.ty } : { ...op, density: 1 };
 }
 
+// Only construction accepts these frontages. A paved path remains pedestrian
+// and a parking court never becomes a through road. Query the live perimeter
+// so repainting a path or undoing a lot also updates the paused preview.
+function frontageAt(w,i) {
+  if (w.footpath[i] && isPavedGround(w,i)) return "plaza";
+  if (!w.civic[i]) return;
+  const c=w.civic[civicAnchorOf(w,i)];
+  if (c===CIVIC.PARKING || c===CIVIC.PUBLIC_PARKING || c===CIVIC.PARKING_SPOT || c===CIVIC.PARKING_STRIP) return "parking";
+}
+
+export function alternateFrontage(w,x,y,side) {
+  const a=idx(w,x,y);
+  for (let k=0;k<side;k++) {
+    const edge=(x>0 && frontageAt(w,a+k*w.w-1)) ||
+      (x+side<w.w && frontageAt(w,a+k*w.w+side)) ||
+      (y>0 && frontageAt(w,a-w.w+k)) ||
+      (y+side<w.h && frontageAt(w,a+side*w.w+k));
+    if (edge) return edge;
+  }
+}
+
 /** What an op would do: { cost, tiles: [{i, cost, what}], reason }. */
-/**
- * WOULD A BUILDING PUT HERE BE REACHABLE? Asked BEFORE the tile is written, so
- * it answers for ground that is still empty - which is the same ground the
- * building will stand on, because `computeRoadDist` walks through a lot either
- * way. The owner, 2026-09-04: *"any placeable building should be a functional
- * building ... if a building meets the requirements to exist it should be
- * functional."*
- */
 export function costOf(world, op) {
   op = resolveMarket(op);
   const locked = lockedReason(world, op);
@@ -364,7 +377,7 @@ export function costOf(world, op) {
     case "publicParking": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "pond": case "decoFountain": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
       if (op.kind === "greatWork") {
         if (world.greatWork) return {cost:0,tiles:[],reason:"The city already has a Great Work. Inspect it to fund the next section."};
-        if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)) return {cost:0,tiles:[],reason:"Select a 13×13 site beside a road."};
+        if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)) return {cost:0,tiles:[],reason:"Select a 13×13 site beside a road, parking or a paved plaza."};
       }
       if (op.kind === "governor" && world.civic.includes(CIVIC.GOVERNOR)) return { cost: 0, tiles: [], reason: "Only one Governor’s Mansion is allowed per city" };
       if (op.kind === "sanitation" && world.civic.includes(CIVIC.SANITATION)) return { cost: 0, tiles: [], reason: "One dump serves the whole city. Add garbage depots for more pickups." };
@@ -391,7 +404,18 @@ export function costOf(world, op) {
         if (refuseCrossings(world,new Set(yard.rails.filter(i=>!world.rail[i])),"rail").length)
           return {cost:0,tiles:[],reason:CROSS_REASON};
         return {cost,tiles,replaced,evicts,yard};
-      } else if (!utility && !garden && op.kind !== "park" && op.kind !== "largePark" && op.kind !== "cemetery" && !touchesRoad(world, tiles.map(t => t.i))) return { cost: 0, tiles: [], reason: "the building must be adjacent to a road" };
+      }
+      if (!parking && !utility && !garden && op.kind !== "park" && op.kind !== "largePark" && op.kind !== "cemetery") {
+        const site=tiles.map(t=>t.i);
+        if (touchesRoad(world,site)) break;
+        const frontage=alternateFrontage(world,op.tx,op.ty,side);
+        if (!frontage) return {cost:0,tiles:[],reason:"the building must be adjacent to a road, parking or a paved plaza"};
+        // Refuse and freight gates open directly on the road. Other
+        // services can reach the nearest kerb from the site.
+        const needsGate=["sanitation","garbage","delivery","warehouse"].includes(op.kind);
+        const needsRoad=needsGate || !touchesRoad(world,site,KNOBS.ROAD_REACH);
+        return {cost,tiles,replaced,evicts,frontage,needsRoad,needsGate};
+      }
       break;
     }
     case "use": {

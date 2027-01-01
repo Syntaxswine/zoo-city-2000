@@ -193,10 +193,10 @@ export function asksAccess(world, i) {
  * scratch every reader here takes: `lotScore` reaches this from the score
  * overlay, and 14 forbids the draw layer a buffer on the world.
  */
-export function touchesRoad(world, tiles) {
+export function touchesRoad(world, tiles, reach = 1) {
   if (world.wallsDirty) computeOcclusion(world);
   if (world.roadsDirty) computeRoadDist(world);
-  return tiles.some(i => world.roadDist[i] === 1);
+  return tiles.some(i => world.roadDist[i] > 0 && world.roadDist[i] <= reach);
 }
 
 export const served = (world, i, seen = null) => siteRoadDist(world, i, seen) <= KNOBS.ROAD_REACH;

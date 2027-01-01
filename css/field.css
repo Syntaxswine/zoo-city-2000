@@ -464,6 +464,9 @@ button.tool .label:empty { display: none; }
 .parking-bays { display: flex; gap: 3px; margin: 5px 0 1px; }
 .parking-bays i { flex: 1; height: 8px; border: 1px solid #948461; background: #fff9e9; border-radius: 2px; }
 .parking-bays .taken { background: var(--accent); border-color: var(--deep); }
+.parking-bays .waiting { background: #96bcb1; border-color: var(--accent); }
+.parking-homes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 5px; }
+.parking-homes .parking-jump { padding: 3px; margin: 0; font-size: 12px; }
 .parking-jump { display: block; margin: 4px 0; min-height: 30px; padding: 4px 8px; color: var(--deep); }
 @media (pointer: coarse) { .parking-jump { min-height: 38px; } }
 .parking-bays .reserved { background: repeating-linear-gradient(120deg, var(--gold) 0 4px, #fff0c5 4px 7px); border-color: #ad702e; }

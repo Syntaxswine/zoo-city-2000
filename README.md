@@ -143,10 +143,10 @@ keyboard reference, including pause, speed, layers, news, zoom and city manageme
 
 ## Residential and public parking
 
-Find all four tools in **Build → Parks & parking**. In the campaign they open in Chapter 3. A reserved space gives one occupied address a car within three connected road steps of its doorstep. Each address can have one car, which leaves from its bay and returns there. Trucks and city services keep their own vehicles.
+Find all four tools in **Build → Parks & parking**. In the campaign they open in Chapter 3. Each occupied address can claim one car, which leaves from its bay and returns there. Trucks and city services keep their own vehicles.
 
-- **Resident spot** (`|`) costs §20 on clear ground and has no upkeep. Place it on a single tile beside a paved road. The nearest affluent home gets first choice. If none needs a space, the spot gives a car to the nearest occupied low-density home of any income.
-- **Resident lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. The eight spaces serve affluent homes, with high-density zoning first. Visitors can use spare spaces. Residents keep their spaces while out.
+- **Resident spot** (`|`) costs §20 on clear ground and has no upkeep. Place it beside a paved road within three road steps of a home. The nearest affluent home gets first choice. If none needs a space, the spot gives a car to the nearest occupied low-density home of any income.
+- **Resident lot** (`~`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. It opens with eight cars, even while paused. High-density homes within three road steps get first choice. The remaining cars go to the nearest occupied homes of any income within 12 connected road steps. Unassigned cars wait at the lot and make room for visitors. Pin the lot to see which homes have cars.
 - **Public lot** (`F10`) costs §150 plus §24 a year. Centre one side of the 3×3 lot on a paved road. All eight spaces are for visitors, even beside homes.
 - **Public strip** (`F2`) costs §75 plus §12 a year. The 1×3 strip turns to follow three consecutive paved road tiles and holds five visiting cars.
 
@@ -502,7 +502,9 @@ Inspect a tent to see its household and recovery condition.
 ## Civic campuses
 
 Fire, police, pacification, Large Park and Zoo are 3×3 buildings. Service buildings
-require a road touching any edge; small and large parks can stand without roads.
+can face a road, parking area or paved plaza along any edge. Lay a walking path
+on concrete to make a plaza. Vehicles still need roads, and the preview warns
+when a site is beyond road service range. Small and large parks can stand alone.
 The garden artwork belongs to Large Park and retains its recreation benefits.
 Zoo is a separate walled prison with 24 beds. First thefts and lighter crimes
 use prison; murder and second thefts use pacification; third thefts or theft
@@ -693,7 +695,7 @@ track, surplus stock waits in storage until it fits again. Bulldozing a
 yard removes its rolling stock and leaves the railway open.
 Removing a passenger station also converts its central stop back to plain track.
 
-**Meat markets.** Place either market beside a road. Press `H` before placing it to switch between Light and Grand. The preview shows the new footprint and cost. Existing shops in older saves keep their original size and growth limits.
+**Meat markets.** Place either market beside a road, parking area or paved plaza. Press `H` before placing it to switch between Light and Grand. The preview shows the new footprint and cost. Existing shops in older saves keep their original size and growth limits.
 
 The counter shows cuts ready for sale. Each animal in the pen has a scheduled market date. If the counter is bare, inspect the market to see the next expected date. **Empty Hooks** appears only when that market has run out of cuts and its pens are empty.
 

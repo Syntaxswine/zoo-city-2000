@@ -2,7 +2,7 @@
 
 **The Great Work** (2026-12-30)
 
-A city can reserve one 13×13 site beside a road in Free Play or from Chapter VI.
+A city can reserve one 13×13 site beside a road, parking area or paved plaza in Free Play or from Chapter VI.
 The §2,500 foundation covers excavation and the first 60 crates. Construction
 takes 36,000 paid worker-months. Residents who can commute to the site take
 temporary jobs after ordinary hiring in Free Play. In Campaign, unemployed
@@ -847,7 +847,8 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 ### 6e. Residential and public parking (`js/sim/parking.js`, `js/motor-trips.js`, `js/parking-motion.js`)
 
 - In **Parks & parking**, a 1×1 **Resident spot** costs §20 with no upkeep. A 3×3 **Resident lot** holds eight cars for §150 plus §24 per year. Both open in Chapter 3. Save the civic footprint and derive the front gate, reservations and traffic on load. The centre of one side must touch a functioning paved road clear of walls and rails. Damage on the site closes it. Prefer the better connected street at a corner.
-- Each reserved bay creates one car, up to one per occupied address within three connected road steps. Assign single spots to affluent homes first, then to unserved low-density homes of any income. Allocate shared bays to the remaining affluent homes, with high-density zoning first even before the building grows. Within each group use road distance, then home and parking site indices.
+- Allow one car per occupied address. Assign single spots within three connected road steps to affluent homes first, then to unserved low-density homes of any income.
+- Each open resident lot starts with eight parked cars. Match homes of all incomes within 12 connected road steps. Give high-density zones priority within the first three steps, then match by shortest road distance. Break ties by density, home index and parking site index. Unassigned cars wait at the lot and yield their bays to visitors. Rebuild matches on load, edits and monthly updates, independent of the traffic animation.
 - A private trip requires a reservation and leaves from that gate. Both the street renderer and crossing simulation use this rule. An absent resident keeps the bay. Freight, emergency services, sanitation and logistics operate independently. Old cities gain private trips as players add parking.
 - Visitors can claim a spare bay within 12 road steps of their destination. Keep the original trip purpose and use the kerb if there is no suitable bay. Drivers take turns on the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
 - **Public lot** (`publicParking`) opens in Chapter 3. It has the same cost, 3×3 footprint, central driveway and eight bays as a resident lot. Every space serves existing visitors. Neither public facility creates cars or accepts resident reservations.
@@ -1478,7 +1479,7 @@ the rules tab has M1–M7, K1, P1–P3.
 DIET     herb = rabbit, mouse, beaver, tortoise, pig, cow · omni = bear, raccoon, skunk · carn = fox, owl, wolf, cat, hawk
          (fox and owl hunt without the `predator` flag, which stays the skunk-incident gate)
 
-MARKET   Both sizes use CIVIC.MARKET beside a road. civicSize on the anchor determines the building.
+MARKET   Both sizes use CIVIC.MARKET beside a road, parking area or paved plaza. civicSize on the anchor determines the building.
          Key 4 places a Light 3×3 shop for §12 at stage 0. H switches between Light and Grand before placement.
          Key & places a 9×9 Grand meat market for §600 at Heavy stage 4 from Chapter 5 or in free play.
          The anchor's tier is the stage, with MARKET_JOBS [0, 3, 9, 18, 27, 72, 180]. Light uses stages 1–4.
@@ -2541,8 +2542,10 @@ or expansion. `node tools/wear-sheet.mjs` regenerates the three-stage sheet.
 Fire, police, pacification, Large Park and Zoo use 3×3 footprints and
 art.civic(kind, 3). Large Park preserves the garden design and recreation
 benefits; Zoo uses a separate barred prison design and provides custody.
-All service campuses require road adjacency along any footprint edge at
-placement. Parks are exempt. One anchor owns every tile, job and bill;
+For placement, any footprint edge can touch a road, a paved walking path
+or a tile of any parking facility. Bare concrete, dirt paths and diagonal
+contact do not count. Parking entrances and vehicle routes still require
+real roads. Parks are exempt. One anchor owns every tile, job and bill.
 Inspect, demolition, undo, road access and drawing resolve any part to it.
 Save metadata preserves old 1×1 stations and 2×2 gardens without expansion.
 Old garden civic IDs remain Large Park IDs. See docs/ART-CIVICS-3X3.md and

@@ -65,7 +65,7 @@ import { coatMap } from "./art/citizens.js";
 import { colourOf } from "./art/palette.js";
 import { pluralSpecies } from "./sim/landmarks.js";
 import { ageYears, isWorker } from "./sim/census.js";
-import { BUILD_MENUS, toolHelp, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
+import { BUILD_MENUS, BUILD_EDGE, toolHelp, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
 import { createAtlas } from "./atlas.js";
 import { icon, createDrawers } from "./controls.js";
 import { newsRows, monthFlashes, inNews } from "./news.js";
@@ -421,26 +421,26 @@ export function createUI(app) {
     const hint = {
       footpath: `${money(KNOBS.COST.footpath)}/tile · Shift for straight · Ctrl-drag on concrete for a plaza`,
       parkingSpot: `1×1 · ${money(KNOBS.COST.parkingSpot)} · Beside a paved road within ${KNOBS.PARKING_HOME} road steps of an affluent or low-density home.`,
-      parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} shared spaces · Place the middle of one edge against a paved road.`,
+      parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} cars · Centre one edge on a paved road.`,
       parkingStrip: `1×3 · ${money(KNOBS.COST.parkingStrip)} · ${KNOBS.PARKING_STRIP_SPACES} visitor bays · Place along three paved road tiles.`,
       publicParking: `3×3 · ${money(KNOBS.COST.publicParking)} · ${KNOBS.PARKING_SPACES} visitor bays · Place the middle of one edge against a paved road.`,
       grass: "Free · Drag to restore grass. Trees stay in place.",
       dirt: "Free · Drag to paint dirt. Trees stay in place.",
       concrete: "Free · Paves footpaths. Keeps trees and blocks new planting.",
       tree: "Plant on grass or dirt beside a walking route to lift residents’ mood.",
-      fire: "Place a 3×3 station beside a road. Each station has one fire engine.",
-      hospital: `3×3 beside a road · One ambulance · ${AMBULANCE_RANGE} road steps`,
-      market: `3×3 beside a road · ${money(KNOBS.COST.market)} · Light · H for the Grand market`,
-      largeMarket: `9×9 beside a road · ${money(KNOBS.COST.largeMarket)} · Heavy · H for the Light shop`,
-      police: "Place a 3×3 station beside a road. Each station has one police car.",
-      greatWork: `13×13 beside a road · ${money(KNOBS.COST.greatWork)} · Up to ${money(DEFAULT_BUDGET)} a month`,
+      fire: `3×3 ${BUILD_EDGE} · One fire engine`,
+      hospital: `3×3 ${BUILD_EDGE} · One ambulance · ${AMBULANCE_RANGE} road steps`,
+      market: `3×3 ${BUILD_EDGE} · ${money(KNOBS.COST.market)} · Light · H for the Grand market`,
+      largeMarket: `9×9 ${BUILD_EDGE} · ${money(KNOBS.COST.largeMarket)} · Heavy · H for the Light shop`,
+      police: `3×3 ${BUILD_EDGE} · One police car`,
+      greatWork: `13×13 ${BUILD_EDGE} · ${money(KNOBS.COST.greatWork)} · Up to ${money(DEFAULT_BUDGET)} a month`,
       station: `1×3 · ${money(KNOBS.COST.station)} · Click a stretch of three straight rail tiles.`,
       elevatedRail: `${money(KNOBS.COST.elevatedRail)}/tile · Drag over roads · Align ends with ground rail for a ramp`,
       elevatedStation: `${money(KNOBS.COST.elevatedStation)} · Centre on three straight elevated tracks · Keep stairs clear`,
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
-      delivery: "Place the 3×3 van depot beside a road between suppliers and shops.",
-      warehouse: "Place the 9×9 warehouse beside a road to collect, deliver and export goods.",
+      delivery: `3×3 ${BUILD_EDGE} · One delivery van`,
+      warehouse: `9×9 ${BUILD_EDGE} · ${KNOBS.WAREHOUSE_TRUCKS} shipping trucks`,
       passengerStation: `Centre the stop on straight rail. Riders need a road or path within ${KNOBS.ROAD_REACH} tiles.`,
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
       pond: TOOL_BY_ID.pond.hint, decoFountain: TOOL_BY_ID.decoFountain.hint,
@@ -1393,14 +1393,14 @@ export function createUI(app) {
     return link;
   }
 
-  function parkingStatus(w, site, p, lines) {
-    const {entry,spot,strip,publicOnly,parked,reserved,away,visitors,arriving,home} = p;
+  function parkingStatus(w, site, p, lines, pinned) {
+    const {entry,spot,strip,publicOnly,parked,reserved,away,visitors,arriving,home,waiting=0} = p;
     const capacity = spot ? 1 : strip ? KNOBS.PARKING_STRIP_SPACES : KNOBS.PARKING_SPACES;
     // A driver who is away still owns the space. Parked residents are
     // included in reserved, so only visiting cars count separately.
     const free = capacity - (publicOnly ? parked : reserved + visitors) - arriving;
     const state = !entry ? "Closed" : spot ? (home < 0 ? "Unassigned" : away ? "Resident away" : "Reserved")
-      : parked >= capacity ? "Full" : !publicOnly && free<=0 ? "All reserved" : `${free} free`;
+      : waiting ? `${waiting} awaiting homes` : parked >= capacity ? "Full" : !publicOnly && free<=0 ? "All reserved" : `${free} free`;
     const title = `${parked} of ${capacity} parked · ${state}`;
     const box = el("div", !entry || (!spot && free<=0) ? "service-state warn" : "service-state");
     box.append(el("b","",title));
@@ -1410,7 +1410,7 @@ export function createUI(app) {
       } else {
         const spaces = el("div","parking-bays");
         spaces.setAttribute("aria-hidden","true");
-        for (let k=0;k<capacity;k++) spaces.append(el("i",k<parked ? "taken" : k<capacity-free ? "reserved" : ""));
+        for (let k=0;k<capacity;k++) spaces.append(el("i",k<parked-waiting ? "taken" : k<parked ? "waiting" : k<capacity-free+waiting ? "reserved" : ""));
         box.append(spaces);
         if (publicOnly) box.append(el("div","",`Visitors only · ${arriving} approaching`));
         else box.append(el("div","",`Residents · ${reserved} reserved · ${away} away`),
@@ -1421,6 +1421,11 @@ export function createUI(app) {
       const frontage = strip ? `Road ${xy(entry.gates[0])}–${xy(entry.gates[2])}` : "Entrance " + xy(entry.gate);
       const price = strip ? KNOBS.UPKEEP_PARKING_STRIP : KNOBS.UPKEEP_PARKING;
       box.append(el("div","dim",`${frontage} · ${spot ? "No upkeep" : money(price)+"/year"}`));
+      if (pinned && !spot && p.homes?.length) {
+        const links=el("div","parking-homes");
+        for (const i of p.homes) links.append(parkingLink(w,i,"Home"));
+        box.append(links);
+      }
     } else {
       const tiles = civicTiles(w,site);
       if (publicOnly) box.append(el("div","",`Visitors only · ${arriving} approaching`));
@@ -1447,7 +1452,7 @@ export function createUI(app) {
     }
     const purpose = publicOnly ? `Cars can stop within ${KNOBS.PARKING_WALK} road steps of their destination. Homes cannot reserve these bays.`
       : spot ? `One household car within ${KNOBS.PARKING_HOME} road steps. Affluent homes first, then the nearest occupied low-density home.`
-      : `Affluent homes within ${KNOBS.PARKING_HOME} road steps can reserve spaces. High-density zones get priority. Visitors use spare bays for free within ${KNOBS.PARKING_WALK} road steps of their destination.`;
+      : `Cars go to occupied homes of any income within ${KNOBS.PARKING_WALK} connected road steps. High-density zones get priority within the first ${KNOBS.PARKING_HOME} steps. Visitors can use unassigned bays.`;
     lines.push(box,el("div","dim",purpose));
   }
 
@@ -1551,11 +1556,13 @@ export function createUI(app) {
           : "You can plant trees or build here. Use Grass to restore the ground."));
       } else if (pinned && ground!==what) lines.push(el("div","dim","Ground underneath · "+ground));
     }
-    if (parking) parkingStatus(w,site,parking,lines);
+    if (parking) parkingStatus(w,site,parking,lines,pinned);
     if (homeParking != null) {
       if (homeParking >= 0) lines.push(parkingLink(w,homeParking,w.civic[homeParking]===CIVIC.PARKING ? "Reserved at shared lot" : "Reserved parking spot"));
-      else if (w.klass[site]===CLASS.AFFLUENT) lines.push(el("div","warn",`No reserved parking. A private car needs a spot or shared lot within ${KNOBS.PARKING_HOME} road steps of this home.`));
-      else lines.push(el("div","dim",`A 1×1 parking spot within ${KNOBS.PARKING_HOME} road steps can serve this home after nearby affluent homes.`));
+      else {
+        const spot = w.klass[site]===CLASS.AFFLUENT || w.maxTier[site]===1;
+        lines.push(el("div","dim",`No reserved parking. Place ${spot ? "a spot within "+KNOBS.PARKING_HOME+" road steps or " : ""}a resident lot within ${KNOBS.PARKING_WALK} road steps.`));
+      }
     }
     const service = utilityState(w,i);
     if (service) lines.push(service);
@@ -2142,10 +2149,10 @@ export function createUI(app) {
       ? {spot,strip,publicOnly,entry:strip ? parkingStrip(w,site,w.civicSize[site]) : parkingGate(w,site,spot ? 1 : 3),
         parked:0,arriving:0,home:-1,reserved:0,highDensity:0,away:0,visitors:0,
         ...app.renderer?.parkingAt?.(site)} : null;
-    const homeParking = site>=0 && w.zone[site]===ZONE.R && w.occupants[site] && (w.klass[site]===CLASS.AFFLUENT || w.maxTier[site]===1)
+    const homeParking = site>=0 && w.zone[site]===ZONE.R && w.occupants[site]
       ? app.renderer?.parkingSpotFor?.(site) : null;
     const occupancy = parking ? [parking.entry?.gate,parking.parked,parking.arriving,parking.home,
-      parking.reserved,parking.highDensity,parking.away,parking.visitors].join("/") : homeParking ?? "";
+      parking.reserved,parking.highDensity,parking.away,parking.visitors,parking.waiting,parking.homes].join("/") : homeParking ?? "";
     const trips = site >= 0 && !parking ? app.renderer?.tripsAt?.(site) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length, t.driverId].join("/")).join(",");
     // Show the exact crossing in the inspected walk before the next
@@ -2283,7 +2290,7 @@ export function createUI(app) {
     body.append(el('h2','','Governance'));
     if (!running) body.append(el("p", "warn", governanceUnlocked(w)
       ? "Restore the Governor’s Mansion and its road access to change policy. Existing laws and programmes remain in force."
-      : "To change policy, build the Governor’s Mansion beside a road. Find it in Culture from Chapter 2. The 3×3 estate costs §3,000 plus §360 a year."));
+      : `To change policy, build the Governor’s Mansion ${BUILD_EDGE}. Find it in Culture from Chapter 2. The 3×3 estate costs §3,000 plus §360 a year.`));
     const report = el("details", "governance-outcomes guide");
     report.append(el("summary", "", "Life under these laws"));
     const table=el('table','ledger');table.setAttribute('aria-label','Governance outcomes');
@@ -2330,14 +2337,14 @@ export function createUI(app) {
     body.append(el("h2", "", "City rules"));
     const guide = el("details", "guide");
     guide.append(el("summary", "", "City services & government"));
-    guide.append(el("p", "dim", "Build the Governor’s Mansion beside a road to change policies in Governance. The estate needs a 3×3 site and costs §3,000 plus §360 per year. It opens in Chapter 2."));
+    guide.append(el("p", "dim", `Build the Governor’s Mansion ${BUILD_EDGE} to change policies in Governance. The estate needs a 3×3 site and costs §3,000 plus §360 per year. It opens in Chapter 2.`));
     if (w.flags.campaign) {
       const chapter = el("section", "campaign-guide");
       chapter.append(el("b", "", `Chapter ${chapterOf(w) + 1} · ${CHAPTERS[chapterOf(w)].name}`));
       chapter.append(el("p", "", CHAPTERS[chapterOf(w)].story));
       chapter.append(el("p", "", `Open the City Charter in Overview to see all seven chapters. Reach ${GOALS} residents. Meet the listed goals for three consecutive months, then six in the Metropolis. Earned tools stay unlocked. The Great Work’s final stone wins the campaign. Play can continue indefinitely.`));
       chapter.append(el("p", "", "Each chapter offers optional Civic assignments. Choose Show me how for a guided example in your city. Earlier work counts, and you can return to unfinished assignments even after victory."));
-      chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Automatic improvements raise capacity from 25 to 50, 100, 150, 200 and finally 400 residents per farm. Food assistance does not count toward charter goals. Food shortages pause births and new arrivals and lower mood."));
+      chapter.append(el("p", "", `Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place ${BUILD_EDGE} within three tiles of the river. Isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Automatic improvements raise capacity from 25 to 50, 100, 150, 200 and finally 400 residents per farm. Food assistance does not count toward charter goals. Food shortages pause births and new arrivals and lower mood.`));
       chapter.append(el("p", "", `Doctors’ offices unlock in Chapter 3. Each 2×2 office costs §600, employs four people and covers ${KNOBS.DOCTOR_RADIUS} tiles from its edge for §180 a year. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage.`));
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
       guide.append(chapter);
@@ -2383,7 +2390,7 @@ export function createUI(app) {
     const work = el("details","guide");
     const finish = WORK_STAGES.at(-1), high = WORK_BUDGETS.at(-1);
     work.append(el("summary","","The Great Work (! or Shift+1)"),
-      el("p","",`Choose The Great Work in Culture and reserve a 13×13 site against a road. One per city, available from Chapter 6 and in Free Play. The ${money(KNOBS.COST.greatWork)} foundation includes 60 crates.`),
+      el("p","",`Choose The Great Work in Culture and reserve a 13×13 site ${BUILD_EDGE}. One per city, available from Chapter 6 and in Free Play. The ${money(KNOBS.COST.greatWork)} foundation includes 60 crates.`),
       el("p","",`${w.flags.campaign ? "The Charter offers unemployed residents two-year construction terms before ordinary hiring. Pausing or running out of funds or supplies releases them." : "Residents still looking for work after ordinary hiring can join the crew."} Each paid month adds one worker-month of progress. Each worker costs §1 per month. A crate covers four worker-months. After the starting stock, crates cost §2 when opened.`),
       el("p","",`A full crew with steady supplies can finish in about ${duration(finish.threshold,capacityAt(DEFAULT_BUDGET))} at the ${money(DEFAULT_BUDGET)} monthly limit, or ${duration(finish.threshold,capacityAt(high))} at ${money(high)}. Inspect to change the limit. Pausing releases the crew and protects all progress for §1 a month.`),
       el("p","",`Link a depot or warehouse by road. Producers within ${KNOBS.WALK_GOODS} steps can also send goods on foot. Shops get priority. Pin the site to follow active deliveries.`),
@@ -2399,6 +2406,7 @@ export function createUI(app) {
       el("p", "", `Drag a path for ${money(KNOBS.COST.footpath)} per new tile, plus any tree clearing. Shift keeps it straight. Concrete and the slab under elevated rail give you paved sidewalks. Other ground gives you dirt paths. Both are for pedestrians only and have no upkeep.`),
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute up to ${KNOBS.COMMUTE_MAX} walking steps. A shorter trip earns a mood bonus based on the species. Residents can also carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
       el("h3", "", "Pedestrian plazas"),
+      el("p", "", "Buildings that require a road along one edge can also face a paved sidewalk or any parking space. A bare concrete tile or dirt path does not qualify. Working services and vehicles still need road access."),
       el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Walking path, then Ctrl-drag a rectangle (Cmd-drag on Mac). The plaza skips trees, roads, plots and existing paths. A regular Walking path line through a tree clears it for the usual fee."),
       el("p", "", `Parks & parking offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
       el("p", "", `A fountain also meets the nearby water preference of beavers and pigs within ${KNOBS.WATER_NEAR_HOME} tiles. The blue outline marks this area. Homes still need water service from a well or pump.`),
@@ -2406,9 +2414,9 @@ export function createUI(app) {
       el("p", "", `Walking on or beside a decoration refreshes the same +${KNOBS.TREE_MOOD} mood bonus as trees. It fades over ${KNOBS.TREE_MONTHS} months. Each decoration adds +${KNOBS.LV_NATURE} land value to adjacent tiles.`),
       el("p", "", `Bulldoze once (${money(KNOBS.COST.bulldoze)}) to remove the decoration and keep the sidewalk. You can then repaint the tile or convert it to a road.`),
       el("h3", "", `Resident spot (${TOOL_BY_ID.parkingSpot.key}) & resident lot (${TOOL_BY_ID.parking.key})`),
-      el("p", "", `Find parking in Chapter 3 under Parks & parking. Each private car needs a reserved space within ${KNOBS.PARKING_HOME} connected road steps of its home. Place a spot or the middle of a lot’s edge against a paved road clear of walls, bridges and rail crossings.`),
-      el("p", "", `A 1×1 spot costs ${money(KNOBS.COST.parkingSpot)} with no upkeep. It gives one home a car. The closest affluent household gets first choice. If none needs a spot, it goes to the nearest occupied low-density home of any income.`),
-      el("p", "", `A 3×3 shared lot offers ${KNOBS.PARKING_SPACES} spaces for ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Only affluent homes can reserve here. High-density homes get priority. Drivers keep their bays while away. Visitors use spare bays for free.`),
+      el("p", "", `Find parking in Chapter 3 under Parks & parking. Place a spot or the middle of a lot’s edge against a paved road clear of walls, bridges and rail crossings. One occupied address can claim one car.`),
+      el("p", "", `A 1×1 spot costs ${money(KNOBS.COST.parkingSpot)} with no upkeep. It serves one home within ${KNOBS.PARKING_HOME} connected road steps. The closest affluent household gets first choice. If none needs a spot, it goes to the nearest occupied low-density home of any income.`),
+      el("p", "", `A 3×3 resident lot comes with ${KNOBS.PARKING_SPACES} cars for ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. High-density homes get priority within the first ${KNOBS.PARKING_HOME} steps. Remaining cars go to the nearest occupied homes of any income within ${KNOBS.PARKING_WALK} connected road steps. Drivers keep their bays while away. Visitors can use unassigned bays.`),
       el("h3", "", `Public strip (${TOOL_BY_ID.parkingStrip.key}) & public lot (${TOOL_BY_ID.publicParking.key})`),
       el("p", "", `A 1×3 strip turns to follow three clear paved road tiles. It has ${KNOBS.PARKING_STRIP_SPACES} visitor bays for ${money(KNOBS.COST.parkingStrip)} plus ${money(KNOBS.UPKEEP_PARKING_STRIP)} a year. A 3×3 public lot offers ${KNOBS.PARKING_SPACES} visitor bays for ${money(KNOBS.COST.publicParking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year.`),
       el("p", "", `Homes cannot reserve public bays. Existing cars look for a visitor space within ${KNOBS.PARKING_WALK} connected road steps of their destination, then stop at the kerb if none are free. Freight vehicles skip parking.`),
@@ -2418,7 +2426,7 @@ export function createUI(app) {
       el("p", "", `At a level crossing, gates close for passing trains. An impatient driver can run a gate and collide with a train, blocking the road briefly. Clearance costs ${money(CLEARANCE_COST)}. Elevated rail carries trains over traffic without gates.`),
       el("p", "", "Inspect a crossing to see gate signals and local accidents. Census counts train–vehicle collisions separately from pedestrian accidents."),
       el("h3", "", "Meat markets"),
-      el("p", "", `The Light meat market (4) costs ${money(KNOBS.COST.market)}. This 3×3 shop opens as trade grows and reaches stage 4. Place either market beside a road. Press H to switch sizes before building.`),
+      el("p", "", `The Light meat market (4) costs ${money(KNOBS.COST.market)}. This 3×3 shop opens as trade grows and reaches stage 4. Place either market ${BUILD_EDGE}. Press H to switch sizes before building.`),
       el("p", "", `The Heavy option is the 9×9 Grand meat market (&). It costs ${money(KNOBS.COST.largeMarket)} and holds ${KNOBS.MEAT_CAP * KNOBS.LARGE_MARKET_SCALE} fresh cuts. Available in free play or from Chapter 5, it opens at stage 4 and grows to stage 6.`),
       el("p", "", "Inspect a market to see fresh cuts for sale and animals in the pens. Empty Hooks appears once when both run out. If only the counter is empty, check when the next cuts are due from the pen."),
       el("h3", "", "Ambulance calls"),

@@ -139,8 +139,30 @@ export function createStreetLife(world, crossing = () => false) {
   const exits = new Map(), bins = new Map(), cleared = new Map();
   const wide = new Uint8Array(w*h), clear = new Uint8Array(w*h);
   const through = i => clear[i];
-  let cars = [], serial = 0, freight = 0, passengers = 0, target = 0, fleet = 0;
-  const departed = new Map(), vehicles = new Map(), households = new Map();
+  let cars = [], serial = 0, freight = 0, target = 0, fleet = 0;
+  const departed = new Map(), garages = new Map();
+
+  // A resident car belongs to a bay, even when no driver has a trip today.
+  // Public lots and strips have no vehicles of their own. Rebuild this small
+  // index on placement, undo, load or a new month, including while paused.
+  function refreshGarages() {
+    garages.clear();
+    let singles=0;
+    function car(space,taxi) {
+      const {anchor,bay}=space;
+      return {space,pose:parkedPose(space,w),home:-1,model:taxi?"taxi":"saloon",
+        paint:taxi ? 2 : world.variant[anchor]+bay};
+    }
+    for (const anchor of requests.reserved.keys()) {
+      const {gate,facing}=requests.lots.get(anchor);
+      garages.set(anchor,Array.from({length:KNOBS.PARKING_SPACES},(_,bay)=>
+        car({anchor,gate,facing,bay,side:3},(anchor+bay)%5===0)));
+    }
+    for (const [home,space] of requests.homes) {
+      if (space.side===1) garages.set(space.anchor,[car(space,++singles%5===0)]);
+      garages.get(space.anchor)[space.bay].home=home;
+    }
+  }
   // A driver under observation is drawn once by the shared patrol clock.
   // Free their ambient slot so an invisible duplicate cannot block traffic.
   const detained=new Set(), wreckOrigins=new Set();
@@ -298,11 +320,10 @@ export function createStreetLife(world, crossing = () => false) {
       departed.set(source.i, id);
       if (run.drive) delivered.add(source.i);
       else delivered.delete(source.i);
-      const model = run.drive ? "lorry" : run.freight ? (++freight % 3 ? "lorry" : "van")
-        : vehicles.get(source.i)?.model ?? (++passengers % 5 ? "saloon" : "taxi");
+      const vehicle=run.spot && garages.get(run.spot.anchor)[run.spot.bay];
+      const model = run.drive ? "lorry" : run.freight ? (++freight % 3 ? "lorry" : "van") : vehicle.model;
       const speed = (run.freight ? 1.24 : 1.5) + .36 * roll(id, 53, seedNum);
-      const paint = model === "taxi" ? 2 : (run.spot ? world.variant[run.origin] : id + world.variant[run.origin]);
-      if (run.spot) vehicles.set(source.i,{model,paint});
+      const paint = vehicle ? vehicle.paint : id + world.variant[run.origin];
       cars.push({ id, road, t, pose, model, speed, arrived: elapsed, trip: 0, wait: 0, drive: 0, paint,
         run, index:0, hold:0, loaded:run.freight && !run.collect });
       busy.add(run.stop);
@@ -330,12 +351,7 @@ export function createStreetLife(world, crossing = () => false) {
     }
     // Keep valid trips in flight through a monthly refresh or a distant edit.
     requests = motorTrips(world, exits, step, wide);
-    households.clear();
-    for (const [home,space] of requests.homes) {
-      if (!households.has(space.anchor)) households.set(space.anchor,[]);
-      households.get(space.anchor).push(home);
-    }
-    for (const home of vehicles.keys()) if (!requests.homes.has(home)) vehicles.delete(home);
+    refreshGarages();
     const depots = world.infrastructure?.refuse?.depots;
     bins.clear();
     if (depots) for (const depot of depots.values()) for (const i of depot.pickups) {
@@ -819,20 +835,26 @@ export function createStreetLife(world, crossing = () => false) {
       item.footprint=turns&1 ? [height,width] : [width,height];
       item.z=Z_BUILDING+1+(item.tx+item.ty-item.keyAt[0]-item.keyAt[1])*.08;
     }
-    if (!trucksOnly && households.size) {
-      const out=new Set(cars.map(c=>c.run?.origin));
-      for (const [anchor,homes] of households) {
+    if (!trucksOnly && garages.size) {
+      // A visitor can use an unassigned bay. Leave it clear throughout
+      // arrival, the stay and the reverse manoeuvre out of the driveway.
+      const out=new Set();
+      for (const car of cars) {
+        const s=car.run?.spot, p=car.run?.parking;
+        if (s) out.add(garages.get(s.anchor)?.[s.bay]);
+        if (p && (holdsVisitorBay(car) || car.road.parking===p)) out.add(garages.get(p.anchor)?.[p.bay]);
+      }
+      for (const [anchor,bays] of garages) {
         const x=anchor%w,y=Math.floor(anchor/w);
         if (x+3<=range.x0 || y+3<=range.y0 || x>range.x1 || y>range.y1) continue;
-        for (const home of homes) {
-          if (out.has(home)) continue;
-          const space=requests.homes.get(home), pose=parkedPose(space,w);
+        for (const vehicle of bays) {
+          if (out.has(vehicle)) continue;
+          const {space,pose,model,paint}=vehicle;
           const [tx,ty]=viewTile(world,pose.tx,pose.ty,turns);
           const heading=(Math.round(pose.angle*HEADINGS/(Math.PI*2))+HEADINGS+offset)%HEADINGS;
-          const vehicle=vehicles.get(home);
-          const sprite=motorcar(vehicle?.model || "saloon",heading,scale);
+          const sprite=motorcar(model,heading,scale);
           const item={tx,ty,sprite,kind:"walker",ambientScale:scale,liftY:.4,
-            tint:carPaint(vehicle?.paint ?? world.variant[home],night)};
+            tint:carPaint(paint,night)};
           onLot(item,space);
           if (shadows) items.push({...item,sprite:roadPatch(heading,scale),alpha:.45,tint:null});
           items.push(item);
@@ -947,22 +969,30 @@ export function createStreetLife(world, crossing = () => false) {
     }
   }
   function parkingAt(anchor) {
-    const homes=households.get(anchor);
-    let away=0,visitors=0,arriving=0;
+    const bays=garages.get(anchor);
+    const homes=bays?.filter(b=>b.home>=0).map(b=>b.home) || [];
+    let away=0,visitors=0,arriving=0,busy=0;
     for (const car of cars) {
       const run=car.run;
       if (!run?.spot) continue;
       if (run.spot.anchor===anchor && !(car.index===0 && resting(car))) away++;
       const p=run.parking;
-      if (p?.anchor===anchor && holdsVisitorBay(car)) {
+      if (p?.anchor!==anchor) continue;
+      const held=holdsVisitorBay(car);
+      // One visitor can be reversing out while another is on the way
+      // to the same bay. Count that bay once, just as the renderer does.
+      if (held || car.road.parking===p) busy|=1<<p.bay;
+      if (held) {
         if (car.index===p.index && resting(car)) visitors++;
         else arriving++;
       }
     }
-    const reserved=homes?.length || 0;
+    const reserved=homes.length;
+    let waiting=0;
+    if (bays) for (const b of bays) if (b.home<0 && !(busy & (1<<b.space.bay))) waiting++;
     let highDensity=0;
-    if (homes) for (const i of homes) if (world.maxTier[i]===3) highDensity++;
-    return {parked:reserved-away+visitors,arriving,home:homes?.[0] ?? -1,reserved,highDensity,away,visitors};
+    for (const i of homes) if (world.maxTier[i]===3) highDensity++;
+    return {parked:reserved-away+visitors+waiting,arriving,home:homes[0] ?? -1,homes,reserved,highDensity,away,visitors,waiting};
   }
   function tripsAt(i) {
     const trips = [];

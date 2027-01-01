@@ -217,6 +217,15 @@ export function createInput(canvas, app) {
   }
 
   function costLabel(op, plan, boulevards, entry, drag) {
+    const label = quoteLabel(op,plan,boulevards,entry,drag);
+    if (!plan.frontage) return label;
+    const edge = plan.frontage==="plaza" ? "Paved plaza" : "Parking";
+    const warning = plan.needsGate ? " · Trucks need a road along one edge"
+      : plan.needsRoad ? " · Road needed for service" : "";
+    return label+" · "+edge+warning;
+  }
+
+  function quoteLabel(op, plan, boulevards, entry, drag) {
     if (op.kind === "zone") return zoneLabel(op, plan);
     const n = plan.tiles.length;
     const name = op.kind === "use" ? `Use ${useBrushLabel(op.use).split(" — ")[0]}` : labelForOp(op);

@@ -36,6 +36,46 @@ function lots(w,visitorKind="parking") {
   assert.ok(apply(w,{kind:visitorKind,tx:31,ty:27}).ok);
 }
 
+// A paused city gets the full fleet on the placement frame. These cars
+// wait in distinct bays without consuming active street traffic slots.
+{
+  const w=town(), life=createStreetLife(w);
+  assert.ok(apply(w,{kind:"parking",tx:9,ty:27}).ok);
+  life.refresh();
+  life.update(0);
+  assert.equal(life.list().length,0);
+  assert.equal(life.parkingAt(owner).waiting,8);
+  assert.equal(createStreetLife(load(save(w))).parkingAt(owner).parked,8);
+  for (let turn=0;turn<4;turn++) {
+    const items=[];
+    life.append(items,{x0:1,x1:61,y0:20,y1:36},1,false,false,false,turn);
+    const cars=items.filter(it=>it.keyAt && it.tint);
+    assert.equal(cars.length,8);
+    assert.equal(new Set(cars.map(it=>[it.tx,it.ty].join())).size,8);
+  }
+  // The gate is at (10,30). A new modest home exactly twelve road steps
+  // away can claim a car. A thirteenth step or a broken street prevents it.
+  const edge=at(22,31), far=at(23,31);
+  for (const i of [edge,far]) {
+    w.zone[i]=ZONE.R;
+    w.tier[i]=w.occupants[i]=1;
+    w.maxTier[i]=3;
+    w.klass[i]=CLASS.MODEST;
+  }
+  life.refresh();
+  assert.deepEqual(life.parkingAt(owner).homes,[edge]);
+  assert.equal(life.parkingAt(owner).waiting,7);
+  assert.equal(life.parkingSpotFor(edge),owner);
+  assert.equal(life.parkingSpotFor(far),-1);
+  w.road[at(18)]=ROAD.NONE;
+  life.refresh();
+  assert.equal(life.parkingSpotFor(edge),-1);
+  assert.equal(life.parkingAt(owner).waiting,8);
+  assert.ok(undo(w).ok);
+  life.refresh();
+  assert.equal(life.parkingAt(owner).parked,0);
+}
+
 // The public 3×3 lot has the same driveway and upkeep as a residential
 // lot. It grants no private car, even to affluent households at its gate.
 {
@@ -85,6 +125,7 @@ function lots(w,visitorKind="parking") {
   const life=createStreetLife(loaded);
   assert.equal(life.list().length,0);
   assert.equal(life.parkingAt(owner).reserved,0);
+  assert.equal(life.parkingAt(owner).parked,0);
   assert.ok(undo(w).ok);
   assert.equal(w.cash,cash);
 }
@@ -134,6 +175,10 @@ for (const visitorKind of ["parking","publicParking"]) {
   assert.equal(life.parkingAt(owner).highDensity,8);
   assert.equal(life.parkingAt(visitor).arriving,8);
   assert.equal(life.parkingAt(visitor).reserved,0);
+  const parkedItems=[];
+  life.append(parkedItems,{x0:0,x1:63,y0:0,y1:63},1,false,false);
+  assert.equal(parkedItems.filter(it=>it.keyAt && it.tint).length,8,
+    "drivers render once, and the reserved visitor bays stay clear");
   assert.ok(life.list().every(c=>!!c.run.parking.publicLot===(visitorKind==="publicParking")));
   assert.equal(new Set(life.list().map(c=>c.run.parking.bay)).size,KNOBS.PARKING_SPACES);
   const start=life.list().map(c=>c.pose);
