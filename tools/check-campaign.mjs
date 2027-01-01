@@ -158,10 +158,34 @@ assert.ok(apply(final,{kind:"greatWork",tx:15,ty:7}).ok);
 assert.ok(apply(final,{kind:"coal",tx:32,ty:41}).ok);
 assert.ok(apply(final,{kind:"pump",tx:32,ty:35}).ok);
 assert.ok(apply(final,{kind:"pump",tx:32,ty:30}).ok);
-final.citizens.push(...Array.from({length:300},(_,i)=>({...citizenDefaults(),id:1200+i,species:"rabbit",born:0,home:20*final.w+15})));
+// THE METROPOLIS IS 1,500 RESIDENTS WITH THE BOOKS IN ORDER. The run below used
+// to add all 300 at once with money in the bank, so neither number was ever on
+// the edge: the target could read 15 and the treasury goal could accept any
+// debt with every check green.
+assert.equal(CHAPTERS[5].target,1500);
+final.citizens.push(...Array.from({length:299},(_,i)=>({...citizenDefaults(),id:1200+i,species:"rabbit",born:0,home:20*final.w+15})));
+turn(final);
+assert.equal(final.flags.campaign.stable,0,"1,499 residents are one short of the Metropolis");
+final.citizens.push({...citizenDefaults(),id:1499,species:"rabbit",born:0,home:20*final.w+15});
 for(let i=0;i<5;i++) turn(final);
 assert.equal(final.flags.campaign.stable,5);
 assert.equal(final.flags.campaign.chapter,5);
+{
+  const treasury=()=>campaignGoals(final).goals.find(g=>g.label==="Treasury");
+  const funds=final.cash;
+  assert.ok(funds>0 && treasury().met);
+  final.cash=-1;
+  assert.equal(treasury().met,false,"a treasury in debt does not meet the goal");
+  turn(final);
+  assert.equal(final.flags.campaign.chapter,5,"a city in debt is not promoted in its sixth month");
+  assert.equal(final.flags.campaign.stable,0,"and the six months start again");
+  final.cash=0;
+  assert.ok(treasury().met,"exactly nothing owed is balanced books");
+  for(let i=0;i<5;i++) turn(final);
+  assert.equal(final.flags.campaign.stable,5);
+  assert.equal(final.flags.campaign.chapter,5);
+  final.cash=funds;
+}
 turn(final);assert.equal(final.flags.campaign.chapter,FINAL);
 assert.equal(final.flags.campaign.victory,null,"reaching the last chapter is not a win");
 assert.equal(farmYield(final),400);

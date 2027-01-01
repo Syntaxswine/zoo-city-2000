@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createWorld, ZONE, TERRAIN, ROAD, CIVIC, rebuildTreeCover } from "../js/sim/world.js";
 import { createHousehold, placeHousehold, moodTerms } from "../js/sim/citizens.js";
 import { apply } from "../js/sim/ops.js";
-import { load, save, stateHash } from "../js/sim/save.js";
+import { tick } from "../js/sim/tick.js";
+import { KNOBS } from "../js/sim/rules.js";
+import { load, save, stateHash, rebuildDerived } from "../js/sim/save.js";
 import { expandedCity } from "../js/sim/expand.js";
 import { activeVisit, parkCapacity, parkRoster, parkRoutes, finishParkMonth, visitStage } from "../js/sim/parks.js";
 import { planWalks } from "../js/sim/walks.js";
@@ -231,4 +233,33 @@ for (const barrier of ["wall","water","building"]) {
   assert.throws(()=>load(JSON.stringify(bad)),/Invalid park trip/);
 }
 
-console.log("Park visits passed. One or five guests, time inside, rotating places, barriers, mood, return walks, interruptions, saves and expansion.");
+// THE REAL MONTH SETTLES THE VISIT. Everything above steps time with
+// `month()`, which calls finishParkMonth by hand, so the line in tick.js that
+// calls it could be deleted with every check still green: no visit would ever
+// pay its mood or end. Here the town runs on `tick` alone.
+{
+  const {w,c}=town(1);
+  c.born=-100;
+  assert.ok(apply(w,{kind:"toggle",key:"noDisasters",value:true}).ok);
+  rebuildDerived(w);
+  planWalks(w);
+  assert.ok(c.parkTrip,"a visit is booked");
+  const {reward,end}=activeVisit(w,c);
+  assert.ok(reward>w.tick && end>reward);
+  while (w.tick<reward) {
+    assert.equal(c.parkMonths,0,"no mood before the visit");
+    assert.equal(mood(w,c),0);
+    tick(w);
+  }
+  assert.equal(c.parkMonths,KNOBS.PARK_MONTHS,"the tick pays the visit in the month it rewards");
+  assert.equal(mood(w,c),10);
+  tick(w);
+  assert.equal(c.parkMonths,KNOBS.PARK_MONTHS-1,"and counts the good mood down each month");
+  while (w.tick<end) tick(w);
+  assert.equal(c.parkTrip,null,"the tick closes the finished visit");
+  const copy=load(save(w));
+  for (let n=0;n<3;n++) { tick(w); tick(copy); }
+  assert.equal(stateHash(copy),stateHash(w));
+}
+
+console.log("Park visits passed. One or five guests, time inside, rotating places, barriers, mood, return walks, interruptions, the real month, saves and expansion.");
