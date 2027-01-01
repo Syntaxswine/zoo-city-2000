@@ -98,7 +98,7 @@ point("down",30,20);
 point("down",40,20);
 assert.equal(w.cash,cash-1320-1800);
 assert.equal(w.elevated[at(30,20)],2);
-assert.match(inspect(at(31,21)),/Elevated station.*road or footpath within 3 tiles/);
+assert.match(inspect(at(31,21)),/Elevated station.*road or footpath within 6 tiles/);
 line("road",30,18,5,w.w);
 line("footpath",40,22,2,w.w);
 for (let y=19;y<=21;y++) for (let x=29;x<=31;x++) {

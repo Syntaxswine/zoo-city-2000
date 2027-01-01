@@ -54,7 +54,8 @@ function network(world) {
   }
   function extend(i,from,d) {
     if (civic[i] || tier[i]) return;
-    if (!isWalkway(world, i) && (d > 3 || terrain[i] === TERRAIN.WATER || wall[i] || rail[i])) return;
+    // The last step reaches the street (or an adjacent resident's door).
+    if (!isWalkway(world, i) && (d >= KNOBS.ROAD_REACH || terrain[i] === TERRAIN.WATER || wall[i] || rail[i])) return;
     if (!crossable(world,Math.floor(from/CHOICES),i)) return;
     put(i,owner[from],from,d);
   }

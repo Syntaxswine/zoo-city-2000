@@ -17,7 +17,7 @@ export const CHAPTERS = Object.freeze([
     story:"The factories are working double shifts. Move goods by truck and keep the shops stocked. A warehouse can export by road, or send trucks to the commercial rail yard.",
     tools:"warehouse freightYard elevatedRail elevatedStation hospital camera" },
   { name:"The Sanitation Crisis", target:1200, grant:2500, bonus:"Operate a hospital",
-    story:"Refuse is piling up. Connect neighbourhood depots to one city dump. Leave a clear 13×13 site beside a road for the Great Work.",
+    story:`Refuse is piling up. Connect neighbourhood depots to one city dump. Leave a clear 13×13 site within ${KNOBS.ROAD_REACH} tiles of a road for the Great Work.`,
     tools:"sanitation garbage largeMarket university amphitheater" },
   { name:"The Metropolis", target:1500, grant:1200, bonus:"Reach 75% approval",
     story:"The council commissions a monument. Fund the foundations, balance the books and keep essential services running for half a year.",

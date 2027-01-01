@@ -186,7 +186,7 @@ export function campaignGoals(w,chapter=w.flags.campaign.chapter) {
     bonus=byTruck(w.goods.totals)>0;
   }
   if (chapter===2) {
-    flag("Medical care",s.counts.doctor,"Build a doctor’s office beside a road.");
+    flag("Medical care",s.counts.doctor,`Build a doctor’s office within ${KNOBS.ROAD_REACH} tiles of a road.`);
     let library=false;
     for (let i=w.civic.indexOf(CIVIC.LIBRARY);i>=0;i=w.civic.indexOf(CIVIC.LIBRARY,i+1))
       if (activeInfrastructure(w,i)) { library=true; break; }
@@ -216,7 +216,7 @@ export function campaignGoals(w,chapter=w.flags.campaign.chapter) {
   if (chapter===5) {
     add("Garbage pickup",percent(s.garbage,s.population),85,"Keep 85% of residents on collection routes.","%");
     add("Treasury",w.cash,0,"Restore a non-negative treasury. Review taxes and upkeep in Budget.","cash");
-    flag("Great Work site",w.greatWork,"Place the Great Work on a 13×13 site beside a road. The foundation costs §2,500.");
+    flag("Great Work site",w.greatWork,`Place the Great Work on a 13×13 site within ${KNOBS.ROAD_REACH} tiles of a road. The foundation costs §2,500.`);
     bonus=w.last?.census?.approval>=75;
   }
   return {goals,bonus};

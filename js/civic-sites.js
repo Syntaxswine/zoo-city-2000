@@ -1,7 +1,7 @@
 // Offer suggestions only on request. Rank the current terrain once,
 // then ask the normal placement preview about likely sites. Never apply.
 import { CIVIC, CIVIC_SIDE, SURFACE, TERRAIN, ZONE } from "./sim/world.js";
-import { alternateFrontage, costOf, roadL } from "./sim/ops.js";
+import { alternateFrontage, costOf, needsTruckGate, roadL } from "./sim/ops.js";
 import { floodplain } from "./sim/progression.js";
 import { previewBoulevards } from "./boulevards.js";
 import { KNOBS } from "./sim/rules.js";
@@ -103,7 +103,16 @@ export function suggestSite(w,id,origin) {
   const x0=origin%w.w,y0=Math.floor(origin/w.w);
   const rail=id==="station", raised=id==="elevatedStation", camera=id==="camera";
   const beside=["tree","footpath","park","pond","decoFountain","concrete","plaza","R","parkingSpot","parkingStrip","residentStrip"].includes(id);
-  const needRoad=!yards.has(id) && (id==="farm" || (side>1 && !KNOBS.UTILITIES[id] && !["cemetery","pond","decoFountain","parkingStrip","residentStrip"].includes(id)));
+  const needRoad=!yards.has(id) && side>1 && !KNOBS.UTILITIES[id] && !["cemetery","largePark","pond","decoFountain","parkingStrip","residentStrip"].includes(id);
+  const needGate=needsTruckGate(id) || id==="parking" || id==="publicParking";
+  // Check the same perimeter as placement before ranking the best candidates.
+  const inReach=i=>{
+    const d=w.roadDist, end=side-1;
+    for (let k=0;k<side;k++) {
+      if (Math.min(d[i+k],d[i+k+end*w.w],d[i+k*w.w],d[i+k*w.w+end])<=KNOBS.ROAD_REACH) return true;
+    }
+    return false;
+  };
   const frontage=(i,x,y)=>{
     for (let d=0;d<side;d++) {
       if ((x && w.road[i-1+w.w*d]) || (x+side<w.w && w.road[i+side+w.w*d]) ||
@@ -125,8 +134,8 @@ export function suggestSite(w,id,origin) {
       if (id==="concrete" && w.surface[i]===SURFACE.CONCRETE) continue;
       if (id==="tree" && (w.surface[i]===SURFACE.CONCRETE || w.terrain[i]===TERRAIN.TREE)) continue;
       if (fertile && !(fertile[i]||fertile[i+1]||fertile[i+w.w]||fertile[i+w.w+1])) continue;
-      if (needRoad && !frontage(i,x,y) && !alternateFrontage(w,x,y,side)) continue;
-      if (id==="R" && w.roadDist[i]>KNOBS.ROAD_REACH) continue;
+      if (needRoad && !(needGate ? frontage(i,x,y) : inReach(i)) && !alternateFrontage(w,x,y,side)) continue;
+      if (id==="R" && w.walkDist[i]>KNOBS.ROAD_REACH) continue;
     }
     let score=Math.abs(x-x0)+Math.abs(y-y0)+(near ? 10*near[i] : 0);
     if (beside && !frontage(i,x,y)) score+=n;

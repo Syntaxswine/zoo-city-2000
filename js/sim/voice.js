@@ -30,7 +30,7 @@ export const ACT = Object.freeze({
   PASTURE: "zone Low beside a park",
   LV: "raise land value with parks or trees",
   CLEAN: "leave this street less tidy",
-  NO_ROAD: "lay a road within 3 tiles",
+  NO_ROAD: `lay a road within ${KNOBS.ROAD_REACH} tiles`,
   CAPPED: "build a park or Large Park",
   NO_CULTURE: "build a Gallery or Amphitheater in reach of this home",
   NO_DEMAND: "lower taxes or improve the lot",

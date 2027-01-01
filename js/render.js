@@ -117,17 +117,12 @@ const BUSY = 40;
 // untinted neighbours use the same ramp, so a tint fails the moment the colour
 // it makes over one shade lands on ANY shade of that ramp.
 //
-// Measured over every ground ramp (grass, canopy, earth, asphalt, concrete)
-// against every shade of the SAME ramp, worst case, on the weighted distance
-// Part M' uses: three greens 4.2, three violets 8.4, blue 8.9, cream-to-violet
-// 12.0. Cream to violet it is - pale sand, dusty mauve, aubergine, rust - a
-// four-step ramp that stays off the map's greens entirely.
-//
-// Indexed by DISTANCE, and the index is clamped: KNOBS.ROAD_REACH is a knob,
-// and a fixed five-entry table read at ROAD_REACH 5 handed a served lot the
-// refusal red and an unserved one `undefined` - the overlay's meaning
-// inverted. The last band is simply the last, however many there are.
-const ACCESS_BAND = ["rgba(246,232,200,0.60)", "rgba(186,130,200,0.60)", "rgba(92,56,130,0.65)"];
+// Sand to violet, one shade per step. Rust is reserved for refusals.
+// Clamp longer experimental reaches to the last served band.
+const ACCESS_BAND = [
+  "rgba(255,248,192,0.76)", "rgba(251,194,158,0.76)", "rgba(231,153,202,0.76)",
+  "rgba(178,118,211,0.76)", "rgba(127,78,174,0.76)", "rgba(76,39,120,0.76)",
+];
 const ACCESS_RED = "rgba(190,70,60,0.60)";
 const BG = "#d6d1bf"; // beyond the map: the plate's ground, as in the sibling field guides
 const RED_TINT = { "=": "0", "(": "0" };
@@ -900,10 +895,10 @@ export function createRenderer(canvas, initialWorld, art) {
           // asks the whole footprint, so every tile of a block paints the one
           // distance that decides whether the building is served.
           //
-          // The greens are REACH and are painted everywhere, so a player can
+          // The bands show reach on open land too, so a player can
           // see where a road would let them build before they zone. The red is
           // a REFUSAL and is painted only where something is actually asking —
-          // a lot, a civic, a platform. On open country "no road within 3" is
+          // a lot, a civic, a platform. On open country a distant road is
           // not a complaint, it is countryside, and a first draft that washed
           // four fifths of a young map in warning red said so at the top of
           // its voice.

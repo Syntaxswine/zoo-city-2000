@@ -19,7 +19,7 @@ import { attainableClass, estateName, mansionWindow, raiseMansion, mansionLine }
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export const REASON = Object.freeze({
-  NO_ROAD: "no road within 3",
+  NO_ROAD: `no road within ${KNOBS.ROAD_REACH}`,
   SMOG: "smog too thick",
   NO_DEMAND: "no demand",
   LV_CAP: "land value too low for another storey",

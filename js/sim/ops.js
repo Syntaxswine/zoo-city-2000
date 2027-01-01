@@ -207,6 +207,8 @@ function frontageAt(w,i) {
   if (c===CIVIC.PARKING || c===CIVIC.PUBLIC_PARKING || c===CIVIC.PARKING_SPOT || isParkingStrip(c)) return "parking";
 }
 
+export const needsTruckGate = kind => ["sanitation","garbage","delivery","warehouse"].includes(kind);
+
 export function alternateFrontage(w,x,y,side) {
   const a=idx(w,x,y);
   for (let k=0;k<side;k++) {
@@ -384,7 +386,7 @@ export function costOf(world, op) {
     case "publicParking": case "residentStrip": case "parkingStrip": case "parkingSpot": case "parking": case "park": case "fire": case "police": case "centre": case "largePark": case "pond": case "decoFountain": case "zoo": case "library": case "university": case "gallery": case "amphitheater": case "farm": case "cemetery": case "railYard": case "freightYard": case "passengerStation": case "sanitation": case "garbage": case "delivery": case "warehouse": case "doctor": case "hospital": case "governor": case "market": case "largeMarket": case "greatWork": {
       if (op.kind === "greatWork") {
         if (world.greatWork) return {cost:0,tiles:[],reason:"The city already has a Great Work. Inspect it to fund the next section."};
-        if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)) return {cost:0,tiles:[],reason:"Select a 13×13 site beside a road, parking or a paved plaza."};
+        if (!Number.isInteger(op.tx) || !Number.isInteger(op.ty)) return {cost:0,tiles:[],reason:`Select a 13×13 site within ${KNOBS.ROAD_REACH} tiles of a road or beside parking or a paved plaza.`};
       }
       if (op.kind === "governor" && world.civic.includes(CIVIC.GOVERNOR)) return { cost: 0, tiles: [], reason: "Only one Governor’s Mansion is allowed per city" };
       if (op.kind === "sanitation" && world.civic.includes(CIVIC.SANITATION)) return { cost: 0, tiles: [], reason: "One dump serves the whole city. Add garbage depots for more pickups." };
@@ -416,11 +418,16 @@ export function costOf(world, op) {
         const site=tiles.map(t=>t.i);
         if (touchesRoad(world,site)) break;
         const frontage=alternateFrontage(world,op.tx,op.ty,side);
-        if (!frontage) return {cost:0,tiles:[],reason:"the building must be adjacent to a road, parking or a paved plaza"};
         // Refuse and freight gates open directly on the road. Other
         // services can reach the nearest kerb from the site.
-        const needsGate=["sanitation","garbage","delivery","warehouse"].includes(op.kind);
+        const needsGate=needsTruckGate(op.kind);
         const needsRoad=needsGate || !touchesRoad(world,site,KNOBS.ROAD_REACH);
+        if (!frontage) {
+          if (!needsRoad) break;
+          const reason=needsGate ? "Trucks need a road along one edge. You can also reserve the site beside parking or a paved plaza."
+            : `Place within ${KNOBS.ROAD_REACH} tiles of a road or beside parking or a paved plaza.`;
+          return {cost:0,tiles:[],reason};
+        }
         return {cost,tiles,replaced,evicts,frontage,needsRoad,needsGate};
       }
       break;
@@ -846,7 +853,7 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
   // A wall changes what a road can reach (doors, road distance) as much as a road does; a road across a wall makes a tunnel.
   // Both derived road fields are rebuilt HERE, not at the next tick: a loaded
   // city opens paused, so a road laid before Space would leave every lot beside
-  // it reading "no road within 3" on the card and in the access overlay until
+  // it reading "no road" on the card and in the access overlay until
   // the month turned. Two O(tiles) passes, well under a millisecond, and
   // hash-neutral — the tick recomputed exactly these before anything read them.
   if (roads || walls || rails) { world.roadsDirty = true; invalidatePaths(world); computeOcclusion(world); computeRoadDist(world); computeStationDoors(world); }

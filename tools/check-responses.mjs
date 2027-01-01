@@ -75,7 +75,7 @@ for (const chance of [0,1]) knobs({EVENT_P:0,FIRE_SAVED:chance},()=>{
 knobs({EVENT_P:0,FIRE_SPREAD:1,FIRE_SPREAD_COVERED:1,FIRE_SAVED:0},()=>{
   for(const mode of ["near","cut","far"]) {
     const {w,lot,at}=district(["fire",5]);
-    const x=mode==="far" ? 35 : 13, target=lot(x), adjacent=lot(x+1);
+    const x=mode==="far" ? 7+KNOBS.RESPONSE_RANGE+KNOBS.ROAD_REACH : 13, target=lot(x), adjacent=lot(x+1);
     ignite(w,target,2);
     if(mode==="cut") w.flooded[at(8,10)]=3;
     assert.equal(Boolean(w.fireCov[target]),mode!=="far");

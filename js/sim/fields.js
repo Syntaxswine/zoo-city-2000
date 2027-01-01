@@ -17,7 +17,7 @@ import { forEachWithin, forEachWithinAll, floodBudget, computeOcclusion, isBarri
 
 const NO_ROAD = 255;
 
-/** Multi-source BFS from every road tile, through any tile, capped at 4. */
+/** Compute both distance fields once per street edit, even for unzoned land. */
 export function computeRoadDist(world) {
   // Road, wall and rail edits (including undo) invalidate derived
   // carriageway geometry. This counter never enters a save.
@@ -35,6 +35,7 @@ export function computeRoadDist(world) {
 function distanceField(world, roadDist, queue, way) {
   const { w, h } = world;
   const n = w * h;
+  const reach = KNOBS.ROAD_REACH;
   roadDist.fill(NO_ROAD);
   let head = 0;
   let tail = 0;
@@ -47,7 +48,7 @@ function distanceField(world, roadDist, queue, way) {
   while (head < tail) {
     const i = queue[head++];
     const d = roadDist[i];
-    if (d >= KNOBS.ROAD_REACH + 1) continue;
+    if (d >= reach) continue;
     const tx = i % w;
     const ty = (i / w) | 0;
     for (const [dx, dy] of N4) {
@@ -61,8 +62,7 @@ function distanceField(world, roadDist, queue, way) {
       queue[tail++] = j;
     }
   }
-  // Cap: anything unreached or beyond reach+1 reads as 4 ("no road").
-  for (let i = 0; i < n; i++) if (roadDist[i] === NO_ROAD || roadDist[i] > KNOBS.ROAD_REACH) roadDist[i] = KNOBS.ROAD_REACH + 1;
+  for (let i = 0; i < n; i++) if (roadDist[i] === NO_ROAD) roadDist[i] = reach + 1;
 }
 
 // A passenger hall has a single platform and one shared set of entrances.
@@ -163,15 +163,6 @@ export function passable(world, j) {
 // would be wrong the first time anything else asked it. It is a ruling in the
 // table below for that reason, not an unreachable branch.
 
-/**
- * ACCESS, the one standard (SPEC 6c). The owner: "as long as a tile is
- * within 1-3 tiles of the road it has road access", and "i want that rule
- * standardized, including rail and warehouses, and zoos". So every rule in
- * the game that asks "is there a road?" asks this one function, and asks it
- * of the WHOLE footprint: a lot, a 2x2 or 3x3 block, a zoo, a station, a
- * hall. There is no second test of a road's nearness anywhere in js/sim -
- * Part M' greps for one.
- */
 /**
  * Does anything on this tile ASK the access question? A lot does (it will not
  * grow), a zoo does (no keepers, no halo, no cap), a station does (nobody can
@@ -468,7 +459,7 @@ export function campusReach(world, anchor) {
   return {
     kind: knowledge ? "knowledge" : "culture", side: tiles.length === 9 ? 3 : 2, cls: small ? 1 : 2,
     budget, radius: small ? KNOBS.KNOW_RADIUS : null, covered, operating: isServed && !flooded,
-    why: !isServed ? "no road within 3 of the building — upkeep is due, nothing is served" : flooded ? "flooded — the service is suspended until the water goes" : null,
+    why: !isServed ? `no road within ${KNOBS.ROAD_REACH} tiles of the building — upkeep is due, nothing is served` : flooded ? "flooded — the service is suspended until the water goes" : null,
   };
 }
 
@@ -517,10 +508,8 @@ export function computeCoverage(world) {
  * is NEVER a road tile: burglaryTick builds its candidates from tier > 0 and a
  * road tile has tier 0, and a killing's scene is the victim's home. A camera
  * that marked only its own road tile would read zero at every scene and the
- * whole clearance lever would be a dead knob. Measured over seeds 7/3/5:
- * 0 of 254 scenes on a road; radius 1 reaches 46.7% of them, 2 reaches 86.7%,
- * ROAD_REACH 3 reaches all of them. It is also the game's own definition of
- * "served by this road", so the camera sees the lots the street serves.
+ * whole clearance lever would be a dead knob. Using the same radius as
+ * road access includes the lots behind parking.
  *
  * A TUNNEL STOPS THE WALK. A road under a wall is a tunnel, and a camera
  * cannot see through one — so a wall across a street breaks the sight-line
@@ -925,8 +914,7 @@ function concourse(chain, door, platform, w, across) {
 /**
  * Platform-to-door edges. A station is served like anything else: its doors
  * are doorSearch's, and the walk layer crosses the forecourt between them one
- * tile at a time - so a platform two or three tiles off a road is a way onto
- * the rail, and one four tiles off is not. Before this the graph only stepped
+ * tile at a time, up to ROAD_REACH. Before this the graph only stepped
  * onto a platform from a tile ORTHOGONALLY beside it, which is the d = 1 case
  * of this same rule; nothing about an adjacent station moves.
  *

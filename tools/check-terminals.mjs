@@ -81,15 +81,21 @@ for (const across of [false,true]) for (const passenger of [true,false]) {
     assert.equal(commutePath(w,"rabbit",road,centre,7),null);
     assert.equal(commutePath(w,"rabbit",road,centre,8).cost,8*WALK);
 
-    // Block the direct approach. The four-step detour is out of range.
+    // Four steps around a single wall are in range. Seven are too far.
     build(w,{kind:"wall",tiles:[at(2,-5)]});
     assert.deepEqual(nearestRoad(w,corner),{d:4,doors:[road]});
+    assert.ok(footprint.every(i=>served(w,i)));
+    assert.ok(trip(road,end) && !trip(road,end).path.includes(at(2,-5)));
+    assert.ok(undo(w).ok);
+    const barrier=[-1,0,1,2,3,4,5].map(x=>at(x,-5));
+    build(w,{kind:"wall",tiles:barrier});
+    assert.equal(nearestRoad(w,corner).d,7);
     assert.ok(footprint.every(i=>!served(w,i)));
     assert.equal(trip(road,end),null);
     assert.ok(undo(w).ok);
     assert.deepEqual(trip(road,end).path,outward.path);
     const flooded=load(save(w));
-    flooded.terrain[at(2,-5)]=TERRAIN.WATER;
+    for (const tile of barrier) flooded.terrain[tile]=TERRAIN.WATER;
     computeStationDoors(flooded);
     assert.ok(footprint.every(i=>!served(flooded,i) && !doorsOf(flooded,i).length));
     // Equal-distance entrances on both ends and both long walls.

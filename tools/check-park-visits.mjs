@@ -184,7 +184,7 @@ for (const event of ["demolish","cut","custody","move"]) {
   if (event==="custody") c.held=w.tick+6;
   else if(event==="move")placeHousehold(w,w.households[0],at(42,43));
   else {
-    const [x,y]=event==="demolish"?[14,13]:[8,10];
+    const [x,y]=event==="demolish"?[14,13]:[6,10];
     assert(apply(w,{kind:"bulldoze",x0:x,y0:y,x1:x,y1:y}).ok);
   }
   assert(!activeVisit(w,c),event);

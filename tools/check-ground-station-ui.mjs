@@ -49,7 +49,7 @@ const inspect=(x,y)=>{
 };
 const tool=app.palette.buttons.get("station");
 assert.match(textOf(tool),/<svg.*Ground station §300 · 1×3 8/);
-assert.match(tool.title,/three straight rail tiles.*road or footpath within 3 tiles.*§100\/year/s);
+assert.match(tool.title,/three straight rail tiles.*road or footpath within 6 tiles.*§100\/year/s);
 assert.match(text("help"),/8 Ground station/);
 assert.equal(spriteForTool(art,"station").name,art.groundStation("ns").name);
 w.flags.campaign={chapter:1};
@@ -83,7 +83,7 @@ for (const [x,center] of [[0,1],[63,62]]) {
   for (const dx of [-1,0,1]) assert.equal(groundStationCenter(w,at(center+dx,12)),at(center,12));
 }
 assert.equal(start-w.cash,600);
-assert.match(inspect(0,12),/Ground station · 3×1.*road or footpath within 3 tiles.*nobody can board/);
+assert.match(inspect(0,12),/Ground station · 3×1.*road or footpath within 6 tiles.*nobody can board/);
 build("footpath",[at(0,9)]);
 build("road",[at(63,9)]);
 for (const x of [0,1,2,61,62,63]) {

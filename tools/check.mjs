@@ -2463,10 +2463,10 @@ function cameraJusticeWorld(){
   computeFields(F);
   const clone = () => load(save(F));
 
-  // ---- the ladder: 1, 2, 3 and out of reach --------------------------------
-  const ladder = [1, 2, 3, 4].map((d) => at(10, 6 + d));
-  check("access: the distance is the plain one the owner said — one, two and three tiles from the road are served, four is not",
-    ladder.every((i, k) => F.roadDist[i] === Math.min(KNOBS.ROAD_REACH + 1, k + 1)) && sv(F, ladder[0]) && sv(F, ladder[1]) && sv(F, ladder[2]) && !sv(F, ladder[3]),
+  // ---- the ladder: one through six in range, seven out ---------------------
+  const ladder = [1, 2, 3, 4, 5, 6, 7].map((d) => at(10, 6 + d));
+  check("access: tiles one through six are served, seven is beyond the street",
+    KNOBS.ROAD_REACH === 6 && ladder.every((i,k) => F.roadDist[i] === k+1 && sv(F,i) === (k<6)),
     ladder.map((i, k) => `${k + 1}:${F.roadDist[i]}${sv(F, i) ? "y" : "n"}`).join(" "));
   check("access: the field and the search are ONE number — the depth the door search stops at equals the site's road distance, and having a door at all IS being served, on every tile of the rig",
     (() => {
@@ -2479,10 +2479,10 @@ function cameraJusticeWorld(){
       }
       return bad === 0;
     })(), "the two derivations disagree somewhere");
-  const far = ladder[3];
+  const far = ladder[6];
   const nr = nearestRoad(F, far);
   check("access: a lot out of reach is told how far the road really IS — the reader's next question, asked by the card and by no rule",
-    !sv(F, far) && nr.d === 4 && nr.doors.length === 1 && nr.doors[0] === at(10, 6) && nearestRoad(F, at(10, 20)).d === 9,
+    !sv(F, far) && nr.d === 7 && nr.doors.length === 1 && nr.doors[0] === at(10, 6) && nearestRoad(F, at(10, 20)).d === FI.nearReach()+1,
     `${nr.d} at ${nr.doors.map(xy).join(" ")}`);
   check("access: and every door is a door — one road above the ladder gives one, and a lot with nothing in reach has none",
     doors(F, ladder[0]).length === 1 && doors(F, ladder[0])[0] === at(10, 6) && doors(F, far).length === 0);
@@ -2534,18 +2534,18 @@ function cameraJusticeWorld(){
   {
     const G = clone();
     const gat = (x, y) => y * G.w + x;
-    apply(G, { kind: "zone", zone: ZONE.R, x0: 22, y0: 8, x1: 24, y1: 10, density: 3 });
-    for (let y = 8; y <= 10; y++) for (let x = 22; x <= 24; x++) G.tier[gat(x, y)] = 3;
+    apply(G, { kind: "zone", zone: ZONE.R, x0: 22, y0: 11, x1: 24, y1: 13, density: 3 });
+    for (let y = 11; y <= 13; y++) for (let x = 22; x <= 24; x++) G.tier[gat(x, y)] = 3;
     computeFields(G);
-    const anchor = gat(22, 8);
-    const corner = gat(24, 10);
+    const anchor = gat(22, 11);
+    const corner = gat(24, 13);
     const lone = [G.roadDist[anchor], G.roadDist[corner], sv(G, corner)];
     const tiles = [];
     for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) tiles.push(anchor + dx + dy * G.w);
     BL.mergeLots(G, { side: 3, anchor, tiles });
     check("access: a BLOCK is one building, asked once — every tile of a 3×3 reads the distance of its nearest corner, so a tile the ladder refuses is served because the building is",
-      lone[0] === 2 && lone[1] === KNOBS.ROAD_REACH + 1 && lone[2] === false
-        && siteTiles(G, corner).length === 9 && siteRoadDist(G, corner) === 2 && siteRoadDist(G, anchor) === 2 && sv(G, corner),
+      lone[0] === 5 && lone[1] === KNOBS.ROAD_REACH + 1 && lone[2] === false
+        && siteTiles(G, corner).length === 9 && siteRoadDist(G, corner) === 5 && siteRoadDist(G, anchor) === 5 && sv(G, corner),
       `alone ${lone[0]}/${lone[1]} · as a block ${siteRoadDist(G, corner)} · its own tile still ${G.roadDist[corner]}`);
     check("access: and the doors are the block's — a 3×3 under a road is entered by three ways in, one per tile of the side it touches",
       doors(G, corner).length === 3 && doors(G, corner).every((t) => G.road[t] !== ROAD.NONE && ((t / G.w) | 0) === 6),
@@ -2574,18 +2574,18 @@ function cameraJusticeWorld(){
     {
       const RD = load(save(G));
       const rat = (x, y) => y * RD.w + x;
-      apply(RD, { kind: "zone", zone: ZONE.R, x0: 26, y0: 9, x1: 26, y1: 9, density: 3 });
-      RD.tier[rat(26, 9)] = 3;
+      apply(RD, { kind: "zone", zone: ZONE.R, x0: 26, y0: 12, x1: 26, y1: 12, density: 3 });
+      RD.tier[rat(26, 12)] = 3;
       computeFields(RD);
-      const bothServed = sv(RD, rat(24, 10)) && sv(RD, rat(26, 9));
+      const bothServed = sv(RD, rat(24, 13)) && sv(RD, rat(26, 12));
       // Take away all of the road but the six tiles above the block's own top row.
       apply(RD, { kind: "bulldoze", x0: 25, y0: 6, x1: 34, y1: 6, what: "road" });
       apply(RD, { kind: "bulldoze", x0: 4, y0: 6, x1: 21, y1: 6, what: "road" });
       computeFields(RD);
       check("access: and this is when asking the WHOLE footprint bites — a block never forms across the line, but when the road goes the building keeps the door it has left, and a lone lot at the very same distance loses everything",
-        bothServed && sv(RD, rat(24, 10)) && siteRoadDist(RD, rat(24, 10)) === 2 && RD.roadDist[rat(24, 10)] > KNOBS.ROAD_REACH
-          && !sv(RD, rat(26, 9)) && lotScore(RD, rat(26, 9)).reason === REASON.NO_ROAD,
-        `the block ${siteRoadDist(RD, rat(24, 10))} (its own tile ${RD.roadDist[rat(24, 10)]}) · the lone lot ${siteRoadDist(RD, rat(26, 9))} (${lotScore(RD, rat(26, 9)).reason})`);
+        bothServed && sv(RD, rat(24, 13)) && siteRoadDist(RD, rat(24, 13)) === 5 && RD.roadDist[rat(24, 13)] > KNOBS.ROAD_REACH
+          && !sv(RD, rat(26, 12)) && lotScore(RD, rat(26, 12)).reason === REASON.NO_ROAD,
+        `the block ${siteRoadDist(RD, rat(24, 13))} (its own tile ${RD.roadDist[rat(24, 13)]}) · the lone lot ${siteRoadDist(RD, rat(26, 12))} (${lotScore(RD, rat(26, 12)).reason})`);
     }
     BL.splitLot(G, anchor, { evict: false });
     check("access: and a SPLIT re-plans as a merge does — the block's people are handed back the doors of a lot, so every one of them searches again",
@@ -2675,11 +2675,11 @@ function cameraJusticeWorld(){
     const dat = (x, y) => y * D.w + x;
     apply(D, { kind: "bulldoze", x0: 4, y0: 6, x1: 34, y1: 6, what: "road" });
     const moved = [];
-    for (let x = 4; x <= 34; x++) moved.push(dat(x, 5)); // now four tiles from the line
+    for (let x = 4; x <= 34; x++) moved.push(dat(x, 2)); // now seven tiles from the line
     apply(D, { kind: "road", tiles: moved });
     computeFields(D);
-    const noRide = commutePath(D, "rabbit", [dat(6, 5)], [dat(32, 5)]);
-    check("access: a platform four tiles from the road is not a door — the number that refuses a lot refuses a station, and the line falls silent",
+    const noRide = commutePath(D, "rabbit", [dat(6, 2)], [dat(32, 2)]);
+    check("access: a platform seven tiles from the road is not a door — the number that refuses a lot refuses a station, and the line falls silent",
       siteRoadDist(D, dat(8, 9)) === KNOBS.ROAD_REACH + 1 && doors(D, dat(8, 9)).length === 0 && !!noRide && !ridesPath(noRide.path),
       `${siteRoadDist(D, dat(8, 9))}`);
     // The player's line ACROSS a forecourt. Those tiles are not roads, so the
@@ -2701,7 +2701,7 @@ function cameraJusticeWorld(){
       `unpainted ${plain && plain.cost} · rabbit ${rabbit && rabbit.cost} · fox ${foxReal && foxReal.cost}`);
     // The whole ladder, one line per distance: the plan asks for two tiles as
     // well as three, and one is the case that must NOT move.
-    const ladderRows = [1, 2, 3, 4].map((gap) => {
+    const ladderRows = [1, 2, 3, 4, 5, 6, 7].map((gap) => {
       const P2 = clone();
       const p2 = (x, y) => y * P2.w + x;
       const track = [];
@@ -2714,12 +2714,12 @@ function cameraJusticeWorld(){
       const trip = commutePath(P2, "rabbit", [p2(6, 6)], [p2(32, 6)]);
       return { gap, d: siteRoadDist(P2, plat), doors: doors(P2, plat).length, rode: !!trip && ridesPath(trip.path), time: trip ? commuteTime(trip.path) : null };
     });
-    check("access: the station ladder — one, two and three tiles from the road all carry the line, four does not, and each tile of forecourt costs the journey two more steps (one at each end)",
+    check("access: both stations board up to six tiles, charging for every extra step on each forecourt",
       ladderRows.every((r) => r.d === Math.min(KNOBS.ROAD_REACH + 1, r.gap))
-        && ladderRows.slice(0, 3).every((r) => r.doors === 1 && r.rode)
-        && ladderRows[3].doors === 0 && ladderRows[3].rode === false
-        && Math.abs(ladderRows[1].time - ladderRows[0].time - 2) < 1e-9
-        && Math.abs(ladderRows[2].time - ladderRows[1].time - 2) < 1e-9,
+        && ladderRows.slice(0, 6).every((r) => r.doors === 1 && r.rode)
+        && ladderRows[6].doors === 0 && ladderRows[6].rode === false
+        && ladderRows.slice(1,6).every((r,i)=>Math.abs(r.time-ladderRows[i].time-2)<1e-9),
+
       ladderRows.map((r) => `${r.gap}:${r.d}/${r.doors}${r.rode ? "R" : "-"}${r.time == null ? "" : "@" + r.time.toFixed(1)}`).join(" "));
     // A FORECOURT IS WALKED, so it has to be ground. `doorSearch`'s default
     // expands through anything a bare wall does not block, which is right for
@@ -2741,9 +2741,9 @@ function cameraJusticeWorld(){
     const rroad = [];
     for (let x = 4; x <= 34; x++) rroad.push(rr(x, 6));
     apply(R2, { kind: "road", tiles: rroad });
-    for (let x = 6; x <= 11; x++) R2.terrain[rr(x, 8)] = TERRAIN.WATER;     // a river in the first gap
-    apply(R2, { kind: "zone", zone: ZONE.R, x0: 13, y0: 7, x1: 15, y1: 8, density: 3 });
-    for (let x = 13; x <= 15; x++) { R2.tier[rr(x, 7)] = 3; R2.tier[rr(x, 8)] = 3; } // a terrace in the second
+    for (let x = 5; x <= 11; x++) R2.terrain[rr(x, 8)] = TERRAIN.WATER;     // a river in the first gap
+    apply(R2, { kind: "zone", zone: ZONE.R, x0: 12, y0: 7, x1: 17, y1: 8, density: 3 });
+    for (let x = 12; x <= 17; x++) { R2.tier[rr(x, 7)] = 3; R2.tier[rr(x, 8)] = 3; } // a terrace in the second
     const rline = [];
     for (let x = 6; x <= 32; x++) rline.push(rr(x, 9));
     const rl2 = apply(R2, { kind: "rail", tiles: rline });
@@ -2793,8 +2793,8 @@ function cameraJusticeWorld(){
       (() => {
         const P3 = load(save(R2));
         const p3 = (x, y) => y * P3.w + x;
-        apply(P3, { kind: "bulldoze", x0: 13, y0: 7, x1: 15, y1: 8, what: "building" });
-        for (let x = 13; x <= 15; x++) { apply(P3, { kind: "park", tx: x, ty: 7 }); apply(P3, { kind: "park", tx: x, ty: 8 }); }
+        apply(P3, { kind: "bulldoze", x0: 12, y0: 7, x1: 17, y1: 8, what: "building" });
+        for (let x = 12; x <= 17; x++) { apply(P3, { kind: "park", tx: x, ty: 7 }); apply(P3, { kind: "park", tx: x, ty: 8 }); }
         computeFields(P3);
         return P3.civic[p3(14, 7)] === CIVIC.PARK && sv(P3, p3(14, 9)) && doors(P3, p3(14, 9)).length === 1;
       })());
@@ -2816,7 +2816,7 @@ function cameraJusticeWorld(){
       `plain ${before && before.cost} · rabbit ${rabbit3 && rabbit3.cost} · fox ${fox3 && fox3.cost}`);
     const B2 = load(save(S));
     const b2 = (x, y) => y * B2.w + x;
-    apply(B2, { kind: "wall", tiles: [b2(7, 8), b2(8, 8), b2(9, 8), b2(7, 7), b2(8, 7), b2(9, 7)] });
+    apply(B2, { kind: "wall", tiles: Array.from({length:7},(_,k)=>b2(5+k, 8)) });
     computeFields(B2);
     check("access: a wall across the forecourt shuts that platform and only that one — reach goes ROUND a wall, and here there is no way round",
       doors(B2, b2(8, 9)).length === 0 && doors(B2, b2(30, 9)).length === 1,
@@ -2957,7 +2957,7 @@ function cameraJusticeWorld(){
     // (a) AN OP: a wall dropped on the forecourt the riders cross.
     const A2 = load(save(town.W2));
     const a2 = town.ww;
-    const rp = apply(A2, { kind: "wall", tiles: [a2(30, 8)] });
+    const rp = apply(A2, { kind: "wall", tiles: Array.from({length:7},(_,k)=>a2(27+k, 8)) });
     // MEASURED BEFORE THE TICK, because "in the same breath" is the claim and
     // ops.apply is who has to keep it. This line used to come after the tick
     // below, and the tick settles the doors itself - so the check was watching
@@ -3379,7 +3379,7 @@ function cameraJusticeWorld(){
     apply(G3, { kind: "road", tiles: groad });
     // The line that works, and the line that does not: same geometry, except
     // the north end of the western one stands behind a river.
-    for (let x = 10; x <= 14; x++) G3.terrain[g3(x, 8)] = TERRAIN.WATER;
+    for (let x = 9; x <= 15; x++) G3.terrain[g3(x, 8)] = TERRAIN.WATER;
     for (const x of [12, 30]) {
       const ln = [];
       for (let y = 9; y <= 23; y++) ln.push(g3(x, y));
@@ -3428,7 +3428,7 @@ function cameraJusticeWorld(){
     apply(G4, { kind: "wall", tiles: [g3(30, 8)] });  // a station house IS a wall - and the platform still has both doors,
     const oppedWalled = disagree(G4);              // because it is entered from either side: all sides are access points
     const walledDoors = doors(G4, g3(30, 9)).length;
-    for (const x of [29, 31]) apply(G4, { kind: "wall", tiles: [g3(x, 9)] }); // seal the sides too, and now there is no way in
+    apply(G4, { kind: "wall", tiles: [g3(29,9),g3(31,9),g3(30,10)] }); // seal the sides too, and now there is no way in
     const oppedGone = disagree(G4);
     const policeDoors = doors(G4, g3(30, 9)).length;
     const messy = unsorted(G3);
@@ -3479,14 +3479,14 @@ function cameraJusticeWorld(){
     for (let x = 6; x <= 24; x++) crow.push(c4(x, 6));
     apply(C4, { kind: "road", tiles: crow });
     apply(C4, { kind: "zone", zone: ZONE.R, x0: 8, y0: 7, x1: 12, y1: 9, density: 3 });   // 15 lots, all within 3
-    apply(C4, { kind: "zone", zone: ZONE.R, x0: 16, y0: 11, x1: 20, y1: 13, density: 3 }); // 15 lots, all 5 or more out
+    apply(C4, { kind: "zone", zone: ZONE.R, x0: 16, y0: 13, x1: 20, y1: 15, density: 3 }); // 15 lots, all 7 or more out
     for (let y = 7; y <= 9; y++) for (let x = 8; x <= 12; x++) C4.tier[c4(x, y)] = 1;
-    for (let y = 11; y <= 13; y++) for (let x = 16; x <= 20; x++) C4.tier[c4(x, y)] = 1;
+    for (let y = 13; y <= 15; y++) for (let x = 16; x <= 20; x++) C4.tier[c4(x, y)] = 1;
     computeFields(C4);
     let refused = 0;
     for (let i = 0; i < C4.w * C4.h; i++) if (C4.zone[i] !== ZONE.NONE && !sv(C4, i)) refused++;
     const cen4 = census(C4);
-    check("access: the census counts what the rule refuses — thirty lots, fifteen of them five tiles from the only road, and the Census tab says fifteen; the number the tab prints is the number 'served' gives, lot for lot",
+    check("access: the census counts what the rule refuses — thirty lots, fifteen of them at least seven tiles from the only road, and the Census tab says fifteen; the number the tab prints is the number 'served' gives, lot for lot",
       cen4.lots === 30 && refused === 15 && cen4.lotsNoRoad === refused,
       `${cen4.lots} lots · the tab says ${cen4.lotsNoRoad} with no road · the rule itself refuses ${refused}`);
 
@@ -3822,7 +3822,7 @@ function cameraJusticeWorld(){
       ["fire", 10, 24], ["police", 14, 24], ["centre", 18, 24], ["zoo", 22, 24], ["park", 26, 24],
     ].map(([kind, x, y]) => ({ kind, r: apply(P7, { kind, tx: x, ty: y }) }));
     const farStation = apply(P7, { kind: "station", span: 1, tx: 30, ty: 20 });
-    const refusedFor = far.filter((f) => f.kind !== "park" && !f.r.ok && /adjacent to a road/.test(f.r.reason || "")).length;
+    const refusedFor = far.filter((f) => f.kind !== "park" && !f.r.ok && /within 6 tiles of a road/.test(f.r.reason || "")).length;
     check("access: a placeable building is a functional building — a fire station, a police station, a pacification centre and a zoo are all REFUSED where no road reaches, and told why, rather than taking the money for something that employs nobody and covers nothing; a park is placed anywhere, because it asks no road; and a platform is placed anywhere too, because a line is laid ahead of the town and it wears the no-road mark until one arrives",
       near.every((n) => n.r.ok) && refusedFor === 4
         && far.find((f) => f.kind === "park").r.ok === true
@@ -4017,14 +4017,14 @@ function cameraJusticeWorld(){
         anchor: siteRoadDist(M, m(10, 10)), corner: siteRoadDist(M, m(11, 11)),
       };
     };
-    const WEST = [[9, 6], [9, 7], [9, 8], [9, 9]];  // the anchor is 2 out, the far corner 4
+    const WEST = [[6,6],[6,7],[6,8],[6,9]]; // anchor five steps away, corner seven
     const EAST = [[13, 10], [13, 11], [13, 12]];    // everything within 3
     const cornerOut = fourHouses(WEST);
-    const cornerIn = fourHouses([...WEST, [12, 13]]);          // one tile, and the corner is 3
-    const anchorOut = fourHouses([[13, 11]]);                  // now the CORNER is near and the anchor is 4
+    const cornerIn = fourHouses([...WEST, [7, 9]]); // six steps to the corner
+    const anchorOut = fourHouses([[16, 11]]); // seven to the anchor, five to the corner
     const anchorIn = fourHouses(EAST);
     check("access: a house nobody can reach is not swallowed into a block, and one cannot start a block either — the same four tier-3 houses at the same 74% full, refused when the far corner is four tiles from the only road and joined when one more road tile makes it three; and refused again when it is the corner that is near and the anchor that is out of reach",
-      !cornerOut.win && cornerOut.corner === KNOBS.ROAD_REACH + 1 && cornerOut.anchor === 2
+      !cornerOut.win && cornerOut.corner === KNOBS.ROAD_REACH + 1 && cornerOut.anchor === 5
         && !!cornerIn.win && cornerIn.win.side === 2 && cornerIn.corner === KNOBS.ROAD_REACH
         && !anchorOut.win && anchorOut.anchor === KNOBS.ROAD_REACH + 1
         && !!anchorIn.win && anchorIn.win.side === 2
@@ -4112,18 +4112,18 @@ function cameraJusticeWorld(){
     const zat = (x, y) => y * Z.w + x;
     apply(Z, { kind: "bulldoze", x0: 4, y0: 6, x1: 34, y1: 6, what: "road" });
     const below = [];
-    for (let x = 4; x <= 34; x++) below.push(zat(x, 13));
+    for (let x = 4; x <= 34; x++) below.push(zat(x, 16));
     apply(Z, { kind: "road", tiles: below });
-    const rz = apply(Z, { kind: "largePark", tx: 28, ty: 9 }); // (28,9) is 4 from the road; (28,10) is 3
+    const rz = apply(Z, { kind: "largePark", tx: 28, ty: 9 });
     computeFields(Z);
     const anchor = zat(28, 9);
-    check("access: a zoo is four tiles, asked once — its own anchor is out of reach and the zoo is served, because the corner behind it is not",
+    check("access: a large park has one entrance distance for the whole site, including the far anchor",
       rz.ok && zooAnchorOf(Z, zat(29, 10)) === anchor && siteTiles(Z, anchor).length === 9
-        && Z.roadDist[anchor] === KNOBS.ROAD_REACH + 1 && siteRoadDist(Z, anchor) === 2 && sv(Z, anchor),
+        && Z.roadDist[anchor] === KNOBS.ROAD_REACH + 1 && siteRoadDist(Z, anchor) === 5 && sv(Z, anchor),
       `anchor tile ${Z.roadDist[anchor]} · site ${siteRoadDist(Z, anchor)}`);
     const on = census(Z);
     const lvOn = Z.lv[zat(28, 7)];
-    apply(Z, { kind: "bulldoze", x0: 4, y0: 13, x1: 34, y1: 13, what: "road" });
+    apply(Z, { kind: "bulldoze", x0: 4, y0: 16, x1: 34, y1: 16, what: "road" });
     computeFields(Z);
     const offC = census(Z);
     const lvOff = Z.lv[zat(28, 7)];
@@ -4245,15 +4245,15 @@ function cameraJusticeWorld(){
     const vat = (x, y) => y * V.w + x;
     apply(V, { kind: "bulldoze", x0: 4, y0: 6, x1: 34, y1: 6, what: "road" });
     const far2 = [];
-    for (let x = 4; x <= 34; x++) far2.push(vat(x, 5));
+    for (let x = 4; x <= 34; x++) far2.push(vat(x, 2));
     apply(V, { kind: "road", tiles: far2 });
     const vline = [];
-    for (let x = 6; x <= 32; x++) vline.push(vat(x, 9)); // four tiles from the only road: out of reach
+    for (let x = 6; x <= 32; x++) vline.push(vat(x, 9)); // seven tiles from the only road: out of reach
     apply(V, { kind: "rail", tiles: vline });
     apply(V, { kind: "station", span: 1, tx: 8, ty: 9 });
     apply(V, { kind: "station", span: 1, tx: 30, ty: 9 });
     computeFields(V);
-    const rideBefore = commutePath(V, "rabbit", [vat(6, 5)], [vat(32, 5)]);
+    const rideBefore = commutePath(V, "rabbit", [vat(6, 2)], [vat(32, 2)]);
     const silentBefore = !sv(V, vat(8, 9)); // read NOW: the second op is about to make it served
     const near2 = [];
     for (let x = 4; x <= 34; x++) near2.push(vat(x, 6)); // now three tiles from the line, and NOT ticked
@@ -4347,7 +4347,7 @@ function cameraJusticeWorld(){
     check("access: ROAD_REACH is a KNOB — at 5 a lot five tiles out is served with a door, six is not, and the card's horizon still looks further than the rule does at 5 AND at 9",
       at5 && at6 && near.d === 6 && near.doors.length === 1
         && horizon5 > 5 && horizon9 > 9 && FI.nearReach() > KNOBS.ROAD_REACH
-        && sv(K2, k2(12, 9)) && !sv(K2, k2(12, 10)),
+        && sv(K2, k2(12, 12)) && !sv(K2, k2(12, 13)),
       `at 5 ${at5} · at 6 ${at6} · nearest ${near.d} · horizon ${horizon5} at reach 5, ${horizon9} at 9, ${FI.nearReach()} at ${KNOBS.ROAD_REACH}`);
   }
 
@@ -4421,19 +4421,19 @@ function cameraJusticeWorld(){
     const U = clone();
     const uat = (x, y) => y * U.w + x;
     apply(U, { kind: "zone", zone: ZONE.R, x0: 12, y0: 7, x1: 12, y1: 9, density: 3 });
-    apply(U, { kind: "zone", zone: ZONE.R, x0: 12, y0: 12, x1: 12, y1: 12, density: 3 });
+    apply(U, { kind: "zone", zone: ZONE.R, x0: 12, y0: 12, x1: 12, y1: 13, density: 3 });
     computeFields(U);
     const ui = createUI(stubApp(U));
     const card = (i) => { ui.updateHover({ tile: i, pinned: true }); return textOf(document.getElementById("card")); };
     const one = card(uat(12, 7));
     const three = card(uat(12, 9));
-    const none = card(uat(12, 12));
+    const none = card(uat(12, 13));
     const two = card(uat(12, 8));
     check("access: the card says the distance and the door, in the words the rule uses, at one tile, at two and at three",
       /road access: 1 tile · door \(12,6\)/.test(one) && /road access: 2 tiles · door \(12,6\)/.test(two) && /road access: 3 tiles · door \(12,6\)/.test(three),
       [one, two, three].map((c) => (c.match(/road access:[^\n]*/) || [""])[0]).join(" —— "));
     check("access: and on a lot the rule refuses it says how far the nearest road actually is — the question a player asks the moment they see the red",
-      /road access: none — the nearest road is 6 tiles away at \(12,6\), 3 too far/.test(none),
+      /road access: none — the nearest road is 7 tiles away at \(12,6\), 1 too far/.test(none),
       (none.match(/no road[^\n]*/) || [""])[0]);
   }
 
@@ -4446,11 +4446,11 @@ function cameraJusticeWorld(){
     const { toScreen: ts } = await import("../js/iso/iso.js");
     const O = clone();
     const oat = (x, y) => y * O.w + x;
-    // The ladder is ZONED here: the greens are reach and are painted on any
-    // ground, but the red is a refusal and is painted only where something is
-    // asking. An unzoned tile at 4 is countryside, and the check below holds
-    // that distinction as hard as it holds the bands.
-    apply(O, { kind: "zone", zone: ZONE.R, x0: 10, y0: 7, x1: 10, y1: 12, density: 3 }); // 1..6 tiles out: 4 is a refusal at reach 3, 5 is served at reach 5
+    // All six steps show on undeveloped land. Only a site can be refused.
+    apply(O, {kind:"bulldoze",x0:22,x1:34,y0:6,y1:6,what:"road"});
+    // The block below has one corner seven steps from the end of that street.
+
+    apply(O, { kind: "zone", zone: ZONE.R, x0: 10, y0: 7, x1: 10, y1: 13, density: 3 });
     apply(O, { kind: "zone", zone: ZONE.R, x0: 22, y0: 8, x1: 24, y1: 10, density: 3 });
     for (let y = 8; y <= 10; y++) for (let x = 22; x <= 24; x++) O.tier[oat(x, y)] = 3;
     computeFields(O);
@@ -4471,7 +4471,7 @@ function cameraJusticeWorld(){
     // the storeys, and siteRoadDist reads only the footprint) - the tiles keep
     // being one 3x3 site, which is the whole claim.
     for (const j of btiles) O.tier[j] = 0;
-    const canvas = HC.createCanvas(700, 460);
+    const canvas = HC.createCanvas(900, 520);
     const renderer = createRenderer(canvas, O, artR);
     const [ax, ay] = ts(17.5, 9.5);
     const camera = { x: ax, y: ay, zoom: 1 };
@@ -4493,7 +4493,7 @@ function cameraJusticeWorld(){
     const acc = shot("access");
     const useLayer = shot("use");
     const colour = (buf, o) => (buf[o] << 16) | (buf[o + 1] << 8) | buf[o + 2];
-    const bands = [1, 2, 3, 4].map((d) => pixelOf(10, 6 + d));
+    const bands = [1, 2, 3, 4, 5, 6, 7].map((d) => pixelOf(10, 6 + d));
     const onRoad = pixelOf(10, 6);
     const useSpot = pixelOf(10, 7), mixedSpot = pixelOf(10, 8);
     check("use: the real renderer paints a combined species mask and leaves the neighbouring mixed lot untinted",
@@ -4501,24 +4501,24 @@ function cameraJusticeWorld(){
         && colour(useLayer, useSpot) !== colour(off, useSpot)
         && colour(useLayer, mixedSpot) === colour(off, mixedSpot),
       `combined ${useSpot >= 0 ? colour(off, useSpot).toString(16) + "→" + colour(useLayer, useSpot).toString(16) : "no pixel"} · mixed ${mixedSpot >= 0 ? colour(off, mixedSpot).toString(16) + "→" + colour(useLayer, mixedSpot).toString(16) : "no pixel"}`);
-    check("access: the overlay is REAL — the renderer paints four different bands for one, two, three tiles and out of reach, and leaves the road itself untinted",
+    check("access: six distance bands and a refusal are distinct, and the road itself stays untinted",
       bands.every((o) => o >= 0) && onRoad >= 0
-        && new Set(bands.map((o) => colour(acc, o))).size === 4
+        && new Set(bands.map((o) => colour(acc, o))).size === 7
         && bands.every((o) => colour(acc, o) !== colour(off, o))
         && colour(acc, onRoad) === colour(off, onRoad),
       bands.map((o) => (o < 0 ? "no pixel" : colour(acc, o).toString(16))).join(" "));
     const bcorner = pixelOf(24, 10);
-    const loneFar = pixelOf(10, 10);
+    const loneFar = pixelOf(10, 13);
     check("access: and it paints the number the RULE reads — the far corner of a served block takes the block's band, not the red its own tile would take",
-      bcorner >= 0 && loneFar >= 0 && O.roadDist[oat(24, 10)] > KNOBS.ROAD_REACH && O.roadDist[oat(10, 10)] > KNOBS.ROAD_REACH
+      bcorner >= 0 && loneFar >= 0 && O.roadDist[oat(24, 10)] > KNOBS.ROAD_REACH && O.roadDist[oat(10, 13)] > KNOBS.ROAD_REACH
         && colour(acc, bcorner) === colour(acc, pixelOf(22, 8)) && colour(acc, bcorner) !== colour(acc, loneFar),
       `corner ${bcorner >= 0 ? colour(acc, bcorner).toString(16) : "?"} vs the lone tile ${loneFar >= 0 ? colour(acc, loneFar).toString(16) : "?"}`);
     // The red is a refusal, not a map of the countryside: the same distance,
     // zoned and unzoned, and only one of them is painted.
-    const wildFar = pixelOf(14, 11);
-    check("access: the red says NO to something that asked — a zoned lot four tiles out is painted, the open country beside it at the same distance is left alone",
-      loneFar >= 0 && wildFar >= 0 && O.zone[oat(10, 10)] !== ZONE.NONE && O.zone[oat(14, 11)] === ZONE.NONE
-        && O.roadDist[oat(14, 11)] > KNOBS.ROAD_REACH
+    const wildFar = pixelOf(14, 13);
+    check("access: the red says NO to something that asked — a zoned lot seven tiles out is painted, the open country beside it at the same distance is left alone",
+      loneFar >= 0 && wildFar >= 0 && O.zone[oat(10, 13)] !== ZONE.NONE && O.zone[oat(14, 13)] === ZONE.NONE
+        && O.roadDist[oat(14, 13)] > KNOBS.ROAD_REACH
         && colour(acc, loneFar) !== colour(acc, wildFar) && colour(acc, wildFar) === colour(off, wildFar),
       `zoned ${loneFar >= 0 ? colour(acc, loneFar).toString(16) : "?"} · open country ${wildFar >= 0 ? colour(acc, wildFar).toString(16) : "?"} (untinted ${wildFar >= 0 ? colour(off, wildFar).toString(16) : "?"})`);
     // LEGIBILITY, measured. The check above compares ONE pixel of each band
@@ -4552,8 +4552,8 @@ function cameraJusticeWorld(){
       return Math.sqrt(2 * dr * dr + 4 * dg * dg + 3 * db * db) / 3;
     };
     const gap = (xs, ys) => { let m = Infinity; for (const a of xs) for (const b of ys) m = Math.min(m, apart(a, b)); return m; };
-    const painted = [1, 2, 3, 4].map((d) => palette(acc, 10, 6 + d));
-    const bare = [1, 2, 3, 4].map((d) => palette(off, 10, 6 + d)).flat().concat(palette(off, 14, 11), palette(acc, 14, 11));
+    const painted = [1, 2, 3, 4, 5, 6, 7].map((d) => palette(acc, 10, 6 + d));
+    const bare = [1, 2, 3, 4, 5, 6, 7].map((d) => palette(off, 10, 6 + d)).flat().concat(palette(off, 14, 13), palette(acc, 14, 13));
     const LEGIBLE = 8;
     let worstBare = Infinity;
     let worstBand = Infinity;
@@ -4667,7 +4667,7 @@ function cameraJusticeWorld(){
     O.roadsDirty = true;
     computeFields(O);
     const acc5 = shot("access");
-    const green3 = colour(acc, bands[2]);            // the deepest green at reach 3
+    const fifthBand = colour(acc, bands[4]);
     const at5 = pixelOf(10, 11);                     // five tiles out: served now
     const at6 = pixelOf(10, 12);                     // six: not
     const five = at5 >= 0 ? colour(acc5, at5) : -1;
@@ -4675,13 +4675,13 @@ function cameraJusticeWorld(){
     KNOBS.ROAD_REACH = saveReach2;
     O.roadsDirty = true;
     computeFields(O);
-    check("access: and the bands survive ROAD_REACH moving — at 5 a lot five tiles out takes the deepest GREEN and one six out takes the red; the table is indexed by distance and clamped, not counted out to a fixed length",
-      at5 >= 0 && at6 >= 0 && five === green3 && six === colour(acc, loneFar) && five !== six,
-      `five ${five >= 0 ? five.toString(16) : "?"} (deepest green ${green3.toString(16)}) · six ${six >= 0 ? six.toString(16) : "?"} (red ${colour(acc, loneFar).toString(16)})`);
+    check("access: reducing reach to five keeps the fifth band and turns the sixth tile red",
+      at5 >= 0 && at6 >= 0 && five === fifthBand && six === colour(acc, loneFar) && five !== six,
+      `five ${five >= 0 ? five.toString(16) : "?"} (fifth band ${fifthBand.toString(16)}) · six ${six >= 0 ? six.toString(16) : "?"} (red ${colour(acc, loneFar).toString(16)})`);
     // main.js boots the whole app on import, so the key map is read as source.
     const mainSrc = readFileSync(path.join(ROOT, "js", "main.js"), "utf8");
     check("access: the O key reaches it, and it has a word to say for itself",
-      /const OVERLAYS = \[[^\]]*"access"[^\]]*\]/.test(mainSrc) && /access: "Overlay: road access[^"]+"/.test(mainSrc));
+      /const OVERLAYS = \[[^\]]*"access"[^\]]*\]/.test(mainSrc) && /access: `Overlay: road access[^`]+`/.test(mainSrc));
   }
   void _rr;
 }
@@ -5046,9 +5046,11 @@ check("no Math.random under js/", mathRandom.length === 0, mathRandom.join(", ")
     needOf(lw,largeTruth.citizen).code==="NO_PARK");
   lw.civic[campus]=CIVIC.LARGE_PARK;
   largeTruth.citizen.home=7*lw.w+7;
+  lw.wall.fill(1,6*lw.w,7*lw.w); // isolate the last row from both park and street
   computeFields(lw);
   check("needs: a home without a route to the Large Park still needs recreation",
     needOf(lw,largeTruth.citizen).code==="NO_PARK");
+  lw.wall.fill(0,6*lw.w,7*lw.w);
   largeTruth.citizen.home=3*lw.w+6;
   lw.civic.fill(0);lw.civicSize.fill(0);lw.civic[campus]=CIVIC.LARGE_PARK;
   for(const i of [campus+1,campus+lw.w,campus+lw.w+1])lw.civic[i]=CIVIC.LARGE_PARK_PART;
@@ -7865,7 +7867,7 @@ function costOfBulldoze(w, x, y) { return (0, costOfOp)(w, { kind: "bulldoze", x
     for (let x = 4; x <= 36; x++) vroad.push(v(x, 6));
     for (const x of [19, 21]) for (const y of [7, 8]) vroad.push(v(x, y)); // spurs, so ONE platform has two doors
     apply(V, { kind: "road", tiles: vroad });
-    for (let x = 6; x <= 12; x++) V.terrain[v(x, 8)] = TERRAIN.WATER;      // and one has none
+    for (let x = 4; x <= 12; x++) V.terrain[v(x, 8)] = TERRAIN.WATER;      // and one has none
     const vline = [];
     for (let x = 6; x <= 34; x++) vline.push(v(x, 9));
     apply(V, { kind: "rail", tiles: vline });
@@ -7983,14 +7985,14 @@ if (existsSync(walkersPath)) {
     if (force) KNOBS.KILL_P = savePD;
     if (!rec && w2.predations && w2.predations.length) { rec = w2.predations[0]; firstRecs = w2.predations.slice(); }
     walkers.notify();
-    for (let k = 0; k < 20; k++) {
+    for (let k = 0; k < (rec && !gone ? 100 : 20); k++) {
       walkers.update(0.1, viewport);
       const p = walkers.list().find((x) => x.kind === "predation");
       if (p) {
         pred = p;
         if (!firstPred) firstPred = { citizen: p.citizen, preyName: p.preyName };
         if (p.frame === 3 && p.idle > 1) sawIdle = true;
-        if (p.prey && rec && JSON.stringify(p.prey.look) === JSON.stringify(art.look(rec.victim.id))) sawPreyLook = true;
+        if (p.prey && firstRecs?.some(r => r.killer === p.citizen && r.victim.id === p.prey.id && JSON.stringify(p.prey.look) === JSON.stringify(art.look(r.victim.id)))) sawPreyLook = true;
         if (p.bag != null && p.prey && p.bag < 0.45) sawFall = true;
         if (p.bag != null && p.bag >= 0.45) {
           sawTied = true;

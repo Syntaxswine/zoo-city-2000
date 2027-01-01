@@ -65,7 +65,7 @@ import { coatMap } from "./art/citizens.js";
 import { colourOf } from "./art/palette.js";
 import { pluralSpecies } from "./sim/landmarks.js";
 import { ageYears, isWorker } from "./sim/census.js";
-import { BUILD_MENUS, BUILD_EDGE, toolHelp, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
+import { BUILD_MENUS, BUILD_EDGE, TRUCK_EDGE, toolHelp, TOOL_BY_ID, SURFACE_TOOLS, PLAZA_TOOLS } from "./tools.js";
 import { createAtlas } from "./atlas.js";
 import { icon, createDrawers } from "./controls.js";
 import { newsRows, monthFlashes, inNews } from "./news.js";
@@ -442,8 +442,8 @@ export function createUI(app) {
       elevatedStation: `${money(KNOBS.COST.elevatedStation)} · Centre on three straight elevated tracks · Keep stairs clear`,
       railYard: "Place over straight track or connect either end of the 7×9 yard.",
       freightYard: "Connect roads at both marks on the long side, tiles 3 and 7.",
-      delivery: `3×3 ${BUILD_EDGE} · One delivery van`,
-      warehouse: `9×9 ${BUILD_EDGE} · ${KNOBS.WAREHOUSE_TRUCKS} shipping trucks`,
+      delivery: `3×3 ${TRUCK_EDGE} · One delivery van`,
+      warehouse: `9×9 ${TRUCK_EDGE} · ${KNOBS.WAREHOUSE_TRUCKS} shipping trucks`,
       passengerStation: `Centre the stop on straight rail. Riders need a road or path within ${KNOBS.ROAD_REACH} tiles.`,
       park: `Land value +${KNOBS.LV_PARK} within ${KNOBS.LV_PARK_RADIUS} tiles. Room for one visitor.`,
       pond: TOOL_BY_ID.pond.hint, decoFountain: TOOL_BY_ID.decoFountain.hint,
@@ -1058,7 +1058,7 @@ export function createUI(app) {
       `Reaches ${plural(values.size - sources.size, "tile")} outside this ${side}×${side} park. Diagonals count. Walls can shorten reach.`));
     lines.push(el("div", "", `+${large ? KNOBS.CAP_LARGE_PARK : KNOBS.CAP_PARK} base city capacity`));
     if (!large) lines.push(el("div", "", "Emissions −12 here, −8 one tile away, −4 two tiles away."));
-    lines.push(el("div", "dim", "Each park size adds land value once per tile. A street within three steps helps visitors reach the park."));
+    lines.push(el("div", "dim", `Each park size adds land value once per tile. A road or path within ${KNOBS.ROAD_REACH} steps helps visitors reach the park.`));
   }
 
   function wasteSite(w, rep, site, lines) {
@@ -1785,7 +1785,7 @@ export function createUI(app) {
         // AND THE HORIZON LINE IS ABOUT WALKING TOO. `nearestRoad` carries the
         // site's own rule, so what it did not find in N tiles is not "no road"
         // - it is no road anything could walk to. The raw field is clamped at
-        // ROAD_REACH + 1, so a road four to eight tiles off that nothing can
+        // ROAD_REACH + 1, so a more distant road that nothing can
         // reach lands HERE rather than in the branch above, and the flat
         // sentence was false for it.
         lines.push(el("div", "warn", `road access: none — no road within ${(rep.nearest ? rep.nearest.d : nearReach() + 1) - 1} tiles that anything could walk to`));
@@ -1828,7 +1828,7 @@ export function createUI(app) {
       const court = rep.siteDist - 1;
       // And when it is NOT served, this line says the CONSEQUENCE only: the
       // access line above has already given the distance and the direction,
-      // and saying "no road within 3" twice in one card is a stutter.
+      // Avoid repeating the same access warning.
       lines.push(el("div", rep.served ? "dim" : "warn", rep.served
         ? `For a connected trip, riders board from ${rep.doors.length === 1 ? (pathDoor ? "the footpath at" : "the road at") : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}. Riding counts as ${railShare()} of the walking distance at ${rideFactor()}× speed. Hall carts ride for free. Rail leaves property distances unchanged.`
         : "Without a link to a road or footpath, this is a station nobody can board."));
@@ -2408,7 +2408,7 @@ export function createUI(app) {
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute up to ${KNOBS.COMMUTE_MAX} walking steps. A shorter trip earns a mood bonus based on the species. Residents can also carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
       el("h3", "", "Pedestrian plazas"),
       el("p", "", `Choose Plaza (Page Down) in Roads & transport or Parks & parking. Click a tile or drag a rectangle. Each new paved path costs ${money(KNOBS.COST.footpath)}. Upgrading dirt paths is free. One undo restores the whole area.`),
-      el("p", "", "Buildings that require a road along one edge can also face a paved sidewalk or any parking space. A bare concrete tile or dirt path does not qualify. Working services and vehicles still need road access."),
+      el("p", "", `A road up to ${KNOBS.ROAD_REACH} tiles from the nearest edge can serve buildings across parking or a plaza. You can also place a building beside a paved sidewalk or parking space before connecting the street. Truck gates and parking entrances need direct road access.`),
       el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Walking path, then Ctrl-drag a rectangle (Cmd-drag on Mac). The plaza skips trees, roads, plots and existing paths. A regular Walking path line through a tree clears it for the usual fee."),
       el("p", "", `Parks & parking offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
       el("p", "", `A fountain also meets the nearby water preference of beavers and pigs within ${KNOBS.WATER_NEAR_HOME} tiles. The blue outline marks this area. Homes still need water service from a well or pump.`),
@@ -2436,7 +2436,7 @@ export function createUI(app) {
       el("p", "", `An open meat market with room can send a cart to the same scene. If the ambulance arrives first or ties, the patient’s risk of death falls by ${pct(RISK_REDUCTION)}. If the cart arrives first, the usual risk applies. The cart can collect the patient only after a death.`),
       el("p", "", "Choose Show scene in Overview or pin a responding hospital or market. Arrival times show seconds at normal speed. Census counts a life saved only when treatment prevented a death."),
       el("h3", "", "Fire and police stations (F and P)"),
-      el("p", "", `Place a 3×3 station beside a road. Each has one fire engine or police car. Teal roads show the ${RESPONSE_RANGE}-step driving range from station doors. Pale teal marks land served by those roads. Inspect a station to follow its vehicle’s route in gold.`),
+      el("p", "", `Place a 3×3 station within ${KNOBS.ROAD_REACH} tiles of a road. Each has one fire engine or police car. Teal roads show the ${RESPONSE_RANGE}-step driving range from station doors. Pale teal marks land served by those roads. Inspect a station to follow its vehicle’s route in gold.`),
       el("p", "", `The outline marks local prevention. Fire risk falls within ${KNOBS.FIRE_RADIUS} tiles of a fire station. Police deter crime within ${KNOBS.POLICE_RADIUS} tiles, most strongly within ${KNOBS.POLICE_NEAR}. Walls block this coverage unless a tunnel lets it through.`),
       el("p", "", "Fire crews stop a blaze from spreading when they arrive. Police on scene guard against burglary and improve the chance of an arrest on an open case. Between calls, police can patrol busy junctions or high-crime areas."),
       el("p", "dim", "Stations can dispatch with vacant jobs. A vehicle returns to the station before taking another call."),

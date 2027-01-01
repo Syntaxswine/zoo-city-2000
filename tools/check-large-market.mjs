@@ -100,7 +100,7 @@ const raze = i => ({ kind: "bulldoze", x0: i % 64, x1: i % 64, y0: Math.floor(i 
 }
 {
   const w = town();
-  assert.match(apply(w, op).reason, /adjacent/);
+  assert.match(apply(w, op).reason, /within 6 tiles of a road/);
   build(w, { kind: "road", tiles: [at(21, 18)] });
   build(w, op);
   assert.deepEqual(doorsOf(w, site), [at(21, 18)]);
@@ -115,7 +115,7 @@ const raze = i => ({ kind: "bulldoze", x0: i % 64, x1: i % 64, y0: Math.floor(i 
 }
 {
   const w = grand();
-  build(w, { kind: "wall", tiles: roadL(w, 8, 19, 24, 19) });
+  build(w, { kind: "wall", tiles: roadL(w, 6, 19, 26, 19) });
   assert.ok(!served(w, site));
   assert.equal(aidRoutes(w, at(27)).cart, null);
   assert.ok(undo(w).ok && served(w, site));

@@ -2,7 +2,7 @@
 
 **The Great Work** (2026-12-30)
 
-A city can reserve one 13×13 site beside a road, parking area or paved plaza in Free Play or from Chapter VI.
+A city can reserve one 13×13 site within six tiles of a road or beside parking or a paved plaza in Free Play or from Chapter VI.
 The §2,500 foundation covers excavation and the first 60 crates. Construction
 takes 36,000 paid worker-months. Residents who can commute to the site take
 temporary jobs after ordinary hiring in Free Play. In Campaign, unemployed
@@ -108,7 +108,7 @@ of the private drive. The drive never extends the public road graph.
 
 The passenger station places a
 working stop on the fifth rail tile. A road is optional for construction. Riders need
-a walkable approach within three tiles of the perimeter. Each step inside the
+a walkable approach within six tiles of the perimeter. Each step inside the
 concourse counts toward travel time. Removing the station leaves nine plain rails.
 Inspect the yard or choose Manage trains from a connected line. An engine
 with its first car costs §600. Each extra passenger car costs §150. The
@@ -509,8 +509,8 @@ months) → −36% I jobs, −10% P, no ringing.
 ## 5. Lots — growth and decay (`js/sim/lots.js`)
 
 ```
-roadDist(i) = BFS distance (4-neighbour, through any tile) to the nearest road/bridge, capped 4
-served(i)   = min roadDist over the SITE's footprint <= 3          §6c — one standard, for every rule that asks
+roadDist(i) = four-neighbour distance to the nearest road or bridge, capped at ROAD_REACH + 1 (7)
+served(i)   = siteRoadDist(i) <= ROAD_REACH (6)                  §6c
 local_R = clamp((LV − Pol − 40) / LOCAL_SCALE, −0.3, 0.3)        LOCAL_SCALE = 200 (pre-registered knob; D0 used 60, judged too wide)
           growth REFUSED if Pol > 60                               (Micropolis DoResIn at 0..100 scale)
 local_C = 0.6·clamp((Rnear + Rrail)/80 − 0.5, −0.3, 0.3) + 0.4·(LV − 50)/200    Rnear = citizens housed within Chebyshev 5
@@ -614,16 +614,15 @@ which side you came from).
 
 ### 6c. Access — ONE standard, asked of the whole footprint (`fields.served`, `fields.doorSearch`; session 15, 2026-09-04)
 
-The owner: *"as long as a tile is within 1-3 tiles of the road it has road
-access"*, then *"the 6x6 squares have roads around the whole perimeter, so
-nothing is more than 3 tiles away"*, then *"i want that rule standardized,
-including rail and warehouses, and zoos"*, and *"the other way to think about
-it is that all sides have access points."*
+Measure access from the nearest edge of each site. The six-tile limit
+allows three rows of development behind a 3×3 parking lot. Parking uses
+space in that distance and never creates a second road. The same limit
+applies to walking entrances for homes, shops and passenger stations.
 
 ```
-siteTiles(i)   = the tiles of the THING at i: a block's footprint (§3b), a zoo's four (§2), or [i]
+siteTiles(i)   = the site's entire footprint or [i] for a single tile
 siteRoadDist(i)= min roadDist over siteTiles(i)      — except a PLATFORM, below
-served(i)      ⇔ siteRoadDist(i) <= ROAD_REACH (3)
+served(i)      ⇔ siteRoadDist(i) <= ROAD_REACH (6)
 doorSearch(i)  = a multi-source BFS out of siteTiles(i), through any tile a BARE WALL does not block
                  (§6b), stopping at the first depth that reaches road → { d, doors }
 doorsOf(i)     = every road tile at that depth, ascending — ALL SIDES ARE ACCESS POINTS
@@ -666,19 +665,12 @@ through a house and across a river and called the platform a station for it.
 **Who is asked.** `asksAccess` — read by BOTH the access overlay's refusal
 band and the hover card's warning, so "no road" is only ever SAID where it is
 a refusal. A park never asks (a park is a place, not a service), and neither
-does open ground: on countryside "no road within 3" is not a complaint.
+does open ground. A distant street on empty land needs no warning.
 
-**`ROAD_REACH` is a knob and everything moves with it.** The overlay's tints
-are indexed by distance and CLAMPED to the band it has, so at `ROAD_REACH` 5
-a lot five tiles out takes the deepest tint rather than the refusal red;
-`nearReach()` is a FUNCTION, read when the card asks, so the card's horizon
-still looks further than the rule at 9 as it does at 3. A fixed table read at
-5 inverted the overlay's meaning, and every check passed because they all ran
-at 3. The horizon was the same mistake one layer down — a module-load
-constant, so at `ROAD_REACH` 9 the card looked LESS far than the rule while
-this paragraph claimed otherwise, and the check that was supposed to catch it
-restored the knob before reading it and evaluated `8 > 3`. Both settings are
-asked now, inside the moved window.
+The access overlay shows six distance bands and a separate warning colour.
+If the configured reach exceeds the number of bands, served tiles keep
+the last colour. The inspector searches five steps beyond the current
+limit to give a direction and show the remaining distance.
 
 **The field, the card and the graph are the same list.** `served`, `doorsOf`
 and the edges in `computeStationDoors` are three readings of one search, and
@@ -697,10 +689,10 @@ became:
 | asks | reads |
 |---|---|
 | R / C / I / M growth and decay (`lotScore`) | `served` — unchanged for a 1×1 |
-| a 2×2 or 3×3 **block** (`joinable`, `troubled`) | `served` on the block: a 3×3 whose far corner is 4 from the road is served if any corner is 3 |
+| a 2×2 or 3×3 **block** (`joinable`, `troubled`) | The whole block stays served if an edge is within six tiles. Individual lots need their own access after a split. |
 | **industry above tier 2** | `served`. SC2000's frontage rule (`roadDist <= 1`) is DELETED — the inside of an industrial block may now stand as tall as its edge; the millbelt gains 11 tier-3 works |
 | a **rail station** | `served`. It was "a road tile ORTHOGONALLY beside the platform", which is the d = 1 case of the same rule |
-| the **zoo** (2×2) | `served` on all four tiles, gating jobs, the LV halo and the census the cap reads — one predicate, three effects. The census reports `zoos` (served) and `zoosNoRoad` |
+| the **zoo** (3×3) | All nine tiles share a single access check for staffing and operation. |
 | a **meat market** (its growth and its buying), the pacification centre, fire and police cover | `served` |
 | a **park** | nothing. A park is a place, not a service; the owner did not list it |
 | **doors** (job search, walkers, carts, the station) | `doorsOf` — every side |
@@ -796,39 +788,20 @@ re-plans, and the two part company a month later — hidden at first, because
 `c.path` is not in the saved citizen and §15's hash could not see it for two
 years.
 
-**What the card may say.** Three refusals, and each is true of a different
-thing. A road within the horizon that a citizen could reach: *"the nearest
-road is 6 tiles away at (5,6), 3 too far"*. A road the RAW field can see but
-nothing can walk to — only a platform can be in this state, because its access
-is a walk: *"a road is 2 tiles away, but nothing can walk to it"*. And nothing
-at all within `nearReach()`: *"no road within 8 tiles in any direction"*. The
-middle one exists because the card printed the third beside `road 2` on the
-env line of the same card — a false sentence, contradicted two lines down.
+**Inspecting access.** A site seven tiles from the closest road reports
+the road's location and the one-tile shortfall. A platform can be closer
+and still lack a walkable route. If the inspector finds no usable entrance
+within eleven tiles, it reports that limit.
 
-**A PLACEABLE BUILDING IS A FUNCTIONAL BUILDING.** The owner, 2026-09-04:
-*"any placeable building should be a functional building. any placeable
-building should be an enterable building. if a building meets the requirements
-to exist it should be functional."* So `ops` REFUSES a fire station, a police
-station, a pacification centre or a zoo where no road reaches, with the reason
-in words — rather than taking the money for a building that employs nobody,
-covers nothing and takes nobody in. A zoned lot was always like this: chalk
-with no road never becomes a building at all.
+**Placement and service.** Fire stations, police stations, markets and
+other ordinary civic sites can be placed up to six tiles from a road.
+Facing a parking space or paved plaza also allows construction before
+service is connected. Recompute access when a street changes. A remote
+zone stays undeveloped, and a stranded station shows the no-road symbol.
 
-Two exceptions, both the owner's:
-
-- a **PARK** asks no road, because it is a place and not a service;
-- a **PLATFORM** is placeable anywhere on track, because a line is laid ahead
-  of the town — and instead it wears the NO ROAD zot, *"like houses that are
-  too far from the road"*. `render.computeZots` follows `asksAccess` for that,
-  so a stranded station, zoo or civic employer says so on the MAP and not only
-  in the card. A zoo wears it on its anchor alone; four would be a rash.
-
-The gate is at PLACEMENT. A building can still be stranded afterwards by
-bulldozing the road that served it, which is why every effect stays gated on
-`served` as well — that is the case the table above is about.
-
-**Not access.** A building's drawn door is on its south face whatever side
-the road is on (art, §12.2). `ROAD_REACH` stays 3.
+Parking driveways and truck gates require a road along an edge to operate.
+Passenger stations can be built on track before passengers can reach them.
+Parks are independent of the road network.
 
 ---
 
@@ -1167,7 +1140,7 @@ north–south. Both ends remain through rails. A side track cannot turn
 into the platform. Bulldozing any part clears the station for §6 and
 leaves the three rails. Old saves and replays retain one-tile stops.
 
-The nearest walkable roads and paths within `ROAD_REACH` 3 of the
+The nearest walkable roads and paths within `ROAD_REACH` 6 of the
 platform are its doors (§6c). A passenger pays for every step across
 the forecourt, including the step from either end to the boarding point.
 **The commute graph** uses walk
@@ -1484,7 +1457,7 @@ the rules tab has M1–M7, K1, P1–P3.
 DIET     herb = rabbit, mouse, beaver, tortoise, pig, cow · omni = bear, raccoon, skunk · carn = fox, owl, wolf, cat, hawk
          (fox and owl hunt without the `predator` flag, which stays the skunk-incident gate)
 
-MARKET   Both sizes use CIVIC.MARKET beside a road, parking area or paved plaza. civicSize on the anchor determines the building.
+MARKET   Both sizes use CIVIC.MARKET within six tiles of a road or beside parking or a paved plaza. civicSize on the anchor determines the building.
          Key 4 places a Light 3×3 shop for §12 at stage 0. H switches between Light and Grand before placement.
          Key & places a 9×9 Grand meat market for §600 at Heavy stage 4 from Chapter 5 or in free play.
          The anchor's tier is the stage, with MARKET_JOBS [0, 3, 9, 18, 27, 72, 180]. Light uses stages 1–4.
@@ -1718,7 +1691,7 @@ silently absorbs the difference into another line.
 
 COVER `computeCamCover` fills `world.camCov` (derived, never saved). From each
 camera, walk **connected road tiles** up to `CAM_REACH` 2 steps and paint each
-road tile reached **and every tile within `ROAD_REACH` 3 of it** — the
+road tile reached **and every tile within `ROAD_REACH` 6 of it** — the
 frontages that street serves — at `CAM_EFFECT` 60 within `CAM_NEAR` 1
 road-step and half beyond, keeping the maximum where two overlap. A wall
 across the street breaks the sight-line, which is the network's one piece of
@@ -2079,7 +2052,7 @@ activate a button and pause the city. The `O` overlay cycle is off → LV →
 pollution → crime (an open file is a ring) → dread → use (rust predator-only,
 teal prey-only) → **access** → score → cameras → knowledge → culture → health. Access paints `siteRoadDist` (§6c) —
 the number the RULE reads, not the tile's own — in five bands. The road
-is untinted. Sand, mauve and aubergine mark distances one to three. Rust
+is untinted. Six shades from sand to violet mark distances one through six. Rust
 marks an unserved site. Like every overlay it is
 painted on the GROUND, so a building hides its own tile's band.
 
@@ -2105,7 +2078,7 @@ painted on the GROUND, so a building hides its own tile's band.
   (23,41) R High  tier 2  occ 8/10  ▲ growing (V_R +0.31 + local +0.12 = +0.43, p 4.3%/mo)
   LV 62  Pol 14  road 1  traffic 12
   the Burrowes family (4 rabbits) · the Shelby household (tortoise, 2 owls)
-  WHY NOT: —                      ← or: no road within 3 / smog 71 > 60 / demand −0.24 (R 12% vs neutral 8.2%) / capacity reached — build a park or a Large Park
+  WHY NOT: —                      ← or: no road within 6 / smog 71 > 60 / demand −0.24 (R 12% vs neutral 8.2%) / capacity reached — build a park or a Large Park
   ```
 - **Demand bars** show V_R, V_C and V_I from −1 to +1 with a centre line,
   tax tick and residential cap marker.
@@ -2547,10 +2520,10 @@ or expansion. `node tools/wear-sheet.mjs` regenerates the three-stage sheet.
 Fire, police, pacification, Large Park and Zoo use 3×3 footprints and
 art.civic(kind, 3). Large Park preserves the garden design and recreation
 benefits; Zoo uses a separate barred prison design and provides custody.
-For placement, any footprint edge can touch a road, a paved walking path
-or a tile of any parking facility. Bare concrete, dirt paths and diagonal
-contact do not count. Parking entrances and vehicle routes still require
-real roads. Parks are exempt. One anchor owns every tile, job and bill.
+Measure up to six tiles from any footprint edge to the nearest street.
+Direct contact with a paved path or a parking facility also qualifies
+for placement. Bare concrete and dirt paths cannot serve as that frontage.
+Vehicle routes still require real roads. Parks are exempt. One anchor owns every tile, job and bill.
 Inspect, demolition, undo, road access and drawing resolve any part to it.
 Save metadata preserves old 1×1 stations and 2×2 gardens without expansion.
 Old garden civic IDs remain Large Park IDs. See docs/ART-CIVICS-3X3.md and
@@ -2880,7 +2853,7 @@ scaled ×2 beside their twins.
 - `sim/parks.js` shares a reverse search from every park gate, retaining
   up to three park choices per tile. Homes share paths. Residents of all
   ages can visit. They can walk up to 80 steps from the door along roads,
-  including up to three steps on open ground near the park. Neighbours
+  with up to six steps from the street to the park entrance. Neighbours
   can enter directly. Reservations use the time inside only. Nearby
   residents have priority, with low spirits first within a six-step band.
   First pick rotates. Booking uses no random draws.

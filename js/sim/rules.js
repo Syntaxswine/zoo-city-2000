@@ -88,7 +88,7 @@ export const KNOBS = {
   CAP_LARGE_PARK: 500,
   CAP_H_GAIN: 0.5,          // Cap × (1 + 0.5·H)
   // lots
-  ROAD_REACH: 3,
+  ROAD_REACH: 6,             // from the nearest edge of a site, including across parking
   LOCAL_SCALE: 200,
   LOCAL_CLAMP: 0.3,
   SMOG_REFUSE: 60,
@@ -142,7 +142,7 @@ export const KNOBS = {
   // the STREET, not a circle: from the tile it stands on it walks connected
   // road tiles CAM_REACH steps and paints each one and the frontages that
   // street serves. It never enters computeCrime — clearance, never deterrence.
-  CAM_REACH: 2,             // road-steps the sight-line runs. 4 plus the ROAD_REACH-3 halo is an effective Chebyshev 7 — more ground than a §500 station's 6, for §100
+  CAM_REACH: 2,             // connected road steps. Each watched kerb covers ROAD_REACH tiles.
   CAM_NEAR: 1,              // full effect within one road-step, half beyond; at CAM_REACH 2 this is what makes the field graded at all
   CAM_EFFECT: 60,           // the same scale as POLICE_EFFECT, so the card can print both and a player can compare them
   CAM_ARREST: 0.30,         // added to the ARREST roll at a covered scene, and to NOTHING else. Larger than ARREST_COVER 0.18 because it is bought one tile at a time: a covered scene clears at 88.2% over the five rolled months against 21.8% dark
@@ -518,7 +518,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "K1", title: "Knowledge and culture: two public services, four buildings",
-    formula: `Library 2×2 (§1,000, §350/yr, 4 jobs) and Gallery 2×2 (§800, §300/yr, 4 jobs) reach ${KNOBS.KNOW_RADIUS} tiles from the footprint ; University 3×3 (§4,000, §1,200/yr, 12 jobs) covers the nearest HALF of the map's tiles, Amphitheater 3×3 (§3,000, §900/yr, 8 jobs) the nearest EIGHTH — through walls the way a smell goes, nearest first, ties by tile index ; a building serves only while a road is within 3 and no tile of it is flooded ; knowledge 50 / 100 and culture 4 / 8 by the STRONGEST source at home, never summed ; knowledge raises the cap by 600·K ; culture is +4 / +8 mood AND +4 / +8 land value over the catchment`,
+    formula: `Library 2×2 (§1,000, §350/yr, 4 jobs) and Gallery 2×2 (§800, §300/yr, 4 jobs) reach ${KNOBS.KNOW_RADIUS} tiles from the footprint ; University 3×3 (§4,000, §1,200/yr, 12 jobs) covers the nearest HALF of the map's tiles, Amphitheater 3×3 (§3,000, §900/yr, 8 jobs) the nearest EIGHTH — through walls the way a smell goes, nearest first, ties by tile index ; a building serves only while a road is within ${KNOBS.ROAD_REACH} tiles and no tile of it is flooded ; knowledge 50 / 100 and culture 4 / 8 by the STRONGEST source at home, never summed ; knowledge raises the cap by 600·K ; culture is +4 / +8 mood AND +4 / +8 land value over the catchment`,
     live: (w) => { const c = w.last.census; return `${c.libraries || 0} librar${c.libraries === 1 ? "y" : "ies"} · ${c.universities || 0} universit${c.universities === 1 ? "y" : "ies"} · ${c.galleries || 0} galler${c.galleries === 1 ? "y" : "ies"} · ${c.amphitheaters || 0} amphitheater${c.amphitheaters === 1 ? "" : "s"} · K ${f2(c.K || 0)} (+${Math.round(KNOBS.CAP_KNOWLEDGE * (c.K || 0))} capacity before the H multiplier) · ${Math.round(100 * (c.cultureShare || 0))}% of animals under culture, mean +${f2(c.cultureMean || 0)} mood${(c.knowledgeNoRoad || 0) + (c.cultureNoRoad || 0) ? ` · ${(c.knowledgeNoRoad || 0) + (c.cultureNoRoad || 0)} without a road (upkeep due, no service)` : ""}`; },
   },
   {
@@ -528,7 +528,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "G1", title: "Street and footpath access",
-    formula: "Homes, shops and passenger stations need a street or footpath within three tiles of any side. A platform needs a walkable entrance. Walls block access, and tunnels open along their own axis. Industry and public services need roads. Parks stay open without a road. Footpaths become sidewalks on concrete. Each path tile costs §5 plus §4 to clear a tree. Converting it to a road costs another §5. Paths have no upkeep. Pedestrians can commute, stroll and carry parcels along them. Vehicles stay on roads.",
+    formula: `Homes, shops and passenger stations need a street or footpath within ${KNOBS.ROAD_REACH} tiles of any side. Measure from the closest edge, including across parking. A platform needs a walkable entrance. Walls block access, and tunnels open along their own axis. Industry and public services need roads within the same distance. Truck depots, warehouses and the dump need direct road access for their vehicles. Parks stay open without a road. Footpaths become sidewalks on concrete. Each path tile costs §5 plus §4 to clear a tree. Converting it to a road costs another §5. Paths have no upkeep. Pedestrians can commute, stroll and carry parcels along them. Vehicles stay on roads.`,
     live: (w) => `${w.last.census.lotsNoRoad} zoned lots lack access`,
   },
   {
@@ -618,7 +618,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "S4", title: "The camera network",
-    formula: "a camera walks CAM_REACH 2 connected road tiles and paints each one and every tile within ROAD_REACH 3 of it — the lots that street serves — at CAM_EFFECT 60 within CAM_NEAR 1 road-step, half beyond ; a wall across the street breaks the sight-line ; it NEVER enters the crime field, only the ARREST roll (+0.30·cover), and only where there is a police force to make one ; it names the wrong animal 15% of the time against 5% ; every watched home costs its animals 12 mood unless they have been burgled themselves, and the town's capacity falls by CAM_CAP 400 × the watched share — fewer animals want to live in a watched town ; §100 a camera, §2,000 a year for the whole network however many there are",
+    formula: `A camera looks along ${KNOBS.CAM_REACH} connected road tiles and covers lots within ${KNOBS.ROAD_REACH} tiles of each one. Its effect is ${KNOBS.CAM_EFFECT} within ${KNOBS.CAM_NEAR} road step and half beyond. A wall across the street blocks its view. Police gain +0.30 × coverage on the arrest roll. Cameras name the wrong animal 15% of the time, compared with 5% otherwise. Watched residents lose 12 mood unless previously burgled. City capacity falls by ${KNOBS.CAM_CAP} × the watched share. Cameras cost §100 each and the network costs §2,000 a year.`,
     live: (w) => `${w.last.budget.cams || 0} cameras · ${Math.round(100 * (w.last.census.watchedShare || 0))}% of homes watched · capacity −${Math.round(KNOBS.CAM_CAP * (w.last.census.watchedShare || 0))} · ${w.last.census.policeStations ? "a force to work the pictures" : "NO POLICE STATION — the pictures go nowhere"}`,
   },
   {

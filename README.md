@@ -233,7 +233,7 @@ Living nearby alone gives no mood bonus.
 **Inspect** a park to see who is inside and how many are on the way.
 Select a name to see the resident's **Park visit** bar or follow them
 home. Paths can run for up to 80 steps from the home door. Put a street
-within three steps of the park and keep the approach clear. Animals
+within six steps of the park and keep the approach clear. Animals
 can also walk straight in from next door. A full park can send a
 visitor to another garden nearby.
 
@@ -485,13 +485,13 @@ them on the real map):
 | taxes | neutral rate `n = clamp(9 − P/1600, 6, 9)`; `T = 0.04·(n − rate)` below it, `−(0.10·d + 0.0125·d²)` above |
 | demand | leaky integrator, 63% of a step in six months |
 | the cap | `Cap = (1200 + 150·parks + 500·large parks + festival) · (1 + 0.5·H)` |
-| a lot grows | road within 3 tiles (a footpath also serves homes and shops), `score = V + (LV − Pol − 40)/200 > 0.05`, 70% full, land value permits the storey |
+| a lot grows | road within 6 tiles (a footpath also serves homes and shops), `score = V + (LV − Pol − 40)/200 > 0.05`, 70% full, land value permits the storey |
 | pollution | every source spreads linearly over its radius; a lone works stinks next door, pigs and skunks dirty their lot, parks are sinks; no wind |
 | crime | `40 − 0.5·LV + 0.4·density + 3·jobless in the 3×3 + 40·unemployed share + a market's hill + a street pitch's + open files − police`; above 60 it costs land value and shops; it is also the killing's hazard |
 | dread | a meat market smells from its stalls — a stall's 40 over 2 from each, then the hall's 70 over 3 and the exchange's 105 over 4 from all nine tiles; LV −0.8·dread (twice a works); herbivores mind it, carnivores do not; a street seller's pitch smells like a stall and never lowers land value |
 | use-zoning | `U` opens predator, prey and all 14 species checkboxes, then paints lots and roads; no checks is mixed, otherwise matching any check is allowed; a gate on homes and jobs; a forbidden road step costs ×6; a repainted household has 3 months to rehome or leaves |
 | trespass | `E` forbidden walking tiles on the commute (+4 for a forbidding home or job); `p = min(0.3, 0.02·E·cover/60)` a month — no police, no stop; Zoo prison for a month and a record; trespass does not count as theft |
-| rail | a commute is the cheapest walk-and-ride: a step 1, a ride 2/9 (0.22) between stations served by a road or footpath within 3 tiles (the forecourt is walked); riders move at ×4.5, 50% faster than before; traffic and trespass count walking steps only — neutral travel until you step off; a road and a line cross square-on on one tile |
+| rail | a commute is the cheapest walk-and-ride: a step 1, a ride 2/9 (0.22) between stations served by a road or footpath within 6 tiles (the forecourt is walked); riders move at ×4.5, 50% faster than before; traffic and trespass count walking steps only — neutral travel until you step off; a road and a line cross square-on on one tile |
 | walls | every area effect radiates by flood fill; a wall blocks it and receives nothing; a road through it is a tunnel, open along the road; a killer's reach stops at a wall (Glades of Arcadia's law) |
 
 The hover card's **WHY NOT** line is computed by the same function that
@@ -575,13 +575,17 @@ as for a predator killing, even when an ambulance saves the patient.
 Pin the road or station to see who was involved. Follow the outcome in
 **News** and find the totals in **Census**.
 
-**Access.** Homes, shops and passenger stations can use a road or
-footpath within three tiles of any part of the site. A station needs a clear
-walk across the forecourt. A park can stand on its own. Factories and city
-services still need a motor road. Keep a street nearby if you want garbage
-trucks, fire engines and delivery vans to reach a pedestrian district.
-Press `O` to cycle to **Access** and check the distances. Sand, mauve and
-aubergine mark one, two and three tiles. Rust marks a stranded address.
+**Road access.** Measure up to **six tiles** from the nearest edge of the building.
+A 3×3 parking lot can sit between the street and three rows of homes, shops
+or factories. The seventh row from the road needs another connection.
+
+Homes, shops and passenger stations also accept footpaths. Stations need a
+clear walk across the forecourt. Factories and city services need a road.
+Parking entrances, truck depots, warehouses and the dump need a street
+along their edge for vehicles. Parks can stand on their own.
+
+Press `O` to cycle to **Roads & paths**. The six shades run from sand
+at one tile to deep violet at six. Rust marks a site without access.
 
 **Walls.** `6` lays a wall like a road (§8 a tile). Smells, dread, the
 crime a hall casts, fire and police cover and the land value a park lends
@@ -642,7 +646,7 @@ the whole station for §6 and keeps the track. Existing one-tile stops
 in saved cities keep their original size.
 
 Each connected network runs a steam locomotive and coach automatically.
-Riders can approach from a road or footpath within three tiles of any
+Riders can approach from a road or footpath within six tiles of any
 part of the platform and board at the middle. Inspect the platform to
 check access and see the trains on the line.
 The commuter calculation still charges 2/9 of a walking step per rail
@@ -663,7 +667,7 @@ ground yard onto the viaduct. A track crossing underneath stays separate.
 
 Choose **Elevated station** (`Shift+8`, §900) and click the middle of three
 straight raised tracks. Leave room for a 3×3 platform with stairs at two
-opposite corners. Give passengers a road or footpath within three tiles of
+opposite corners. Give passengers a road or footpath within six tiles of
 the platform edge. The viaduct and station come with concrete paving on land.
 Lay a road, railway or footpath through the middle before or after building
 the station. Keep the stair landings and ramps clear. Bulldozing removes
@@ -679,7 +683,7 @@ the station first, then the raised track, leaving the route underneath.
   outside rail connection, gate status and goods exported last month.
 - **Passenger station** adds a working stop under a glass vault. Animals
   can board and alight at the central platform. Provide a clear walk to a
-  road within three tiles of any edge and connect another accessible station.
+  road or footpath within six tiles of any edge and connect another accessible station.
   Inspect the building to check access.
 
 Place any of the three on a 7×9 patch of
@@ -700,7 +704,7 @@ track, surplus stock waits in storage until it fits again. Bulldozing a
 yard removes its rolling stock and leaves the railway open.
 Removing a passenger station also converts its central stop back to plain track.
 
-**Meat markets.** Place either market beside a road, parking area or paved plaza. Press `H` before placing it to switch between Light and Grand. The preview shows the new footprint and cost. Existing shops in older saves keep their original size and growth limits.
+**Meat markets.** Place either market within six tiles of a road or next to parking or a paved plaza. Press `H` before placing it to switch between Light and Grand. The preview shows the new footprint and cost. Existing shops in older saves keep their original size and growth limits.
 
 The counter shows cuts ready for sale. Each animal in the pen has a scheduled market date. If the counter is bare, inspect the market to see the next expected date. **Empty Hooks** appears only when that market has run out of cuts and its pens are empty.
 
@@ -774,7 +778,7 @@ mill-town with a fox problem").
   logged, replayed, clamped, never undone, lifts a receivership at once),
   road access as ONE standard (the field and the door search are the same
   number two ways, walls and all; a block is asked about the whole of it and a
-  zoo about all four of its tiles; every side is a door and a citizen leaves by
+  zoo about all nine of its tiles; every side is a door and a citizen leaves by
   the near one; a platform three tiles off the road is a door, its forecourt is
   walked tile by tile and priced by who is crossing, and it is refused if that
   ground is a river or a house; a bare wall shuts a door and a tunnel opens it;
@@ -783,7 +787,7 @@ mill-town with a fox problem").
   commute graph rides are the same list in the same order, after a build, two
   years, a reload and an op; a building that GROWS across a forecourt closes it
   and everyone walking it re-plans that month; `ROAD_REACH` is a knob and the
-  overlay survives it moving; the overlay really paints four bands, reddens only what
+  overlay survives it moving; the overlay paints six distance bands and a warning colour, reddens only what
   asked, and the card says the distance in words),
   `budget.post` as the only cash mutator, relative imports, no
   `Math.random`, the sim blind to browser preferences, the title screen

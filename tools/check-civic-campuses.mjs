@@ -31,10 +31,10 @@ export function checkCivicCampuses(check) {
   for (const kind of ['fire','police','centre','zoo']) {
     const w=empty(), a=at(w,10,10);
     const hash=stateHash(w);
-    check(`${kind}: a gap/diagonal is insufficient and refusal is atomic`,
+    check(`${kind}: a site outside road access is refused atomically`,
       !apply(w,{kind,tx:10,ty:10}).ok && stateHash(w)===hash);
     road(w,9,9);
-    const diagonal=!costOf(w,{kind,tx:10,ty:10}).tiles.length;
+    const diagonal=costOf(w,{kind,tx:10,ty:10}).tiles.length===9;
     road(w,12,13); // Only the far corner touches this road.
     const result=apply(w,{kind,tx:10,ty:10});
     const tiles=siteTiles(w,a);

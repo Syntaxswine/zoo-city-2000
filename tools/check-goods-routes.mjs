@@ -94,9 +94,9 @@ for (const side of [3,9]) {
   road(0,10,60,10);
   for (let y=0;y<64;y++) w.terrain[at(4,y)]=TERRAIN.WATER;
   const farm=place("farm",5,8);
-  const block=at(26,6);
+  const block=at(26,3);
   for (let y=0;y<2;y++) for (let x=0;x<2;x++)
-    w.big[lot(26+x,6+y,ZONE.I)]=x || y ? PART|x|(y<<2) : 2;
+    w.big[lot(26+x,3+y,ZONE.I)]=x || y ? PART|x|(y<<2) : 2;
   settle();
   const m=goodsMap(w,farm);
   assert.equal(m.range,KNOBS.WALK_GOODS);
@@ -129,7 +129,7 @@ for (const side of [3,9]) {
 {
   const {w,at,road,lot,settle,place}=town();
   road(2,10,40,10);
-  const hub=place("delivery",5,7), source=lot(8,11,ZONE.I), shop=lot(19,11);
+  const hub=place("delivery",5,7), source=lot(8,11,ZONE.I), shop=lot(22,11);
   const north=at(12,9), south=at(12,11), cut=at(16,10);
   w.road[at(12,10)]=0;
   road(11,9,13,9);

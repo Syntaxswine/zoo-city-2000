@@ -8,7 +8,7 @@ import { KNOBS } from "../js/sim/rules.js";
 import { createHousehold, placeHousehold } from "../js/sim/citizens.js";
 import { commutePath, commuteTime, dial, doorsOf, motorDoorsOf, walkDoorsOf, edgeRoads,
   rides, served, siteRoadDist, computeFields, tileOf, WALK, RIDE } from "../js/sim/fields.js";
-import { lotReport, lotScore } from "../js/sim/lots.js";
+import { lotReport, lotScore, lotsTick } from "../js/sim/lots.js";
 import { yearlyFigures } from "../js/sim/budget.js";
 import { parkRoutes } from "../js/sim/parks.js";
 import { strollPath } from "../js/sim/walks.js";
@@ -284,12 +284,15 @@ for (const [kind,x,y] of [["parking",12,14],["publicParking",12,14],["parkingStr
   const op={kind:"police",tx:x,ty:y},plan=costOf(w,op);
   assert.equal(plan.frontage,"parking",kind);
   assert.equal(plan.tiles.length,9);
-  assert.ok(costOf(w,{...op,tx:x+1}).reason);
+  const beside=costOf(w,{...op,tx:x+1});
+  assert.equal(beside.frontage,undefined);
+  assert.equal(beside.tiles.length,9,"a road within six tiles also serves the next site");
   build(op);
   assert.ok(!driveable(w,at(x,y-1)));
   assert.ok(undo(w).ok);
   build(point("bulldoze",x,y-1));
-  assert.ok(costOf(w,op).reason);
+  assert.equal(costOf(w,op).frontage,undefined);
+  assert.equal(costOf(w,op).tiles.length,9,"removing the parking leaves the road in range");
   assert.ok(undo(w).ok);
   assert.equal(costOf(w,op).frontage,"parking");
 }
@@ -298,6 +301,42 @@ for (const [kind,x,y] of [["parking",12,14],["publicParking",12,14],["parkingStr
   build(point("concrete",63,10));
   line(63,10,63,10);
   assert.ok(costOf(w,{kind:"doctor",tx:0,ty:11}).reason,"no wrapping at map edges");
+}
+
+// Leave a full three-tile parking court, then zone three rows behind it.
+// A fourth row is beyond reach. The cars still use the street, and removing
+// it cuts off every lot even when a car park is still there.
+for (const zone of [ZONE.R,ZONE.C,ZONE.I]) for (const density of [1,3]) {
+  const {w,build,line}=town();
+  line(4,10,28,10,"road");
+  build({kind:"parking",tx:10,ty:11});
+  build({kind:"zone",zone,density,x0:10,x1:12,y0:14,y1:17});
+  w.valves.R=w.valves.C=w.valves.I=1;
+  for (const y of [14,15,16,17]) {
+    const i=at(11,y), inRange=y<=16;
+    assert.equal(lotScore(w,i).access,inRange);
+    assert.equal(!!lotScore(w,i).grow,inRange);
+    assert.deepEqual(motorDoorsOf(w,i),inRange ? [at(11)] : []);
+    assert.equal(siteRoadDist(w,i),y-10);
+  }
+  for (let k=0;k<60;k++) lotsTick(w);
+  for (let x=10;x<=12;x++) for (let y=14;y<=17;y++)
+    assert.equal(w.tier[at(x,y)]>0,y<=16);
+  const saved=load(save(w));
+  assert.ok(served(saved,at(11,16)) && !served(saved,at(11,17)));
+  build({kind:"bulldoze",x0:4,x1:28,y0:10,y1:10});
+  assert.ok(!served(w,at(11,14)));
+  assert.ok(undo(w).ok && served(w,at(11,16)));
+}
+{
+  const {w,build,line}=town();
+  line(4,10,28,10,"road");
+  const library={kind:"library",tx:10,ty:16};
+  assert.match(costOf(w,{...library,ty:17}).reason,/within 6 tiles/);
+  assert.match(costOf(w,{kind:"delivery",tx:18,ty:16}).reason,/Trucks need a road/);
+  build(library);
+  assert.equal(siteRoadDist(w,at(11,17)),6);
+  assert.deepEqual(motorDoorsOf(w,at(11,17)),[at(10),at(11)]);
 }
 
 // A pedestrian street can sustain a neighbourhood without admitting motor
@@ -335,7 +374,7 @@ for (const [kind,x,y] of [["parking",12,14],["publicParking",12,14],["parkingStr
   const copy=load(save(big,{compact:true}));
   assert.deepEqual(copy.footpath,big.footpath);
   assert.deepEqual(Array.from(copy.byId.get(c.id).path),direct.map(i=>i+640));
-  build(point("bulldoze",10));
+  build(point("bulldoze",8)); // beyond the park's walk across open ground
   assert.ok(!c.path && c.stale);
   assert.equal(strollPath(w,home),null);
   assert.deepEqual(parkRoutes(w,home),[]);
@@ -428,7 +467,7 @@ for (const [kind,x,y] of [["parking",12,14],["publicParking",12,14],["parkingStr
   assert.ok(goodsRouteOpen(w,r));
   assert.ok(!goodsRouteOpen(w,{...r,kind:"delivery",mode:"shop",hub}));
   assert.deepEqual(load(save(w)).goods.runs,w.goods.runs);
-  build(point("bulldoze",9));
+  build(point("bulldoze",11));
   assert.ok(!goodsRouteOpen(w,r));
   assert.ok(!goodsMap(w,shop).lots.has(maker));
 }

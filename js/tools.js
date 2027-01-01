@@ -7,7 +7,8 @@ import { ZONE, CIVIC_SIDE, CIVIC_OF_KIND, isRailYard } from "./sim/world.js";
 import { KNOBS } from "./sim/rules.js";
 import { RESPONSE_RANGE } from "./sim/response-routes.js";
 
-export const BUILD_EDGE = "beside a road, parking area or paved plaza";
+export const BUILD_EDGE = `within ${KNOBS.ROAD_REACH} tiles of a road or beside parking or a paved plaza`;
+export const TRUCK_EDGE = "with a road along one edge for trucks";
 
 const row = (order, id, key, label, op, sprite, hint) => Object.freeze({
   id, key, label, op: Object.freeze(op), sprite: Object.freeze({ ...sprite, args: Object.freeze([...sprite.args]) }), order, hint,
@@ -51,16 +52,16 @@ export const TOOLS = Object.freeze([
   row(22, "amphitheater", "T", "Amphitheater", { kind: "amphitheater" }, { kind: "civic", args: ["amphitheater", 3] }, `Place a 3×3 amphitheater ${BUILD_EDGE}. Culture +8 over the nearest eighth of the map's tiles`),
   row(23, "farm", "X", "Farm", { kind: "farm" }, { kind: "civic", args: ["farm", 2] }, `2×2 riverbank farm ${BUILD_EDGE}. Feeds 25/50/100/150/200/400 villagers by chapter. 12 jobs`),
   row(24, "cemetery", "C", "Cemetery", { kind: "cemetery" }, { kind: "civic", args: ["cemetery", 6] }, "6×6 citywide memorial; one per city; no workers or road required; inspect to search permanent citizen records"),
-  row(25, "sanitation", "J", "Dump", { kind: "sanitation" }, { kind: "civic", args: ["sanitation", CIVIC_SIDE.sanitation] }, `Place one 9×9 dump ${BUILD_EDGE}, away from homes. Connect garbage depots by road.`),
-  row(26, "garbage", "Q", "Garbage depot", { kind: "garbage" }, { kind: "civic", args: ["garbage", CIVIC_SIDE.garbage] }, `Place a 2×2 depot ${BUILD_EDGE}. Connect it to the dump by road.`),
+  row(25, "sanitation", "J", "Dump", { kind: "sanitation" }, { kind: "civic", args: ["sanitation", CIVIC_SIDE.sanitation] }, `Place one 9×9 dump ${TRUCK_EDGE}, away from homes. Connect garbage depots by road.`),
+  row(26, "garbage", "Q", "Garbage depot", { kind: "garbage" }, { kind: "civic", args: ["garbage", CIVIC_SIDE.garbage] }, `Place a 2×2 depot ${TRUCK_EDGE}. Connect it to the dump by road.`),
   row(27, "doctor", "[", "Doctor’s office", { kind: "doctor" }, { kind: "civic", args: ["doctor", 2] }, `2×2 ${BUILD_EDGE}. Preventive care within ${KNOBS.DOCTOR_RADIUS} tiles. Unlocks after Chapter 2.`),
   row(28, "hospital", "]", "Hospital", { kind: "hospital" }, { kind: "civic", args: ["hospital", 3] }, `3×3 ${BUILD_EDGE}. Stronger preventive care over the nearest half of the map. Chapter 4`),
   row(29, "governor", ";", "Governor’s Mansion", { kind: "governor" }, { kind: "civic", args: ["governor", 3] }, `Unique 3×3 estate ${BUILD_EDGE}. §3,000, §360/year, 12 jobs. Unlocks policy changes in Governance`),
   row(30, "railYard", "'", "Rail yard", { kind: "railYard" }, { kind: "civic", args: ["railYard", CIVIC_SIDE.railYard] }, "Centre the 7×9 yard over straight rail or connect its two ends. Inspect the yard to buy trains and add passenger cars."),
   row(31, "freightYard", "\\", "Commercial rail yard", { kind: "freightYard" }, { kind: "civic", args: ["freightYard", CIVIC_SIDE.freightYard] }, "7×9 rail yard with separate truck entry and exit. Lay plain road beside tiles 3 and 7 on the marked long side."),
   row(32, "passengerStation", "`", "Passenger station", { kind: "passengerStation" }, { kind: "civic", args: ["passengerStation", CIVIC_SIDE.passengerStation] }, `7×9 rail yard with a central passenger stop. Riders need a road or footpath within ${KNOBS.ROAD_REACH} tiles of any edge.`),
-  row(33, "delivery", "{", "Delivery depot", { kind: "delivery" }, { kind: "civic", args: ["delivery", CIVIC_SIDE.delivery] }, `3×3 depot ${BUILD_EDGE}. One van collects and delivers goods within ${KNOBS.DELIVERY_RANGE} road steps.`),
-  row(34, "warehouse", "}", "Warehouse", { kind: "warehouse" }, { kind: "civic", args: ["warehouse", CIVIC_SIDE.warehouse] }, `9×9 ${BUILD_EDGE}. ${KNOBS.WAREHOUSE_TRUCKS} trucks collect, deliver and export within ${KNOBS.WAREHOUSE_RANGE} road steps.`),
+  row(33, "delivery", "{", "Delivery depot", { kind: "delivery" }, { kind: "civic", args: ["delivery", CIVIC_SIDE.delivery] }, `3×3 depot ${TRUCK_EDGE}. One van collects and delivers goods within ${KNOBS.DELIVERY_RANGE} road steps.`),
+  row(34, "warehouse", "}", "Warehouse", { kind: "warehouse" }, { kind: "civic", args: ["warehouse", CIVIC_SIDE.warehouse] }, `9×9 ${TRUCK_EDGE}. ${KNOBS.WAREHOUSE_TRUCKS} trucks collect, deliver and export within ${KNOBS.WAREHOUSE_RANGE} road steps.`),
   row(35, "footpath", "%", "Walking path", { kind: "footpath" }, { kind: "pedestrianPath", args: [5] }, "Drag a path. Hold Shift to draw straight. Ctrl-drag over concrete to fill a plaza (Cmd-drag on Mac)."),
   row(36, "largeMarket", "&", "Grand meat market", { kind: "largeMarket" }, { kind: "civic", args: ["largeMarket", 9, 4] }, `Heavy · 9×9 ${BUILD_EDGE}. Opens at stage 4 and grows to stage 6. H switches to the Light shop.`),
   row(37, "elevatedRail", "^", "Elevated rail", { kind: "elevatedRail" }, { kind: "elevatedTrack", args: [5] }, "Drag above roads or rail. Meet a ground track end to end in a straight line for a ramp."),

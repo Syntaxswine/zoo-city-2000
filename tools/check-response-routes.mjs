@@ -91,18 +91,18 @@ for (const kind of ["fire","police"]) {
 {
   const {w,at,road,settle}=district(), site=at(2,7);
   road(2,10,25,10); settle();
-  const anchor=at(14,5), near=at(14,7);
+  const anchor=at(14,2), near=at(14,4);
   assert.equal(responsePath(responseMap(w,site),anchor),null);
   // Only the far edge of the building sits within frontage reach.
   for (let y=0;y<3;y++) for (let x=0;x<3;x++) {
-    const j=at(14+x,5+y);
+    const j=at(14+x,2+y);
     w.big[j]=x||y ? PART|x|y<<2 : 3;
     w.zone[j]=ZONE.R; w.tier[j]=3;
   }
   const shared=responseMap(w,site);
   assert.equal(shared.curb.get(anchor),at(14,10));
   for (const i of siteTiles(w,anchor)) assert.deepEqual(responsePath(shared,i),responsePath(shared,near));
-  assert.equal(shared.lots.has(at(14,4)),false,"coverage relayed through a block");
+  assert.equal(shared.lots.has(at(14,1)),false,"coverage relayed through a block");
   for (const hazard of [w.burning,w.flooded,w.rubble]) {
     hazard[anchor]=1;
     assert.equal(responsePath(responseMap(w,site),anchor).at(-1),at(14,10));
@@ -111,7 +111,7 @@ for (const kind of ["fire","police"]) {
   assert.equal(responsePath(responseMap(w,site),anchor),null);
   const old=KNOBS.ROAD_REACH;
   try {
-    KNOBS.ROAD_REACH=5;
+    KNOBS.ROAD_REACH=8;
     assert.equal(responsePath(responseMap(w,site),anchor).at(-1),at(14,10));
   } finally { KNOBS.ROAD_REACH=old; }
 }
@@ -142,7 +142,7 @@ for (const kind of ["fire","police"]) {
 // Legacy one-tile stations retain their real footprint. Removing one
 // changes a subsequent preview even without a road edit or a new tick.
 {
-  const {w,at,road,settle}=district(), station=at(5,6);
+  const {w,at,road,settle}=district(), station=at(5,3);
   road(5,10,20,10);
   settle();
   const preview=responseMap(w,station);
