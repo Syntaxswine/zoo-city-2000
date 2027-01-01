@@ -165,7 +165,16 @@ export function budgetTick(world, visits=[]) {
     notices.push("RECEIVERSHIP: the county has taken the books. Rates are forced up and building is frozen until the treasury is back above zero.");
   }
   if (world.flags.receivership) {
-    const n = world.last ? world.last.demand.n : 8;
+    // THIS MONTH's demand (world.now, set by the tick after step 3), never the
+    // panel's. `world.last` is rebuilt on load from the END of the saved month,
+    // where a running city's still holds the census its last month took at step
+    // 2, so the county set one rate in an unbroken run and another after a
+    // reload: n = 9 - P/1600 and the forced rate is ceil(n + 2), so the two
+    // parted in the month the population crossed 1,600, 3,200 or 4,800 (11
+    // against 10 at P 1,600, and a different city from there). tick.js says the
+    // same of every rule inside the tick; lots.marketWouldHold reads it this way.
+    const src = world.now || world.last;
+    const n = src ? src.demand.n : 8;
     const forced = Math.min(20, Math.ceil(n + 2));
     world.rates.R = Math.max(world.rates.R, forced);
     world.rates.C = Math.max(world.rates.C, forced);

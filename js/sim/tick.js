@@ -62,18 +62,32 @@ export function tick(world) {
   if (streetLine) { meatNotices.push(streetLine); notices.push(streetLine); } // logged by streetNews itself: meatNotices keeps the log from taking it twice
   // 1. fields
   computeFields(world);
+  // THE CLASS LAYER IS DERIVED, NOT SAVED, AND THE STREET BELOW READS IT: a
+  // home's class decides who owns a reserved space and so drives
+  // (motor-trips), and a ticket names the victim's (traffic-tickets). The
+  // month's own pass comes after the crossings, so they read what LAST month's
+  // pass left there - where a loaded city holds what the loader derived from
+  // the end of that month. Two answers from one save. So the class is derived
+  // here first, from this month's fields. The pass below stays where it was:
+  // the census and everything after it read what they always read.
+  computeClass(world);
   // Resolve the interval just walked before growth, moves and new jobs
   // change the routes. Includes residents outside the visible streets.
   treeMonth(world);
   resetMeatRoutes(world);
   const streetLosses=crossingMonth(world);
   notices.push(...streetLosses.notices);
-  // COMPACT BEFORE THE CENSUS, WHATEVER REMOVED THEM. Street deaths are not the
-  // only removals above this line: the pens send animals to market at step 0
-  // (meat.penMaturityTick). Compacting only after a street death left a
-  // slaughtered animal on the list in every other month, where the census at
-  // step 2 counted it in the population and put its dead record back into
-  // `byId` (measured: byId 2,227 against 2,226 living, for the whole month).
+  // COMPACT BEFORE THE CENSUS, WHATEVER REMOVED THEM. The census does not test
+  // `dead`: it counts the list. Street deaths are not the only removals that
+  // reach this line. The pens send animals to market at step 0
+  // (meat.penMaturityTick), and a bulldozer between months removes a family it
+  // cannot rehouse (ops compacts after that now, and this line does not lean
+  // on it). Compacting only after a street death left those records on the
+  // list in every other month: the census at step 2 counted them in the
+  // population, the shares and the mood, and put them back into `byId`
+  // (measured: byId 2,227 against 2,226 living after one slaughter; a census
+  // of 739 over 272 living after a cleared town, which a reload then counted
+  // as 272 - two cities from one save).
   compact(world);
   finishParkMonth(world);
   recountRosters(world);
