@@ -50,7 +50,7 @@ export const TOOLS = Object.freeze([
   row(20, "university", "Y", "University", { kind: "university" }, { kind: "civic", args: ["university", 3] }, `Place a 3×3 university ${BUILD_EDGE}. Knowledge 100 over the nearest half of the map's tiles`),
   row(21, "gallery", "M", "Gallery", { kind: "gallery" }, { kind: "civic", args: ["gallery", 2] }, `2×2 ${BUILD_EDGE}. Adds 4 mood and land value within ${KNOBS.KNOW_RADIUS} tiles.`),
   row(22, "amphitheater", "T", "Amphitheater", { kind: "amphitheater" }, { kind: "civic", args: ["amphitheater", 3] }, `Place a 3×3 amphitheater ${BUILD_EDGE}. Culture +8 over the nearest eighth of the map's tiles`),
-  row(23, "farm", "X", "Farm", { kind: "farm" }, { kind: "civic", args: ["farm", 2] }, `2×2 riverbank farm ${BUILD_EDGE}. Feeds 25/50/100/150/200/400 villagers by chapter. 12 jobs`),
+  row(23, "farm", "X", "Farm", { kind: "farm" }, { kind: "civic", args: ["farm", 2] }, `Place a 2×2 farm ${BUILD_EDGE}. Look for tall grass. At least one tile must be on the floodplain. Provides 12 jobs and feeds 25/50/100/150/200/400 villagers by chapter.`),
   row(24, "cemetery", "C", "Cemetery", { kind: "cemetery" }, { kind: "civic", args: ["cemetery", 6] }, "6×6 citywide memorial; one per city; no workers or road required; inspect to search permanent citizen records"),
   row(25, "sanitation", "J", "Dump", { kind: "sanitation" }, { kind: "civic", args: ["sanitation", CIVIC_SIDE.sanitation] }, `Place one 9×9 dump ${TRUCK_EDGE}, away from homes. Connect garbage depots by road.`),
   row(26, "garbage", "Q", "Garbage depot", { kind: "garbage" }, { kind: "civic", args: ["garbage", CIVIC_SIDE.garbage] }, `Place a 2×2 depot ${TRUCK_EDGE}. Connect it to the dump by road.`),

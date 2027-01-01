@@ -6,7 +6,7 @@ import {apply, undo} from "../js/sim/ops.js";
 import {createInput} from "../js/input.js";
 import {createUI} from "../js/ui.js";
 import {createPalette} from "../js/palette.js";
-import {GHOST_TOOLS, PLACE_TOOLS, SURFACE_TOOLS, spriteForTool} from "../js/tools.js";
+import {BUILD_EDGE, GHOST_TOOLS, PLACE_TOOLS, SURFACE_TOOLS, spriteForTool} from "../js/tools.js";
 import {art} from "../js/art/index.js";
 
 const doc=installDom(["palette","status","overview","cityName","mode","goal","brief","goStart"]);
@@ -220,7 +220,18 @@ for (const [shortcut,newGround,finish] of [
   assert.ok(inspect(path).includes(finish));
   assert.doesNotMatch(inspect(path),/plant trees|before planting/);
 }
+const farmHint=app.palette.buttons.get("farm").title;
+assert.ok(farmHint.includes(BUILD_EDGE), "Farm keeps the current road, parking and plaza access rules");
+assert.match(farmHint,/tall grass.*one tile.*floodplain/i);
+w.flags.campaign={chapter:0};
 q("#tabs").children.find(b=>b.dataset.tab==="rules").dispatch("click");
 assert.match(read("#tabBody"),/All three brushes are free and have no upkeep.*Concrete \(F9\) keeps existing trees.*exposed soil.*Bulldozing a building leaves/s);
 assert.match(read("#tabBody"),/plaza skips trees.*regular Walking path line.*clears it/);
-console.log("Ground brush UI checks passed.");
+assert.ok(read("#tabBody").includes("Place it "+BUILD_EDGE+". At least one tile must be within three tiles of the river."));
+assert.match(read("#tabBody"),/Tall grass marks the floodplain/);
+const pond=at(22,25);
+for(const j of [pond,pond+1,pond+w.w,pond+w.w+1]) w.terrain[j]=TERRAIN.WATER;
+w.events.beaverDams=[{x:22,y:25,face:1}];
+for(const j of [pond,pond+1,pond+w.w,pond+w.w+1]) assert.match(inspect(j),/Beaver pond/);
+assert.doesNotMatch(inspect(at(11,11)),/Beaver pond/);
+console.log("Ground brush and beaver pond UI checks passed.");

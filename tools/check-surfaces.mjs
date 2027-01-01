@@ -8,6 +8,7 @@ import { expandedCity } from "../js/sim/expand.js";
 import { save, load, exportSlot, stateHash } from "../js/sim/save.js";
 import { tick } from "../js/sim/tick.js";
 import { ROSTER } from "../js/sim/events.js";
+import { beaverDams, beaverPondAt } from "../js/sim/beaver-dams.js";
 import { isPavedGround, plazaTiles } from "../js/sim/sidewalk.js";
 
 const rect=(kind,x0,y0,x1=x0,y1=y0)=>({kind,x0,y0,x1,y1});
@@ -213,12 +214,34 @@ function fresh(campaign=false) {
   const w=fresh(), i=28*w.w+24;
   setTerrain(w,i,TERRAIN.WATER);
   build(w,rect("concrete",21,25,27,31));
-  assert.ok(ROSTER.find(e=>e.id==="beaverDam").fire(w));
+  const line=ROSTER.find(e=>e.id==="beaverDam").fire(w);
+  assert.ok(line);
   const water=[];
   for(let j=0;j<w.terrain.length;j++) if(w.terrain[j]===TERRAIN.WATER) water.push(j);
   assert.equal(water.length,5);
   assert.ok(water.every(j=>w.surface[j]===SURFACE.GRASS));
   assert.deepEqual(load(save(w)).surface,w.surface);
+  const sites=beaverDams(w);
+  assert.equal(sites.length,1);
+  assert.equal(sites[0].face,sites[0].x>i%w.w ? 1 : 2,"Dam must face existing water");
+  for (const j of water) assert.equal(beaverPondAt(w,j),j!==i);
+  assert.deepEqual(beaverDams(load(save(w))),sites);
+  const large=expandedCity(w);
+  assert.deepEqual(beaverDams(load(save(large,{compact:true}))),sites);
+
+  // Old games can recover the site from news. Keep that recovery
+  // independent of rendering and preserve it when the log fills up.
+  delete w.events.beaverDams;
+  assert.deepEqual(beaverDams(w),[],"Plain water should never acquire a dam");
+  w.events.log=[{id:"beaverDam",line,t:0}];
+  const old=load(save(w));
+  assert.deepEqual(beaverDams(old),sites);
+  assert.equal(old.events.beaverDams,undefined,"Read-only lookup changed the game");
+  tick(old);
+  old.events.log=[];
+  assert.deepEqual(beaverDams(load(save(old))),sites);
+  old.events.beaverDams.push(null,{x:-1,y:1,face:0},{x:0,y:0,face:2});
+  assert.deepEqual(beaverDams(old),sites);
 }
 
 // Validate raw numbers before a byte conversion could wrap or truncate.
