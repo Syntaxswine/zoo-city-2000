@@ -22,6 +22,7 @@ import { thiefPool, openFile } from "./justice.js";
 import { served, builtLots, fireExposure } from "./fields.js";
 import { dissolve, ignite as igniteTile } from "./blocks.js"; // `ignite` is eventsTick's list of tiles the fire spreads to
 import { KIND, remember } from "./life.js";
+import { beaverDams, rememberDam } from "./beaver-dams.js";
 
 const DISASTER = "disaster";
 const BOON = "boon";
@@ -189,6 +190,7 @@ export const ROSTER = [
         if (w.tier[j] > 0) lowerTier(w, j);
       }
       w.events.lastDam = w.tick;
+      rememberDam(w,ax,ay);
       return `The Gnawleys built a DAM — a new pond at (${ax},${ay}). Lakeside land value forever; the neighbours lost a storey.`;
     },
   },
@@ -474,6 +476,8 @@ export function resolveChoice(world, accept) {
 export function eventsTick(world, cen, dem) {
   const notices = [];
   const ev = world.events;
+  // Keep recoverable pre-art ponds even after their old notices roll off.
+  if (ev.lastDam != null && ev.beaverDams == null) ev.beaverDams = beaverDams(world);
   const { w, h } = world;
   const n = w * h;
   // Everything this function says goes on the record with it. tick.js logs the

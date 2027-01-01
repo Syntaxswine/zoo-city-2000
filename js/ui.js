@@ -40,6 +40,7 @@ import { toScreen, HALF_H } from "./iso/iso.js";
 import { restoreCamera } from "./iso/zoom.js";
 import { RULES, KNOBS } from "./sim/rules.js";
 import { GREENERY, greeneryAt, inspectGreenery } from "./greenery.js";
+import { beaverPondAt } from "./sim/beaver-dams.js";
 import { STATIONS, responseScope, stationAt } from "./response-scope.js";
 import { goodsNetwork, goodsScope, HUBS } from "./goods-scope.js";
 import { goodsReport } from "./sim/goods.js";
@@ -1512,7 +1513,7 @@ export function createUI(app) {
     }
     else if (rep.mansion) what = "Mansion"; // wealth and class (SPEC §9f)
     else if (rep.zone !== ZONE.NONE) what = `${ZONE_NAME[rep.zone]} ${rep.maxTier === 1 ? "Low" : "High"}`;
-    else if (w.terrain[i] === TERRAIN.WATER) what = "Water";
+    else if (w.terrain[i] === TERRAIN.WATER) what = beaverPondAt(w,i) ? "Beaver pond · Gnawley dam" : "Water";
     else if (w.terrain[i] === TERRAIN.TREE) what = ground==="Grass" ? "Tree" : "Tree · "+ground;
     else what = ground;
     const centre = elevatedAnchor(w, i);
@@ -2337,7 +2338,7 @@ export function createUI(app) {
       chapter.append(el("p", "", CHAPTERS[chapterOf(w)].story));
       chapter.append(el("p", "", `Open the City Charter in Overview to see all seven chapters. Reach ${GOALS} residents. Meet the listed goals for three consecutive months, then six in the Metropolis. Earned tools stay unlocked. The Great Work’s final stone wins the campaign. Play can continue indefinitely.`));
       chapter.append(el("p", "", "Each chapter offers optional Civic assignments. Choose Show me how for a guided example in your city. Earlier work counts, and you can return to unfinished assignments even after victory."));
-      chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Place beside a road, within three tiles of the river; isolated ponds do not count. Select Farm to highlight floodplain. Flooded or unserved farms stop producing. Automatic improvements raise capacity from 25 to 50, 100, 150, 200 and finally 400 residents per farm. Food assistance does not count toward charter goals. Food shortages pause births and new arrivals and lower mood."));
+      chapter.append(el("p", "", "Farms: 2×2, §100 plus tree clearing, §20/year and 12 jobs. Build beside a road with at least one tile within three tiles of the river. Tall grass marks the floodplain on open ground. Select Farm to highlight the full area. Isolated ponds do not count. Flooded or unserved farms stop producing. Automatic improvements raise capacity from 25 to 50, 100, 150, 200 and finally 400 residents per farm. Food assistance does not count toward charter goals. Food shortages pause births and new arrivals and lower mood."));
       chapter.append(el("p", "", `Doctors’ offices unlock in Chapter 3. Each 2×2 office costs §600, employs four people and covers ${KNOBS.DOCTOR_RADIUS} tiles from its edge for §180 a year. Hospitals unlock in Chapter 4: 3×3, §4,000, §1,200/year and 16 jobs, covering the nearest half of the map like universities. Both need roads and stop operating when flooded or burning. Homes within doctor coverage receive +2% natural lifespan; hospital coverage gives +3%. Overlapping services do not stack. With no operating medical facilities anywhere, everyone receives −3% natural lifespan, including before medical tools unlock. One operating facility removes that penalty citywide. Effects follow current home coverage and facility operation; they do not accumulate. Selecting either tool shows its coverage.`));
       chapter.append(el("p", "", "Cemetery: 6×6, one per city, §300, §60/year, no workers or road required. Inspect a cemetery to search the permanent citywide archive and open remembered citizens’ records."));
       guide.append(chapter);

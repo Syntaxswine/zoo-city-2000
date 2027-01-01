@@ -2,7 +2,7 @@
 // on top of the painted ground. Use an asymmetric site to catch rotation.
 import assert from "node:assert/strict";
 import { installCanvas, createCanvas } from "./headless-canvas.mjs";
-import { createWorld } from "../js/sim/world.js";
+import { createWorld, ROAD, SURFACE, TERRAIN } from "../js/sim/world.js";
 import { apply } from "../js/sim/ops.js";
 import { rebuildDerived, stateHash } from "../js/sim/save.js";
 import { viewTile } from "../js/iso/rotation.js";
@@ -117,3 +117,44 @@ for (const source of [art.rail(10), art.road(5,false), art.crossing(5,10,false)]
   }
 }
 console.log("Painted land renders at all four angles and three scales. Lighting, previews, transport verges and restoration passed.");
+
+// Connect a channel to the map edge outside the camera. The same patch
+// of meadow turns to tall grass only if the Farm tool considers it fertile.
+const bank=createWorld({seed:"Willow"});
+bank.road.fill(0); bank.rail.fill(0); bank.terrain.fill(TERRAIN.GRASS);
+rebuildDerived(bank);
+renderer.setWorld(bank);
+function patch(distance,connected) {
+  bank.terrain.fill(TERRAIN.GRASS);
+  const first=(y+distance)*bank.w;
+  bank.terrain.fill(TERRAIN.WATER,first+(connected ? 0 : 1),first+bank.w-1);
+  renderer.invalidate();
+  frame();
+  return Buffer.from(ctx.getImageData(144,88,32,16).data);
+}
+for(const d of [1,2,3,4]) assert.equal(patch(d,true).equals(patch(d,false)),d>3,"Floodplain at "+d);
+for(const [layer,value] of [["surface",SURFACE.DIRT],["surface",SURFACE.CONCRETE],
+    ["road",ROAD.ROAD],["rail",1],["footpath",1]]) {
+  bank[layer][i]=value;
+  assert.ok(patch(2,true).equals(patch(2,false)),"Tall grass intrudes on "+layer);
+  bank[layer][i]=0;
+}
+
+// Toggle only the provenance of a 2×2 piece of water. Its appearance
+// changes at each angle, and on the reduced survey as well as up close.
+patch(2,true);
+for(const j of [i,i+1,i+bank.w,i+bank.w+1]) bank.terrain[j]=TERRAIN.WATER;
+const pond=(present,turns,zoom,light=0)=>{
+  bank.events.beaverDams=present ? [{x,y,face:0}] : [];
+  renderer.invalidate();
+  return frame(turns,zoom,null,light);
+};
+for (let turns=0;turns<4;turns++) for(const zoom of [.25,.5,1,2,4]) {
+  const bare=pond(false,turns,zoom);
+  assert.ok(!pond(true,turns,zoom).equals(bare),"Missing dam at "+zoom+"×, turn "+turns);
+}
+const hash=stateHash(bank), day=pond(true,0,2);
+assert.ok(!day.equals(pond(true,0,2,1)));
+assert.ok(day.equals(pond(true,0,2)),"Pond changed on repaint");
+assert.equal(stateHash(bank),hash);
+console.log("Wetlands passed. River reach, painted and built ground, pond views, lighting and read-only rendering.");

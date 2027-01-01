@@ -220,7 +220,15 @@ for (const [shortcut,newGround,finish] of [
   assert.ok(inspect(path).includes(finish));
   assert.doesNotMatch(inspect(path),/plant trees|before planting/);
 }
+assert.match(app.palette.buttons.get("farm").title,/tall grass/);
+w.flags.campaign={chapter:0};
 q("#tabs").children.find(b=>b.dataset.tab==="rules").dispatch("click");
 assert.match(read("#tabBody"),/All three brushes are free and have no upkeep.*Concrete \(F9\) keeps existing trees.*exposed soil.*Bulldozing a building leaves/s);
 assert.match(read("#tabBody"),/plaza skips trees.*regular Walking path line.*clears it/);
-console.log("Ground brush UI checks passed.");
+assert.match(read("#tabBody"),/Tall grass marks the floodplain/);
+const pond=at(22,25);
+for(const j of [pond,pond+1,pond+w.w,pond+w.w+1]) w.terrain[j]=TERRAIN.WATER;
+w.events.beaverDams=[{x:22,y:25,face:1}];
+for(const j of [pond,pond+1,pond+w.w,pond+w.w+1]) assert.match(inspect(j),/Beaver pond/);
+assert.doesNotMatch(inspect(at(11,11)),/Beaver pond/);
+console.log("Ground brush and beaver pond UI checks passed.");

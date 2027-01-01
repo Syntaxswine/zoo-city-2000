@@ -51,6 +51,8 @@ import { floodplain } from "./sim/progression.js";
 import { ZONE, CIVIC, TERRAIN, SURFACE, ROAD, capacityOf, isPart, anchorOf, sideOf, civicAnchorOf, civicSideOf } from "./sim/world.js";
 import { DECK_TOP } from "./art/roads.js";
 import { hash, treeConcrete, WORN_WALKS } from "./art/terrain.js";
+import { tallGrass, beaverPond } from "./art/wetlands.js";
+import { beaverDams } from "./sim/beaver-dams.js";
 import { lotScore, REASON } from "./sim/lots.js";
 import { siteRoadDist, asksAccess, served } from "./sim/fields.js";
 import { useTint } from "./sim/use.js";
@@ -249,6 +251,27 @@ export function createRenderer(canvas, initialWorld, art) {
 
   // ---- sprite cache -----------------------------------------------------------
   const cache = new WeakMap(); // let canvases go when a pose leaves the street cache
+  const wetlands=new Map();
+  function wetland(id,S,make) {
+    const scale=art.hires ? Math.max(1,S) : 1, key=id+"/"+scale+"/"+duskAmount;
+    let image=wetlands.get(key);
+    if (image) return image;
+    const {data,w,h,anchor}=make(scale);
+    const light=duskAmount;
+    if (light) for (let i=0;i<data.length;i+=4) {
+      data[i]*=1-.62*light;
+      data[i+1]*=1-.55*light;
+      data[i+2]=data[i+2]*(1-.42*light)+light*19;
+    }
+    const sheet=document.createElement("canvas");
+    sheet.width=w; sheet.height=h;
+    sheet.getContext("2d").putImageData(new ImageData(data,w,h),0,0);
+    image={canvas:sheet,anchor,scale};
+    if (wetlands.size>=128) wetlands.delete(wetlands.keys().next().value);
+    wetlands.set(key,image);
+    return image;
+  }
+
   // Markets and the Great Work share this bounded cache across stages. One close
   // view of a Grand market takes ~12 MB, before night, turns or bars.
   // Keep at most 32 megapixels of recent market paintings, plus whatever
@@ -616,10 +639,18 @@ export function createRenderer(canvas, initialWorld, art) {
       wide:boulevardMap(world), tapers:taperMap(world), plazaLamps:[] };
     water = [];
     const range = tileRange(G);
+    G.dams=[];
+    for(const {x,y,face} of beaverDams(world)) {
+      const [u,v]=toScreen(...viewTile(world,x,y,turns,2));
+      if(range.inside(u,v))G.dams.push({x:u,y:v+TILE_H,turn:(face+turns)&3});
+    }
     const items = [];
     const flood = art.overlay("flood");
     // The grass is keyed off its corners, and the corners off the world (js/meadow.js): read afresh on every rebuild, as the roads' masks are.
     const meadow = meadowField(world);
+    // The Farm preview and the grass share the same river search, even
+    // while the mouse moves. Terrain edits invalidate this plate.
+    G.fertile=floodplain(world);
     // Paint the junctions on the street side without admitting through
     // traffic to the private loading lane, or adding roads to the save.
     gateMasks.clear();
@@ -701,8 +732,15 @@ export function createRenderer(canvas, initialWorld, art) {
               sprite = withoutGrass(sprite);
             } else sprite = finish;
           }
-          items.push({ sprite, tx, ty, kind: "ground", tint });
+          const groundItem={ sprite, tx, ty, kind: "ground", tint };
+          items.push(groundItem);
           const wear = !path && walked.get(i);
+          if (G.fertile[i] && world.terrain[i]===TERRAIN.GRASS && !world.surface[i] &&
+              !path && !wear && !hasRoad && !world.rail[i] && !paved?.[i] && !world.wall[i] &&
+              !world.civic[i] && !world.zone[i] && !world.rubble[i] && !world.flooded[i]) {
+            const wet=waterAt(tx,ty-1)||waterAt(tx+1,ty)||waterAt(tx,ty+1)||waterAt(tx-1,ty);
+            groundItem.marsh=Math.floor(hash(tx,ty,world.seedNum)*8)+(wet?8:0);
+          }
           if (path && !path.stone) items.push({sprite:path.sprite,tx,ty,kind:"ground",z:1});
           else if (wear && !paved?.[i]) items.push({ sprite: art.footpath(viewMask(wear.mask, turns), wear.walks >= WORN_WALKS), tx, ty, kind: "ground", z: 1 });
           if (waterAt(tx, ty - 1)) items.push({ sprite: art.ground("kerb", turns), tx, ty, kind: "ground", z: 1 });
@@ -744,8 +782,23 @@ export function createRenderer(canvas, initialWorld, art) {
     // leave a hairline of background between independently sampled edges.
     if (S < 1) for (const [sx,sy] of water)
       blitScaled(c,base,S,art.ground("water"),sx-HALF_W,sy,waterTints[0],true);
-    paintScene(items, (sprite,sx,sy,item) => blitScaled(c,base,S,sprite,sx,sy,
-      item.tint || null,true,weathered ? world.variant[item.index] & 3 : null));
+    // Still pools are part of the plate, above the cycling river and
+    // below any bridge decks, reeds or overhanging trees.
+    for(const {x,y,turn} of G.dams) {
+      const p=wetland("dam"+turn,S,s=>beaverPond(turn,s));
+      const k=S/p.scale;
+      c.setTransform(k,0,0,k,base.tx,base.ty);
+      c.drawImage(p.canvas,x*p.scale-p.anchor[0],y*p.scale-p.anchor[1]);
+    }
+    paintScene(items, (sprite,sx,sy,item) => {
+      blitScaled(c,base,S,sprite,sx,sy,item.tint || null,true,weathered ? world.variant[item.index] & 3 : null);
+      if (item.marsh!=null) {
+        const id=item.marsh, p=wetland("grass"+id,S,s=>tallGrass(id&7,id>=8,s));
+        const k=S/p.scale;
+        c.setTransform(k,0,0,k,base.tx,base.ty);
+        c.drawImage(p.canvas,(sx+HALF_W)*p.scale-p.anchor[0],(sy+HALF_H)*p.scale-p.anchor[1]);
+      }
+    });
     // The export tooling can also request an intermediate fixed palette.
     for(const [key,value] of G.plates) if(value===plate)G.plates.delete(key);
     G.plates.set(light,plate);
@@ -860,13 +913,12 @@ export function createRenderer(canvas, initialWorld, art) {
       preview = { source:world.infrastructure, x:ghost.tx, y:ghost.ty, reach,
         delivery:new Set(tip == null ? [] : truckPath(world, gate, tip)) };
     }
-    const fertile = mode === "farm" ? floodplain(world) : null;
     for (let ty = range.y0; ty <= range.y1; ty++) {
       for (let tx = range.x0; tx <= range.x1; tx++) {
         const i = ty * world.w + tx;
         if (world.terrain[i] === TERRAIN.WATER) continue;
         let fill = null;
-        if (mode === "farm") fill = fertile[i] ? "rgba(195,165,52,0.38)" : null;
+        if (mode === "farm") fill = G.fertile[i] ? "rgba(195,165,52,0.38)" : null;
         else if (mode === "health") {
           const medical = world.infrastructure;
           fill = medical?.covers.hospital[i] ? "rgba(55,100,190,0.48)"
