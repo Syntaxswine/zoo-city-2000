@@ -253,17 +253,23 @@ export const waitingLine = (res) => res.unmet.map((r) => r.want).join(" · ");
  * THE CLASS FIELD: world.klass[i] for every R lot of its own or block anchor
  * (a part reads 0 and answers through its anchor), from the fields as they
  * stand — run after computeFields, before the census that counts it
- * (tick.js step 1, refreshLast). The shop doors are collected once per pass.
+ * (tick.js step 1, refreshLast and edits). Returns whether any address
+ * changed class, so an edit can skip a full recount when nothing changed.
  */
 export function computeClass(world) {
   const n = world.w * world.h;
-  world.klass.fill(0);
+  let changed = false;
   world._shopDoors = null; // the month's shop doors, rebuilt once here and read by every window check this tick
   const ctx = { shopDoors: shopDoorSet(world) };
   for (let i = 0; i < n; i++) {
-    if (world.zone[i] !== ZONE.R || isPart(world, i)) continue;
-    world.klass[i] = attainableClass(world, i, ctx).cls;
+    const next = world.zone[i] === ZONE.R && !isPart(world, i)
+      ? attainableClass(world, i, ctx).cls : CLASS.POVERTY;
+    if (world.klass[i] !== next) {
+      world.klass[i] = next;
+      changed = true;
+    }
   }
+  return changed;
 }
 
 /**

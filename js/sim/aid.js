@@ -151,10 +151,11 @@ export function readAid(w,data) {
       patients.add(c.id);
     }
   }
-  w.aid=JSON.parse(JSON.stringify(data));
-  // Derived by the rule advanceAid uses: care needs a patient who is still
-  // here. A crew driving home from someone who has since left town keeps its
-  // call, and nobody is in its care.
+  // Older saves can predate removeCitizen's cleanup. Validate every vehicle
+  // first, then cancel only outbound trips whose patient has left. Crews at
+  // the scene or returning still occupy their vehicles until they get home.
   const here=new Set(w.citizens.map(c=>c.id));
+  w.aid=JSON.parse(JSON.stringify(data));
+  w.aid.calls=w.aid.calls.filter(c=>c.phase!=="outbound" || here.has(c.id));
   w.patients=new Set([...patients].filter(id=>here.has(id)));
 }

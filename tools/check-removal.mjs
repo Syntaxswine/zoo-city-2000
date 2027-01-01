@@ -13,6 +13,7 @@ import { apply, roadL } from "../js/sim/ops.js";
 import { tick } from "../js/sim/tick.js";
 import { rebuildDerived, save, load, stateHash } from "../js/sim/save.js";
 import { crossingPlan } from "../js/sim/crossings.js";
+import { aidReport } from "../js/sim/aid.js";
 import { computeFields } from "../js/sim/fields.js";
 import { createHousehold, placeHousehold, removeHousehold, compact } from "../js/sim/citizens.js";
 import { hallStock } from "../js/sim/meat.js";
@@ -79,6 +80,22 @@ function sameCity(w, copy, what) {
     sameCity(w, copy, `month +${m} after the family left`);
     assert.ok(!w.patients.has(id));
   }
+}
+
+// Old saves retained the outbound call even after the household left.
+// Import it as a cancelled trip, keeping dispatch history and the input intact.
+{
+  const { w, id } = dispatch();
+  const active = JSON.parse(save(w)).aid;
+  moveAway(w, id);
+  const legacy = JSON.parse(save(w));
+  legacy.aid = active;
+  const restored = load(JSON.stringify(legacy));
+  assert.equal(restored.aid.dispatched, active.dispatched);
+  assert.ok(!restored.patients.has(id));
+  assert.deepEqual(aidReport(restored).calls, [], "no trip to a missing resident on the dispatch board");
+  assert.deepEqual(JSON.parse(save(restored)).aid.calls, [], "saving while paused does not perpetuate the call");
+  sameCity(w, restored, "the repaired older save matches a departure today");
 }
 
 // 2. THE FAMILY LEAVES WHILE THE CREW IS DRIVING THE PATIENT IN.

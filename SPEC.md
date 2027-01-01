@@ -971,6 +971,9 @@ Binsworth). The card says "the Burrowes family, 4 rabbits".
   an OUTBOUND ambulance call for it (nobody left to reach; a call at the scene
   or driving home stays until the crew is back, and puts nobody into care),
   and clears its crossing wait and bench rest; a bystander's records stand.
+  When loading older saves, validate the dispatch records first. Cancel any
+  outbound call whose patient has left the city. Keep the dispatch totals
+  and the crews already at the scene or on their way back.
   The census does not test `dead`, it counts the list, so the list is
   compacted before anything counts it, whatever removed an animal. The tick
   compacts before its census: a penned animal sent to market at step 0 is no
@@ -1891,7 +1894,7 @@ that stands.
 
 ```
 CLASS      what the ADDRESS affords THIS MONTH: world.klass[i] = 0 POVERTY · 1 MODEST · 2 AFFLUENT on every R lot of its own or block
-           anchor, derived by wealth.computeClass after the fields (tick step 1; refreshLast), never saved. A citizen's class is
+           anchor, derived by wealth.computeClass after the fields and relevant edits, never saved. A citizen's class is
            its home's (classOfCitizen); a household that moves reads its new street; nothing is carried or inherited. The
            Census's class histogram is a readout of what the player built, like the species histogram is.
 THE SITE   a lot of its own is read at itself; a 3×3 — a block, a mansion, the window that would be one — is read at its HEART, the
@@ -3021,7 +3024,12 @@ scaled ×2 beside their twins.
   `refreshLast`): the fields pass makes the first count before the class
   exists, and on load that layer is empty, which counted every resident as
   poor (2027-01-01: a hungry campaign town loaded as fed until its first
-  edit or month). One label still reads the panel inside the tick:
+  edit or month). An edit or undo that changes a home's class also updates
+  the census, tax breakdown and food aid before the clock advances. Two
+  homes with equal walks to one driveway use their current class to settle
+  the tie. The shared driveway check removes a large park, undoes the edit
+  and compares the owner, aid and meter revenue with a reloaded city.
+  One label still reads the panel inside the tick:
   `lots.lotScore` marks a stalled R lot CAPPED from
   `world.last.demand.capped`. The tick acts on a score's `grow`, `decay`
   and `p`, never on its reason, and between months the panel is the right

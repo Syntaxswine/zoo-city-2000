@@ -30,6 +30,7 @@ import { computeOcclusion } from "./reach.js";
 import { computeLandValue, computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields, computeCoverage } from "./fields.js";
 import { closeHall, hallAnchor, hallStock, resetMeatRoutes } from "./meat.js";
 import { computeStreet } from "./street.js";
+import { computeClass } from "./wealth.js";
 import { clampUse } from "./use.js";
 import { expandedCity } from "./expand.js";
 
@@ -575,6 +576,14 @@ function snapshot(world, tiles) {
   }));
 }
 
+// Only the amenities in the housing checklist and edits that change
+// access or remove existing shops can affect the class of a home.
+const CLASS_EDITS = new Set([
+  "zone", "bulldoze", "road", "footpath", "plaza", "wall", "rail",
+  "park", "largePark", "pond", "decoFountain", "police", "fire",
+  "library", "university", "gallery", "amphitheater"
+]);
+
 // Siting, road changes, demolition and undo must agree with the pollution
 // and land-value cards even before a paused game advances another month.
 function refreshServices(world,op,decorated=false) {
@@ -589,7 +598,12 @@ function refreshServices(world,op,decorated=false) {
     if (changesDemand || !world.utilities) computeUtilities(world);
     if (decorated) computeLandValue(world);
   }
-  if (changesDemand && world.last) world.last.budget=yearlyFigures(world);
+  // An amenity or a new way to a shop can break a tie for a driveway.
+  // Refresh class after coverage, on both apply and undo. Only a change
+  // needs a fresh census, food aid count and tax breakdown while paused.
+  if (world.last && world.citizens.length && CLASS_EDITS.has(op.kind) && computeClass(world))
+    refreshLast(world);
+  else if (changesDemand && world.last) world.last.budget=yearlyFigures(world);
 }
 
 /** Apply an op. Returns { ok, cost, reason }. */
@@ -910,7 +924,7 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
   // A Library placed while the clock is stopped must SHOW its catchment, and a
   // road taken away must take the service with it before the month ends —
   // the overlay, the card and the wishes read the field, not the tick.
-  if (civics || roads || walls) computeKnowledgeCulture(world);
+  if (civics || roads || walls || rails) computeKnowledgeCulture(world);
   resetMeatRoutes(world); // a hall, its door, capacity or the freight graph may have changed inside this tick
   // Painting and its undo leave the books untouched, even on a tree.
   if (snap.some(s=>s.decoration!==world.decoration[s.i])) world._plazaRevision=(world._plazaRevision||0)+1;

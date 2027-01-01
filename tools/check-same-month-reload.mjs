@@ -26,7 +26,8 @@ import assert from "node:assert/strict";
 import { createWorld, ZONE, ROAD, anchorOf } from "../js/sim/world.js";
 import { KNOBS } from "../js/sim/rules.js";
 import { tick } from "../js/sim/tick.js";
-import { apply } from "../js/sim/ops.js";
+import { apply, undo } from "../js/sim/ops.js";
+import { motorGrid, motorTrips } from "../js/motor-trips.js";
 import { save, load, stateHash, rebuildDerived } from "../js/sim/save.js";
 import { tileOf, computeFields } from "../js/sim/fields.js";
 import { bestHome, householdSpecies, createHousehold, placeHousehold } from "../js/sim/citizens.js";
@@ -218,18 +219,8 @@ function scribbleOver(w, layers) {
 }
 
 // 5. A STREET WITH AFFLUENT ADDRESSES.
-// The scripted town above holds no affluent home: 72 occupied homes at month
-// 36 and 81 a year on, all in poverty. The crossings ask the class one
-// question - is this address affluent (motor-trips: who owns a reserved
-// space, so who drives) - so the only class that could reach a crossing in
-// part 4 was the hand-written 2. It caught "the crossings read the class a
-// month late"; it could NOT see "the class was derived from fields the save
-// does not carry": moving the class pass in front of the fields pass left the
-// whole suite green, and on a street that does attain affluence the twins
-// then part in month +5 (review 2027-01-01, round 3). This is check-strip's
-// metered street: a gallery, an amphitheater, a library, a university, a
-// large park, police and fire beside two homes with a driveway each and a
-// metered strip, plus a third family down the road whom none of it reaches.
+// The scripted town above holds no affluent home. Run the metered street
+// with a driveway per working household, then with a single shared one.
 //
 // The third family is also what Food assistance is for. It counts the POOR,
 // by the class layer; the count is made inside the fields pass, before the
@@ -238,7 +229,7 @@ function scribbleOver(w, layers) {
 // month (the same on the commit before this branch). Here two of the three
 // homes are not poor, so the count decides: a loaded city must count the poor
 // by its own class, and a scribbled class must not reach a running one's.
-{
+function meterRow(shared = false) {
   const at = (x, y) => x + 64 * y;
   const w = createWorld({ seed: "Meter Row" });
   w.terrain.fill(0); w.road.fill(0); w.rail.fill(0);
@@ -246,8 +237,9 @@ function scribbleOver(w, layers) {
   rebuildDerived(w);
   assert.ok(apply(w, { kind: "cheat", amount: 100000 }).ok);
   for (const [kind, tx, ty] of [["gallery", 13, 10], ["amphitheater", 4, 13], ["library", 14, 13], ["university", 20, 13], ["largePark", 16, 6], ["police", 9, 13], ["fire", 16, 13], ["governor", 28, 13],
-    ["oil", 4, 5], ["pump", 25, 8], ["parkingSpot", 10, 11], ["parkingSpot", 11, 11], ["parkingStrip", 17, 11]]) assert.ok(apply(w, { kind, tx, ty }).ok, kind);
-  const homes = [at(11, 10), at(12, 10), at(40, 11)];
+    ["oil", 4, 5], ["pump", 25, 8], ["parkingSpot", 10, 11], ["parkingStrip", 17, 11]]) assert.ok(apply(w, { kind, tx, ty }).ok, kind);
+  if (!shared) assert.ok(apply(w, {kind:"parkingSpot", tx:11, ty:11}).ok);
+  const homes = shared ? [at(9, 10), at(11, 10), at(40, 11)] : [at(11, 10), at(12, 10), at(40, 11)];
   homes.forEach((home, k) => {
     w.zone[home] = ZONE.R; w.tier[home] = 1;
     const family = createHousehold(w, "fox", 2);
@@ -260,9 +252,13 @@ function scribbleOver(w, layers) {
   rebuildDerived(w);
   for (const key of ["parkingMeters", "foodAid"]) assert.ok(apply(w, { kind: "governance", key, value: true }).ok, key);
   assert.ok(apply(w, { kind: "toggle", key: "noDisasters", value: true }).ok);
+  return { w, homes };
+}
+const fed = (x) => x.infrastructure.food - x.infrastructure.farmFood;
+{
+  const { w, homes } = meterRow();
   assert.deepEqual(homes.map((i) => w.klass[i]), [CLASS.AFFLUENT, CLASS.AFFLUENT, 0], "two affluent addresses and one in poverty");
   const living = (x) => x.citizens.filter((c) => !c.dead).length;
-  const fed = (x) => x.infrastructure.food - x.infrastructure.farmFood;
   assert.equal(fed(w), 2, "Food assistance feeds the two who are poor");
   assert.ok(fed(w) < living(w), "and not everyone: the class decides the count");
   // every layer here holds something other than the value written over it
@@ -284,8 +280,42 @@ function scribbleOver(w, layers) {
     assert.ok(fed(copy) < living(copy), `month +${m}: and not every resident, as an empty class layer would`);
   }
   const meters = plain.ledger.parkingMeters || 0;
-  assert.ok(meters > 0, "the affluent homes drove to the metered strip: the class reached a crossing");
+  assert.ok(meters > 0, "the affluent homes drove to the metered strip");
   assert.ok(fed(plain) < living(plain), "and to the end the class decided who was fed");
   console.log(`same-month reload: an affluent street, ${meters} meter receipts and food for ${fed(plain)} of ${living(plain)} on aid; scribbled, loaded and running agree for a year`);
 }
-console.log("Same-month reload passed. A road cut, a use line and thirteen evictions each match their own reload, and the tick reads nothing a save does not carry, on a poor town and on an affluent street.");
+
+// 6. THE ONLY DRIVEWAY IS EQUALLY FAR FROM BOTH HOMES. The park gives
+// the second address priority. With the park gone the first one drives.
+// Only that driver reaches the meter this month.
+{
+  const { w, homes } = meterRow(true);
+  const oldClass = w.klass.slice();
+  const removePark = { kind:"bulldoze", x0:16, y0:6, x1:16, y1:6 };
+  function checkStreet(city, owner, poor) {
+    const { exits, step } = motorGrid(city);
+    assert.deepEqual([...motorTrips(city, exits, step).homes.keys()], [owner], "driveway owner while paused");
+    assert.equal(fed(city), poor, "aid matches the homes while paused");
+    assert.equal(city.last.census.byClass[0], poor, "the Census agrees with food aid");
+  }
+  checkStreet(w, homes[1], 4);
+  assert.ok(apply(w, removePark).ok);
+  checkStreet(w, homes[0], 6);
+  assert.ok(undo(w).ok);
+  checkStreet(w, homes[1], 4);
+  assert.ok(apply(w, removePark).ok);
+  const copy = load(save(w));
+  checkStreet(copy, homes[0], 6);
+  // Independently test the ordering inside tick even when the edit itself
+  // already updated the class. The saved city does not contain this layer.
+  const stale = load(save(w));
+  stale.klass.set(oldClass);
+  tick(w);
+  tick(copy);
+  tick(stale);
+  assert.equal(w.ledger.parkingMeters, KNOBS.PARKING_FEE);
+  assert.equal(stale.ledger.parkingMeters, w.ledger.parkingMeters, "crossings used this month's class");
+  assert.equal(stateHash(stale), stateHash(w));
+  sameCityFor(w, copy, 11, "park removed beside a shared driveway");
+}
+console.log("Same-month reload passed. Road cuts, use lines, evictions, food aid and a contested driveway agree after reloading.");
