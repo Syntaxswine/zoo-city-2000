@@ -3010,7 +3010,22 @@ scaled ×2 beside their twins.
   month a town crossed 1,600 residents), and the class layer is derived
   before the street crossings, which ask it who owns a reserved space and so
   drives. `tools/check-same-month-reload.mjs` scribbles over every one of
-  those layers before each month of a year and requires the same city.
+  those layers before each month of a year and requires the same city, on
+  a town in poverty and on a street with affluent addresses (the crossings
+  ask the class only whether a home is affluent, so a town with none tests
+  nothing but a hand-written class); every scribble is asserted to change
+  what it writes over. The class is derived ONCE a month, right after the
+  fields: the crossings, the census, the budget, the lots and justice read
+  that one pass. Food assistance counts the POOR, so its count is made
+  again right after the class (`progression.recountFood`; tick step 1 and
+  `refreshLast`): the fields pass makes the first count before the class
+  exists, and on load that layer is empty, which counted every resident as
+  poor (2027-01-01: a hungry campaign town loaded as fed until its first
+  edit or month). One label still reads the panel inside the tick:
+  `lots.lotScore` marks a stalled R lot CAPPED from
+  `world.last.demand.capped`. The tick acts on a score's `grow`, `decay`
+  and `p`, never on its reason, and between months the panel is the right
+  source for the card, so that read stays.
   NOT IN THE SAVE, BY DESIGN: the undo stack. A loaded city cannot undo an
   edit made before the save, so an undo that reaches back across a save
   exists in the running city only.
