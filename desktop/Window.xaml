@@ -1,0 +1,194 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Zoo City 2000" Width="1440" Height="910" MinWidth="1080" MinHeight="660"
+        Background="#F9F4E5" Foreground="#173F3C" FontFamily="Segoe UI" FontSize="13"
+        SnapsToDevicePixels="True" UseLayoutRounding="True" WindowStartupLocation="CenterScreen"
+        TextOptions.TextFormattingMode="Display" RenderOptions.BitmapScalingMode="HighQuality">
+  <Window.Resources>
+    <Style x:Key="Heading" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Georgia"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="FontSize" Value="19"/>
+      <Setter Property="Foreground" Value="#143C38"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style x:Key="Cap" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#2A665F"/>
+    </Style>
+    <Style x:Key="Stat" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#FFFAE9"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Foreground" Value="#153D39"/>
+      <Setter Property="Background" Value="#FFFCF2"/>
+      <Setter Property="BorderBrush" Value="#D5C29D"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="2,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Frame" CornerRadius="3" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
+                    BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="#F9D992"/>
+                <Setter Property="Foreground" Value="#113B35"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Frame" Property="BorderBrush" Value="#CC8424"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="#E6AF4F"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Frame" Property="Opacity" Value="0.48"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Dark" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="#FFFAE9"/>
+      <Setter Property="Background" Value="#193F3D"/>
+      <Setter Property="BorderBrush" Value="#4C7266"/>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="Foreground" Value="#113B36"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="#103633" BorderThickness="0,0,0,2" BorderBrush="#EABE66" Padding="14,0,12,0" Height="69">
+      <Grid VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="193"/>
+          <ColumnDefinition Width="1.3*"/><ColumnDefinition Width="1.18*"/>
+          <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal">
+          <Image x:Name="Crest" Width="44" Height="44"/>
+          <StackPanel Margin="9,0,0,0">
+            <TextBlock Text="ZOO CITY" FontFamily="Georgia" FontSize="22" FontWeight="Bold" Foreground="#FFF8DF"/>
+            <TextBlock Text="━━   2 0 0 0   ━━" Foreground="#F0C26A" FontWeight="Bold" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="1"><TextBlock Text="TREASURY" Foreground="#E4C58B" Style="{StaticResource Cap}"/><TextBlock x:Name="Cash" Style="{StaticResource Stat}"/></StackPanel>
+        <StackPanel Grid.Column="2"><TextBlock Text="NET / YEAR" Foreground="#E4C58B" Style="{StaticResource Cap}"/><TextBlock x:Name="Net" Style="{StaticResource Stat}"/></StackPanel>
+        <StackPanel Grid.Column="3"><TextBlock Text="RESIDENTS" Foreground="#E4C58B" Style="{StaticResource Cap}"/><TextBlock x:Name="Residents" Style="{StaticResource Stat}"/></StackPanel>
+        <StackPanel Grid.Column="4"><TextBlock Text="APPROVAL" Foreground="#E4C58B" Style="{StaticResource Cap}"/><TextBlock x:Name="Approval" Style="{StaticResource Stat}"/></StackPanel>
+        <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="Date" VerticalAlignment="Center" FontWeight="Bold" Foreground="#FFF8DF" Margin="8,0,12,0" FontSize="15"/>
+          <Button x:Name="Pause" Background="#EABC63" Width="88" ToolTip="Pause or resume  ·  Space">▶  Play</Button>
+          <Button x:Name="Speed" Style="{StaticResource Dark}" Width="50" ToolTip="Change speed">1×</Button>
+          <Button x:Name="Next" Style="{StaticResource Dark}" ToolTip="Advance one month while paused">▸│</Button>
+          <Border Background="#4C7266" Width="1" Margin="10,2"/>
+          <Button x:Name="New" Style="{StaticResource Dark}">New</Button>
+          <Button x:Name="Open" Style="{StaticResource Dark}" ToolTip="Open a city file  ·  Ctrl+O">Open</Button>
+          <Button x:Name="Save" Style="{StaticResource Dark}" ToolTip="Save a copy  ·  Ctrl+S">Save as</Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border DockPanel.Dock="Left" Width="224" BorderBrush="#CCB891" BorderThickness="0,0,1,0" Background="#FAF5E6">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <TextBlock Text="Toolbox" Style="{StaticResource Heading}" HorizontalAlignment="Center" Margin="0,12,0,10"/>
+          <UniformGrid Columns="2" Margin="6,0,6,10">
+            <Button x:Name="Inspect" ToolTip="Inspect a lot  ·  I"/>
+            <Button x:Name="Bulldoze" ToolTip="Bulldoze  ·  B"/>
+          </UniformGrid>
+          <ComboBox x:Name="Sections" Margin="8,0,8,6"/>
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" x:Name="Undo" Margin="8,8" ToolTip="Refund the last change this month  ·  Ctrl+Z">↶   Undo construction</Button>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="ToolsScroll">
+          <StackPanel x:Name="Tools" Margin="4,0"/>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Right" Width="248" Background="#FAF5E6" BorderBrush="#CCB891" BorderThickness="1,0,0,0">
+      <DockPanel>
+        <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="9,7">
+          <Button x:Name="Budget">Tax rates</Button><Button x:Name="Report" Style="{StaticResource Dark}">Reports</Button>
+        </UniformGrid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <StackPanel Margin="13,14,13,11">
+              <TextBlock x:Name="Mode" Style="{StaticResource Cap}"/>
+              <TextBlock x:Name="Name" Style="{StaticResource Heading}" Margin="0,3,0,10"/>
+              <Border BorderBrush="#D4C4A2" BorderThickness="1" Background="#ECE4CA" Height="120" CornerRadius="3">
+                <Grid ClipToBounds="True">
+                  <TextBlock Text="✦" Foreground="#B19968" FontSize="18" Margin="7,1"/>
+                  <TextBlock Text="✦" Foreground="#B19968" FontSize="18" Margin="7,1" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                  <Canvas Width="148" Height="148" Cursor="Hand" x:Name="AtlasBox" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <Canvas.RenderTransform><TransformGroup><RotateTransform Angle="45"/><ScaleTransform ScaleY="0.5"/></TransformGroup></Canvas.RenderTransform>
+                    <Image x:Name="Atlas" Width="148" Height="148" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                    <Rectangle x:Name="Locator" StrokeThickness="2" Stroke="White" Width="12" Height="12" Fill="#30555533" IsHitTestVisible="False"/>
+                  </Canvas>
+                </Grid>
+              </Border>
+              <TextBlock Text="SUPPLY / DEMAND" Style="{StaticResource Cap}" Margin="0,13,0,4"/>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Text="Water" Foreground="#51746E"/><TextBlock FontWeight="SemiBold" x:Name="Water"/></StackPanel>
+                <StackPanel Grid.Column="1"><TextBlock Text="Power" Foreground="#51746E"/><TextBlock FontWeight="SemiBold" x:Name="Power"/></StackPanel>
+              </Grid>
+              <TextBlock Text="ZONE DEMAND" Style="{StaticResource Cap}" Margin="0,14,0,4"/>
+              <StackPanel x:Name="Demand"/>
+            </StackPanel>
+            <Border Background="#E8EBD8" BorderBrush="#25665B" BorderThickness="0,2,0,0" Padding="13,11">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Cap}" Text="INSPECTOR"/>
+                <TextBlock x:Name="Lot" Style="{StaticResource Heading}" FontSize="15" Margin="0,4,0,6"/>
+                <TextBlock x:Name="Info" TextWrapping="Wrap" LineHeight="19"/>
+                <WrapPanel x:Name="Actions"/>
+              </StackPanel>
+            </Border>
+            <StackPanel Margin="13,13">
+              <TextBlock x:Name="Headline" FontSize="15" Style="{StaticResource Heading}"/>
+              <TextBlock x:Name="Story" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="19"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" BorderBrush="#D4C49F" BorderThickness="0,0,0,1" Background="#F0E8D1" Padding="7,7">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="CCW" Padding="8,3" ToolTip="Rotate left  ·  ["><Path Stroke="#1B4844" StrokeThickness="1.8" Data="M2,3 V9 H8 M2,9 A6,6 0 1 1 6,15"/></Button>
+          <Button x:Name="CW" Padding="8,3" ToolTip="Rotate right  ·  ]"><Path Stroke="#1B4844" StrokeThickness="1.8" Data="M16,3 V9 H10 M16,9 A6,6 0 1 0 12,15"/></Button>
+          <Button x:Name="Minus" FontSize="15" Padding="9,3" ToolTip="Zoom out">−</Button>
+          <Button x:Name="Fit" Width="52" ToolTip="Fit the whole city  ·  F">1×</Button>
+          <Button x:Name="Plus" FontSize="15" Padding="9,3" ToolTip="Zoom in">+</Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <ComboBox x:Name="Layers" Width="132" Margin="1,0,6,0"/>
+          <Button x:Name="Light" MinWidth="72" ToolTip="Cycle between automatic, night and day">Auto</Button>
+          <Button x:Name="Mist" ToolTip="Toggle mist">Mist</Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="#F0E8D1" BorderBrush="#CBB98E" BorderThickness="0,1,0,0" Padding="10,9">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Left" FontWeight="Bold" Foreground="#166457" x:Name="Tool" Margin="0,0,12,0"/>
+        <TextBlock x:Name="Status" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+    </Border>
+    <Grid Background="#1C403B" ClipToBounds="True" x:Name="View">
+      <Image x:Name="Map" Stretch="Fill" Focusable="True" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+      <TextBlock x:Name="Loading" Text="Opening the city…" VerticalAlignment="Center" HorizontalAlignment="Center"
+                 Foreground="#FFE0A0" FontFamily="Georgia" FontSize="22" IsHitTestVisible="False"/>
+    </Grid>
+  </DockPanel>
+</Window>

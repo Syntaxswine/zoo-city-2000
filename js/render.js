@@ -174,7 +174,7 @@ export function paintPortrait(canvas, sprite, scale = 1) {
   return paintSprite(canvas, sprite, scale);
 }
 
-export function createRenderer(canvas, initialWorld, art) {
+export function createRenderer(canvas, initialWorld, art, { reuseGround = false } = {}) {
   let world = initialWorld;
   const ctx = canvas.getContext("2d", { alpha: false });
   const ground = document.createElement("canvas");
@@ -618,6 +618,23 @@ export function createRenderer(canvas, initialWorld, art) {
   // At wide stops the plate is already reduced. Align it to whole device
   // pixels so the same road edge lands on the same pixel after a pan.
   const groundScale = () => view.zoom <= .25 ? .25 : view.zoom <= .5 ? .5 : hiScaleFor(view.zoom);
+  // The desktop rasterizer pays for every tile blit in software. Re-evaluate
+  // the scene after a month (including worn paths, gates, flood and traffic)
+  // but keep the finished ground images if the ordered paint inputs match.
+  // Never carry over the full survey, people or overlays.
+  function sameGround(before, oldWater) {
+    if (before.items.length !== G.items.length || oldWater.length !== water.length ||
+        before.dams.length !== G.dams.length) return false;
+    return G.items.every((b,i) => {
+      const a = before.items[i];
+      return a.index === b.index && a.sprite === b.sprite && a.z === b.z && a.tint === b.tint &&
+        a.marsh === b.marsh && a.wear === b.wear;
+    }) && water.every(([x,y],i) => oldWater[i][0] === x && oldWater[i][1] === y) &&
+      G.dams.every(({x,y,turn},i) => {
+        const d = before.dams[i];
+        return d.x === x && d.y === y && d.turn === turn;
+      });
+  }
   function rebuildGround(weathered) {
     warehouses.length=0;
     for (let i=world.civic.indexOf(CIVIC.WAREHOUSE);i>=0;i=world.civic.indexOf(CIVIC.WAREHOUSE,i+1))
@@ -630,11 +647,14 @@ export function createRenderer(canvas, initialWorld, art) {
     const bounds = mapBounds(world.w, world.h);
     // Portrait Fit can have many screens of empty margin. Its plate needs
     // only the diamond, at most 2048 × 1024 at the smallest stop.
-    const left = view.fit ? bounds.minX : Math.floor((view.left - MARGIN) / unit) * unit;
-    const top = view.fit ? bounds.minY : Math.floor((view.top - MARGIN) / unit) * unit;
     const w = view.fit ? bounds.width : Math.ceil((view.w + 2 * MARGIN) / unit) * unit;
     const h = view.fit ? bounds.height : Math.ceil((view.h + 2 * MARGIN) / unit) * unit;
     const { turns } = view;
+    const before = reuseGround && G && G.weathered === weathered && G.w === w && G.h === h &&
+      !viewChanged() ? G : null;
+    const oldWater = water;
+    const left = before ? before.left : view.fit ? bounds.minX : Math.floor((view.left - MARGIN) / unit) * unit;
+    const top = before ? before.top : view.fit ? bounds.minY : Math.floor((view.top - MARGIN) / unit) * unit;
     G = { left, top, w, h, S, fit:view.fit, turns, weathered, plates:new Map(),
       wide:boulevardMap(world), tapers:taperMap(world), plazaLamps:[] };
     water = [];
@@ -753,9 +773,11 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     for (const item of items) {
       item.index = item.ty * world.w + item.tx;
+      if (reuseGround && weathered) item.wear = world.variant[item.index] & 3;
       if (turns) [item.tx, item.ty] = viewTile(world,item.tx,item.ty,turns);
     }
     G.items=items;
+    if (before && sameGround(before,oldWater)) G.plates=before.plates;
     if (view.zoom >= 1 && !view.fit) computeZots(range);
     else zots.clear();
     computePlaza();
@@ -878,8 +900,8 @@ export function createRenderer(canvas, initialWorld, art) {
     }
   }
 
-  const needsRebuild = () =>
-    dirty || !G || G.S !== groundScale() || G.fit !== view.fit || G.turns !== view.turns ||
+  const viewChanged = () =>
+    !G || G.S !== groundScale() || G.fit !== view.fit || G.turns !== view.turns ||
     (!view.fit && (view.left < G.left + 8 || view.top < G.top + 8 ||
       view.left + view.w > G.left + G.w - 8 || view.top + view.h > G.top + G.h - 8));
 
@@ -1136,7 +1158,7 @@ export function createRenderer(canvas, initialWorld, art) {
     const mixed = !!sky && amount>0 && amount<1;
     // Only the two authored endpoints enter the tint, sprite and shadow
     // caches. The continuous fraction belongs to the final composite.
-    if (needsRebuild() || G.weathered!==streetVisible) rebuildGround(streetVisible);
+    if (dirty || viewChanged() || G.weathered!==streetVisible) rebuildGround(streetVisible);
     const z = view.zoom;
     const S = hiScaleFor(z);
     const base = { z, tx: -Math.round(view.left * z), ty: -Math.round(view.top * z) };
