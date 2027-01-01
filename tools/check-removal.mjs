@@ -8,7 +8,7 @@
 // save taken in between carried the ghost.
 import assert from "node:assert/strict";
 import { sample } from "./crossing-town.mjs";
-import { createWorld, TERRAIN, ZONE, rebuildTreeCover, absent } from "../js/sim/world.js";
+import { createWorld, TERRAIN, ZONE, rebuildTreeCover, absent, capacityOf } from "../js/sim/world.js";
 import { apply, roadL } from "../js/sim/ops.js";
 import { tick } from "../js/sim/tick.js";
 import { rebuildDerived, save, load, stateHash } from "../js/sim/save.js";
@@ -49,12 +49,27 @@ function sameCity(w, copy, what) {
   const { w, call, id } = dispatch();
   w.safety.waits[id] = 2.5;          // held at a kerb earlier this month
   w.safety.rests = { [id]: { id } }; // and on a bench (only the key is read here)
+  // A BYSTANDER holds the same four records, and keeps every one of them:
+  // the scrub takes this animal's, not everyone's.
+  const other = w.citizens.find((c) => !c.dead && c.household !== w.byId.get(id).household);
+  const second = { ...call, id: other.id };
+  w.aid.calls.push(second);
+  w.patients.add(other.id);
+  w.safety.waits[other.id] = 1.25;
+  w.safety.rests[other.id] = { id: other.id };
   moveAway(w, id);
   assert.ok(!w.patients.has(id), "nobody is in care who is not here");
   assert.ok(!w.aid.calls.includes(call), "an outbound call for someone gone has nobody to reach");
-  assert.equal(w.aid.calls.length, 0);
   assert.ok(!(id in w.safety.waits), "the crossing-wait ledger lets go");
   assert.ok(!(id in w.safety.rests), "and the bench-rest ledger with it (a rest must have a wait)");
+  assert.deepEqual(w.aid.calls, [second], "the ambulance on its way to someone else keeps going");
+  assert.ok(w.patients.has(other.id), "the other patient is still in care");
+  assert.equal(w.safety.waits[other.id], 1.25, "the other walker's wait stands");
+  assert.deepEqual(Object.keys(w.safety.rests), [String(other.id)], "and so does their rest");
+  // The bystander's records were laid by hand; take them back before the save.
+  w.aid.calls = [];
+  w.patients.delete(other.id);
+  delete w.safety.waits[other.id];
   delete w.safety.rests;
   const copy = load(save(w));
   sameCity(w, copy, "after the family left");
@@ -119,4 +134,48 @@ function sameCity(w, copy, what) {
   assert.equal(w.byId.size, w.citizens.length);
   assert.ok(w.byId.get(parent.id) === parent, "its family is still here");
 }
-console.log("Removal passed. A patient who leaves, on either leg of the call, and a penned animal sent to market are gone from every record that month.");
+// 4. A BULLDOZER FINDS A FAMILY NOWHERE TO GO.
+// clearLot removes it, between months. The dead records used to stay on the
+// list until the month turned: any op that recounts the panel ran a census
+// over them, and the next month's census counted them unless a street death
+// happened to compact the list, which a reloaded city (saved without them)
+// did not - two cities from one save.
+{
+  const at = (x, y) => x + y * 64, homes = [at(10, 20), at(12, 20)];
+  const w = createWorld({ seed: "Nowhere to go" });
+  w.terrain.fill(TERRAIN.GRASS);
+  w.rail.fill(0);
+  w.road.fill(0);
+  w.outside = -1;
+  w.cash = 50000;
+  rebuildTreeCover(w);
+  computeFields(w);
+  assert.ok(apply(w, { kind: "toggle", key: "noDisasters", value: true }).ok);
+  assert.ok(apply(w, { kind: "road", tiles: roadL(w, 2, 19, 30, 19) }).ok);
+  for (const home of homes) {
+    w.zone[home] = ZONE.R;
+    w.tier[home] = 1;
+    while (w.occupants[home] + 3 <= capacityOf(w, home)) placeHousehold(w, createHousehold(w, "rabbit", 3), home);
+  }
+  rebuildDerived(w);
+  const before = w.citizens.length, turnedOut = w.occupants[homes[0]];
+  assert.ok(turnedOut >= 3 && capacityOf(w, homes[1]) - w.occupants[homes[1]] < 3, "two full homes: nobody has room for a family of three");
+  const result = apply(w, { kind: "bulldoze", x0: 10, y0: 20, x1: 10, y1: 20 });
+  assert.ok(result.ok && result.evicts);
+  assert.equal(w.citizens.filter((c) => !c.dead).length, before - turnedOut, "the family had nowhere to go and left");
+  assert.ok(w.citizens.every((c) => !c.dead), "the op leaves no dead record on the list");
+  assert.equal(w.citizens.length, before - turnedOut);
+  assert.ok(w.households.every((h) => !h.gone), "nor a household that is gone");
+  assert.ok(apply(w, { kind: "rate", zone: "R", value: w.rates.R }).ok); // any op that recounts the panel
+  assert.equal(w.last.census.P, before - turnedOut, "the panel counts the living");
+  assert.equal(w.byId.size, w.citizens.length, "and byId holds nobody who is gone");
+  const copy = load(save(w));
+  assert.equal(stateHash(copy), stateHash(w));
+  for (let m = 1; m <= 3; m++) {
+    tick(w);
+    tick(copy);
+    assert.equal(stateHash(copy), stateHash(w), `month +${m} after the bulldozer`);
+    assert.equal(w.now.census.P, copy.now.census.P);
+  }
+}
+console.log("Removal passed. A patient who leaves, on either leg of the call, a penned animal sent to market and a family the bulldozer could not rehouse are gone from every record at once; a bystander's records stand.");

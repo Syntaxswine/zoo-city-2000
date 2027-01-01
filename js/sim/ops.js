@@ -867,6 +867,12 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
     }
   }
   if (op.kind==="greatWork") world.greatWork=createGreatWork(world,idx(world,op.tx,op.ty));
+  // A BULLDOZER THAT FINDS A FAMILY NOWHERE TO GO REMOVES IT (clearLot), and
+  // the dead records stayed on the list until the month turned: 467 of 739
+  // after clearing a town's homes. Every op that recounts the panel then ran a
+  // census over them (P 739 on the strip against 272 living) and put them back
+  // into `byId`. The police actions compact after their removals; so does this.
+  if (world._removed) compact(world);
   // A wall changes what a road can reach (doors, road distance) as much as a road does; a road across a wall makes a tunnel.
   // Both derived road fields are rebuilt HERE, not at the next tick: a loaded
   // city opens paused, so a road laid before Space would leave every lot beside
