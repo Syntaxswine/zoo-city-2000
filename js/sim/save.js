@@ -21,8 +21,8 @@ import { validateGroundStations } from "./ground-station.js";
 import { createWorld, DECORATION, jobsOf, LARGE_SIDE, SURFACE, TERRAIN, isRailYard, CIVIC, CIVIC_SIDE, YARD_LENGTH } from "./world.js";
 import { KNOBS } from "./rules.js";
 import { makeRng } from "./rng.js";
-import { computeFields, recountRosters, commutePath, walkDoorsOf } from "./fields.js";
-import { citizenDefaults, rebuildMaps } from "./citizens.js";
+import { computeFields, recountRosters } from "./fields.js";
+import { citizenDefaults, rebuildMaps, replanStale } from "./citizens.js";
 import { clearZonedMeat } from "./meat.js";
 import { computeStreet } from "./street.js";
 import { locateCamps } from "./camps.js";
@@ -341,12 +341,23 @@ export function rebuildDerived(world) {
   // made, so fields.markDoorsMoved has no previous signature to compare and
   // claims nothing by design. A line resetting the flag looked prudent and
   // could never fire - a mutant deleting it survived every check there is.)
+  // EVERY COMMUTE, BY THE RULE AN OP USES. Neither `c.path` nor `c.stale` is
+  // saved, and a city can be saved in the month of an edit (the autosave fires
+  // when the tab is hidden). The live city then holds workers an op cut off:
+  // no route, or a workplace repainted against them, flagged STALE so that the
+  // next tick releases them (`replanStale`). This loop used to plan paths by
+  // hand - no Use-line test, no flag - so the loaded city kept them on the
+  // payroll with no commute, for months, and a player's "tortoises only" line
+  // went unenforced after a reload. One rule, one function: flag them all and
+  // let `replanStale` decide, holding jobs exactly as `ops.apply` does. It is
+  // the weighted commute (use-zoning), never the unit BFS: a loaded city must
+  // take the roads the live one took.
   for (const c of world.citizens) {
-    if (c.job < 0 || c.home < 0) continue;
-    const a = walkDoorsOf(world, c.home);
-    const b = walkDoorsOf(world, c.job);
-    c.path = a.length && b.length ? (commutePath(world, c.species, a, b) || { path: null }).path : null; // the weighted commute (use-zoning), never the unit BFS: a loaded city must take the roads the live one took
+    if (c.dead || c.job < 0 || c.home < 0) continue;
+    c.path = null;
+    c.stale = true;
   }
+  replanStale(world, { release: false });
   // The street trade (street.js) needs the routes computeFields just built; refreshLast's fields then carry its smell
   // and crime for the card. The first tick recomputes it from this same state, so nothing here can steer a month.
   computeStreet(world);

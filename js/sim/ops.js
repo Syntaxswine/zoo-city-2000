@@ -29,6 +29,7 @@ import { refreshLast } from "./tick.js";
 import { computeOcclusion } from "./reach.js";
 import { computeLandValue, computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields, computeCoverage } from "./fields.js";
 import { closeHall, hallAnchor, hallStock, resetMeatRoutes } from "./meat.js";
+import { computeStreet } from "./street.js";
 import { clampUse } from "./use.js";
 import { expandedCity } from "./expand.js";
 
@@ -717,6 +718,19 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
   if (!can.ok) return { ok: false, cost: plan.cost, reason: can.reason };
 
   const snap = snapshot(world, plan.tiles);
+  // A FAMILY THE BULLDOZER TURNS OUT PICKS ITS NEXT HOME FROM THE CITY AS IT
+  // STANDS. `clearLot` rehomes through `bestHome`, which scores lots on land
+  // value, pollution and the street's smell: fields the tick computes at its
+  // START and nothing saves. A running city therefore still held last month's
+  // opening fields where a loaded one holds fresh ones (`rebuildDerived`), and
+  // the same bulldozer on the same saved state sent one family to two
+  // addresses - (57,34) live, (60,33) loaded, and every month after differed.
+  // So bring both to the same place first: the street, then the fields, in
+  // the tick's own order. Only a demolition with residents in it pays for it.
+  if (op.kind === "bulldoze" && plan.tiles.some(({ i, what }) => what === "building" && world.occupants[i])) {
+    computeStreet(world);
+    computeFields(world);
+  }
   let roads = false;
   let walls = false;
   let lines = false; // a use repaint: every commute may prefer another way now
