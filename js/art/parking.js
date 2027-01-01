@@ -5,7 +5,7 @@ import { defineSprite } from "./format.js";
 import { buildingView } from "./building-view.js";
 import { RECIPES } from "./solid.js";
 import { hash } from "./terrain.js";
-import { courtInset, courtRows } from "../parking-layout.js";
+import { bayRows, courtInset } from "../parking-layout.js";
 import { yard, brass, copper, dark, frac, gold, iron, nickel,
   patina, pewter, steel, stone } from "./utility-detail.js";
 
@@ -423,11 +423,11 @@ function strip(ctx,residential){
   });
 }
 
-// The cross drives run along the ends of two uninterrupted rows of five.
-// Keep the shared edge clear, even when only one tile overlaps.
-function joinedCourt(ctx,publicLot,edges,street) {
+// Cut the low iron railing wherever a street or another lot joins the
+// drive. Each street gets a chequered threshold and two striped posts.
+function joinedCourt(ctx,publicLot,court,openings) {
   const {put,drum,shrub}=ctx, inFront=foreground(ctx,floorZ);
-  const rows=courtRows.map(t=>16*t), x0=16*courtInset, pitch=rows[1]-rows[0];
+  const rows=bayRows(court).map(t=>16*t), x0=16*courtInset, pitch=rows[1]-rows[0];
   const edge=(x,y,w,d)=>{
     put(x,y,w,d,floorZ,.84,pewter);
     put(x+.25,y+.25,w-.5,d-.5,2,.38,iron);
@@ -441,31 +441,44 @@ function joinedCourt(ctx,publicLot,edges,street) {
       }
     }
   };
-  const [front,left,back,right]=[0,3,6,9].map(shift=>(edges>>shift)&7);
-  if(!left)edge(.22,1.34,1.2,45.32);
-  if(!back)edge(1.34,.22,45.32,1.2);
-  if(!right)edge(46.58,1.34,1.2,45.32);
-  if(street){
-    // One porcelain roundel and a pair of striped posts at the street.
-    inFront(0b1001,()=>{
-      roundel(ctx,41.05,38.4,17.6,.86,.32);
-      for(const x of [16.62,31.38]){
-        drum(x,47.27,.65,.4,1.22,patina);
-        drum(x,47.27,.47,1.62,3.34,(cap,l,t,z,k)=>k%1.5<.7?"[":"j");
-        drum(x,47.27,.56,4.96,.69,()=>"-");
-        drum(x,47.27,.61,5.65,.48,gold,1,.54);
+  const [front,left,back,right]=[0,3,6,9].map(shift=>(court.edges>>shift)&7);
+  const hedge=openings===2 && !front && !left && !right;
+  for(let side=0;side<4;side++){
+    const across=!(side&1),far=side===0 || side===3;
+    const cut=((openings|court.edges)>>(3*side))&7, gates=(openings>>(3*side))&7;
+    const line=far?46.58:.22, post=far?47.27:.73;
+    for(let k=0;k<3;){
+      if(cut&(1<<k)){
+        if(gates&(1<<k))inFront([0b1001,0b1100,0b0110,0b0011][side],()=>{
+          for(const p of [16*k+.93,16*k+15.07]){
+            const x=across?p:post,y=across?post:p;
+            drum(x,y,.65,.4,1.22,patina);
+            drum(x,y,.47,1.62,3.34,(cap,l,t,z,k)=>k%1.5<.7?"[":"j");
+            drum(x,y,.56,4.96,.69,()=>"-");
+            drum(x,y,.61,5.65,.48,gold,1,.54);
+          }
+        });
+        k++;
+      }else{
+        const start=k;
+        while(k<3 && !(cut&(1<<k))) k++;
+        if(hedge && !side && !start) continue;
+        const a=start*16+1.34,span=(k-start)*16-2.68;
+        if(across)edge(a,line,span,1.2);
+        else edge(line,a,1.2,span);
       }
-    });
-    if(!front && !left && !right){
-      put(2.8,46.45,11.96,1.48,floorZ,1.32,stone);
-      for(let k=0;k<7;k++)shrub(3.79+1.62*k,47.18,.76);
     }
+  }
+  if(openings)inFront(0b1001,()=>roundel(ctx,41.05,38.4,17.6,.86,.32));
+  if(hedge){
+    put(2.8,46.45,11.96,1.48,floorZ,1.32,stone);
+    for(let k=0;k<7;k++)shrub(3.79+1.62*k,47.18,.76);
   }
   for (const x of [x0-5.8,48-x0+5.8]) {
     for (const y of rows) {
       put(x-.48,y-2.28,.96,4.56,floorZ,.73,{...pewter,top:(u,v)=>v<.81 || v>3.75?"]":"&"});
     }
-    if(publicLot) for (const y of [rows[0]+pitch/2,24,rows[4]-pitch/2])
+    if(publicLot) for (const y of [rows[0]+pitch/2,24,rows.at(-1)-pitch/2])
       inFront(x<24?0b1100:0b0011,()=>meter(ctx,x,y,true));
   }
   ctx.boxes[0].faces.top=(x,y)=>{
@@ -485,8 +498,11 @@ function joinedCourt(ctx,publicLot,edges,street) {
     if((a<.4 && ((x<24?left:right)&(1<<floor(y/16))) && abs(y%8-4)<2.48) ||
        (b<.4 && ((y<24?back:front)&(1<<floor(x/16))) && abs(x%8-4)<2.48))return "]";
     if(a>18.89 && a<20.32 && b>17.12 && b<19.58)return frac(y*1.83)<.47?"1":"_";
-    if(street && y>46.26 && y<47.49 && a>17.66)
-      return (floor(x/1.53)+floor((y-46.26)*1.62))%2?"S":"2";
+    if(openings && min(a,b)<1.74 && min(a,b)>.51){
+      const face=a<b ? (x<24 ? 1 : 3) : (y<24 ? 2 : 0), t=a<b?y:x;
+      if((openings&(1<<(3*face+floor(t/16)))) && abs(t%16-8)<6.34)
+        return (floor(t/1.53)+floor((min(a,b)-.51)*1.62))%2?"S":"2";
+    }
     if(a<.38 || b<.38)return wear<.6?"2":"?";
     if(grit<.023)return "1";
     if(grit>.973)return "4";
@@ -496,7 +512,8 @@ function joinedCourt(ctx,publicLot,edges,street) {
 
 const cache=new Map();
 export function parkingSprite(kind,court){
-  const suffix=court ? `-${court.parent?"aisle":"gate"}-${court.edges}` : "";
+  const openings=court?.openings ?? (court?.parent ? 0 : 2);
+  const suffix=court ? `-${bayRows(court).length}-${openings}-${court.edges}` : "";
   const key=kind+suffix;
   if(cache.has(key))return cache.get(key);
   const privateDrive=kind==="parkingSpot",row=kind==="parkingStrip" || kind==="residentStrip",publicLot=kind==="publicParking";
@@ -505,7 +522,7 @@ export function parkingSprite(kind,court){
     faces:{...iron,top:privateDrive?driveway:row?stripSurface:publicLot?visitorPavement:pavement}});
   if(privateDrive)home(ctx);
   else if(row)strip(ctx,kind==="residentStrip");
-  else if(court)joinedCourt(ctx,publicLot,court.edges,!court.parent);
+  else if(court)joinedCourt(ctx,publicLot,court,openings);
   else{
     stops(ctx);
     perimeter(ctx);

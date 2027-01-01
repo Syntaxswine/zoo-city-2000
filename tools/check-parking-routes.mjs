@@ -5,10 +5,11 @@ import { apply, undo } from "../js/sim/ops.js";
 import { computeRoadDist } from "../js/sim/fields.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { KNOBS } from "../js/sim/rules.js";
-import { parkingGate, parkingLots } from "../js/sim/parking.js";
+import { lotSpaces, parkingEntrances, parkingGate, parkingLots, parkingVia } from "../js/sim/parking.js";
 import { motorTrips, motorGrid } from "../js/motor-trips.js";
 import { createStreetLife } from "../js/street-life.js";
 import { courtDrive } from "../js/parking-layout.js";
+import { parkedPose, parkingFlow } from "../js/parking-motion.js";
 import { boulevardMap } from "../js/boulevards.js";
 
 const at = (x,y=30)=>x+y*64;
@@ -65,11 +66,17 @@ for (const side of [1,3]) for (let facing=0;facing<4;facing++) {
 }
 {
   const w=fresh(), a=at(10,10);
-  w.road[at(10,13)]=ROAD.ROAD; // a corner is not a driveway
+  w.road[at(9,13)]=ROAD.ROAD; // diagonal only
   assert.equal(parkingGate(w,a),null);
+  w.road[at(9,13)]=0;
+  w.road[at(10,13)]=ROAD.ROAD;
+  assert.equal(parkingGate(w,a).gate,at(10,13));
   w.road[at(11,13)]=ROAD.ROAD;
   for(let x=5;x<=9;x++) w.road[at(x,11)]=ROAD.ROAD;
-  assert.deepEqual(parkingGate(w,a),{gate:at(9,11),facing:1});
+  const two=parkingGate(w,a);
+  assert.equal(two.gate,at(9,11));
+  assert.equal(two.facing,1);
+  assert.deepEqual(parkingEntrances(two).map(e=>e.gate),[at(9,11),at(11,13)]);
   w.road[at(8,11)]=0;
   assert.equal(parkingGate(w,a).facing,0);
   w.road[at(63,10)]=ROAD.ROAD;
@@ -529,6 +536,109 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
   }
   assert.equal(returns.size,20);
   assert.ok(passing,"opposing movements can coexist in linked lots");
+}
+
+// On every side, even a one-tile end-on road opens into the same fixed
+// bays. An uninterrupted three-tile kerb gets a single centred opening.
+for (const shift of [-1,0,1]) {
+  const w=fresh(), a=at(30,30), gates=[];
+  for (const [dx,dy] of [[0,1],[-1,0],[0,-1],[1,0]]) {
+    const i=at(31+2*dx+shift*dy,31+2*dy-shift*dx);
+    w.road[i]=w.road[i+dx+64*dy]=ROAD.ROAD;
+    gates.push(i);
+    if (!shift) w.road[i-dy+64*dx]=w.road[i+dy-64*dx]=ROAD.ROAD;
+  }
+  build(w,a);
+  const lots=parkingLots(w), main=lots.get(a);
+  assert.equal(lotSpaces(main),8);
+  assert.deepEqual(new Set(parkingEntrances(main).map(e=>e.gate)),new Set(gates));
+  assert.equal(main.court.openings,(1<<(1+shift)) | (1<<(4+shift)) | (1<<(7-shift)) | (1<<(10-shift)),
+    "the painted cuts meet the road on all four sides");
+  assert.equal(parkingVia(w,lots,a,at(29,29)),null);
+  for (const {gate,facing} of parkingEntrances(main)) {
+    const drive=parkingVia(w,lots,a,gate);
+    assert.equal(drive.facing,main.facing);
+    const [dx,dy]=[[0,1],[-1,0],[0,-1],[1,0]][facing];
+    const curb=sign=>({tx:gate%64+dx*.5+sign*dy*.18,ty:Math.floor(gate/64)+dy*.5-sign*dx*.18,
+      angle:Math.atan2(dy*sign,dx*sign)});
+    for (let bay=0;bay<8;bay++) {
+      const space={anchor:a,side:3,bay,...drive};
+      assert.deepEqual(parkedPose(space,64),parkedPose({...space,...main},64));
+      const flow=parkingFlow(space,64,curb(-1),curb(1));
+      assert.ok(flow.parkAt>0 && flow.parkAt<1);
+      for (const p of flow.samples) {
+        const atGate=Math.abs(p.tx-gate%64)<=.5 && Math.abs(p.ty-Math.floor(gate/64))<=.5;
+        assert.ok(Number.isFinite(p.angle) && (atGate ||
+          (Math.abs(p.tx-31)<=1.5 && Math.abs(p.ty-31)<=1.5)),"turn stays inside the opening");
+      }
+    }
+  }
+}
+
+// The two streets are disconnected. A resident can walk into a public
+// lot to reach a reserved car in the back, then drive out the opposite
+// way. The visitor lot at the shops can overflow through either gate.
+{
+  const w=street();
+  for (let x=1;x<60;x++) w.road[at(x,23)]=ROAD.ROAD;
+  const put=(kind,x,y)=>{
+    const op=apply(w,{kind,tx:x,ty:y});
+    assert.ok(op.ok,op.reason);
+    return at(x,y);
+  };
+  const walkIn=put("publicParking",4,27), garage=put("parking",4,24);
+  const near=put("publicParking",40,24), rear=put("publicParking",40,27);
+  const home=address(w,at(5,31),ZONE.R), job=address(w,at(41,22),ZONE.C);
+  commute(w,home,job);
+  const trips=network(w), loads=new Map([[near,10]]);
+  assert.equal(trips.residentBays.get(garage).length,10);
+  assert.equal(trips.homes.get(home).gate,at(5,30));
+  assert.equal(trips.homes.get(home).court.parent.anchor,walkIn);
+  const run=journey(trips,home,loads);
+  assert.deepEqual([run.gate,run.spot.gate,run.stop,run.parking.anchor],[at(5,23),at(5,23),at(41,23),rear]);
+  assert.equal(run.parking.court.parent.anchor,near);
+  assert.equal(run.spot.bay,trips.homes.get(home).bay);
+  assert.ok(trips.current(run));
+  legal(w,run);
+  assert.ok(run.route.every(p=>Math.floor(p.i/64)===23),"never use parking as a road shortcut");
+  loads.set(rear,10);
+  assert.equal(journey(trips,home,loads).parking,undefined,"two gates do not double the bay count");
+  for (let x=4;x<=6;x++) w.flooded[at(x,23)]=1;
+  const changed=network(w);
+  assert.ok(!changed.current(run));
+  assert.equal(changed.homes.get(home).gate,at(5,30));
+  assert.notEqual(journey(changed,home)?.destination,job);
+}
+
+// Two shopping strips face separate streets. Traffic turns through a
+// short driveway on each side, sharing eight bays without overbooking.
+{
+  const w=street(), lot=at(32,26);
+  for(let x=1;x<60;x++) w.road[at(x,24)]=ROAD.ROAD;
+  w.road[at(33,25)]=w.road[at(33,29)]=ROAD.ROAD;
+  assert.ok(apply(w,{kind:"publicParking",tx:32,ty:26}).ok);
+  for(const y of [24,30]) for(const x of [12,15,47,50]) build(w,at(x,y===24?23:31),1);
+  computeRoadDist(w);
+  for(const y of [24,30]) for(const [x,j] of [[12,30],[15,31],[47,35],[50,36]]){
+    const side=y===24 ? 1 : -1;
+    commute(w,address(w,at(x,y+side),ZONE.R),address(w,at(j,y+side),ZONE.C));
+  }
+  const life=createStreetLife(w), visited=new Set(), returned=new Set(), entrances=new Set();
+  for(let k=0;k<6800 && returned.size<8;k++){
+    if(k%100===0)life.refresh();
+    life.update(.05);
+    const status=life.parkingAt(lot);
+    assert.ok(status.arriving+status.parked<=8);
+    for(const c of life.list()){
+      if (!c.road.parking || c.t!==c.road.flow.parkAt) continue;
+      if(c.index) {
+        visited.add(c.id);
+        entrances.add(c.run.stop);
+      } else if(visited.has(c.id)) returned.add(c.run.origin);
+    }
+  }
+  assert.deepEqual(entrances,new Set([at(33,25),at(33,29)]));
+  assert.equal(returned.size,8,"all shoppers returned from both approaches");
 }
 
 // Commercial freight and out-of-town journeys retain their original stops.

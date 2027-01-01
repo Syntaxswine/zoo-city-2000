@@ -8,7 +8,7 @@ import { tunnelAxis } from "./sim/reach.js";
 import { motorDoorsOf, rides } from "./sim/fields.js";
 import { hash01 } from "./sim/rng.js";
 import { freightDrive } from "./sim/rail-fleet.js";
-import { lotSpaces, parkingGate, parkingLots, parkingStrip, stripBayFree } from "./sim/parking.js";
+import { lotSpaces, parkingGate, parkingLots, parkingStrip, parkingVia, stripBayFree } from "./sim/parking.js";
 import { SIX, boulevardMap, isMiddle, section, taperMap, taperProgress } from "./boulevards.js";
 
 // Shared with the crossing simulation. A painted strip alone doesn't
@@ -151,6 +151,32 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     walks.set(gate,found);
     return found;
   }
+  // Each road offers the whole connected block. Index the walks just
+  // once per entrance, with one physical inventory shared by all of them.
+  const blocks=new Map();
+  // A three-tile private crossing takes longer than three road tiles.
+  // Use the distance between lot centres as a lower bound on the drive.
+  function approachCost(a,b) {
+    return Math.abs(a%w.w-b%w.w)+Math.abs(Math.floor(a/w.w)-Math.floor(b/w.w));
+  }
+  function indexBlock(group) {
+    if (blocks.has(group)) return blocks.get(group);
+    const doors=new Map(),closest=new Map(),choices=new Map();
+    for (const {gate,anchor} of group.entrances) if (exits.has(gate)) {
+      if (!doors.has(gate)) doors.set(gate,[]);
+      doors.get(gate).push(anchor);
+    }
+    for (const [gate,entrances] of doors) {
+      for (const {dest,steps} of nearby(gate).values()) {
+        if (dest.type==="home" && (!closest.has(dest.i) || steps<closest.get(dest.i).steps))
+          closest.set(dest.i,{dest,steps,gate});
+        (dest.parking ??= []).push({gate,steps,choices,entrances});
+      }
+    }
+    const block={doors,closest,choices};
+    blocks.set(group,block);
+    return block;
+  }
   function indexParking(anchor,entry,side,bays) {
     const {gate,facing,width,height,court}=entry;
     const code=w.civic[anchor], publicLot=code===CIVIC.PUBLIC_PARKING;
@@ -165,13 +191,19 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       residentBays.get(anchor).push(...spaces);
       if (side===3) reserved.set(anchor,0);
     }
-    if (!exits.has(gate)) return;
-    for (const {dest,steps} of nearby(gate).values()) {
+    const block=court?.group.entrances.length>1 ? indexBlock(court.group) : null;
+    if (block) {
+      block.choices.set(anchor,publicLot ? {anchor,...entry,publicLot} : {anchor,...entry});
+      if (!spaces) return;
+    } else if (!exits.has(gate)) return;
+    for (const {dest,steps,gate:walkGate=gate} of (block?.closest ?? nearby(gate)).values()) {
       if (spaces && dest.type==="home") {
         const affluent=w.klass[dest.i]===CLASS.AFFLUENT, low=w.maxTier[dest.i]===1;
-        candidates.push({home:dest.i,anchor,spaces,steps,affluent,preferred:side===1 ? low : !low,depth:court?.depth||0});
+        const depth=block ? Math.min(...block.doors.get(walkGate).map(a=>approachCost(a,anchor)))/3 : court?.depth||0;
+        candidates.push({home:dest.i,anchor,spaces,steps,affluent,preferred:side===1 ? low : !low,
+          walkGate,doors:block?.doors,depth});
       }
-      if (visitors) {
+      if (visitors && !block) {
         const slots=dest.parking ??= [];
         if (bays) {
           for (const bay of bays) slots.push({anchor,strip:true,width,height,gate,facing,steps,bay});
@@ -193,17 +225,26 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   // equal distances by affluence, then by the site's density preference.
   candidates.sort((a,b)=>a.steps-b.steps || b.affluent-a.affluent ||
     b.preferred-a.preferred || a.home-b.home || a.depth-b.depth || a.anchor-b.anchor);
-  const assigned=new Set();
-  for (const {home,anchor,spaces} of candidates) {
+  const assigned=new Set(),departures=new Map();
+  for (const {home,anchor,spaces,walkGate,doors} of candidates) {
     if (homes.has(home)) continue;
     const space=spaces.find(s=>!assigned.has(s));
     if (!space) continue;
     assigned.add(space);
     if (space.side===3) reserved.set(anchor,space.bay+1);
+    if (space.gate!==walkGate) Object.assign(space,parkingVia(w,lots,anchor,walkGate));
     homes.set(home,space);
-    // Keep the house as a destination for guests and deliveries. Its
-    // car starts at the parking gate and returns to this exact bay.
-    sources.set(home,{...sites.get(home),doors:[space.gate],freight:false,jobs:new Set()});
+    // A driver can walk in from one street and drive out onto another.
+    // Only this driver's route starts at the gates. The house keeps its
+    // ordinary delivery address, and other traffic cannot cut through.
+    if (doors && !departures.has(anchor)) {
+      // Cars travel at half speed in the private aisles.
+      const starts=Array.from(doors,([gate,entries])=>({gate,
+        cost:2*Math.min(...entries.map(a=>approachCost(a,anchor)))})).sort((a,b)=>a.cost-b.cost);
+      departures.set(anchor,{doors:starts.map(s=>s.gate),offsets:starts.map(s=>s.cost)});
+    }
+    const access=departures.get(anchor) ?? {doors:[space.gate]};
+    sources.set(home,{...sites.get(home),...access,freight:false,jobs:new Set()});
   }
   // Assign drivers while matching destinations, once per route refresh.
   // A commute belongs to a resident with that job. Other outings use
@@ -243,16 +284,29 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   const prev = new Int32Array(n);
   const distance = lots.size || strips.size ? new Uint16Array(n) : null;
   // Multi-door shortest paths over the exact public exits the cars use.
-  function search(starts, visit) {
+  function search(starts, visit, offsets) {
     prev.fill(-1);
-    const q = [...starts];
-    for (const i of q) {
-      prev[i] = i;
-      if (distance) distance[i]=0;
+    const q=[];
+    // Admit more distant entrances at their own distance layer, even
+    // when a closer entrance is on an entirely separate street network.
+    let cursor=0;
+    function seed(until) {
+      while (cursor<starts.length && (!offsets || offsets[cursor]<=until)) {
+        const k=cursor++, i=starts[k];
+        if (prev[i]!==-1) continue;
+        prev[i]=i;
+        if (distance) distance[i]=offsets?.[k] ?? 0;
+        q.push(i);
+      }
     }
-    for (const i of q) {
+    seed(offsets?.[0]);
+    for (let k=0; ; k++) {
+      while (k===q.length && cursor<starts.length) seed(offsets[cursor]);
+      if (k===q.length) break;
+      const i=q[k];
       const result = visit(i);
       if (result) return result;
+      if (cursor<starts.length) seed(distance[i]+1);
       for (const d of exits.get(i)) {
         const j = i + step[d];
         if (prev[j] !== -1) continue;
@@ -532,19 +586,41 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (slot.strip) return stripBayFree(loads,slot);
     return (reserved.get(slot.anchor)||0)+(loads.get(slot.anchor)||0)<lotSpaces(slot);
   }
+  function availableLot(offer,loads) {
+    if (!offer.choices) return free(offer,loads) ? offer : null;
+    for (const a of offer.entrances) {
+      const choice=offer.choices.get(a);
+      if (free(choice,loads)) return choice;
+    }
+    let first, span=Infinity;
+    for (const choice of offer.choices.values()) {
+      if (!free(choice,loads)) continue;
+      const d=Math.abs(choice.anchor%w.w+1-offer.gate%w.w)+
+        Math.abs(Math.floor(choice.anchor/w.w)+1-Math.floor(offer.gate/w.w));
+      if (d<span) { first=choice; span=d; }
+    }
+    return first;
+  }
+  function via(slot,gate) {
+    if (slot.gate===gate) return slot;
+    const entry=parkingVia(w,lots,slot.anchor,gate);
+    return entry && {...slot,...entry};
+  }
 
   // A short walk to a different door does not guarantee a short drive.
   // Compare each available gate to the original kerb trip using this
   // same public-road search. Never turn around at the home gate.
   function visiting(best,loads) {
-    let slot;
+    let slot, lot;
     const limit=distance[best.i]+KNOBS.PARKING_WALK;
     for (const p of best.dest.parking) {
-      if (prev[p.gate]<0 || distance[p.gate]<2 || distance[p.gate]>limit || !free(p,loads)) continue;
-      if (!slot || p.steps<slot.steps ||
-          (p.steps===slot.steps && distance[p.gate]<distance[slot.gate])) slot=p;
+      if (prev[p.gate]<0 || prev[prev[p.gate]]===prev[p.gate] || distance[p.gate]>limit) continue;
+      if (slot && (p.steps>slot.steps ||
+          (p.steps===slot.steps && distance[p.gate]>=distance[slot.gate]))) continue;
+      const choice=availableLot(p,loads);
+      if (choice) { slot=p; lot=choice; }
     }
-    return slot && {...slot};
+    return slot && {...via(lot,slot.gate),steps:slot.steps};
   }
 
   // Skip journeys short enough to share a doorstep or walk next door.
@@ -569,7 +645,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
           cutoff=distance[i]+KNOBS.PARKING_WALK;
         }
       }
-    });
+    },source.offsets);
     if (!best) return null;
     const { dest, label, priority } = best;
     const parking=!source.freight && dest.parking && visiting(best,loads);
@@ -582,7 +658,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     align(route,!source.freight);
     return { origin:source.i, destination:dest.i, driverId:driver(source,dest.i), freight:source.freight, purpose:label, priority,
       collect:source.freight && (dest.type === "supplier" || dest.type === "edge"),
-      ...(!source.freight ? {spot:homes.get(source.i)} : {}),
+      ...(!source.freight ? {spot:via(homes.get(source.i),path[0])} : {}),
       ...(parking ? {parking} : {}),
       gate:path[0], stop, route };
   }
@@ -601,7 +677,8 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   // Only keep cached manoeuvres if every private turn is still legal.
   function sameDrive(a,b) {
     while (a && b) {
-      if (a.anchor!==b.anchor || a.facing!==b.facing) return false;
+      if (a.anchor!==b.anchor || a.facing!==b.facing || a.street!==b.street ||
+          (a.group.lots===1)!==(b.group.lots===1)) return false;
       a=a.parent; b=b.parent;
     }
     return !a && !b;
@@ -617,16 +694,21 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (!from || from.freight!==run.freight || !from.doors.includes(run.gate) ||
         !to || purpose(from,to)?.[1]!==run.purpose) return false;
     if (!run.freight) {
-      const spot=homes.get(run.origin);
+      const spot=via(homes.get(run.origin),run.gate);
       if (!spot || spot.anchor!==run.spot?.anchor || spot.facing!==run.spot.facing ||
           spot.bay!==run.spot.bay || spot.side!==run.spot.side || !sameDrive(spot.court,run.spot.court)) return false;
       if (run.route.some(({i},k,path)=>!exits.get(i)?.includes(step.indexOf(path[(k+1)%path.length].i-i)))) return false;
     }
     if (!run.parking) return to.doors.includes(run.stop);
     const p=run.parking;
-    const match=to.parking?.find(s=>s.anchor===p.anchor && s.gate===run.stop && p.gate===run.stop &&
-      s.facing===p.facing && s.strip===p.strip && s.publicLot===p.publicLot && sameDrive(s.court,p.court) &&
-      (!s.strip || (s.width===p.width && s.height===p.height && s.bay===p.bay)));
+    const match=to.parking?.find(offer=>{
+      if (offer.gate!==run.stop || p.gate!==run.stop) return false;
+      const choice=offer.choices ? offer.choices.get(p.anchor) : offer;
+      if (!choice || choice.anchor!==p.anchor) return false;
+      const s=via(choice,run.stop);
+      return s && s.facing===p.facing && s.strip===p.strip && s.publicLot===p.publicLot && sameDrive(s.court,p.court) &&
+        (!s.strip || (s.width===p.width && s.height===p.height && s.bay===p.bay));
+    });
     const held=reserved.get(p.anchor)||0;
     if (!match || held>=lotSpaces(p) || (p.bay!=null && p.bay<held)) return false;
     p.steps=match.steps;
@@ -634,7 +716,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   }
   function visitorAvailable(run,loads) {
     return !run.freight && !run.parking &&
-      sites.get(run.destination)?.parking?.some(p=>free(p,loads) && p.gate!==run.gate);
+      sites.get(run.destination)?.parking?.some(p=>p.gate!==run.gate && availableLot(p,loads));
   }
 
   // A new factory can replace imports, or a new job can replace an

@@ -1422,11 +1422,24 @@ export function createUI(app) {
       }
       const xy = i => `(${i % w.w}, ${Math.floor(i/w.w)})`;
       const count=entry.court?.group.lots ?? 1;
+      const gates=entry.court?.group.entrances;
       const frontage = strip ? `Road ${xy(entry.gates[0])}–${xy(entry.gates[2])}`
+        : gates?.length>1 ? `${gates.length} street entrances`
         : (count>1 ? "Shared entrance " : "Entrance ") + xy(entry.gate);
       const price = strip ? KNOBS.UPKEEP_PARKING_STRIP : KNOBS.UPKEEP_PARKING;
       box.append(el("div","dim",`${frontage} · ${spot ? "No upkeep" : money(price)+"/year"}`));
-      if (count>1) {
+      if (gates?.length>1) {
+        if (count>1) box.append(el("div","",`${count} connected lots · ${count*capacity} bays total`));
+        if (pinned) {
+          const links=el("div","parking-homes");
+          for (const {gate} of gates) links.append(parkingLink(w,gate,"Entrance"));
+          if (gates.length>4) {
+            const list=el("details","");
+            list.append(el("summary","","Show entrances"),links);
+            box.append(list);
+          } else box.append(links);
+        }
+      } else if (count>1) {
         box.append(el("div","",`${count} lots share this entrance · ${count*capacity} bays total`));
         if (pinned && entry.court.parent) box.append(parkingLink(w,entry.gate,"Show entrance"));
       }
@@ -1441,7 +1454,7 @@ export function createUI(app) {
       const problem = tiles.some(i=>w.flooded[i]) ? "Floodwater covers the site."
         : tiles.some(i=>w.burning[i]) ? "Fire on the site." : tiles.some(i=>w.rubble[i]) ? "Rubble blocks the site."
         : strip ? "Restore three clear paved road tiles along the long edge."
-        : spot ? "Needs a clear paved road beside the spot." : "Restore a clear paved road at the middle of one edge or reconnect to an open 3×3 lot.";
+        : spot ? "Needs a clear paved road beside the spot." : "Restore a clear paved road along any edge or reconnect to an open 3×3 lot.";
       box.append(el("div","warn",problem));
     }
     if (publicOnly) {
@@ -2161,7 +2174,8 @@ export function createUI(app) {
         ...app.renderer?.parkingAt?.(site)} : null;
     const homeParking = site>=0 && w.zone[site]===ZONE.R && w.occupants[site]
       ? app.renderer?.parkingSpotFor?.(site) : null;
-    const occupancy = parking ? [parking.entry?.gate,parking.entry?.court?.group.lots,parking.parked,parking.arriving,parking.home,
+    const occupancy = parking ? [parking.entry?.gate,parking.entry?.court?.group.lots,
+      parking.entry?.court?.group.gateKey,parking.parked,parking.arriving,parking.home,
       parking.reserved,parking.highDensity,parking.away,parking.visitors,parking.waiting,parking.homes].join("/") : homeParking ?? "";
     const trips = site >= 0 && !parking ? app.renderer?.tripsAt?.(site) : null;
     const routes = trips?.map(t => [t.origin, t.destination, t.purpose, t.route.length, t.driverId].join("/")).join(",");
@@ -2428,7 +2442,7 @@ export function createUI(app) {
       el("p", "", `Find parking in Chapter 3 under Parks & parking. Cars appear immediately and go to the nearest occupied homes within ${KNOBS.PARKING_WALK} connected road steps. Each address gets at most one car. Affluence breaks ties. If still tied, spots favour low density and strips and lots favour high density. Cars without a home wait in their bays.`),
       el("p", "", `A 1×1 spot costs ${money(KNOBS.COST.parkingSpot)} and comes with one car and no upkeep. Place it beside a paved road clear of walls, bridges and rail crossings. A 1×3 resident strip comes with ${KNOBS.PARKING_STRIP_SPACES} cars for ${money(KNOBS.COST.residentStrip)} plus ${money(KNOBS.UPKEEP_PARKING_STRIP)} a year. Place its long side along a paved road.`),
       el("p", "", `A 3×3 resident lot comes with ${KNOBS.PARKING_SPACES} cars for ${money(KNOBS.COST.parking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year. Drivers keep their bays while away. Visitors can use unassigned bays.`),
-      el("p", "", `Centre one edge of the first lot on a paved road. Add resident or public lots along any shared edge, even in staggered rows. Linked lots each hold ${KNOBS.PARKING_LINKED_SPACES} cars in two rows of five. The yellow divider marks a two-way driveway. Corners alone do not connect. Walking distance starts at the street entrance. If every route to a road closes, the lots reopen when you restore access.`),
+      el("p", "", `Touch any part of an edge to a paved street. Each separate stretch of road gets an entrance. Join resident or public lots along shared edges to let drivers use all the entrances. Linked lots each hold ${KNOBS.PARKING_LINKED_SPACES} cars in two rows of five. The yellow divider marks a two-way driveway. Diagonal corners alone do not connect. Walking distance starts at the street entrance. If every route to a road closes, the lots reopen when you restore access.`),
       el("h3", "", `Public strip (${TOOL_BY_ID.parkingStrip.key}) & public lot (${TOOL_BY_ID.publicParking.key})`),
       el("p", "", `A 1×3 strip turns to follow three clear paved road tiles. It has ${KNOBS.PARKING_STRIP_SPACES} visitor bays for ${money(KNOBS.COST.parkingStrip)} plus ${money(KNOBS.UPKEEP_PARKING_STRIP)} a year. A 3×3 public lot offers ${KNOBS.PARKING_SPACES} visitor bays for ${money(KNOBS.COST.publicParking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year.`),
       el("p", "", `Homes cannot reserve public bays. Existing cars look for a visitor space within ${KNOBS.PARKING_WALK} connected road steps of their destination, then stop at the kerb if none are free. Freight vehicles skip parking.`),

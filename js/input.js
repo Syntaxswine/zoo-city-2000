@@ -286,7 +286,9 @@ export function createInput(canvas, app) {
     if (isParking(op.kind)) {
       const w = world(), side = CIVIC_SIDE[op.kind];
       if (entry === undefined) entry = parkingGate(w,idx(w,op.tx,op.ty),side);
-      const gate = entry ? `${entry.court?.parent ? "Shared entrance" : "Entrance"} (${entry.gate % w.w}, ${Math.floor(entry.gate / w.w)})` : "Road needed at edge centre";
+      const total=entry?.court?.group.entrances.length;
+      const gate = total>1 ? `${total} street entrances` : entry
+        ? `${entry.court?.parent ? "Shared entrance" : "Entrance"} (${entry.gate % w.w}, ${Math.floor(entry.gate / w.w)})` : "Paved road needed along an edge";
       const purpose = side===1 ? `1 car · Nearest home within ${KNOBS.PARKING_WALK} road steps`
         : op.kind==="publicParking" ? `${lotSpaces(entry)} visitor bays` : `${lotSpaces(entry)} shared spaces`;
       return `${name}: ${side}×${side} · §${plan.cost.toLocaleString()} · ${purpose} · ${gate}`;

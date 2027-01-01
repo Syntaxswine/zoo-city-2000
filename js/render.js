@@ -68,7 +68,7 @@ import { pathTile, pathPreview } from "./path-tiles.js";
 import { accidentScenes } from "./street-crossings.js";
 import { appendGoods, parkedAt } from "./goods-traffic.js";
 import { createStreetLife } from "./street-life.js";
-import { parkingGate, parkingLots, parkingStrip } from "./sim/parking.js";
+import { parkingEntrances, parkingGate, parkingLots, parkingStrip } from "./sim/parking.js";
 import { parkingFront, parkingSprite } from "./art/parking.js";
 import { canPaint, paintArchitecture } from "./art/paint.js";
 import { drawMist } from "./art/atmosphere.js";
@@ -633,11 +633,16 @@ export function createRenderer(canvas, initialWorld, art) {
       const door=parkingGate(world,a,1);
       if (door) courts.set(a,door);
     }
+    const painted=new Set();
     for (const [a,door] of courts) {
       motorLots.set(a,door.facing);
-      if (!door.court?.parent) {
-        gateMasks.set(door.gate,(gateMasks.get(door.gate)||0) | (1<<door.facing));
-        if (door.court) stripKerbs.set(door.gate,(stripKerbs.get(door.gate)||0) | (1<<door.facing));
+      if (door.court) {
+        if (painted.has(door.court.group)) continue;
+        painted.add(door.court.group);
+      }
+      for (const {gate,facing} of parkingEntrances(door)) {
+        gateMasks.set(gate,(gateMasks.get(gate)||0) | (1<<facing));
+        if (door.court) stripKerbs.set(gate,(stripKerbs.get(gate)||0) | (1<<facing));
       }
     }
     for (const [site,{facing}] of railway().yards()) {
@@ -1557,9 +1562,9 @@ export function createRenderer(canvas, initialWorld, art) {
             items.push({sprite:art.overlay("cursor"),tx:i%world.w,ty:Math.floor(i/world.w),kind:"ground",z:3,tint:GATE_OPEN});
         } else if (gh.ok && gh.sprite?.tags.includes("parking")) {
           const door=gh.entry ?? parkingGate(world,gh.tx+gh.ty*world.w,gh.w);
-          if (door) {
-            const i=door.gate, tx=i%world.w,ty=Math.floor(i/world.w);
-            const mask=roadMask(tx,ty) | (door.court?.parent ? 0 : 1<<facing);
+          for (const {gate:i,facing:side} of parkingEntrances(door)) {
+            const tx=i%world.w,ty=Math.floor(i/world.w);
+            const mask=roadMask(tx,ty) | (1<<side);
             items.push({sprite:G.wide[i] ? wideSprite(i,mask,turns,G) : art.road(viewMask(mask,turns),false),tx,ty,kind:"ground",z:2});
             items.push({sprite:art.overlay("cursor"),tx,ty,kind:"ground",z:3,tint:GATE_OPEN});
           }
