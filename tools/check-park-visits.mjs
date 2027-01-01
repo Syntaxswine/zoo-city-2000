@@ -262,4 +262,36 @@ for (const barrier of ["wall","water","building"]) {
   assert.equal(stateHash(copy),stateHash(w));
 }
 
+// ...AND SETTLES IT BEFORE IT AWARDS MOOD (parks.js, finishParkMonth). The
+// block above looks only after the tick has returned, where a visit settled
+// at the very end of the month looks the same as one settled before the
+// census: with that line moved to the end of the tick every check stayed
+// green while a recorded game ended as a different city (review 2027-01-01,
+// round 3). What tells the two apart is the mood the tick STORED in the month
+// the visit rewards. The child above cannot show it (a child's stored mood is
+// floored at 50), and an adult without work loses the home before the visit
+// pays. So: an adult with a job, who books the outing during a real month.
+{
+  const {w,c}=town(1);
+  const job=at(8,11);
+  c.born=-300;
+  w.zone[job]=ZONE.C; w.tier[job]=1; w.maxTier[job]=1;
+  c.job=job;
+  assert.ok(apply(w,{kind:"toggle",key:"noDisasters",value:true}).ok);
+  rebuildDerived(w);
+  const sum=terms=>Math.max(0,Math.min(100,Math.round(terms.reduce((n,t)=>n+t.value,0))));
+  let months=0;
+  while (c.parkMonths!==KNOBS.PARK_MONTHS) {
+    assert.ok(++months<=24,"the worker reaches the park within two years");
+    assert.equal(mood(w,c),0,"no park mood before the visit rewards");
+    tick(w);
+  }
+  assert.equal(c.job,job,"still at work");
+  assert.equal(activeVisit(w,c).reward,w.tick,"this is the month the visit rewards");
+  const terms=moodTerms(w,c);
+  assert.equal(mood(w,c),KNOBS.PARK_MOOD);
+  assert.equal(c.mood,sum(terms),"the mood the tick stored this month counts the park already");
+  assert.equal(c.mood-sum(terms.filter(t=>t.code!=="PARK")),KNOBS.PARK_MOOD,"by the park's whole ten, clear of the cap");
+}
+
 console.log("Park visits passed. One or five guests, time inside, rotating places, barriers, mood, return walks, interruptions, the real month, saves and expansion.");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createWorld, TERRAIN, setTerrain } from "../js/sim/world.js";
+import { createWorld, TERRAIN, ZONE, setTerrain } from "../js/sim/world.js";
 import { ROSTER } from "../js/sim/events.js";
 import { tick } from "../js/sim/tick.js";
 import { apply, replay, undo, costOf } from "../js/sim/ops.js";
@@ -243,6 +243,14 @@ for (const vertical of [false,true]) {
   // Save, load, carry on: the flooded city is the same city.
   const copy=load(save(w));
   assert.equal(stateHash(copy),stateHash(w),"a flooded platform survives a reload");
+  // Water is the ONLY thing a standing station forgives. A zone on the same
+  // ground is still a city no tool can make, and the loader still says so
+  // (with the zone test skipped for a standing station, the suite was green).
+  for (const t of [flooded[0],platformTiles(w,mid).find(i=>!pond.includes(i) && i!==mid && !w.elevated[i] && !w.road[i])]) {
+    const bad=load(save(w));
+    bad.zone[t]=ZONE.R;
+    assert.throws(()=>load(save(bad)),/Invalid elevated railway/,"a zone under a standing station does not load");
+  }
   for (let n=0;n<6;n++) { tick(w); tick(copy); }
   assert.equal(stateHash(copy),stateHash(w),"and continues identically");
   const big=expandedCity(w);

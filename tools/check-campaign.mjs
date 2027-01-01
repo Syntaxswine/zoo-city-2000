@@ -186,6 +186,37 @@ assert.equal(final.flags.campaign.chapter,5);
   assert.equal(final.flags.campaign.chapter,5);
   final.cash=funds;
 }
+// THE OTHER TWO GOALS OF THE LAST CHAPTER stood beside the treasury with
+// nothing holding them: "85%" could read 8.5 and the Great Work site could
+// go unasked with every check green (review 2027-01-01, round 3). One depot
+// of the two serves half the city; and a city with no site is not promoted.
+{
+  const goal=label=>campaignGoals(final).goals.find(g=>g.label===label);
+  const settled=()=>{
+    for(let i=0;i<5;i++) turn(final);
+    assert.equal(final.flags.campaign.stable,5);
+    assert.equal(final.flags.campaign.chapter,5);
+  };
+  const refused=why=>{
+    turn(final);
+    assert.equal(final.flags.campaign.chapter,5,why);
+    assert.equal(final.flags.campaign.stable,0,"and the six months start again");
+  };
+  assert.ok(goal("Garbage pickup").met && goal("Great Work site").met);
+  assert.ok(apply(final,{kind:"bulldoze",x0:15,y0:25,x1:15,y1:25}).ok);
+  assert.equal(computeInfrastructure(final).garbageShare,0.5);
+  assert.equal(goal("Garbage pickup").met,false,"half the residents on a route is not 85%");
+  refused("a city with half its garbage collected is not promoted in its sixth month");
+  assert.ok(apply(final,{kind:"garbage",tx:15,ty:25}).ok);
+  assert.equal(computeInfrastructure(final).garbageShare,1);
+  settled();
+  const work=final.greatWork;
+  final.greatWork=null;
+  assert.equal(goal("Great Work site").met,false,"no site, no goal");
+  refused("a city with no Great Work site is not promoted in its sixth month");
+  final.greatWork=work;
+  settled();
+}
 turn(final);assert.equal(final.flags.campaign.chapter,FINAL);
 assert.equal(final.flags.campaign.victory,null,"reaching the last chapter is not a win");
 assert.equal(farmYield(final),400);

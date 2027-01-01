@@ -140,7 +140,10 @@ function sameCity(w, copy, what) {
 // over them, and the next month's census counted them unless a street death
 // happened to compact the list, which a reloaded city (saved without them)
 // did not - two cities from one save.
-{
+// Twice: a full house of families of three, and ONE ANIMAL living alone. The
+// second is the smallest removal there is - a compact that waited for two
+// removed records would pass the first case and leave this one on the list.
+for (const alone of [false, true]) {
   const at = (x, y) => x + y * 64, homes = [at(10, 20), at(12, 20)];
   const w = createWorld({ seed: "Nowhere to go" });
   w.terrain.fill(TERRAIN.GRASS);
@@ -155,11 +158,14 @@ function sameCity(w, copy, what) {
   for (const home of homes) {
     w.zone[home] = ZONE.R;
     w.tier[home] = 1;
+    if (alone && home === homes[0]) { placeHousehold(w, createHousehold(w, "rabbit", 1), home); continue; }
     while (w.occupants[home] + 3 <= capacityOf(w, home)) placeHousehold(w, createHousehold(w, "rabbit", 3), home);
+    while (alone && w.occupants[home] < capacityOf(w, home)) placeHousehold(w, createHousehold(w, "rabbit", 1), home);
   }
   rebuildDerived(w);
   const before = w.citizens.length, turnedOut = w.occupants[homes[0]];
-  assert.ok(turnedOut >= 3 && capacityOf(w, homes[1]) - w.occupants[homes[1]] < 3, "two full homes: nobody has room for a family of three");
+  if (alone) assert.ok(turnedOut === 1 && w.occupants[homes[1]] === capacityOf(w, homes[1]), "one animal alone, and the other home full to the last bed");
+  else assert.ok(turnedOut >= 3 && capacityOf(w, homes[1]) - w.occupants[homes[1]] < 3, "two full homes: nobody has room for a family of three");
   const result = apply(w, { kind: "bulldoze", x0: 10, y0: 20, x1: 10, y1: 20 });
   assert.ok(result.ok && result.evicts);
   assert.equal(w.citizens.filter((c) => !c.dead).length, before - turnedOut, "the family had nowhere to go and left");
