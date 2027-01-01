@@ -99,7 +99,10 @@ export function advanceAid(w,resolve) {
     const done=cancelled || (c.phase==="return" && c.elapsed>=arrival(c)+1+c.travel-EPS);
     if (!done) {
       keep.push(c);
-      if (inCare(c)) w.patients.add(c.id);
+      // Care needs a patient. One who has since left town or died in another
+      // way is not "in care" for the length of the drive home.
+      const patient=w.byId.get(c.id);
+      if (inCare(c) && patient && !patient.dead) w.patients.add(c.id);
     }
   }
   aid.calls=keep;
@@ -148,6 +151,11 @@ export function readAid(w,data) {
       patients.add(c.id);
     }
   }
+  // Older saves can predate removeCitizen's cleanup. Validate every vehicle
+  // first, then cancel only outbound trips whose patient has left. Crews at
+  // the scene or returning still occupy their vehicles until they get home.
+  const here=new Set(w.citizens.map(c=>c.id));
   w.aid=JSON.parse(JSON.stringify(data));
-  w.patients=patients;
+  w.aid.calls=w.aid.calls.filter(c=>c.phase!=="outbound" || here.has(c.id));
+  w.patients=new Set([...patients].filter(id=>here.has(id)));
 }

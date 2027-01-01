@@ -1,6 +1,6 @@
 // tick.js — one month, in the order SPEC §1 states. The only orchestrator.
 
-import { sanitationTick, progressionTick, chapterOf } from "./progression.js";
+import { sanitationTick, progressionTick, chapterOf, recountFood } from "./progression.js";
 import { civicTick } from "./civic-progress.js";
 import { KNOBS } from "./rules.js";
 import { treeMonth, planWalks } from "./walks.js";
@@ -62,16 +62,40 @@ export function tick(world) {
   if (streetLine) { meatNotices.push(streetLine); notices.push(streetLine); } // logged by streetNews itself: meatNotices keeps the log from taking it twice
   // 1. fields
   computeFields(world);
+  // THE CLASS LAYER IS DERIVED, NOT SAVED, AND THE STREET BELOW READS IT: a
+  // home's class decides who owns a reserved space and so drives
+  // (motor-trips), and a ticket names the victim's (traffic-tickets). The
+  // month's pass used to come after the crossings, so they read what LAST
+  // month's pass left there - where a loaded city holds what the loader
+  // derived from the end of that month. Two answers from one save. So the
+  // class every address attains this month (wealth, SPEC §9f) is derived
+  // here, once, from this month's fields: the crossings, the census, the
+  // budget, the lots and justice all read this pass. Nothing between here and
+  // the census writes one of its inputs (zones, blocks, civics and the fields
+  // just computed), which is why the second pass that stood after the
+  // crossings is gone: deleting it moved no city (review 2027-01-01).
+  computeClass(world);
+  recountFood(world); // Food assistance counts the poor by the class just derived (progression.js says why)
   // Resolve the interval just walked before growth, moves and new jobs
   // change the routes. Includes residents outside the visible streets.
   treeMonth(world);
   resetMeatRoutes(world);
   const streetLosses=crossingMonth(world);
   notices.push(...streetLosses.notices);
-  if (streetLosses.deaths) compact(world);
+  // COMPACT BEFORE THE CENSUS, WHATEVER REMOVED THEM. The census does not test
+  // `dead`: it counts the list. Street deaths are not the only removals that
+  // reach this line. The pens send animals to market at step 0
+  // (meat.penMaturityTick), and a bulldozer between months removes a family it
+  // cannot rehouse (ops compacts after that now, and this line does not lean
+  // on it). Compacting only after a street death left those records on the
+  // list in every other month: the census at step 2 counted them in the
+  // population, the shares and the mood, and put them back into `byId`
+  // (measured: byId 2,227 against 2,226 living after one slaughter; a census
+  // of 739 over 272 living after a cleared town, which a reload then counted
+  // as 272 - two cities from one save).
+  compact(world);
   finishParkMonth(world);
   recountRosters(world);
-  computeClass(world); // wealth (SPEC §9f): the class every address attains this month — the census, the budget, the lots and justice read it
   goodsTick(world);
   // 2. census
   const cen = census(world);
@@ -257,6 +281,7 @@ export function refreshLast(world) {
   settleDoors(world);
   recountRosters(world);
   computeClass(world); // a loaded city's Census counts its classes at once
+  recountFood(world); // and its food counts the poor by that class, not by the layer the fields pass found
   const cen = census(world);
   Object.assign(cen, meatCensus(world));
   const dem = peekDemand(world, cen);

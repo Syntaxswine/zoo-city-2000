@@ -52,8 +52,13 @@ export function platformProblem(w,i,placed=false) {
     const a=elevatedAnchor(w,t);
     if ((a!==-1 && (!placed || a!==i)) || w.elevated[t] && t!==i && Math.abs(t-i)!==step)
       return "Keep the two platform rows clear of other elevated lines and stations.";
-    if (w.terrain[t]===TERRAIN.WATER || w.zone[t] || w.civic[t] || w.tier[t] ||
-        w.wall[t] || w.cam[t] || w.rail[t]===2 || (w.rail[t] && groundStationCenter(w,t)>=0) || (!placed && (w.burning[t] || w.rubble[t])))
+    // Water, fire and rubble refuse a NEW station only. A standing one keeps
+    // standing on its piers: a beaver pond can flood the ground beside the
+    // track after it is built (events.js beaverDam), and the loader asks this
+    // same question with `placed`, so it must accept what the game can make.
+    if (w.zone[t] || w.civic[t] || w.tier[t] ||
+        w.wall[t] || w.cam[t] || w.rail[t]===2 || (w.rail[t] && groundStationCenter(w,t)>=0) ||
+        (!placed && (w.terrain[t]===TERRAIN.WATER || w.burning[t] || w.rubble[t])))
       return "The station needs 3×3 clear land. A street or plain railway can pass underneath.";
     if ((w.road[t] || w.rail[t]) && stairCorner(w,i,t))
       return "Keep both corner stairs clear. Cross underneath through the middle.";

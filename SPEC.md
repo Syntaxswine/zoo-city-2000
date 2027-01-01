@@ -50,6 +50,14 @@ platforms in either build order. Concrete paving on dry land is decorative
 and adds no transport or access. Demolition takes the station, upper track
 and ground route in separate steps.
 
+A new station needs nine dry tiles with no fire or rubble. A standing one
+keeps standing: a beaver dam (§9) may lay its pond under a platform row or a
+stair corner afterwards, and that city saves, loads and runs on as itself
+(2026-12-31; the loader asked the placement question and refused the save
+with "Invalid elevated railway"). The flooded station can be bulldozed and
+cannot be rebuilt on the water. A pond between the stairs and the street can
+leave the station out of walking reach, as any pond can.
+
 Straight ends at different heights that meet on clear land form a ramp on
 the final raised tile. Passenger trains and freight use the same connection.
 Two trains passing at different heights remain on their respective lines.
@@ -958,6 +966,21 @@ Binsworth). The card says "the Burrowes family, 4 rabbits".
   same function (`removeCitizen`). An empty household is deleted. `check.mjs`
   asserts: no friend id refers to a missing citizen; every household member
   lists that household; occupant/staff counts equal recounts.
+  **The street's books are in the law too (2026-12-31).** `removeCitizen`
+  also takes the animal out of the ambulance's care (`world.patients`), drops
+  an OUTBOUND ambulance call for it (nobody left to reach; a call at the scene
+  or driving home stays until the crew is back, and puts nobody into care),
+  and clears its crossing wait and bench rest; a bystander's records stand.
+  When loading older saves, validate the dispatch records first. Cancel any
+  outbound call whose patient has left the city. Keep the dispatch totals
+  and the crews already at the scene or on their way back.
+  The census does not test `dead`, it counts the list, so the list is
+  compacted before anything counts it, whatever removed an animal. The tick
+  compacts before its census: a penned animal sent to market at step 0 is no
+  longer counted, or held in `byId`, for that month. An op that removes a
+  family outright (a bulldozer that finds it nowhere to go) compacts at once,
+  as the police actions do, so the panel's census between months counts the
+  living too (`tools/check-removal.mjs`).
 
 ### 7.3 Aging, work, death
 - `age++` on the birth month. Child < 16; worker 16..retire; elder ≥ retire
@@ -1871,7 +1894,7 @@ that stands.
 
 ```
 CLASS      what the ADDRESS affords THIS MONTH: world.klass[i] = 0 POVERTY · 1 MODEST · 2 AFFLUENT on every R lot of its own or block
-           anchor, derived by wealth.computeClass after the fields (tick step 1; refreshLast), never saved. A citizen's class is
+           anchor, derived by wealth.computeClass after the fields and relevant edits, never saved. A citizen's class is
            its home's (classOfCitizen); a household that moves reads its new street; nothing is carried or inherited. The
            Census's class histogram is a readout of what the player built, like the species histogram is.
 THE SITE   a lot of its own is read at itself; a 3×3 — a block, a mansion, the window that would be one — is read at its HEART, the
@@ -2970,6 +2993,50 @@ scaled ×2 beside their twins.
 - Autosave runs every 12 ticks and on hide/page exit, updating its one row.
   A failed write returns a reason without changing earlier slots and leaves
   the current city JSON in the panel's export textarea for recovery.
+- **A save between months is the same city (2026-12-31).** The autosave on
+  hide lands in the month of an edit, and a loaded city is edited before its
+  first month turns, so the reload law holds between months as well as at a
+  tick boundary: save, load, then the same edits and months give the same
+  city. What a save does not carry is brought level in three places.
+  The STALE flag: `rebuildDerived` marks every employed resident stale and
+  runs `citizens.replanStale(world, { release: false })`, the rule an op
+  uses, so a worker an edit cut off keeps the job, is flagged, and the next
+  tick decides, in the loaded city as in the running one. The FIELDS and the
+  STREET TRADE: a bulldoze that turns residents out first recomputes the
+  street's sellers and the fields (`computeStreet`, `computeFields`), so
+  the family picks its next home from the city as it stands, not from what
+  the month opened with. THE TICK READS NOTHING A SAVE DOES NOT CARRY: the
+  panel (`world.last`), the class layer, the fields and the street are each
+  recomputed by the tick before a rule inside it reads them. Two readers
+  broke that and were moved: the county's forced rate in receivership asks
+  this month's demand (`world.now`; the panel gave 11 against 10 in the
+  month a town crossed 1,600 residents), and the class layer is derived
+  before the street crossings, which ask it who owns a reserved space and so
+  drives. `tools/check-same-month-reload.mjs` scribbles over every one of
+  those layers before each month of a year and requires the same city, on
+  a town in poverty and on a street with affluent addresses (the crossings
+  ask the class only whether a home is affluent, so a town with none tests
+  nothing but a hand-written class); every scribble is asserted to change
+  what it writes over. The class is derived ONCE a month, right after the
+  fields: the crossings, the census, the budget, the lots and justice read
+  that one pass. Food assistance counts the POOR, so its count is made
+  again right after the class (`progression.recountFood`; tick step 1 and
+  `refreshLast`): the fields pass makes the first count before the class
+  exists, and on load that layer is empty, which counted every resident as
+  poor (2027-01-01: a hungry campaign town loaded as fed until its first
+  edit or month). An edit or undo that changes a home's class also updates
+  the census, tax breakdown and food aid before the clock advances. Two
+  homes with equal walks to one driveway use their current class to settle
+  the tie. The shared driveway check removes a large park, undoes the edit
+  and compares the owner, aid and meter revenue with a reloaded city.
+  One label still reads the panel inside the tick:
+  `lots.lotScore` marks a stalled R lot CAPPED from
+  `world.last.demand.capped`. The tick acts on a score's `grow`, `decay`
+  and `p`, never on its reason, and between months the panel is the right
+  source for the card, so that read stays.
+  NOT IN THE SAVE, BY DESIGN: the undo stack. A loaded city cannot undo an
+  edit made before the save, so an undo that reaches back across a save
+  exists in the running city only.
 - On boot, `migrate(store)` copies legacy `zoo.city:<city>`,
   `zoo.save:<city>` and `zoo.auto:<city>` values into slots idempotently;
   it never deletes the old keys. Migration markers live in the city index,

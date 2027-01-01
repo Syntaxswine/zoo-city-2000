@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { createWorld, TERRAIN } from "../js/sim/world.js";
+import { createWorld, TERRAIN, ZONE, setTerrain } from "../js/sim/world.js";
+import { ROSTER } from "../js/sim/events.js";
+import { tick } from "../js/sim/tick.js";
 import { apply, replay, undo, costOf } from "../js/sim/ops.js";
 import { save, load, stateHash } from "../js/sim/save.js";
 import { expandedCity } from "../js/sim/expand.js";
@@ -214,4 +216,54 @@ for (const edge of [0,5,10,15]) for (const scale of [1,2,4]) {
   }
   assert.equal(new Set(keys).size,3);
 }
-console.log("Elevated rail passed. Both axes, both build orders, four and six lanes, gates, platforms, passenger routes, freight, ramps, undo, expansion and saves.");
+// THE BEAVERS MAY FLOOD A STANDING STATION, AND THE CITY MUST STILL LOAD.
+// The pond's site filter refuses the raised track itself but not the ground
+// beside it, which carries no layer of its own. So a dam can put water under
+// a platform. The loader used to reject that city ("Invalid elevated
+// railway") although the game had made it: it saved, and was gone at the
+// next session. Each map below has exactly one dam site, on the platform.
+// East-west floods a stair corner; north-south floods plain platform ground.
+for (const vertical of [false,true]) {
+  const w=city(), at=(x,y)=>64*y+x, dam=ROSTER.find(e=>e.id==="beaverDam");
+  const track=Array.from({length:21},(_,k)=>vertical ? at(29,21+k) : at(21+k,29));
+  const mid=vertical ? at(29,30) : at(30,29);
+  const source=vertical ? at(30,28) : at(28,30);                    // the one water tile
+  const blocker=vertical ? at(32,28) : at(28,32);                   // closes the other site beside it
+  const pond=vertical ? [at(30,29),at(31,29),at(30,30),at(31,30)] : [at(29,30),at(30,30),at(29,31),at(30,31)];
+  const flooded=pond.filter(i=>platformTiles(w,mid).includes(i));
+  build(w,{kind:"elevatedRail",tiles:track});
+  build(w,stop(mid,true));
+  build(w,{kind:"road",tiles:[blocker]});
+  setTerrain(w,source,TERRAIN.WATER);
+  assert.equal(flooded.length,2,"the only dam site covers two platform tiles");
+  assert.equal(stateHash(load(save(w))),stateHash(w),"the dry station loads");
+  assert.match(dam.fire(w),/built a DAM/);
+  for (const i of pond) assert.equal(w.terrain[i],TERRAIN.WATER,"the pond is on the platform");
+  assert.equal(w.elevated[mid],2,"the station stands over its pond");
+  // Save, load, carry on: the flooded city is the same city.
+  const copy=load(save(w));
+  assert.equal(stateHash(copy),stateHash(w),"a flooded platform survives a reload");
+  // Water is the ONLY thing a standing station forgives. A zone on the same
+  // ground is still a city no tool can make, and the loader still says so
+  // (with the zone test skipped for a standing station, the suite was green).
+  for (const t of [flooded[0],platformTiles(w,mid).find(i=>!pond.includes(i) && i!==mid && !w.elevated[i] && !w.road[i])]) {
+    const bad=load(save(w));
+    bad.zone[t]=ZONE.R;
+    assert.throws(()=>load(save(bad)),/Invalid elevated railway/,"a zone under a standing station does not load");
+  }
+  for (let n=0;n<6;n++) { tick(w); tick(copy); }
+  assert.equal(stateHash(copy),stateHash(w),"and continues identically");
+  const big=expandedCity(w);
+  assert.equal(stateHash(load(save(big,{compact:true}))),stateHash(big),"the expanded copy loads too");
+  // Water still refuses a NEW station, here and beside any other track.
+  const next=vertical ? at(29,38) : at(38,29), beside=vertical ? at(30,38) : at(38,30);
+  setTerrain(w,beside,TERRAIN.WATER);
+  assert.match(apply(w,stop(next,true)).reason,/3×3 clear land/);
+  // The flooded station can still be removed; the pond stays.
+  build(w,erase(mid));
+  assert.equal(w.elevated[mid],1);
+  for (const i of pond) assert.equal(w.terrain[i],TERRAIN.WATER);
+  assert.equal(stateHash(load(save(w))),stateHash(w));
+  assert.match(apply(w,stop(mid,true)).reason,/3×3 clear land/,"and cannot be rebuilt on water");
+}
+console.log("Elevated rail passed. Both axes, both build orders, four and six lanes, gates, platforms, flooded platforms, passenger routes, freight, ramps, undo, expansion and saves.");

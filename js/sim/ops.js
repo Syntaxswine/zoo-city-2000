@@ -29,6 +29,8 @@ import { refreshLast } from "./tick.js";
 import { computeOcclusion } from "./reach.js";
 import { computeLandValue, computeRoadDist, computeStationDoors, touchesRoad, computeCamCover, computeKnowledgeCulture, computeFields, computeCoverage } from "./fields.js";
 import { closeHall, hallAnchor, hallStock, resetMeatRoutes } from "./meat.js";
+import { computeStreet } from "./street.js";
+import { computeClass } from "./wealth.js";
 import { clampUse } from "./use.js";
 import { expandedCity } from "./expand.js";
 
@@ -574,6 +576,14 @@ function snapshot(world, tiles) {
   }));
 }
 
+// Only the amenities in the housing checklist and edits that change
+// access or remove existing shops can affect the class of a home.
+const CLASS_EDITS = new Set([
+  "zone", "bulldoze", "road", "footpath", "plaza", "wall", "rail",
+  "park", "largePark", "pond", "decoFountain", "police", "fire",
+  "library", "university", "gallery", "amphitheater"
+]);
+
 // Siting, road changes, demolition and undo must agree with the pollution
 // and land-value cards even before a paused game advances another month.
 function refreshServices(world,op,decorated=false) {
@@ -588,7 +598,12 @@ function refreshServices(world,op,decorated=false) {
     if (changesDemand || !world.utilities) computeUtilities(world);
     if (decorated) computeLandValue(world);
   }
-  if (changesDemand && world.last) world.last.budget=yearlyFigures(world);
+  // An amenity or a new way to a shop can break a tie for a driveway.
+  // Refresh class after coverage, on both apply and undo. Only a change
+  // needs a fresh census, food aid count and tax breakdown while paused.
+  if (world.last && world.citizens.length && CLASS_EDITS.has(op.kind) && computeClass(world))
+    refreshLast(world);
+  else if (changesDemand && world.last) world.last.budget=yearlyFigures(world);
 }
 
 /** Apply an op. Returns { ok, cost, reason }. */
@@ -717,6 +732,19 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
   if (!can.ok) return { ok: false, cost: plan.cost, reason: can.reason };
 
   const snap = snapshot(world, plan.tiles);
+  // A FAMILY THE BULLDOZER TURNS OUT PICKS ITS NEXT HOME FROM THE CITY AS IT
+  // STANDS. `clearLot` rehomes through `bestHome`, which scores lots on land
+  // value, pollution and the street's smell: fields the tick computes at its
+  // START and nothing saves. A running city therefore still held last month's
+  // opening fields where a loaded one holds fresh ones (`rebuildDerived`), and
+  // the same bulldozer on the same saved state sent one family to two
+  // addresses - (57,34) live, (60,33) loaded, and every month after differed.
+  // So bring both to the same place first: the street, then the fields, in
+  // the tick's own order. Only a demolition with residents in it pays for it.
+  if (op.kind === "bulldoze" && plan.tiles.some(({ i, what }) => what === "building" && world.occupants[i])) {
+    computeStreet(world);
+    computeFields(world);
+  }
   let roads = false;
   let walls = false;
   let lines = false; // a use repaint: every commute may prefer another way now
@@ -853,6 +881,12 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
     }
   }
   if (op.kind==="greatWork") world.greatWork=createGreatWork(world,idx(world,op.tx,op.ty));
+  // A BULLDOZER THAT FINDS A FAMILY NOWHERE TO GO REMOVES IT (clearLot), and
+  // the dead records stayed on the list until the month turned: 467 of 739
+  // after clearing a town's homes. Every op that recounts the panel then ran a
+  // census over them (P 739 on the strip against 272 living) and put them back
+  // into `byId`. The police actions compact after their removals; so does this.
+  if (world._removed) compact(world);
   // A wall changes what a road can reach (doors, road distance) as much as a road does; a road across a wall makes a tunnel.
   // Both derived road fields are rebuilt HERE, not at the next tick: a loaded
   // city opens paused, so a road laid before Space would leave every lot beside
@@ -890,7 +924,7 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
   // A Library placed while the clock is stopped must SHOW its catchment, and a
   // road taken away must take the service with it before the month ends —
   // the overlay, the card and the wishes read the field, not the tick.
-  if (civics || roads || walls) computeKnowledgeCulture(world);
+  if (civics || roads || walls || rails) computeKnowledgeCulture(world);
   resetMeatRoutes(world); // a hall, its door, capacity or the freight graph may have changed inside this tick
   // Painting and its undo leave the books untouched, even on a tree.
   if (snap.some(s=>s.decoration!==world.decoration[s.i])) world._plazaRevision=(world._plazaRevision||0)+1;
