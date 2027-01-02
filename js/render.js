@@ -494,13 +494,14 @@ export function createRenderer(canvas, initialWorld, art) {
       }
     }
     const deck = world.road[i] === ROAD.BRIDGE || (world.rail[i] && world.terrain[i] === TERRAIN.WATER);
-    return { tx:w.tx-offset, ty:w.ty-offset, dy:workElevations.get(w) ?? (w.penSide ? -.8 : deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0) };
+    const ground=w.legs && street ? street.onFoot(w) : null;
+    return { tx:ground?.tx??w.tx-offset, ty:ground?.ty??w.ty-offset, dy:workElevations.get(w) ?? (w.penSide ? -.8 : deck ? -DECK_TOP : w.riding ? -3 : w.parkInside ? -1 : 0) };
   }
 
   // The opening follows the live trunk. Repainting or clearing the tree
   // needs no separate saved tile and the preview uses the same artwork.
-  function paintedGround(i,kind) {
-    return kind==="concrete" && world.terrain[i]===TERRAIN.TREE
+  function paintedGround(i,kind,clearing=false) {
+    return !clearing && kind==="concrete" && world.terrain[i]===TERRAIN.TREE
       ? treeConcrete(world.variant[i]) : art.ground(kind,world.variant[i]);
   }
 
@@ -1130,7 +1131,6 @@ export function createRenderer(canvas, initialWorld, art) {
       else if (dirty) street.refresh();
       freightTime=reducedMotion?.matches ? 0 : monthFraction;
       emergency=responding(world,freightTime);
-      street.update(time,emergency,now);
     }
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) resize();
     computeView(camera);
@@ -1154,6 +1154,8 @@ export function createRenderer(canvas, initialWorld, art) {
     // Read the walkers once. The train, car, steam and pedestrian clocks
     // have already advanced, so both paintings show the very same moment.
     const people = view.fit ? walkers?.pens?.() || [] : walkers?.list() || [];
+    if(ambientDt!=null)emergency=street.update(reducedMotion?.matches?0:ambientDt,
+      emergency,streetTime(world,freightTime),people);
     const pass = light => {
       palette(light);
       if (view.fit) {
@@ -1243,7 +1245,7 @@ export function createRenderer(canvas, initialWorld, art) {
     // as the finished tile. The cost plan has already skipped blocked land.
     const brush=hover?.drag;
     if ((brush?.surface || brush?.path) && !brush.refused) {
-      if (G.draft?.tiles!==brush.tiles || G.draft?.surface!==brush.surface)
+      if (G.draft?.tiles!==brush.tiles || G.draft?.surface!==brush.surface || G.draft?.path!==(brush.path || !brush.surface))
         G.draft=pathPreview(world,brush);
       const draft=G.draft;
       function preview(i,selected) {
@@ -1251,7 +1253,7 @@ export function createRenderer(canvas, initialWorld, art) {
         if (sx<=vl || sx>=vr || sy<=vt || sy>=vb) return;
         if (selected && brush.surface) {
           ctx.globalAlpha=world.footpath[i] ? 1 : .88;
-          blitScaled(ctx,base,S,paintedGround(i,brush.surface),sx-HALF_W,sy,null,true);
+          blitScaled(ctx,base,S,paintedGround(i,brush.surface,brush.path),sx-HALF_W,sy,null,true);
         }
         if (brush.path || world.footpath[i]) {
           ctx.globalAlpha=selected ? .93 : 1;
@@ -1303,10 +1305,10 @@ export function createRenderer(canvas, initialWorld, art) {
     }
     if (showTrains) rail.append(items, range, art.hires ? S : 1, duskAmount > .35, shadowsOn, turns);
     const docks=ambientDt!=null && (streetVisible || cargo) && world.goods.runs.length
-      ? appendGoods(items,world,range,art.hires ? S : 1,turns,duskAmount>.35,freightTime) : null;
+      ? appendGoods(items,world,range,art.hires ? S : 1,turns,duskAmount>.35,freightTime,street.freightQueue) : null;
     const parking=parkedAt(world,freightTime,range);
     const scenes=streetVisible && !reducedMotion?.matches && !view.fit
-      ? accidentScenes(items,world,range,turns,art.hires?S:1,freightTime,duskAmount>.35) : null;
+      ? accidentScenes(items,world,range,turns,art.hires?S:1,freightTime,duskAmount>.35,street.roadCrashes()) : null;
     const fixedStart = items.length;
     const placed=[], seated=new Set(), detail=art.hires ? S : 1;
     function furnish(kind,at,preview=false,person=null) {
@@ -1453,7 +1455,7 @@ export function createRenderer(canvas, initialWorld, art) {
           }
         }
         let standing = null;
-        if (world.terrain[i] === TERRAIN.TREE) {
+        if (world.terrain[i] === TERRAIN.TREE && !(G.draft?.path && G.draft.selected.has(i))) {
           const v = world.variant[i];
           const nearWater = waterAt(tx + 1, ty) || waterAt(tx - 1, ty) || waterAt(tx, ty + 1) || waterAt(tx, ty - 1);
           standing = art.tree(nearWater && v & 1 ? "willow" : v % 3 === 2 ? "tall" : "round", Math.floor(hash(tx,ty,29)*4));
@@ -1856,6 +1858,13 @@ export function createRenderer(canvas, initialWorld, art) {
   function drawSignals(base, streetVisible) {
     const {z}=base;
     if (streetVisible && !reducedMotion?.matches) {
+      for (const {scene,t} of street.roadCrashes()) {
+        if(t<0||t>.22||struck.has(scene))continue;
+        struck.add(scene);
+        const [sx,sy]=toScreen(...viewTile(world,scene.tile%world.w,Math.floor(scene.tile/world.w),view.turns));
+        const x=base.tx+sx*z, y=base.ty+(sy+HALF_H)*z;
+        if(x>=0&&x<canvas.width&&y>=0&&y<canvas.height)collision(2*x/canvas.width-1);
+      }
       for (const v of emergency) {
         const crash=v.offender && v.carHit && v.wreck && v.impactTime<=.22;
         if (crash) {

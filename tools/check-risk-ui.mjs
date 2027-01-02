@@ -5,6 +5,7 @@ import { driveway } from "./parking-fixture.mjs";
 import { createWorld, TERRAIN, ROAD, ZONE } from "../js/sim/world.js";
 import { createHousehold, placeHousehold, removeCitizen, compact } from "../js/sim/citizens.js";
 import { load, save } from "../js/sim/save.js";
+import { apply } from "../js/sim/ops.js";
 import { isRiskTaker, RISK_SHARE, RISK_CRIME_WEIGHT } from "../js/sim/risk.js";
 import { temperOf, TEMPERS } from "../js/sim/temper.js";
 import { CLASS } from "../js/sim/wealth.js";
@@ -44,6 +45,16 @@ compact(w);
 const stars = [risk.id,other.id,elder.id,99999];
 const street = risk.home+w.w;
 driveway(w,street+w.w); // The assigned spot is directly across the street from the home.
+// A remote workplace with visitor parking across the street gives this
+// driver a real reason to take the car when a closer home is walkable.
+const x=risk.home%w.w<30 ? 50:10;
+risk.job=14*w.w+x;
+risk.born=-265;
+w.zone[risk.job]=ZONE.I;
+w.tier[risk.job]=w.maxTier[risk.job]=1;
+w.roadsDirty=true;
+const parking=apply(w,{kind:"parkingStrip",tx:x+1,ty:14});
+assert.ok(parking.ok,parking.reason);
 let trips = [];
 const app = stubApp(w,{
   art, starIds: () => stars,

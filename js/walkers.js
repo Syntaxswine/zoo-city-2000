@@ -290,9 +290,11 @@ export function createWalkers(initialWorld) {
   }
 
   function spawnStroll(c) {
-    const there = strollPath(world,c.home);
+    const there = strollPath(world,c.home,c.id);
     if (!there) return null;
-    return beginWalk(make("stroller", c, [{ path: there, stand: STROLL_STAND }, { path: there.slice().reverse(), stand: HOME_STAND }]), there);
+    const path=Array.from(there,i=>i&0x7fff), ride=Array.from(there,i=>!!(i&0x8000));
+    return beginWalk(make("stroller", c, [{path,ride,stand:STROLL_STAND},
+      {path:path.slice().reverse(),ride:ride.slice().reverse(),stand:HOME_STAND}]),there);
   }
 
   function spawnArrival(c) {
@@ -589,7 +591,7 @@ export function createWalkers(initialWorld) {
       }
       const changed = !c || c.home !== w.home0 || (w.kind === "commuter" && c.job !== w.job0) || (w.kind === "commuter" && !c.path);
       if (w.routine && !changed && !w.release) {
-        const path = !c.stale && c.path?.length > 1 ? c.path : strollPath(world,c.home);
+        const path = !c.stale && c.path?.length > 1 ? c.path : strollPath(world,c.home,c.id);
         if (absent(world,c) || c.onLeave || w.age !== ageOf(c) || !path ||
             (w.kind==="commuter")!==(!c.stale && c.path?.length>1) ||
             (path !== w.routine && (path.length !== w.routine.length || path.some((p,i)=>p !== w.routine[i])))) {

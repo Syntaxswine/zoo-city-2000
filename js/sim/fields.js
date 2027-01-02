@@ -1,3 +1,4 @@
+import { stationPlazas, invalidateStationPlazas } from "./station-plazas.js";
 import { policy } from './governance.js';
 // fields.js — roadDist, pollution, land value, traffic. SPEC §6. Pure.
 //
@@ -925,6 +926,8 @@ function concourse(chain, door, platform, w, across) {
  * `dial` looks this up once per settled walk node.
  */
 export function computeStationDoors(world) {
+  invalidateStationPlazas(world);
+  world._hasPlatforms = false;
   const n = world.w * world.h;
   const links = world._stationDoors && world._stationDoors.length === n ? world._stationDoors : (world._stationDoors = new Array(n));
   links.fill(undefined);
@@ -936,6 +939,8 @@ export function computeStationDoors(world) {
   let any = world.elevated.includes(2);
   for (let i = 0; i < n && !any; i++) if (world.rail[i] === 2) any = true;
   if (!any) { markDoorsMoved(world, ""); return; }
+  world._hasPlatforms = true;
+  const plazas = stationPlazas(world);
   const prev = world._doorPrev && world._doorPrev.length === n ? world._doorPrev : (world._doorPrev = new Int32Array(n));
   const seen = doorScratch(world);
   // An edge carries only the tiles it crosses; its COST is worked out at
@@ -950,6 +955,8 @@ export function computeStationDoors(world) {
     // walk to, and the tiles it walks are tiles it can stand on.
     const hall = passengerHall(world, i);
     const shape = [];
+    const apron=plazas.tiles(i);
+    if (apron.length) shape.push("p"+apron.join(","));
     let distance = KNOBS.ROAD_REACH + 1;
     // An added foot entrance must not replace the street entrance on
     // the other side of a passenger hall. Build both sets of links.
@@ -1087,6 +1094,7 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
   }
   const ride = policy.railCost == null ? KNOBS.RAIL_COST : Math.max(0, policy.railCost);
   const neutral = !!policy.neutral;
+  const plazas = !neutral && world._hasPlatforms && stationPlazas(world);
   for (let c = 0; c <= maxCost; c++) {
     const b = buckets[c];
     for (let q = 0; q < b.length; q++) {
@@ -1126,8 +1134,17 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
           for (const t of chain) lc += neutral ? WALK : stepCost(world, species, t);
           relax(j, c + lc, i);
         }
+        // A plaza edge is a boarding entrance. These edges only connect
+        // to train nodes, so walking across a square still costs steps.
+        if (plazas && world.footpath[tile]) for (const s of plazas.stations(tile)) {
+          if (rail[s]===2) relax(s+n,c,i);
+          if (raised && world.elevated[s]===2) relax(s+2*n,c,i);
+        }
       } else {
-        if ((layer===1 ? rail : world.elevated)[tile]===2) relax(tile,c,i); // alight
+        if ((layer===1 ? rail : world.elevated)[tile]===2 && prev[i]>=n) {
+          relax(tile,c,i);
+          if (plazas) for (const p of plazas.tiles(tile)) relax(p,c,i);
+        }
         for (const [dx, dy] of N4) {
           const nx = tx + dx;
           const ny = ty + dy;
@@ -1151,6 +1168,20 @@ export function dial(world, species, from, maxCost, settle, policy = {}) {
  * alights there — so "predators don't exit the train in a prey only zone"
  * is the same rule as any other forbidden tile (fields.exposure).
  */
+function plazaApproach(world, stop, tile) {
+  const plazas=stationPlazas(world), walk=plazas.path(stop,tile);
+  const door=plazas.entrance(stop,tile);
+  const result=[stop];
+  if (door>=0 && door!==stop) {
+    // Use the existing concourse where present. Otherwise stay inside
+    // the footprint until the platform reaches this particular entrance.
+    let at=stop;
+    while (at%world.w!==door%world.w) { at+=at%world.w<door%world.w?1:-1; result.push(at); }
+    while (at!==door) { at+=at<door?world.w:-world.w; result.push(at); }
+  }
+  for (const k of walk) if (k!==result.at(-1)) result.push(k);
+  return result;
+}
 export function nodePath(world, prev, toNode) {
   const n = world.w * world.h;
   const nodes = [];
@@ -1158,21 +1189,32 @@ export function nodePath(world, prev, toNode) {
   nodes.reverse();
   const out = [];
   let lastTile = -1;
-  let allRide = true;
+  let allRide = true, free=0, prior=-1;
   for (const node of nodes) {
     const tile = node % n;
-    const isRide = node >= n;
+    let isRide = node >= n;
+    const transfer=prior>=0 && (prior>=n)!==isRide && tile!==lastTile;
+    prior=node;
+    if (transfer) {
+      const via=isRide ? plazaApproach(world,tile,lastTile).reverse() : plazaApproach(world,lastTile,tile);
+      free+=via.length-1;
+      out[out.length-1]=lastTile;
+      for (let k=1;k<via.length-1;k++) out.push(via[k]);
+      isRide=false;
+    }
     if (tile === lastTile) { allRide = allRide && isRide; out[out.length - 1] = tile | (allRide ? RIDE : 0); continue; }
     // A station link is one graph edge across a forecourt and any interior
     // concourse. The path lays those tiles out, so every consecutive pair of
     // entries stays orthogonally adjacent and commuteTime, the traffic count
     // and the walker all price the gap for what it is - a walk.
-    if (lastTile >= 0 && !ortho(world, lastTile, tile)) for (const t of approachBetween(world, lastTile, tile)) out.push(t);
+    if (!transfer && lastTile >= 0 && !ortho(world, lastTile, tile)) for (const t of approachBetween(world, lastTile, tile)) out.push(t);
     lastTile = tile;
     allRide = isRide;
     out.push(tile | (isRide ? RIDE : 0));
   }
-  return Uint16Array.from(out);
+  const path=Uint16Array.from(out);
+  if (free) Object.defineProperty(path,"plazaSteps",{value:free});
+  return path;
 }
 
 const ortho = (world, a, b) => Math.abs((a % world.w) - (b % world.w)) + Math.abs(((a / world.w) | 0) - ((b / world.w) | 0)) === 1;
@@ -1204,18 +1246,17 @@ export function commutePath(world, species, from, to, max = KNOBS.COMMUTE_MAX) {
   return { path: nodePath(world, prev, end), cost: dist[end] };
 }
 
-/** How long a commute feels, in walk steps: a walking segment 1, a riding segment RAIL_COST/WALK — never the trespass penalty (that is the search's preference, not time). */
+/** Actual steps outside stations and vehicles, independent of animation speed. */
 export function commuteTime(path) {
-  // Accumulate on Dial's integer scale and divide once. Repeatedly adding the
-  // fractional ride share can put an exactly-on-the-limit commute a few ulps
-  // over its species threshold (for example 2 walks + 27 rides = 8 exactly).
-  let cost = 0;
-  for (let k = 1; k < path.length; k++) cost += (path[k] & RIDE) || (path[k - 1] & RIDE) ? KNOBS.RAIL_COST : WALK;
-  return cost / WALK;
+  if (path.mode==="car") return path.walkSteps;
+  let steps=0;
+  for (let k=1;k<path.length;k++) if (!((path[k]|path[k-1])&RIDE)) steps++;
+  return Math.max(0,steps-(path.plazaSteps||0));
 }
 
 /** Does the commute ride at all? */
 export function rides(path) {
+  if (path?.mode==="car") return false;
   if (!path) return false;
   for (let k = 0; k < path.length; k++) if (path[k] & RIDE) return true;
   return false;

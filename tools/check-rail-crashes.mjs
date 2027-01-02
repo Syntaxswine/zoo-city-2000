@@ -126,6 +126,9 @@ function fixture() {
   assert.ok(viaduct.summary().trains>0);
   assert.equal(crossingInfo(upper,tile).atGrade,false);
   assert.equal(crossingInfo(idle,tile).activeRail,false);
+  // Give residents on the west bank visitor parking by the eastern shops.
+  const visit=apply(affluent,{kind:"parkingStrip",tx:35,ty:31});
+  assert.ok(visit.ok,visit.reason);
   for (const c of affluent.citizens) affluent.klass[c.home]=CLASS.AFFLUENT;
   for (let x=14;x<=19;x++) driveway(affluent,at(x,31));
   for (let x=7;x<=9;x++) driveway(affluent,at(x,31));
@@ -134,8 +137,7 @@ function fixture() {
   const path=roadL(service,24,30,26,30);
   service.goods.runs=[{kind:"van",hub:-1,delivered:true,progress:0,next:2,path}];
   let heavy=0, low=0, saloons=0;
-  // Matching the closest driveways shifts trip phases. The first private
-  // crossing collision on this seed now falls in month 812.
+  // Check both directions over many train and passenger trip phases.
   for (let month=0;month<1000;month++) {
     w.tick=month;
     const arrivals=trainArrivals(w);

@@ -133,15 +133,13 @@ for (const lanes of [1,2,3]) for (let facing=0;facing<4;facing++) {
   }
   assert.equal(arrivals[0].parking.bay,2,"shortest walk first");
   assert.deepEqual(arrivals.map(r=>r.parking.bay).sort(),[0,1,2,3,4]);
-  const kerb=journey(routes,home,loads);
-  assert.equal(kerb.parking,undefined);
-  assert.equal(kerb.stop,local(0,lanes-1));
-  assert.equal(routes.upgrade(kerb,loads),false);
+  assert.equal(journey(routes,home,loads),null,"a full strip has no visitor bay");
   for (const released of arrivals) {
     const remaining=new Map();
     for (const r of arrivals) if (r!==released) bookVisitor(remaining,r.parking);
-    assert.ok(routes.upgrade(kerb,remaining));
-    assert.deepEqual(journey(routes,home,remaining).parking,released.parking);
+    const resumed=journey(routes,home,remaining);
+    assert.deepEqual(resumed.parking,released.parking);
+    assert.ok(routes.current(resumed));
   }
   assert.equal(JSON.stringify(w),before);
   const first=arrivals[0];
@@ -152,7 +150,7 @@ for (const lanes of [1,2,3]) for (let facing=0;facing<4;facing++) {
   const corner=local(-1,-1), x=corner%64, y=Math.floor(corner/64);
   assert.ok(apply(w,{kind:"bulldoze",x0:x,y0:y,x1:x,y1:y}).ok);
   assert.equal(network(w).current(first),false);
-  assert.equal(journey(network(w),home).parking,undefined);
+  assert.equal(journey(network(w),home),null);
   assert.ok(undo(w).ok);
   assert.ok(network(w).current(first));
 }
@@ -172,6 +170,7 @@ for (const purpose of ["Shopping","Outing","Visit","Stock pickup"]) {
     address(w,origin,ZONE.R);
     if (purpose==="Outing") w.civic[dest]=CIVIC.PARK;
     else address(w,dest,purpose==="Visit" ? ZONE.R : ZONE.C);
+    commute(w,origin,-1);
   }
   const run=journey(network(w),origin);
   assert.deepEqual([run.purpose,run.destination,run.parking?.anchor],[purpose,dest,freight ? undefined : anchor]);
@@ -188,7 +187,7 @@ for (const purpose of ["Shopping","Outing","Visit","Stock pickup"]) {
     assert.deepEqual([slot.steps,slot.gate,slot.bay],[KNOBS.PARKING_WALK,local(1),bay]);
     bookVisitor(loads,slot);
   }
-  assert.equal(journey(routes,home,loads).parking,undefined);
+  assert.equal(journey(routes,home,loads),null);
 }
 
 // Count-only clients and municipal lots retain their existing contract.
@@ -217,10 +216,13 @@ for (const purpose of ["Shopping","Outing","Visit","Stock pickup"]) {
   computeRoadDist(w);
   const anchor=build(w,at(22,33));
   const {home}=trip(plan,-5);
-  assert.equal(journey(network(w),home).parking,undefined);
+  assert.equal(journey(network(w),home),null);
   w.road[at(51,31)]=ROAD.ROAD;
   computeRoadDist(w);
-  assert.equal(journey(network(w),home).parking,undefined);
+  const detour=journey(network(w),home);
+  assert.equal(detour.parking.anchor,anchor);
+  assert.ok(detour.route.some(p=>p.i===at(51,31)));
+  legal(w,detour);
   w.road[at(22,31)]=ROAD.ROAD;
   computeRoadDist(w);
   const run=journey(network(w),home);
@@ -229,7 +231,9 @@ for (const purpose of ["Shopping","Outing","Visit","Stock pickup"]) {
   legal(w,run);
   w.flooded[at(22,31)]=1;
   assert.equal(network(w).current(run),false);
-  assert.equal(journey(network(w),home).parking,undefined);
+  assert.ok(network(w).current(detour));
+  w.flooded[at(51,31)]=1;
+  assert.equal(journey(network(w),home),null);
 }
 
 // Prefer an unobstructed placement. An already-built strip keeps its axis.

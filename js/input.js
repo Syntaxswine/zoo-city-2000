@@ -249,10 +249,16 @@ export function createInput(canvas, app) {
     if (plan.reason) return `${name}: ${plan.reason}`; // the old reasons ARE the word "blocked"; a rule with something to say (the level crossing, SPEC §7.9) says it here
     if (op.kind==="plaza") {
       const skipped=(Math.abs(op.x1-op.x0)+1)*(Math.abs(op.y1-op.y0)+1)-n;
-      const upgrades=n-plan.cost/KNOBS.COST.footpath;
+      const w=world();
+      let upgrades=0, trees=0;
+      for (const {i} of plan.tiles) {
+        if (w.footpath[i]) upgrades++;
+        if (w.terrain[i]===TERRAIN.TREE) trees++;
+      }
       const price=plan.cost ? "§"+plan.cost.toLocaleString() : "Free upgrade";
       const free=upgrades && upgrades<n ? " · "+upgrades+" paved free" : "";
-      return `Plaza · ${n} tile${n===1?"":"s"} · ${price}${free}${skipped ? " · "+skipped+" skipped" : ""}`;
+      const clearing=trees ? ` · Clears ${trees} tree${trees===1?"":"s"}` : "";
+      return `Plaza · ${n} tile${n===1?"":"s"} · ${price}${clearing}${free}${skipped ? " · "+skipped+" skipped" : ""}`;
     }
     if (SURFACE_TOOLS.includes(op.kind)) {
       const area = (Math.abs(op.x1-op.x0)+1)*(Math.abs(op.y1-op.y0)+1);

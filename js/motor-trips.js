@@ -5,10 +5,11 @@ import { ageYears } from "./sim/census.js";
 import { KNOBS } from "./sim/rules.js";
 import { CLASS } from "./sim/wealth.js";
 import { tunnelAxis } from "./sim/reach.js";
-import { motorDoorsOf, rides } from "./sim/fields.js";
+import { dial, motorDoorsOf, nodePath, walkDoorsOf, RIDE, WALK } from "./sim/fields.js";
 import { hash01 } from "./sim/rng.js";
 import { freightDrive } from "./sim/rail-fleet.js";
-import { lotSpaces, parkingGate, parkingLots, parkingStrip, parkingVia, stripBayFree } from "./sim/parking.js";
+import { admits } from "./sim/species.js";
+import { bookVisitor, lotSpaces, parkingGate, parkingLots, parkingStrip, parkingVia, stripBayFree } from "./sim/parking.js";
 import { SIX, boulevardMap, isMiddle, section, taperMap, taperProgress } from "./boulevards.js";
 
 // Shared with the crossing simulation. A painted strip alone doesn't
@@ -113,11 +114,12 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     const type = address(w, i);
     if (!type || siteTiles(w, i).some(j => w.flooded[j] || w.burning[j] || w.rubble[j])) continue;
     const doors = motorDoorsOf(w, i, seen).filter(curb);
-    if (!doors.length) continue;
+    // A store on a footpath is a walking contender even without a motor gate.
+    if (!doors.length && type!=="shop") continue;
     const site = { i, type, doors };
     add(site);
     const freight = w.zone[i] === ZONE.C && w.maxTier[i] === 3 && w.tier[i] >= 2;
-    if (freight) sources.set(i, { ...site, freight, jobs:new Set() });
+    if (freight && doors.length) sources.set(i, { ...site, freight, jobs:new Set() });
   }
 
   // Index each gate's nearby addresses once per layout. The bounded walk
@@ -226,7 +228,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
   candidates.sort((a,b)=>a.steps-b.steps || b.affluent-a.affluent ||
     b.preferred-a.preferred || a.home-b.home || a.depth-b.depth || a.anchor-b.anchor);
   const assigned=new Set(),departures=new Map();
-  for (const {home,anchor,spaces,walkGate,doors} of candidates) {
+  for (const {home,anchor,spaces,steps,walkGate,doors} of candidates) {
     if (homes.has(home)) continue;
     const space=spaces.find(s=>!assigned.has(s));
     if (!space) continue;
@@ -244,7 +246,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
       departures.set(anchor,{doors:starts.map(s=>s.gate),offsets:starts.map(s=>s.cost)});
     }
     const access=departures.get(anchor) ?? {doors:[space.gate]};
-    sources.set(home,{...sites.get(home),...access,freight:false,jobs:new Set()});
+    sources.set(home,{...sites.get(home),...access,steps,freight:false,jobs:new Set()});
   }
   // Assign drivers while matching destinations, once per route refresh.
   // A commute belongs to a resident with that job. Other outings use
@@ -253,12 +255,12 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (!c || c.dead) continue;
     const home = sources.get(c.home), shop = sources.get(c.job);
     if (!home && !shop?.freight) continue;
-    const commutes = home && c.job >= 0 && !rides(c.path);
-    if (commutes) home.jobs.add(c.job);
     if (!c.id || c.onLeave || absent(w,c) || !(ageYears(w,c) >= KNOBS.ADULT_AGE)) continue;
     if (home) {
       home.driverId ??= c.id;
-      if (commutes) {
+      home.species ??= c.species;
+      if (c.job >= 0 && admits(w.use[c.job],c.species)) {
+        home.jobs.add(c.job);
         home.commuters ??= new Map();
         if (!home.commuters.has(c.job)) home.commuters.set(c.job,c.id);
       }
@@ -607,49 +609,84 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     return entry && {...slot,...entry};
   }
 
-  // A short walk to a different door does not guarantee a short drive.
-  // Compare each available gate to the original kerb trip using this
-  // same public-road search. Never turn around at the home gate.
-  function visiting(best,loads) {
-    let slot, lot;
-    const limit=distance[best.i]+KNOBS.PARKING_WALK;
-    for (const p of best.dest.parking) {
-      if (prev[p.gate]<0 || prev[prev[p.gate]]===prev[p.gate] || distance[p.gate]>limit) continue;
-      if (slot && (p.steps>slot.steps ||
-          (p.steps===slot.steps && distance[p.gate]>=distance[slot.gate]))) continue;
-      const choice=availableLot(p,loads);
-      if (choice) { slot=p; lot=choice; }
-    }
-    return slot && {...via(lot,slot.gate),steps:slot.steps};
-  }
-
-  // Skip journeys short enough to share a doorstep or walk next door.
-  function ordinary(source, busy, loads) {
-    let best, rank = Infinity, cutoff;
-    search(source.doors, i => {
-      if (cutoff!==undefined) return distance[i]>=cutoff;
-      if (prev[prev[i]] !== prev[i]) {
-        for (const dest of stops.get(i) || []) {
-          if (dest.i === source.i) continue;
-          const offer = purpose(source, dest);
-          if (!offer) continue;
-          const score = offer[0] + (busy.has(i) ? .5 : 0);
-          if (score >= rank) continue;
-          rank = score;
-          best = { i, dest, label:offer[1], priority:offer[0] };
-        }
-        // A job normally ends the search immediately. Continue at most
-        // one parking walk if a visitor gate might serve the same job.
-        if (!rank) {
-          if (source.freight || !best.dest.parking) return true;
-          cutoff=distance[i]+KNOBS.PARKING_WALK;
+  // A worker has a specific workplace. For an errand compare *all*
+  // businesses, even ones with no car park. Dial settles both walking
+  // and rail in units of foot travel. The longest possible car walk is
+  // two parking walks, so exploring beyond that cannot change a choice.
+  // Street animation must never take over the simulation's Dial
+  // workspace, including during nested census or traffic reads.
+  const pavement=Object.assign(Object.create(w),{_dprev:null,_ddist:null,_dbuckets:null});
+  function choices(source) {
+    if (source.choices) return source.choices;
+    const offers=source.choices=[];
+    if (!source.driverId) return offers;
+    const starts=walkDoorsOf(pavement,source.i,seen);
+    const {dist,prev:foot}=dial(pavement,source.species,starts,
+      (source.jobs.size ? 2*KNOBS.PARKING_WALK : KNOBS.COMMUTE_MAX)*WALK,()=>false);
+    const closest=new Map();
+    let first=Infinity, end;
+    const targets=source.jobs.size ? Array.from(source.jobs,i=>sites.get(i)).filter(Boolean) : sites.values();
+    for (const dest of targets) {
+      if (dest.i===source.i || dest.type==="edge") continue;
+      const offer=purpose(source,dest);
+      if (!offer || (source.jobs.size && offer[0]!==0)) continue;
+      const [priority,label]=offer;
+      const key=priority || -1-dest.i; // different people can have different jobs
+      dest.walkDoors ??= walkDoorsOf(pavement,dest.i,seen);
+      for (const door of dest.walkDoors) if (dist[door]>=0) {
+        const walk=dist[door]/WALK;
+        if (walk<(closest.get(key)??Infinity)) {
+          closest.set(key,walk);
+          if (priority<=first) {first=priority;end=door;}
         }
       }
-    },source.offsets);
+      for (const p of dest.parking || []) {
+        offers.push({dest,label,priority,key,p,walk:source.steps+p.steps});
+      }
+    }
+    if (first===1) source.shopWalk=nodePath(pavement,foot,end);
+    source.choices=offers.filter(o=>o.priority<=first && o.walk<(closest.get(o.key)??Infinity));
+    return source.choices;
+  }
+  function passenger(source,busy,loads) {
+    const options=choices(source);
+    if (!options.length) return;
+    // A long detour is legitimate. Reachability and a real vacant bay
+    // are required, but the length of the drive only resolves equal walks.
+    search(source.doors,()=>false,source.offsets);
+    let best;
+    for (const o of options) {
+      const {p,walk,priority,dest}=o, i=p.gate;
+      if (prev[i]<0 || prev[i]===i) continue;
+      const rank=[priority,walk,Number(busy.has(i)),distance[i],dest.i,i];
+      if (best) {
+        const k=rank.findIndex((v,j)=>v!==best.rank[j]);
+        if (k<0 || rank[k]>best.rank[k]) continue;
+      }
+      const slot=availableLot(p,loads);
+      if (slot) best={...o,rank,i,parking:{...via(slot,i),steps:p.steps}};
+    }
+    return best;
+  }
+
+  function ordinary(source, busy, loads) {
+    let best, rank = Infinity;
+    if (!source.freight) best=passenger(source,busy,loads);
+    else search(source.doors, i => {
+      if (prev[prev[i]] === prev[i]) return;
+      for (const dest of stops.get(i) || []) {
+        if (dest.i === source.i) continue;
+        const offer = purpose(source, dest);
+        if (!offer) continue;
+        const score = offer[0] + (busy.has(i) ? .5 : 0);
+        if (score >= rank) continue;
+        rank = score;
+        best = { i, dest, label:offer[1], priority:offer[0] };
+      }
+      return !rank;
+    });
     if (!best) return null;
-    const { dest, label, priority } = best;
-    const parking=!source.freight && dest.parking && visiting(best,loads);
-    const stop=parking ? parking.gate : best.i;
+    const { dest, label, priority, parking, i:stop } = best;
     const back = trace(stop);
     const path = lanes(back.slice().reverse(), source.express);
     const route = path.concat(lanes(back, source.express).slice(1,-1)).map(visitTile);
@@ -659,7 +696,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     return { origin:source.i, destination:dest.i, driverId:driver(source,dest.i), freight:source.freight, purpose:label, priority,
       collect:source.freight && (dest.type === "supplier" || dest.type === "edge"),
       ...(!source.freight ? {spot:via(homes.get(source.i),path[0])} : {}),
-      ...(parking ? {parking} : {}),
+      ...(parking ? {parking,walkSteps:best.walk} : {}),
       gate:path[0], stop, route };
   }
 
@@ -694,6 +731,7 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     if (!from || from.freight!==run.freight || !from.doors.includes(run.gate) ||
         !to || purpose(from,to)?.[1]!==run.purpose) return false;
     if (!run.freight) {
+      if (!run.parking || !choices(from).some(o=>o.dest.i===run.destination && o.p.gate===run.stop)) return false;
       const spot=via(homes.get(run.origin),run.gate);
       if (!spot || spot.anchor!==run.spot?.anchor || spot.facing!==run.spot.facing ||
           spot.bay!==run.spot.bay || spot.side!==run.spot.side || !sameDrive(spot.court,run.spot.court)) return false;
@@ -733,5 +771,30 @@ export function motorTrips(w, exits, step, wide = new Uint8Array(w.w*w.h)) {
     const next=plan(source,new Set(),false,loads);
     return next?.priority<run.priority || !!(parking && next?.parking && next.destination===run.destination);
   }
-  return { queue, plan, current, upgrade, visitorAvailable, collection, homes, reserved, residentBays };
+  // The same gate search that priced the walk supplies its actual
+  // pavement tiles. Only the motor segment is hidden from foot traffic.
+  function access(gate,site) {
+    const doors=sites.get(site).doors;
+    const end=search([gate],i=>doors.includes(i) && i+1);
+    return trace(end-1);
+  }
+  function commutes() {
+    const jobs=new Map(), errands=new Map(), booked=new Map(), busy=new Set();
+    for (const s of passengers) {
+      const trip=passenger(s,busy,booked);
+      if (!trip) {
+        if (s.shopWalk) errands.set(s.driverId,s.shopWalk);
+        continue;
+      }
+      const motor=trace(trip.i).reverse(), gate=homes.get(s.i).gate;
+      const start=access(gate,s.i), end=access(trip.i,trip.dest.i).reverse();
+      const path=Uint16Array.from([...start,...motor.slice(Number(gate===motor[0]),-1).map(i=>i|RIDE),...end]);
+      Object.defineProperties(path,{mode:{value:"car"},walkSteps:{value:trip.walk}});
+      (s.jobs.size ? jobs : errands).set(driver(s,trip.dest.i),path);
+      bookVisitor(booked,trip.parking);
+      busy.add(trip.i);
+    }
+    return {jobs,errands};
+  }
+  return { queue, plan, current, upgrade, visitorAvailable, collection, homes, reserved, residentBays, commutes };
 }

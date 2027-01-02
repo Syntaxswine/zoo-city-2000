@@ -314,7 +314,7 @@ export const KNOBS = {
   MEAT_CAP: 40,             // stock in a regular market
   LARGE_MARKET_SCALE: 4,    // Grand market stock and pen capacity at each stage
   MEAT_ROAD: 120,           // paid WALK steps; Part H freight rides rail for zero distance
-  MEAT_RAIL_COST: 0,        // H logistics only — citizen commutes retain RAIL_COST below
+  MEAT_RAIL_COST: 0,        // Freight distance also counts only road access
   MEAT_BUY_P: 0.6,          // a reachable natural death is bought at the door
   MEAT_EAT: 0.05,           // units wanted by each assigned carnivore per month
   MEAT_SALE: 20,            // till per unit eaten; licensed halls pay the C-rate share
@@ -427,8 +427,8 @@ export const KNOBS = {
   UPKEEP_RAIL: 3,           // a tile a year
   UPKEEP_STATION_RAIL: 100, // a station a year
   WALK: 9,                  // one walking step on Dial's integer commute scale
-  RAIL_COST: 2,             // one ordinary citizen ride step: 2/9 of a walk
-  get RIDE_SPEED() { return KNOBS.WALK / KNOBS.RAIL_COST; }, // visual motion is the exact reciprocal: ×4.5
+  RAIL_COST: 0,             // Only the walk to and from the train counts.
+  RIDE_SPEED: 4.5,          // The actual ride still takes time.
   UPKEEP_CAM_NET: 2000,     // the whole NETWORK a year, flat, while the town has one or more cameras — the owner's ruling. The step is the point: the first camera costs §2,000, the fiftieth §100
   EMIT_RAIL: 1,             // a rail tile's pollution, flat over 1; no traffic term
   LV_VAN: 6,                // land value near the centre
@@ -509,7 +509,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "R1", title: "Rail: a commute is the cheapest walk-and-ride",
-    formula: `walk 1 a step (×${KNOBS.TRESPASS_STEP} onto a road the line forbids), ride ${f2(KNOBS.RAIL_COST / KNOBS.WALK)} a step between stations (visually ×${f1(KNOBS.RIDE_SPEED)}); a station served by road within ${KNOBS.ROAD_REACH} tiles is reached across its forecourt on foot, then boarding and alighting are free; rail bridges cost §60/tile and §16/tile/year; a level crossing is walked and ridden through, and boards nobody; traffic and trespass count walking steps only — neutral travel, until you step off`,
+    formula: `walk 1 a step (×${KNOBS.TRESPASS_STEP} onto a road the line forbids), ride 0 between stations (trains move at ×${f1(KNOBS.RIDE_SPEED)}); a station served by road within ${KNOBS.ROAD_REACH} tiles is reached across its forecourt on foot, then boarding and alighting are free; rail bridges cost §60/tile and §16/tile/year; a level crossing is walked and ridden through, and boards nobody; traffic and trespass count walking steps only — neutral travel, until you step off`,
     live: (w) => `${w.last.census.railTiles || 0} rail tiles · ${w.last.census.stations || 0} stations · ${w.last.census.riders || 0} riders · mean commute ${(w.last.census.meanCommute || 0).toFixed(1)} walk-steps`,
   },
   {
@@ -649,7 +649,7 @@ export const RULES = Object.freeze([
   },
   {
     id: "M5", title: "The market buys by a real service route",
-    formula: `nearest market within ${KNOBS.MEAT_ROAD} WALKED road steps; board, alight and every rail edge cost ZERO for meat carts and sacks, and their visible path carries those rail tiles. Citizen commutes price rail at ${f2(KNOBS.RAIL_COST / KNOBS.WALK)} of a walk. Property value, parks, Large Parks, plaques and smell use geographic distance — rail never shortens them`,
+    formula: `nearest market within ${KNOBS.MEAT_ROAD} WALKED road steps; board, alight and every rail edge cost ZERO for meat carts and sacks, and their visible path carries those rail tiles. Residents count the walk to and from a train. Property value, parks, Large Parks, plaques and smell use geographic distance — rail never shortens them`,
     live: (w) => `${w.last.census.railTiles || 0} rail tiles · freight rail distance 0 · property distance unchanged`,
   },
   {

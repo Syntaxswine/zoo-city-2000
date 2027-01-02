@@ -15,6 +15,7 @@ import { advanceAid, dispatchAid } from "./aid.js";
 import { walkingPlan, routineWalks, benchBreaks } from "./walks.js";
 import { pendingBreaks } from "./bench-breaks.js";
 import { goodsRouteOpen } from "./goods.js";
+import { onCrossing, pedestrianContact, roadClock, roadContacts } from "./junctions.js";
 import { post } from "./budget.js";
 import { boulevardMap, section } from "../boulevards.js";
 import { motorGrid, motorTrips } from "../motor-trips.js";
@@ -36,18 +37,30 @@ export function activeTrainCrashes(w,fraction,visit) {
   show(crossingPlan(w).trainCrashes,fraction*MONTH);
 }
 
+export function activeRoadCrashes(w,fraction,visit) {
+  function show(rows,clock) {
+    for (const scene of rows) {
+      const t=clock-scene.at;
+      if (t>=-.71 && t<CLEARANCE_TIME && w.road[scene.tile]===ROAD.ROAD) visit(scene,t);
+    }
+  }
+  if (w.roadIncidents?.length) show(w.roadIncidents,(fraction+1)*MONTH);
+  show(crossingPlan(w).roadCrashes,fraction*MONTH);
+}
+
 export function crossingInfo(w,i,fraction=0) {
   if (!w.road[i] && !w.rail[i]) return null;
   const rail=!!w.rail[i], activeRail=operatingTrack(w,i), traffic=w.traffic[i]||0;
   const incidents=w.safety?.spots?.[i]||0, protectedWay=marked(w,i);
   const trainCars=w.safety?.trainSpots?.[i]||0, level=atGrade(w,i);
-  const danger=activeRail && w.road[i] || trainCars || incidents>1 || traffic>=20 ? "High" :
+  const carCrashes=w.safety?.carSpots?.[i]||0;
+  const danger=carCrashes || activeRail && w.road[i] || trainCars || incidents>1 || traffic>=20 ? "High" :
     incidents || traffic>=8 || activeRail ? "Elevated" : "Low";
-  return {marked:protectedWay,rail,activeRail,traffic,danger,incidents,trainCars,atGrade:level,
+  return {marked:protectedWay,rail,activeRail,traffic,danger,incidents,trainCars,carCrashes,atGrade:level,
     gate:level && activeRail ? gateAt(w,i,fraction*MONTH) : 0};
 }
 
-function motorPasses(w,points,watch,pursuit,meters) {
+function motorPasses(w,points,watch,pursuit,moving) {
   const {occupied,tiles}=pursuit;
   const passes=new Map();
   function record(i,car) {
@@ -64,7 +77,7 @@ function motorPasses(w,points,watch,pursuit,meters) {
       if (!points.has(i) || !goodsRouteOpen(w,r)) continue;
       const lag=r.lag||0;
       const at=MONTH*(lag+(1-lag)*(k-r.progress)/(r.next-r.progress));
-      record(i,{at,origin:r.hub,from:r.path[k-1]??r.path[1],model:r.kind,scheduled:true});
+      record(i,{at,origin:r.hub,from:r.path[k-1]??r.path[1],model:r.kind,scheduled:true,pace:(r.next-r.progress)/(MONTH*(1-lag))});
     }
   }
 
@@ -81,19 +94,15 @@ function motorPasses(w,points,watch,pursuit,meters) {
     busy.add(trip.stop);
     if (trip.parking) bookVisitor(visitorBays,trip.parking);
     const {route,origin,freight}=trip;
-    const metered=meters && (trip.parking?.strip || trip.parking?.publicLot);
-    if (!metered && !watch && !points.size) continue;
     const speed=(freight?1.24:1.50)+.36*chance(origin,w.seedNum,53);
     const phase=chance(origin,w.seedNum,827)*route.length;
     const begin=phase+streetTime(w)*speed;
+    moving.push({trip,speed,begin});
+    if (!watch && !points.size) continue;
     for (let s=Math.ceil(begin-.26*speed);s<begin+(MONTH+.26)*speed;s++) {
       const pos=(s+route.length)%route.length;
       const from=route[(pos+route.length-1)%route.length].i;
       const leg=route[pos];
-      // Bookings can span many months. Charge only the visit leg, never
-      // the overlapping margins used to catch near-boundary collisions.
-      if (metered && leg.visit && s>=begin && s<phase+streetTime(w,1)*speed)
-        meters.push({origin,site:trip.parking.anchor,at:(s-begin)/speed});
       if (!watch && !points.has(leg.i)) continue;
       const car={at:(s-begin)/speed,origin,driverId:trip.driverId,from,model:freight?"lorry":"saloon"};
       if (watch && car.driverId && !w.rail[leg.i]) watch.see(trip,pos,{...car,speed});
@@ -145,7 +154,7 @@ export function crossingPlan(w) {
   const old=plans.get(w);
   if (old && old.tick===w.tick && old.edits===w.log.length && old.state===w.infrastructure &&
       old.revision===w._roadRevision && old.plaza===w._plazaRevision && old.goods===w.goods && old.safety===w.safety && old.fleet===w.responses) return old;
-  const waits={}, risks=[], crashes=[], points=new Set();
+  const waits={}, risks=[], crashes=[], points=new Set(), feet=new Map();
   const pursuit=pursuitWindow(w,routeOpen);
   for (const tile of pursuit.tiles.keys()) points.add(tile);
   const salt=w.tick^w.seedNum;
@@ -153,26 +162,29 @@ export function crossingPlan(w) {
     const walk=walkingPlan(w,c.id,path,speed,stop);
     const debt=(w.safety.waits[c.id]||0)+walk.held;
     if (debt) waits[c.id]=debt;
-    for (const entry of walk.entries||[]) {
+    const prior=onCrossing(w,c.id,walk);
+    for (const entry of prior ? [prior,...(walk.entries||[])] : walk.entries||[]) {
       const {tile:i,at,jay}=entry;
       if (pursuit.occupied.has(c.id)) continue;
-      if (pursuit.tiles.size) pursuit.walker(c,age,entry,speed);
-      const rail=!!w.rail[i], busy=driverRisk(w,i);
-      const roll=chance(c.id,i,salt^0x76ef);
+      if (pursuit.tiles.size && at>=0) pursuit.walker(c,age,entry,speed);
+      const rail=!!w.rail[i];
       const risky=jay && (!marked(w,i) || !walkLight(streetTime(w)+at));
       if (rail) {
         // The crossing bell starts before the locomotive. A late dash
         // can beat the train; only physical overlap with rolling stock
         // counts. Station riders never produce walking entries here.
-        if (!jay || !operatingTrack(w,i) || roll>=.14) continue;
+        if (!jay || !operatingTrack(w,i) || chance(c.id,i,salt^0x76ef)>=.14) continue;
         let hit;
         for (let t=at+.22/speed;t<=at+.76/speed;t+=.10) {
           if (gateAt(w,i,t)===2) { hit=t;break; }
         }
         if (hit!=null) risks.push({c,age,entry,at:hit,rail:true});
-      } else if (roll<(risky ? .026+.040*busy : busy*.018)) {
-        points.add(i);
-        risks.push({c,age,entry,at:at+.45/speed,risky});
+      } else {
+        const foot={c,age,entry,speed,risky,cut:jay && !marked(w,i)};
+        if (!feet.has(i)) feet.set(i,[]);
+        feet.get(i).push(foot);
+        if (w.goods.runs.length) points.add(i);
+        risks.push(foot);
       }
     }
   }
@@ -183,14 +195,17 @@ export function crossingPlan(w) {
   const watch=patrols.length ? watchTraffic(w,patrols,responseProgress) : null;
   const meters=policy(w,"parkingMeters") &&
     (w.civic.includes(CIVIC.PARKING_STRIP) || w.civic.includes(CIVIC.PUBLIC_PARKING)) ? [] : null;
-  const passes=points.size || watch || meters ? motorPasses(w,points,watch,pursuit,meters) : null;
+  const moving=[];
+  const passes=motorPasses(w,points,watch,pursuit,moving);
+  const junctions=roadClock(w,moving,feet,meters);
   const drivers=new Set(), people=new Set(), locations=new Set();
-  for (const {c,age,entry,at,rail=false,risky} of risks) {
+  for (const foot of risks) {
+    const {c,age,entry,rail=false,risky}=foot;
     const {tile,from}=entry;
     if (people.has(c.id) || locations.has(tile)) continue;
-    const car=!rail && passes.get(tile)?.find(v=>v.driverId!==c.id && !drivers.has(v.origin) &&
-      Math.abs(v.at-at)<.39 && (risky || impatient(w,tile,v)));
-    if (!rail && !car) continue;
+    const contact=rail ? foot : pedestrianContact(foot,passes.get(tile),junctions.passes.get(tile),drivers);
+    if (!contact) continue;
+    const {at,car}=contact;
     const rash=!!car && impatient(w,tile,car);
     const fatal=chance(c.id,tile,salt^0xac37)<(rail ? .79 : rash ? .39 : .25);
     const flight=isRiskTaker(w,car?.driverId) ? (rash ? .94 : .82) : (rash ? .84 : .55);
@@ -205,12 +220,17 @@ export function crossingPlan(w) {
     people.add(c.id);
   }
   const trainCrashes=railEncounters(w,arrivals,passes,drivers,locations);
-  const collisions=pursuit.match(passes,crashes,trainCrashes,locations);
-  const sightings=watch?.choose(crashes,trainCrashes,collisions);
+  const roadCrashes=roadContacts(junctions,drivers,locations);
+  // Reserve both drivers during a two-car incident. Police may neither
+  // intercept one of those trips nor record the same impact twice.
+  const vehicles=roadCrashes.length ? [...trainCrashes,...roadCrashes.flatMap(({tile,at,car,other})=>
+    [{tile,at,car},{tile,at,car:other}])] : trainCrashes;
+  const collisions=pursuit.match(passes,crashes,vehicles,locations);
+  const sightings=watch?.choose(crashes,vehicles,collisions);
   const meterVisits=[];
   if (meters?.length) {
     // Drivers intercepted or wrecked en route never reach the meter.
-    const interruptions=[...crashes,...trainCrashes,...collisions.values(),...(sightings?.values() || [])];
+    const interruptions=[...crashes,...vehicles,...collisions.values(),...(sightings?.values() || [])];
     for (const visit of meters) {
       if (!interruptions.some(e=>(e.car || e.stop)?.origin===visit.origin && e.at<=visit.at))
         meterVisits.push(visit.site);
@@ -218,7 +238,7 @@ export function crossingPlan(w) {
   }
   const result={tick:w.tick,edits:w.log.length,state:w.infrastructure,revision:w._roadRevision,plaza:w._plazaRevision,
     goods:w.goods,safety:w.safety,crashes,waits,rests:pendingBreaks(w,benchBreaks(w)),trainCrashes,fleet:w.responses,
-    collisions,sightings,meterVisits};
+    collisions,sightings,meterVisits,junctions,roadCrashes};
   plans.set(w,result);
   return result;
 }
@@ -254,12 +274,14 @@ function settle(w,out,c,scene,assisted) {
 }
 
 export function crossingMonth(w) {
-  const {waits,rests,crashes,trainCrashes,sightings,collisions,meterVisits}=crossingPlan(w);
+  const {waits,rests,crashes,trainCrashes,roadCrashes,junctions,sightings,collisions,meterVisits}=crossingPlan(w);
   w.safety={...w.safety,waits};
   if (rests) w.safety.rests=rests;
   else delete w.safety.rests;
   w.incidents=crashes;
   w.trainIncidents=trainCrashes;
+  w.roadIncidents=roadCrashes;
+  w.motorPositions=junctions.saved;
   const out={notices:[],deaths:0,funerals:0,meetings:[],sightings,meterVisits};
   const address=i=>"("+i%w.w+", "+Math.floor(i/w.w)+")";
   function report(kind,scene,line) {
@@ -302,7 +324,7 @@ export function crossingMonth(w) {
     else if (rail) line+="A train was passing as the pedestrian slipped past the bell.";
     else {
       line+=rash ? "A driver forced a way through traffic." :
-        marked(w,tile) ? "The pedestrian crossed against the light." : "The pedestrian crossed midblock.";
+        !marked(w,tile) ? "The pedestrian crossed midblock." : scene.jay ? "The pedestrian crossed against the light." : "The driver failed to yield at a crossing.";
       line+=fled ? " The driver fled." : " The driver stopped.";
     }
     if (call) {
@@ -316,6 +338,17 @@ export function crossingMonth(w) {
     if (fled && driver && w.byId.has(driver))
       openFile(w,{tile,culpritId:driver,victimId:id,cause:"hit-and-run",line});
     report("accident",scene,line);
+  }
+  for (const {tile,car,other} of roadCrashes) {
+    const s=w.safety;
+    s.carCrashes=(s.carCrashes||0)+1;
+    const spots=s.carSpots??={};
+    spots[tile]=(spots[tile]||0)+1;
+    post(w,"clearance",-CLEARANCE_COST);
+    const line="ROAD COLLISION — A "+car.model+" and a "+other.model+" collided at "+address(tile)+
+      ". Crews cleared the road for §"+CLEARANCE_COST+".";
+    out.notices.push(line);
+    w.events.log.push({t:w.tick,id:"carCollision",tile,line});
   }
   for (const {tile,car} of trainCrashes) {
     const s=w.safety;
@@ -339,9 +372,11 @@ export function readSafety(w,data) {
   valid(data.fled<=data.road && data.fatal<=data.road+data.rail && data.market<=data.fatal);
   const trainCars=data.trainCars===undefined ? 0 : data.trainCars;
   const trainSpots=data.trainSpots===undefined ? {} : data.trainSpots;
-  valid(count(trainCars));
-  for (const key of ["spots","waits","trainSpots"]) {
-    const rows=key==="trainSpots" ? trainSpots : data[key];
+  const carSpots=data.carSpots===undefined ? {} : data.carSpots;
+  const carCrashes=data.carCrashes===undefined ? 0 : data.carCrashes;
+  valid(count(trainCars) && count(carCrashes));
+  for (const key of ["spots","waits","trainSpots","carSpots"]) {
+    const rows=key==="trainSpots" ? trainSpots : key==="carSpots" ? carSpots : data[key];
     valid(rows && typeof rows==="object" && !Array.isArray(rows));
     for (const [i,v] of Object.entries(rows)) {
       valid(count(+i) && String(+i)===i);
@@ -361,5 +396,6 @@ export function readSafety(w,data) {
     }
   }
   valid(Object.values(trainSpots).reduce((n,x)=>n+x,0)===trainCars);
-  return {...data,spots:{...data.spots},waits:{...data.waits},trainCars,trainSpots:{...trainSpots}};
+  valid(Object.values(carSpots).reduce((n,x)=>n+x,0)===carCrashes);
+  return {...data,...(carCrashes ? {carSpots:{...carSpots}} : {}),spots:{...data.spots},waits:{...data.waits},trainCars,trainSpots:{...trainSpots}};
 }

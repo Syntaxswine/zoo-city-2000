@@ -109,8 +109,10 @@ export function toPlain(world) {
   if (Object.keys(world.names || {}).length) o.names = { ...world.names };
   o.outside=world.outside;
   const safety=world.safety;
-  if (safety.road || safety.rail || safety.trainCars || Object.keys(safety.waits).length)
+  if (safety.road || safety.rail || safety.trainCars || safety.carCrashes || Object.keys(safety.waits).length)
     o.safety={...safety,spots:{...safety.spots},trainSpots:{...safety.trainSpots},waits:{...safety.waits}};
+  if (safety.carCrashes) o.safety.carSpots={...safety.carSpots};
+  if (world.motorPositions && Object.keys(world.motorPositions).length) o.motorPositions={...world.motorPositions};
   if (o.safety && safety.rests) o.safety.rests=structuredClone(safety.rests);
   if (world.goods.runs.length || Object.keys(world.goods.inventory).length || world.goods.totals.railExports || world.goods.totals.roadExports)
     o.goods=JSON.parse(JSON.stringify(world.goods));
@@ -231,6 +233,18 @@ export function fromPlain(o) {
   if (world.outside < -1 || world.outside>=world.rail.length) throw Error("Invalid outside connection");
   world.goods=readGoods(world,o.goods);
   world.safety=readSafety(world,o.safety);
+  if (o.motorPositions!==undefined) {
+    const rows=o.motorPositions, size=world.road.length;
+    if (!rows || typeof rows!=="object" || Array.isArray(rows) || Object.keys(rows).length>64)
+      throw Error("Invalid vehicle clock");
+    for (const [key,pos] of Object.entries(rows)) {
+      const [origin,driver,mid,n]=key.split("-").map(Number);
+      if (![origin,driver,mid,n].every(i=>Number.isSafeInteger(i) && i>=0) ||
+          [origin,driver,mid,n].join("-")!==key || origin>=size || mid>=size || n<2 || n>size*4 ||
+          !Number.isSafeInteger(pos) || pos<0 || pos>=n*1e6) throw Error("Invalid vehicle clock");
+    }
+    world.motorPositions={...rows};
+  }
   if (o.railYards!=null) {
     if (typeof o.railYards!=="object" || Array.isArray(o.railYards)) throw Error("Invalid rail yard data");
     for (const [i,cars] of Object.entries(o.railYards)) {

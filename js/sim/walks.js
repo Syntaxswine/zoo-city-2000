@@ -48,7 +48,15 @@ function destinations(world) {
   return dist;
 }
 
-export function strollPath(world, home) {
+// One car belongs to one driver, even in a crowded household.
+const errands=new WeakMap();
+export function setErrands(world,plans) {
+  if (plans?.size) errands.set(world,plans);
+  else errands.delete(world);
+}
+export function strollPath(world, home, id) {
+  const trip=errands.get(world)?.get(id);
+  if (trip) return trip.length>1 ? trip : null;
   if (home < 0) return null;
   const { w, h, tick, log } = world;
   let s = streets.get(world);
@@ -138,7 +146,7 @@ export function* routineWalks(world) {
     const years=Math.floor((world.tick-c.born)/12);
     if (years<KNOBS.ADULT_AGE) continue;
     const stroll=c.stale || !(c.path?.length>1);
-    const path=stroll ? strollPath(world,c.home) : c.path;
+    const path=stroll ? strollPath(world,c.home,c.id) : c.path;
     if (!path) continue;
     const age=years>=SPECIES_BY_ID[c.species].retire ? "elder":"adult";
     yield {c,path,age,stroll,speed:walkSpeed(c.species,age),stop:stroll ? STROLL_STAND : JOB_STAND};
@@ -290,7 +298,7 @@ export function passesTree(world, c, elapsed = KNOBS.MONTH_SECONDS) {
   const years = Math.floor((world.tick-c.born)/12);
   if (years < KNOBS.ADULT_AGE) return false;
   const commute = !c.stale && c.path?.length > 1;
-  const path = commute ? c.path : strollPath(world,c.home);
+  const path = commute ? c.path : strollPath(world,c.home,c.id);
   if (!path) return false;
   const speed = walkSpeed(c.species, years >= SPECIES_BY_ID[c.species].retire ? "elder" : "adult");
   const stop = commute ? JOB_STAND : STROLL_STAND;
@@ -316,7 +324,7 @@ function departureSpeed(world,c) {
   if (years < KNOBS.ADULT_AGE) return walkSpeed(c.species,"cub");
   const speed = walkSpeed(c.species,years >= SPECIES_BY_ID[c.species].retire ? "elder" : "adult");
   const commute = !c.stale && c.path?.length > 1;
-  const path = commute ? c.path : strollPath(world,c.home);
+  const path = commute ? c.path : strollPath(world,c.home,c.id);
   if (!path) return speed;
   const { period } = walkClock(path,speed,commute ? JOB_STAND : STROLL_STAND);
   const t = streetPhase(world,c.id,period);

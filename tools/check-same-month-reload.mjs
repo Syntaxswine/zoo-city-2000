@@ -36,7 +36,8 @@ import { foodSupport } from "../js/sim/governance.js";
 import { USE } from "../js/sim/use.js";
 import { createMayor } from "./mayor.mjs";
 
-const MONTHS = 36, LATER = 60;
+// Month 65 still presents at least five conflicting choices from each stale layer.
+const MONTHS = 36, LATER = 65;
 const town = createWorld({ seed: "stale-flag" });
 const mayor = createMayor(town, {});
 let base = "", before = "";

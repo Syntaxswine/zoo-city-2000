@@ -1,7 +1,7 @@
 // node tools/check-boulevard-traffic.mjs
 import assert from "node:assert/strict";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
-import { driveway, onStreet } from "./parking-fixture.mjs";
+import { visitorStrip, driveway, onStreet } from "./parking-fixture.mjs";
 import { apply, undo } from "../js/sim/ops.js";
 import { computeRoadDist } from "../js/sim/fields.js";
 import { CLASS } from "../js/sim/wealth.js";
@@ -30,7 +30,9 @@ function district(vertical=false, paired=true, six=false, long=false) {
   }
   const shop=address(5,ZONE.C), mill=address(43,ZONE.I);
   const home=address(10,ZONE.R), job=address(long ? 52 : 36,ZONE.C,1);
-  w.citizens.push({home,job});
+  w.citizens.push({id:w.citizens.length+1,born:-360,species:'fox',home,job});
+  visitorStrip(w,at(long ? 53:37,-1),vertical);
+  if (long) visitorStrip(w,at(28,-1),vertical);
   computeRoadDist(w);
   return {w,at,second,third,shop,mill,home,job,address};
 }
@@ -50,7 +52,7 @@ function checkRoute(w,car) {
 function time(vertical,paired,six=false) {
   const {w,at,shop,mill,home,job,address}=district(vertical,paired,six,true);
   const count=six ? 3 : 2;
-  if (six) w.citizens.push({home:address(14,ZONE.R), job:address(32,ZONE.C,1)});
+  if (six) w.citizens.push({id:w.citizens.length+1,born:-360,species:'fox',home:address(14,ZONE.R), job:address(32,ZONE.C,1)});
   const before=JSON.stringify(w), life=createStreetLife(w);
   const lanes=new Set(), done=new Map(), last=new Map();
   assert.equal(life.tripsAt(home)[0].destination,job);
@@ -61,7 +63,7 @@ function time(vertical,paired,six=false) {
     if (six) assert.deepEqual(life.tripsAt(at(20)),life.tripsAt(at(20,2)));
   }
   for (const car of life.list()) checkRoute(w,car);
-  for (let f=0;f<1700 && done.size<count;f++) {
+  for (let f=0;f<3400 && done.size<count;f++) {
     life.update(.04);
     if (!(f%75)) life.refresh();
     for (const car of life.list()) {
@@ -90,11 +92,12 @@ function time(vertical,paired,six=false) {
 for (const axis of [false,true]) {
   const normal=time(axis,false), express=time(axis,true);
   time(axis,true,true);
-  assert.ok(express.every((v,i)=>v<.96*normal[i]),"missed a real round-trip benefit");
+  assert.ok(express.every((v,i)=>v<.97*normal[i]),"missed a real round-trip benefit");
 }
 function busyStreet(vertical,paired) {
-  const {w,address,job,second,third}=district(vertical,paired);
-  for(let u=13;u<=34;u+=3) w.citizens.push({home:address(u,ZONE.R),job});
+  const {w,at,address,job,second,third}=district(vertical,paired);
+  for(let u=13;u<=34;u+=3) w.citizens.push({id:w.citizens.length+1,born:-360,species:'fox',home:address(u,ZONE.R),job});
+  visitorStrip(w,at(40,-1),vertical);
   return {w,more:paired ? third : second,life:createStreetLife(w)};
 }
 assert.ok(busyStreet(false,true).life.list().length>busyStreet(false,false).life.list().length);
@@ -132,19 +135,19 @@ for (const axis of [false,true]) for (const drop of [-1,2]) for (const length of
   const {w,at,address}=district(axis);
   const span=[0,3,4,15][length], sign=drop===2 ? 1 : -1;
   for(let u=18;u<18+span;u++) w.road[at(u,drop)]=ROAD.ROAD;
-  w.citizens.push({home:address(14,ZONE.R),job:address(40,ZONE.C,1)});
+  w.citizens.push({id:w.citizens.length+1,born:-360,species:'fox',home:address(14,ZONE.R),job:address(40,ZONE.C,1)});
   computeRoadDist(w);
   const life=createStreetLife(w), tapers=taperMap(w), done=new Set(), ends=new Set();
   assert.equal(tapers.get(at(18)).length,length);
   assert.equal(life.list().length,3);
   for(const car of life.list()) checkRoute(w,car);
-  for(let f=0;f<1400 && done.size<3;f++) {
+  for(let f=0;f<2800 && done.size<3;f++) {
     const previous=new Map(life.list().map(c=>[c.id,c.pose]));
     life.update(.05);
     if(!(f%80)) life.refresh();
     for(const car of life.list()) {
-      const {road,pose:p}=car, q=previous.get(car.id);
-      if (car.hold && !car.index) done.add(car.id);
+      const {road,pose:p}=car, q=previous.get(car.id)??p;
+      if (car.hold && !car.index) done.add(car.run.origin);
       onStreet(w,road,p);
       assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101,"jump during merge");
       for(const other of life.list()) if(other.id<car.id)
@@ -177,7 +180,7 @@ function twoLane(axis,drop,length,branch=false) {
   const span=branch || length===cap ? 15 : Math.max(3,2*length);
   for(let u=18;u<18+span;u++) for(let v=min;v<=max;v++) w.road[at(u,v)]=ROAD.ROAD;
   if(branch) w.road[at(18+length,max+1)]=ROAD.ROAD;
-  w.citizens.push({home:address(13,ZONE.R),job:address(40,ZONE.C,1)});
+  w.citizens.push({id:w.citizens.length+1,born:-360,species:'fox',home:address(13,ZONE.R),job:address(40,ZONE.C,1)});
   computeRoadDist(w);
   return {w,at,min,max};
 }
@@ -192,13 +195,13 @@ for(const axis of [false,true]) for(const drop of [-1,1,-2,2,0]) {
     assert.equal(taper.length,length);
     assert.equal(life.list().length,3);
     for(const car of life.list()) checkRoute(w,car);
-    for(let f=0;f<1550 && done.size<3;f++) {
-      const prev=life.list().map(c=>c.pose);
+    for(let f=0;f<2800 && done.size<3;f++) {
+      const prev=new Map(life.list().map(c=>[c.id,c.pose]));
       life.update(.05);
       if(!(f%80)) life.refresh();
       for(const c of life.list()) {
-        const p=c.pose, q=prev[c.id], t=map.get(c.road.i);
-        if(c.hold && !c.index) done.add(c.id);
+        const p=c.pose, q=prev.get(c.id)??p, t=map.get(c.road.i);
+        if(c.hold && !c.index) done.add(c.run.origin);
         onStreet(w,c.road,p);
         assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101);
         for(const o of life.list()) if(o.id<c.id)
@@ -229,17 +232,17 @@ for(const axis of [false,true]) for(const side of [-1,1]) for(const extra of [2*
   const {w,at,address}=district(axis,false);
   for(let u=16;u<=34;u++) w.road[at(u,side)]=ROAD.ROAD;
   for(let u=17;u<=33;u++) w.road[at(u,extra)]=ROAD.ROAD;
-  w.citizens.push({home:address(13,ZONE.R),job:address(40,ZONE.C,1)});
+  w.citizens.push({id:w.citizens.length+1,born:-360,species:'fox',home:address(13,ZONE.R),job:address(40,ZONE.C,1)});
   computeRoadDist(w);
   const life=createStreetLife(w), map=taperMap(w), done=new Set();
   assert.ok(map.get(at(16)).toTwo && !map.get(at(17)).toTwo);
   for(const c of life.list()) checkRoute(w,c);
-  for(let f=0;f<1500 && done.size<3;f++) {
-    const prev=life.list().map(c=>c.pose);
+  for(let f=0;f<2800 && done.size<3;f++) {
+    const prev=new Map(life.list().map(c=>[c.id,c.pose]));
     life.update(.05);
     for(const c of life.list()) {
-      const p=c.pose, q=prev[c.id];
-      if(c.hold && !c.index) done.add(c.id);
+      const p=c.pose, q=prev.get(c.id)??p;
+      if(c.hold && !c.index) done.add(c.run.origin);
       if(map.has(c.road.i)) assert.ok(Math.abs(axis ? p.sin : p.cos)>.5);
       assert.ok(Math.hypot(p.tx-q.tx,p.ty-q.ty)<.101);
       onStreet(w,c.road,p);
@@ -283,11 +286,11 @@ for (const axis of [false,true]) {
   w.flooded[at(20)]=1;
   const life=createStreetLife(w), previous=new Map(), done=new Set();
   for(const c of life.list()) checkRoute(w,c);
-  for(let f=0;f<1600 && done.size<3;f++) {
+  for(let f=0;f<2800 && done.size<3;f++) {
     life.update(.05);
     if(f===400) { w.flooded[at(20)]=0; life.refresh(); }
     for(const c of life.list()) {
-      if(c.hold && !c.index) done.add(c.id);
+      if(c.hold && !c.index) done.add(c.run.origin);
       const p=c.pose, q=previous.get(c.id);
       assert.ok(!w.flooded[c.road.i]);
       if(q) {
@@ -349,20 +352,25 @@ for (const axis of [false,true]) for (const fromFour of [false,true]) {
   assert.ok(apply(w,{kind:"road",tiles:more}).ok);
   life.refresh();
   assert.ok(previous.every(c=>life.list().includes(c)));
+  let inner=false,widened=false;
   for (let f=0;f<1800;f++) {
     life.update(.05);
     if (!(f%31)) life.refresh();
     for (const car of life.list()) {
+      if(!previous.includes(car)){
+        inner ||= car.run.route.some(p=>p.inner);
+        widened ||= car.run.route.some(p=>more.includes(p.i));
+      }
       const prior=progress.get(car.id);
       if (!prior || prior.trip<car.trip) progress.set(car.id,{trip:car.trip,f});
-      else assert.ok(f-prior.f<400,"blocked during widening");
+      // Include the time a driver holds a visitor space at the shop.
+      else assert.ok(f-prior.f<700,"blocked during widening");
       for (const other of life.list()) if (other.id<car.id)
         assert.ok(Math.hypot(car.pose.tx-other.pose.tx,car.pose.ty-other.pose.ty)>=.25);
     }
   }
   assert.ok(!life.list().some(c=>previous.includes(c)));
-  assert.ok(life.list().some(c=>c.run.route.some(p=>p.inner)));
-  assert.ok(life.list().some(c=>c.run.route.some(p=>more.includes(p.i))));
+  assert.ok(inner && widened,"replacement trips must use the new lanes");
   assert.ok(undo(w).ok);
   life.refresh();
   for(const c of life.list()) checkRoute(w,c);

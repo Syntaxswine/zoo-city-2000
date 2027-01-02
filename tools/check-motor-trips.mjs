@@ -1,9 +1,8 @@
 // node tools/check-motor-trips.mjs
 import assert from "node:assert/strict";
-import { driveway } from "./parking-fixture.mjs";
+import { driveway, visitorStrip, drivers } from "./parking-fixture.mjs";
 import { createWorld, TERRAIN, ZONE, ROAD, PART } from "../js/sim/world.js";
 import { CLASS } from "../js/sim/wealth.js";
-import { RIDE } from "../js/sim/fields.js";
 import { createStreetLife } from "../js/street-life.js";
 
 const at = (x,y) => 24*y+x;
@@ -72,6 +71,9 @@ assert(delivered, "cargo never made it back to the store");
 w.klass[home] = CLASS.AFFLUENT;
 count(1); // affluence alone cannot put a private car on the road
 driveway(w,at(12,9));
+drivers(w);
+count(1); // No arrival space yet.
+visitorStrip(w,at(17,11));
 count(2);
 const car = life.list().find(c => c.run.origin === home);
 assert.equal(car.model, "saloon");
@@ -88,9 +90,10 @@ for (let k=0;k<750;k++) {
 assert.deepEqual(visit, new Set([at(18,10),at(12,10)]));
 assert.equal(JSON.stringify(w),before,"traffic wrote to simulation or save data");
 
-w.citizens[0].path = [at(12,10), RIDE | at(13,10), at(18,10)];
-count(2);
-assert.equal(life.tripsAt(home)[0].purpose, "Shopping", "a rail commute became a car trip");
+w.citizens[0].job=-1;
+count(1); // The shop is closer on foot than from the mill's strip.
+assert.equal(life.tripsAt(home).length,0);
+w.citizens[0].job=mill;
 w.occupants[home] = 0;
 count(1);
 w.flooded[at(7,10)] = 2;

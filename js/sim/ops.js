@@ -280,8 +280,8 @@ export function costOf(world, op) {
     }
     case "plaza": {
       for (const i of plazaTiles(world,op.x0,op.y0,op.x1,op.y1,true))
-        add(i,world.footpath[i] ? 0 : C.footpath,"plaza");
-      if (!tiles.length) return {cost:0,tiles,reason:"Choose open ground or a dirt path. Existing paving and trees stay in place."};
+        add(i,world.footpath[i] ? 0 : C.footpath+(world.terrain[i]===TERRAIN.TREE ? C.bulldozeTree : 0),"plaza");
+      if (!tiles.length) return {cost:0,tiles,reason:"Choose open land, trees or a dirt path. Existing paved paths stay in place."};
       break;
     }
     case "footpath": {
@@ -764,11 +764,11 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
         break;
       case "plaza":
         // Paving and the walking route share one quote, snapshot and undo.
+        if (world.terrain[i]===TERRAIN.TREE) setTerrain(world,i,TERRAIN.GRASS);
         if (!isPavedGround(world,i)) world.surface[i]=SURFACE.CONCRETE;
-        if (!world.footpath[i]) {
-          world.footpath[i]=1;
-          roads=true;
-        }
+        world.footpath[i]=1;
+        // Resurfacing an existing path can extend a station entrance.
+        roads=true;
         break;
       case "footpath":
       case "road":
@@ -814,6 +814,7 @@ function applyOperation(world, op, { log = true, legacyHeavyShop = false } = {})
         else if (what === "tree") setTerrain(world, i, TERRAIN.GRASS);
         break;
       case "grass": case "dirt": case "concrete":
+        if (world.footpath[i] && (ground[op.kind]===SURFACE.CONCRETE || world.surface[i]===SURFACE.CONCRETE)) roads=true;
         world.surface[i] = ground[op.kind];
         break;
       case "tree":

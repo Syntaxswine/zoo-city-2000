@@ -65,17 +65,19 @@ import { purchaseAccident } from "../js/sim/meat.js";
 }
 
 {
-  const {w,at}=sample(9), before=stateHash(w);
+  // The old month-nine crossing has two parallel paths. In month four
+  // a pedestrian switches pavement directly in front of a real lorry.
+  const {w,at}=sample(4), before=stateHash(w);
   assert.deepEqual(crossingPlan(w).crashes,crossingPlan(load(save(w))).crashes);
   assert.equal(stateHash(w),before);
   const out=crossingMonth(w);
-  assert.match(out.notices[0],/HIT AND RUN.*injured.*against the light/);
-  assert.equal(w.byId.get(46).moodPenalty,-12);
-  assert.equal(w.byId.get(46).moodPenaltyUntil,w.tick+4);
+  assert.match(out.notices[0],/HIT AND RUN.*injured.*driver forced/);
+  assert.equal(w.byId.get(40).moodPenalty,-12);
+  assert.equal(w.byId.get(40).moodPenaltyUntil,w.tick+4);
   assert.equal(w.safety.fled,1);
-  assert.equal(crossingInfo(w,at(20)).incidents,1);
-  assert.equal(w.events.files.at(-1).culpritId,25);
-  assert.equal(w.events.files.at(-1).victimId,46);
+  assert.equal(crossingInfo(w,at(15)).incidents,1);
+  assert.equal(w.events.files.at(-1).culpritId,13);
+  assert.equal(w.events.files.at(-1).victimId,40);
   assert.equal(w.events.files.at(-1).cause,"hit-and-run");
 }
 
@@ -104,7 +106,7 @@ import { purchaseAccident } from "../js/sim/meat.js";
 }
 
 {
-  const {w,at}=sample(15), tile=at(25);
+  const {w,at}=legacyRailSample(15), tile=at(25);
   assert.equal(operatingTrack(w,tile),true);
   assert.equal(gateAt(w,tile,.52),1,"early bell is a warning only");
   assert.ok(waitForPassage(w,tile,.52,1)>0);

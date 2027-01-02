@@ -83,14 +83,13 @@ for (let facing=0;facing<4;facing++) {
   assert.equal(w.civic[strip],0);
 }
 
-// A city paused after planning its kerb stops should use a newly built
-// strip as soon as the same five residents leave their home spaces.
+// The five residents walk until a visitor strip gives them somewhere
+// to park. A paused build is enough to make all five trips possible.
 {
   const {w,strip,op,homes}=town();
   homes();
   const life=createStreetLife(w);
-  assert.equal(life.list().length,5);
-  assert.ok(life.list().every(c=>!c.run.parking));
+  assert.equal(life.list().length,0);
   assert.ok(apply(w,op).ok);
   life.refresh();
   life.update(0);
@@ -100,7 +99,7 @@ for (let facing=0;facing<4;facing++) {
 }
 
 // On each side of a street, enter and reverse out of all five spaces.
-// Two surplus drivers have to use the kerb until visitors depart.
+// Two surplus drivers stay home until a space becomes available.
 for (let facing=0;facing<4;facing++) for (const width of [1,2,3]) {
   const {w,strip,op,homes}=town(facing,width);
   assert.ok(apply(w,op).ok);
@@ -109,7 +108,8 @@ for (let facing=0;facing<4;facing++) for (const width of [1,2,3]) {
   const parked=new Set(),returned=new Set(),bays=new Set();
   const before=save(w);
   assert.equal(life.parkingAt(strip).arriving,5);
-  assert.equal(life.list().filter(c=>!c.run.parking).length,2);
+  assert.equal(life.list().length,5);
+  assert.ok(life.list().every(c=>c.run.parking));
   for (let n=0;n<2100;n++) {
     if (n%60===0) life.refresh();
     life.update(.05);
@@ -249,4 +249,4 @@ for (const parkingKind of ["parkingStrip","publicParking"]) {
   assert.equal(paidVisits(w),0);
   assert.equal(w.ledger.parkingMeters,paid*KNOBS.PARKING_FEE,"repeal keeps past receipts");
 }
-console.log("Public parking passed. Both axes, costs, utilities, save/load, expansion, pause, occupied bays, kerb overflow, returns and metered visits.");
+console.log("Public parking passed. Both axes, costs, utilities, save/load, expansion, pause, occupied bays, full-lot fallback, returns and metered visits.");

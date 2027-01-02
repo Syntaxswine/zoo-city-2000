@@ -230,7 +230,9 @@ check("tick cost is not catastrophic (the printed number is the instrument; this
 // from 265 to 331. Keep the same ±5% alarm.
 // Wider service and commuting ranges change job choices and the fire and
 // police footprints. Seed 7 went from 316 to 354. Keep the same 5% alarm.
-check("the scripted city is still a town", Math.abs(world.citizens.length-354) < 354*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 354)`);
+// Walking-only fares and contact-based injury checks change this town's
+// households. Seed 7 now ends at 300 residents. Keep the ±5% alarm.
+check("the scripted city is still a town", Math.abs(world.citizens.length-300) < 300*.05, `${world.citizens.length} citizens after ${YEARS} years (expected ±5% of 300)`);
 
 // ledger
 let sum = 0;
@@ -1565,19 +1567,12 @@ function cameraJusticeWorld(){
   const walkOnly = 13 * WALK;
   const riding = ride ? Array.from(ride.path).filter((p) => p & 0x8000).length : 0;
   check("rail: the commute rides — cheaper than the walk, riding on the 12 tiles between the stations and walking at them", !!ride && ride.cost === WALK + 13 * KNOBS.RAIL_COST + WALK && ride.cost < walkOnly && riding === 12 && ride.path.length === 16 && !(ride.path[1] & 0x8000) && !(ride.path[14] & 0x8000), `cost ${ride && ride.cost} vs walk ${walkOnly} · riding ${riding} · tiles ${ride && ride.path.length}`);
-  check("rail X2: WALK and RAIL_COST are positive integers and the visual ×4.5 is their exact reciprocal — 50% faster than the old ×3",
-    Number.isInteger(WALK) && WALK > 0 && WALK === KNOBS.WALK && Number.isInteger(KNOBS.RAIL_COST) && KNOBS.RAIL_COST > 0
-      && WALK === 9 && KNOBS.RAIL_COST === 2 && KNOBS.RIDE_SPEED === WALK / KNOBS.RAIL_COST
-      && Math.round((KNOBS.RIDE_SPEED / 3 - 1) * 100) === 50,
+  check("rail: distance counts access only and animation keeps its own speed",
+    WALK===9 && KNOBS.RAIL_COST===0 && KNOBS.RIDE_SPEED===4.5 && ride && commuteTime(ride.path)===2
+      && RULES.find(r=>r.id==="R1")?.formula.includes("ride 0"),
     `walk ${WALK} · rail ${KNOBS.RAIL_COST} · visual ×${KNOBS.RIDE_SPEED}`);
-  check("rail X2: commute time reads the same 2/9 law as the visual speed and the Rules tab prints both live numbers",
-    !!ride && Math.abs(commuteTime(ride.path) - (2 + 13 / KNOBS.RIDE_SPEED)) < 1e-9
-      && RULES.find((r) => r.id === "R1")?.formula.includes("ride 0.22")
-      && RULES.find((r) => r.id === "R1")?.formula.includes("visually ×4.5"),
-    `${ride && commuteTime(ride.path)} · ${RULES.find((r) => r.id === "R1")?.formula}`);
-  // Four walking segments plus 54 ridden ones meet the tortoise's exact
-  // 16-step comfort boundary with the current rail weighting.
-  const thresholdPath = Uint16Array.from(Array.from({ length: 59 }, (_, k) => k | (k >= 5 && k <= 57 ? 0x8000 : 0)));
+  // Sixteen walking steps to the station, another 54 aboard.
+  const thresholdPath=Uint16Array.from({length:71},(_,k)=>k | (k>16 && k<70 ? 0x8000 : 0));
   const fastThreshold = commuteTime(thresholdPath);
   const { moodTerms } = await import("../js/sim/citizens.js");
   const thresholdWorld = createWorld({ seed: "x2-threshold" });
@@ -1587,20 +1582,11 @@ function cameraJusticeWorld(){
   thresholdWorld.citizens = [thresholdCitizen];
   thresholdWorld.byId = new Map([[1, thresholdCitizen]]);
   const fastComfort = moodTerms(thresholdWorld, thresholdCitizen).some((t) => t.code === "COMMUTE");
-  const currentRailCost = KNOBS.RAIL_COST;
-  let oldThreshold, derivedOldSpeed, oldComfort;
-  try {
-    KNOBS.RAIL_COST = 3;
-    oldThreshold = commuteTime(thresholdPath);
-    derivedOldSpeed = KNOBS.RIDE_SPEED;
-    oldComfort = moodTerms(thresholdWorld, thresholdCitizen).some((t) => t.code === "COMMUTE");
-  } finally { KNOBS.RAIL_COST = currentRailCost; }
-  check("rail X2: the faster law crosses the tortoise's exact sixteen-step commute threshold and the visual factor stays derived under mutation",
-    fastThreshold === 16 && oldThreshold === 22 && derivedOldSpeed === 3 && KNOBS.RIDE_SPEED === 4.5,
-    `new ${fastThreshold} · old ${oldThreshold} · derived old ×${derivedOldSpeed}`);
-  check("rail X2: crossing that threshold has the real mood consequence — COMMUTE comfort now, none under the former law",
-    fastComfort && !oldComfort,
-    `new comfort ${fastComfort} · old comfort ${oldComfort}`);
+  thresholdCitizen.path=Uint16Array.from([...thresholdPath,71]);
+  const tooFar=moodTerms(thresholdWorld,thresholdCitizen).some(t=>t.code==="COMMUTE");
+  check("rail: tortoise comfort ends at sixteen actual walking steps regardless of ride length",
+    fastThreshold===16 && fastComfort && commuteTime(thresholdCitizen.path)===17 && !tooFar,
+    `distance ${fastThreshold} · comfort ${fastComfort} · one more step ${tooFar}`);
 
   // Measure the real display layer, not only the knobs. Each fixture has one
   // adult rabbit commuter on a straight row. The tiny first update admits the
@@ -7347,8 +7333,8 @@ function costOfBulldoze(w, x, y) { return (0, costOfOp)(w, { kind: "bulldoze", x
   check("meat route: the same hall is beyond seven walked steps but reachable at Infinity",
     ME.hallReach(R.w, R.home, 7) === null && ME.hallReach(R.w, R.home, Infinity)?.hall === R.hall);
   const commute = FI.commutePath(R.w, "rabbit", FI.doorOf(R.w, R.home), FI.doorOf(R.w, R.hall), 60);
-  check("meat route: free freight does not mutate ordinary 2/9-cost commuting",
-    !!commute && commute.cost > route.walkSteps * FI.WALK && KNOBS.RAIL_COST === 2 && KNOBS.MEAT_RAIL_COST === 0 && KNOBS.RIDE_SPEED === FI.WALK / KNOBS.RAIL_COST,
+  check("meat route: both freight and commuters count the two walks",
+    !!commute && commute.cost === route.walkSteps * FI.WALK && KNOBS.RAIL_COST === 0 && KNOBS.MEAT_RAIL_COST === 0 && KNOBS.RIDE_SPEED === 4.5,
     `freight ${route.walkSteps * FI.WALK} · commute ${commute?.cost}`);
   R.w.use.fill(WO.USE.PREY); ME.resetMeatRoutes(R.w);
   check("meat route: neutral freight crosses use-zoned roads without borrowing a citizen diet", ME.hallReach(R.w, R.home, 8)?.walkSteps === 8);

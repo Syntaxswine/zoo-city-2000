@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createWorld, ROAD, ZONE, TERRAIN, CIVIC } from "../js/sim/world.js";
 import { apply, undo } from "../js/sim/ops.js";
-import { computeRoadDist } from "../js/sim/fields.js";
+import { computeRoadDist, commutePath, commuteTime, rides } from "../js/sim/fields.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { KNOBS } from "../js/sim/rules.js";
 import { lotSpaces, parkingEntrances, parkingGate, parkingLots, parkingVia } from "../js/sim/parking.js";
@@ -112,9 +112,17 @@ function commute(w,home,job) {
   w.klass[high]=w.klass[far]=CLASS.MODEST;
   w.klass[near]=CLASS.POVERTY;
   w.maxTier[near]=w.maxTier[far]=w.maxTier[outside]=1;
+  assert.ok(apply(w,{kind:"publicParking",tx:44,ty:27}).ok);
+  const job=address(w,at(45,31),ZONE.I);
+  assert.equal(journey(network(w),high),null,"no driver at this address");
+  commute(w,high,job);
+  w.citizens[0].born=-60;
+  assert.equal(journey(network(w),high),null,"children cannot drive");
+  w.citizens[0].born=-360;
   const first=network(w);
   assert.deepEqual([...first.homes.keys()],[high]);
   const trip=journey(first,high);
+  assert.equal(trip.destination,job);
   w.occupants[high]=0;
   assert.ok(!network(w).current(trip));
   assert.deepEqual([...network(w).homes.keys()],[near]);
@@ -159,7 +167,7 @@ for (const width of [1,2,3]) {
   assert.ok(run.parking.publicLot && !run.parking.strip && routes.current(run));
   legal(w,run);
   assert.equal(journey(routes,home,new Map([[lot,7]])).parking.anchor,lot);
-  assert.equal(journey(routes,home,new Map([[lot,8]])).parking,undefined);
+  assert.equal(journey(routes,home,new Map([[lot,8]])),null);
   const life=createStreetLife(w);
   assert.equal(life.parkingAt(spot).parked,1);
   assert.equal(life.parkingAt(lot).arriving,1);
@@ -179,7 +187,7 @@ for (const width of [1,2,3]) {
   assert.ok(returned);
   w.burning[lot+1]=1;
   assert.ok(!network(w).current(run));
-  assert.equal(journey(network(w),home).parking,undefined);
+  assert.equal(journey(network(w),home),null);
   w.burning[lot+1]=0;
   w.civic[lot]=CIVIC.PARKING;
   assert.ok(!network(w).current(run),"a shared lot is a different type of booking");
@@ -195,16 +203,13 @@ for (const width of [1,2,3]) {
   commute(w,home,job);
   assert.equal(network(w).queue.length,0,"a private car needs a home bay");
   const spot=build(w,at(8,29),1);
-  const bare=journey(network(w),home);
-  assert.equal(bare.stop,at(25));
-  assert.equal(bare.gate,at(8));
-  assert.equal(bare.parking,undefined);
+  assert.equal(journey(network(w),home),null,"no visitor parking at work");
   const lot=build(w,at(30,27));
   const before=JSON.stringify(w);
   const routes=network(w), run=journey(routes,home);
   assert.equal(JSON.stringify(w),before,"allocation and routing are read-only");
-  assert.equal(routes.upgrade(bare),true);
-  assert.ok(routes.current(bare),"a new lot waits for the current round trip to end");
+  assert.equal(run.walkSteps,9,"three steps at home and six at work");
+  assert.equal(routes.current({...run,parking:undefined}),false,"drop a stale kerb stop");
   assert.deepEqual(routes.homes.get(home),{anchor:spot,gate:at(8),facing:0,side:1,bay:0});
   assert.deepEqual(run.spot,routes.homes.get(home));
   assert.deepEqual(run.parking,{anchor:lot,gate:at(31),facing:0,steps:6});
@@ -213,23 +218,59 @@ for (const width of [1,2,3]) {
   assert.ok(network(w).current(run));
   assert.equal(routes.upgrade(run),false);
   const loads=new Map([[lot,KNOBS.PARKING_SPACES]]);
-  const kerb=journey(routes,home,loads);
-  assert.equal(kerb.stop,at(25));
-  assert.equal(kerb.parking,undefined);
-  assert.equal(routes.upgrade(kerb,loads),false);
-  assert.equal(routes.upgrade(kerb,new Map()),true);
+  assert.equal(journey(routes,home,loads),null,"a full visitor lot precludes driving");
+  loads.set(lot,KNOBS.PARKING_SPACES-1);
+  assert.equal(journey(routes,home,loads).parking.anchor,lot);
+  loads.set(lot,KNOBS.PARKING_SPACES);
   assert.equal(loads.get(lot),8);
   w.burning[lot+2]=1;
   assert.equal(network(w).current(run),false);
   w.burning[lot+2]=0;
   assert.ok(apply(w,{kind:"bulldoze",x0:32,y0:29,x1:32,y1:29}).ok);
   assert.equal(network(w).current(run),false);
-  assert.equal(journey(network(w),home).parking,undefined);
+  assert.equal(journey(network(w),home),null);
   assert.ok(undo(w).ok);
   assert.ok(network(w).current(run));
   w.rubble[spot]=1;
   assert.equal(network(w).current(run),false);
   assert.equal(journey(network(w),home),undefined);
+}
+
+// The same gates are available throughout. The car saves two steps at first.
+// A plaza at one station ties it, and two plazas make the train the clear winner.
+{
+  const w=street();
+  build(w,at(7,29),1);
+  assert.ok(apply(w,{kind:"publicParking",tx:38,ty:31}).ok);
+  assert.ok(apply(w,{kind:"rail",tiles:Array.from({length:33},(_,k)=>at(k+5,27))}).ok);
+  for (const tx of [6,36]) assert.ok(apply(w,{kind:"station",tx,ty:27}).ok);
+  const home=address(w,at(6,31),ZONE.R), job=address(w,at(36,31),ZONE.I);
+  commute(w,home,job);
+  const walkToTrain=()=>{
+    const {path}=commutePath(w,"fox",at(6),at(36));
+    assert.ok(rides(path));
+    return commuteTime(path);
+  };
+  const before=network(w), run=journey(before,home);
+  assert.equal(walkToTrain(),6);
+  assert.equal(run.walkSteps,4);
+  const car=before.commutes().jobs.get(run.driverId);
+  assert.equal(car.mode,"car");
+  assert.equal(commuteTime(car),4);
+  assert.ok(!rides(car));
+  for (const [x,steps] of [[6,4],[36,2]]) {
+    assert.ok(apply(w,{kind:"plaza",x0:x,x1:x,y0:28,y1:29}).ok);
+    assert.equal(walkToTrain(),steps);
+    const after=network(w);
+    assert.equal(journey(after,home),null);
+    assert.equal(after.commutes().jobs.size,0);
+    assert.equal(after.current(run),false);
+  }
+  assert.ok(undo(w).ok);
+  assert.equal(walkToTrain(),4);
+  assert.ok(apply(w,{kind:"dirt",x0:6,x1:6,y0:28,y1:29}).ok);
+  assert.equal(walkToTrain(),6);
+  assert.equal(journey(network(w),home).walkSteps,4);
 }
 
 // A private space cannot pull a household away from a closer lot.
@@ -250,13 +291,13 @@ for (const width of [1,2,3]) {
   assert.deepEqual(homes.slice(1).map(i=>routes.homes.get(i).bay),[0,1,2]);
   const use=journey(routes,out,new Map([[lot,4]]));
   assert.equal(use.parking.anchor,lot);
-  assert.equal(journey(routes,out,new Map([[lot,5]])).parking,undefined);
+  assert.equal(journey(routes,out,new Map([[lot,5]])),null);
   use.parking.bay=2;
   assert.equal(routes.current(use),false);
   use.parking.bay=7;
   assert.equal(routes.current(use),true);
-  const own=journey(routes,homes[1]);
-  assert.ok(!own?.parking,"a driver cannot park at the home gate again");
+  commute(w,homes[1],shop);
+  assert.equal(journey(network(w),homes[1]),null,"a driver cannot park at the home gate again");
   w.flooded[at(19)]=1;
   assert.ok(!network(w).current(use));
 }
@@ -331,18 +372,18 @@ for (const width of [1,2,3]) {
   assert.ok(routes.homes.get(high[2]).bay<routes.homes.get(low[1]).bay);
   assert.equal(routes.reserved.get(lot),8);
   assert.ok(high.some(i=>!routes.homes.has(i)));
-  assert.equal(journey(routes,visitor).parking,undefined);
+  assert.equal(journey(routes,visitor),null);
   w.occupants[high[0]]=0;
   routes=network(w);
   assert.equal(routes.homes.get(low[0]).bay,0);
   assert.ok(routes.homes.has(low[1]));
-  assert.equal(journey(routes,visitor).parking,undefined);
+  assert.equal(journey(routes,visitor),null);
   w.occupants[high[1]]=w.occupants[high[2]]=0;
   routes=network(w);
   assert.equal(routes.reserved.get(lot),7);
   assert.ok(routes.homes.has(low[1]));
   assert.equal(journey(routes,visitor).parking.anchor,lot);
-  assert.equal(journey(routes,visitor,new Map([[lot,1]])).parking,undefined);
+  assert.equal(journey(routes,visitor,new Map([[lot,1]])),null);
 }
 {
   const w=street(), spot=build(w,at(15,29),1), lot=build(w,at(18,27));
@@ -362,6 +403,7 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
   else address(w,destination,purpose==="Visit" ? ZONE.R : ZONE.C);
   if (purpose==="Visit") build(w,at(25,31),1);
   const near=build(w,at(28,27)), far=build(w,at(18,27));
+  commute(w,home,-1);
   const routes=network(w);
   assert.equal(routes.homes.get(destination)?.anchor,purpose==="Visit" ? at(25,31) : undefined);
   const run=journey(routes,home);
@@ -375,7 +417,7 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
 }
 
 // A nearby disconnected street may reach the other door of the same
-// shop. Neither that nor a connection far down the road justifies a detour.
+// shop. A long drive is fine once the gate becomes reachable.
 {
   const w=street();
   for (let x=15;x<55;x++) w.road[at(x,32)]=ROAD.ROAD;
@@ -384,12 +426,13 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
   commute(w,home,shop);
   build(w,at(6,29),1);
   const lot=build(w,at(22,33));
-  const curb=journey(network(w),home);
-  assert.equal(curb.parking,undefined);
-  assert.equal(curb.stop,at(25));
+  assert.equal(journey(network(w),home),null);
   w.road[at(52,31)]=ROAD.ROAD;
   computeRoadDist(w);
-  assert.equal(journey(network(w),home).parking,undefined);
+  const detour=journey(network(w),home);
+  assert.equal(detour.parking.anchor,lot);
+  assert.ok(detour.route.some(p=>p.i===at(52,31)));
+  legal(w,detour);
   w.road[at(22,31)]=ROAD.ROAD;
   computeRoadDist(w);
   const run=journey(network(w),home);
@@ -397,22 +440,27 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
   legal(w,run);
   w.flooded[at(22,31)]=1;
   assert.ok(!network(w).current(run));
-  assert.equal(journey(network(w),home).parking,undefined);
+  assert.ok(network(w).current(detour));
+  w.flooded[at(52,31)]=1;
+  assert.equal(journey(network(w),home),null);
 }
 
 {
   const w=street(), home=address(w,at(5,29),ZONE.R), job=address(w,at(8,29),ZONE.I);
   commute(w,home,job);
   const lot=build(w,at(4,31));
-  const run=journey(network(w),home);
-  assert.equal(run.spot.anchor,lot);
-  assert.equal(run.parking,undefined);
-  assert.equal(run.stop,at(8));
-  assert.equal(network(w).upgrade(run),false);
+  assert.equal(network(w).homes.get(home).anchor,lot);
+  assert.equal(journey(network(w),home),null);
   const spot=build(w,at(9,29),1);
-  assert.ok(network(w).current(run),"four steps is too far for an individual home bay");
+  assert.equal(network(w).homes.get(home).anchor,lot,"keep the nearer home bay");
+  assert.ok(apply(w,{kind:"publicParking",tx:10,ty:27}).ok);
+  assert.equal(journey(network(w),home),null,"walking three steps ties the car's walk");
+  assert.ok(apply(w,{kind:"parkingStrip",tx:7,ty:31}).ok);
+  const run=journey(network(w),home);
+  assert.equal(run.walkSteps,0);
+  assert.equal(run.stop,at(8));
   w.road[at(8)]=0;
-  w.road[at(7,31)]=ROAD.ROAD;
+  w.road[at(7,32)]=ROAD.ROAD;
   computeRoadDist(w);
   assert.ok(!network(w).current(run));
   assert.notEqual(network(w).homes.get(home)?.anchor,spot);
@@ -426,6 +474,12 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
     assert.ok(result.ok,result.reason);
     return at(tx,ty);
   };
+  // Both walks are at the 20-step limit. Route the street around a block
+  // so that walking the entire way would take more than 40 steps.
+  for(let x=29;x<=32;x++) w.road[at(x)]=0;
+  for(let y=31;y<=50;y++) w.road[at(28,y)]=w.road[at(33,y)]=ROAD.ROAD;
+  for(let x=29;x<=32;x++) w.road[at(x,50)]=ROAD.ROAD;
+  computeRoadDist(w);
   const front=add("publicParking",4,27);
   const corner=add("publicParking",4,24);
   const back=add("parking",7,22);
@@ -447,10 +501,11 @@ for (const purpose of ["Shopping","Outing","Visit"]) {
   assert.ok(network(w).current(run));
   legal(w,run);
   loads.set(workBack,10);
-  assert.equal(journey(routes,home,loads).parking,undefined);
+  assert.equal(run.walkSteps,40);
+  assert.equal(journey(routes,home,loads),null);
   w.staff[job]=0;
   w.citizens[0].job=address(w,at(35,31),ZONE.I);
-  assert.equal(journey(network(w),home).parking,undefined,"21 steps requires a kerb stop");
+  assert.equal(journey(network(w),home),null,"21 steps is beyond visitor parking reach");
   w.citizens[0].job=job;
   w.staff[job]=1;
   w.flooded[corner+1]=1;
@@ -602,7 +657,7 @@ for (const shift of [-1,0,1]) {
   legal(w,run);
   assert.ok(run.route.every(p=>Math.floor(p.i/64)===23),"never use parking as a road shortcut");
   loads.set(rear,10);
-  assert.equal(journey(trips,home,loads).parking,undefined,"two gates do not double the bay count");
+  assert.equal(journey(trips,home,loads),null,"two gates do not double the bay count");
   for (let x=4;x<=6;x++) w.flooded[at(x,23)]=1;
   const changed=network(w);
   assert.ok(!changed.current(run));
@@ -641,7 +696,7 @@ for (const shift of [-1,0,1]) {
   assert.equal(returned.size,8,"all shoppers returned from both approaches");
 }
 
-// Commercial freight and out-of-town journeys retain their original stops.
+// Commercial freight retains its loading stop. A private car needs a real destination.
 {
   const w=street(), store=address(w,at(5,29),ZONE.C,3);
   const home=address(w,at(25,29),ZONE.R);
@@ -659,8 +714,8 @@ for (const shift of [-1,0,1]) {
   const home=address(w,at(14,29),ZONE.R);
   build(w,at(14,31),1);
   build(w,at(1,27));
-  const run=journey(network(w),home);
-  assert.deepEqual([run.purpose,run.parking,run.stop],["Out of town",undefined,at(0)]);
+  commute(w,home,-1);
+  assert.equal(journey(network(w),home),null,"no invented out-of-town drive");
 }
 
-console.log("Parking passed. Gates, home assignments, visitor capacity, walk limits, detours, kerbs, edits and boulevard routes.");
+console.log("Parking passed. Gates, drivers, home assignments, visitor capacity, walk limits, detours, edits and boulevard routes.");

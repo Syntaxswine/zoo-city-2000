@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createWorld, TERRAIN, SURFACE, ROAD, ZONE, USE, setTerrain, rebuildTreeCover, isWalkway } from "../js/sim/world.js";
 import { isPavedGround, plazaTiles } from "../js/sim/sidewalk.js";
+import { stationPlazas } from "../js/sim/station-plazas.js";
 import { rampMask, platformTiles } from "../js/sim/elevated.js";
 import { apply, costOf, roadL, undo, replay } from "../js/sim/ops.js";
 import { KNOBS } from "../js/sim/rules.js";
@@ -219,15 +220,17 @@ for (const vertical of [false,true]) {
   build(point("concrete",15));
   const before=load(save(w)), copy=load(save(w));
   const plan=costOf(w,op);
-  assert.equal(plan.tiles.length,8);
-  assert.equal(plan.cost,7*KNOBS.COST.footpath);
+  assert.equal(plan.tiles.length,9);
+  assert.equal(plan.cost,8*KNOBS.COST.footpath + KNOBS.COST.bulldozeTree);
   const cash=w.cash;
   w.cash=plan.cost-1;
   assert.equal(apply(w,op).ok,false);
   assert.deepEqual(w.surface,before.surface);
   assert.deepEqual(w.footpath,before.footpath);
   w.cash=cash;
-  assert.equal(build(op),35);
+  assert.equal(w.terrain[at(12)],TERRAIN.TREE);
+  assert.equal(build(op),plan.cost);
+  assert.equal(w.terrain[at(12)],TERRAIN.GRASS);
   assert.equal(w.flags.campaign.civic.best.paving,1);
   assert.ok(replay(copy,w.log.at(-1)).ok);
   assert.equal(stateHash(copy),stateHash(w));
@@ -238,15 +241,57 @@ for (const vertical of [false,true]) {
     assert.equal(w.surface[i],SURFACE.CONCRETE);
     assert.ok(w.footpath[i] && isPavedGround(w,i) && !driveable(w,i));
   }
-  for (const x of [11,12,13,14]) for(const k of ["surface","footpath","terrain","zone","road","decoration"])
+  for (const x of [11,13,14]) for(const k of ["surface","footpath","terrain","zone","road","decoration"])
     assert.equal(w[k][at(x)],before[k][at(x)]);
   assert.equal(costOf(w,{kind:"fire",tx:10,ty:12}).frontage,"plaza");
   assert.ok(undo(w).ok);
   assert.equal(w.cash,cash);
+  assert.deepEqual(w.terrain,before.terrain);
+  assert.deepEqual(w.treeCover,before.treeCover);
   assert.deepEqual(w.footpath,before.footpath);
   assert.deepEqual(w.surface,before.surface);
   assert.equal(build(point("plaza",10)),0);
   assert.ok(isPavedGround(w,at(10)));
+}
+
+// Each station's whole footprint can extend to connected plaza edges. The
+// reverse index covers multiple stops without joining corners or bare paving.
+{
+  const {w,build,line}=town();
+  const ground=at(9), upper=at(19,13);
+  line(8,10,10,10,"rail");
+  build({kind:"station",tx:9,ty:10});
+  line(18,13,20,13,"elevatedRail");
+  build({kind:"elevatedStation",tx:19,ty:13});
+  build({kind:"plaza",x0:10,y0:11,x1:18,y1:11});
+  build(point("plaza",9,12));
+  build(point("concrete",12,12));
+  const plan=stationPlazas(w), row=Array.from({length:9},(_,x)=>at(x+10,11));
+  assert.equal(stationPlazas(w),plan);
+  assert.deepEqual(plan.tiles(ground),row);
+  assert.deepEqual(plan.tiles(upper),row);
+  assert.deepEqual(plan.stations(row[4]),[ground,upper]);
+  assert.deepEqual(plan.stations(at(9,12)),[]);
+  assert.deepEqual(plan.stations(at(12,12)),[]);
+  assert.deepEqual(plan.path(ground,row[8]),row);
+  assert.deepEqual(plan.path(upper,row[0]),row.slice().reverse());
+  assert.equal(plan.entrance(ground,row[8]),at(10,10));
+  assert.equal(plan.entrance(upper,row[0]),at(18,12));
+  build(point("dirt",14,11));
+  assert.deepEqual(stationPlazas(w).stations(row[0]),[ground]);
+  assert.deepEqual(stationPlazas(w).stations(row[8]),[upper]);
+  assert.ok(undo(w).ok);
+  assert.deepEqual(stationPlazas(w).stations(row[4]),[ground,upper]);
+  assert.deepEqual(stationPlazas(load(save(w))).tiles(ground),row);
+}
+{
+  const {w,build}=town();
+  build({kind:"passengerStation",tx:30,ty:30});
+  const stop=w.rail.indexOf(2);
+  assert.ok(stop>=0);
+  build(point("plaza",29,30));
+  assert.deepEqual(stationPlazas(w).stations(at(29,30)),[stop]);
+  assert.equal(stationPlazas(w).entrance(stop,at(29,30)),at(30,30));
 }
 
 // The placement preview and the click accept a paved plaza or any edge of a

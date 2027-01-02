@@ -13,7 +13,7 @@ import {aidReport,dispatchAid,advanceAid,aidPosition} from "../js/sim/aid.js";
 import {aidPose,responding,appendResponses} from "../js/emergency.js";
 import {pinTarget} from "../js/follow.js";
 function race(month=28,x=21,y=26) {
-  const town=month===71 ? legacyRailSample(month) : sample(month);
+  const town=month===71 || month===15 ? legacyRailSample(month) : sample(month);
   const {w,at}=town;
   const built=apply(w,{kind:"hospital",tx:x,ty:y});
   if (!built.ok) throw Error(built.reason);
@@ -86,7 +86,14 @@ function dispatch(month,x=21,y=26) {
   assert.ok(w.byId.has(call.id) && !w.patients.has(call.id));
   assert.equal(w.aid.saved,1);
   assert.equal(w.aid.first,1);
-  assert.equal(w.safety.fatal+w.safety.market,0);
+  assert.equal(call.fatal,false);
+  assert.equal(call.collected,false);
+  // A second lorry struck citizen 25 while the only ambulance was out.
+  // That incident must not change the first patient's care or replenish
+  // the market twice.
+  assert.equal(w.safety.fatal,1);
+  assert.equal(w.safety.market,1);
+  assert.equal(legacyOf(w,25).cause,"hit-and-run");
   assert.equal(w.events.log.filter(e=>e.id==="ambulance").length,1);
   assert.match(w.events.log.find(e=>e.id==="ambulance").line,/saved by the crew/);
 }

@@ -1,6 +1,6 @@
 // node tools/check-street-life.mjs
 import assert from "node:assert/strict";
-import { driveway, onStreet } from "./parking-fixture.mjs";
+import { visitorStrip, drivers, driveway, onStreet } from "./parking-fixture.mjs";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { createStreetLife } from "../js/street-life.js";
@@ -86,7 +86,7 @@ function address(x, y, zone) {
 city.citizens.push({ home:address(4,8,ZONE.R), job:address(10,10,ZONE.I) });
 city.citizens.push({ home:address(17,4,ZONE.R), job:address(12,7,ZONE.I) });
 city.citizens.push({ home:address(2,4,ZONE.R), job:address(7,2,ZONE.I) });
-city.citizens.push({ home:address(3,21,ZONE.R), job:address(11,19,ZONE.I) });
+city.citizens.push({ home:address(3,21,ZONE.R), job:address(9,19,ZONE.I) });
 city.citizens.push({ home:address(21,10,ZONE.R), job:address(20,2,ZONE.I) });
 address(4,16,ZONE.C);
 address(7,19,ZONE.I);
@@ -94,6 +94,10 @@ address(19,16,ZONE.C);
 address(15,19,ZONE.C);
 address(9,4,ZONE.C);
 for (const [x,y] of [[4,10],[17,2],[4,4],[4,21],[19,10]]) driveway(city,at(x,y));
+drivers(city);
+for(const [x,y,v] of [[12,10,true],[10,4,true],[4,2],[8,21]]) {
+  visitorStrip(city,at(x,y),v);
+}
 const original = JSON.stringify(city);
 const street = createStreetLife(city);
 const previous = new Map(), turns = new Set();
@@ -109,8 +113,8 @@ for (let frame = 0; frame < 3600; frame++) {
     const publicRoad=onStreet(city,road,pose);
     assert(city.road[road.i] && !city.flooded[road.i]);
     const mask = [[x, y-1], [x+1, y], [x, y+1], [x-1, y]].reduce((bits, [a,b], d) =>
-      bits | (city.road[at(a, b)] || road.parking?.anchor===at(a,b) ? 1 << d : 0), 0);
-    if (publicRoad) assert(onRoad(mask, 8 + (pose.tx - x)*16, 8 + (pose.ty - y)*16), "left the road");
+      bits | (city.road[at(a,b)] || road.parking?.anchor===at(a,b) ? 1 << d : 0), 0);
+    if (publicRoad && !road.parking?.strip) assert(onRoad(mask, 8 + (pose.tx - x)*16, 8 + (pose.ty - y)*16), "left the road");
     const last = previous.get(id);
     if (last) assert(Math.hypot(pose.tx - last.tx, pose.ty - last.ty) < .04, "jump in route");
     previous.set(id, pose);
@@ -148,11 +152,16 @@ installCanvas();
 const motion = { matches: false };
 globalThis.matchMedia = () => motion;
 const w = createWorld({ seed: "Brookfield" });
-const home = 32 * w.w + 6;
+const home = 33 * w.w + 6;
 driveway(w,31*w.w+4);
 w.zone[home] = ZONE.R;
 w.klass[home] = CLASS.AFFLUENT;
 w.occupants[home] = w.tier[home] = 1;
+const job=33*w.w;
+for (let i=0;i<=6;i++) w.road[32*w.w+i]=ROAD.ROAD;
+w.zone[job]=ZONE.I; w.staff[job]=w.tier[job]=1;
+visitorStrip(w,31*w.w);
+w.citizens.push({home,job}); drivers(w);
 const canvas = createCanvas(520, 320), renderer = createRenderer(canvas, w, art);
 const [x, y] = toScreen(w.start.tx, w.start.ty);
 function picture(dt, mode = "off", brush = "R") {
@@ -160,7 +169,7 @@ function picture(dt, mode = "off", brush = "R") {
   return Buffer.from(canvas.getContext("2d").getImageData(0, 0, 520, 320).data);
 }
 const start = picture(0);
-assert.equal(renderer.tripsAt(home)[0].purpose, "Out of town");
+assert.equal(renderer.tripsAt(home)[0].purpose, "Work");
 assert(start.equals(picture(0)));
 assert(!start.equals(picture(.25)));
 motion.matches = true;

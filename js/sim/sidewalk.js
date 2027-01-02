@@ -17,9 +17,8 @@ export function canLayFootpath(w, i) {
     !w.tier[i] && !w.burning[i] && !w.rubble[i] && !rampMask(w, i);
 }
 
-// Both plaza brushes leave trees, camps and undeveloped plots intact.
-// Ctrl-drag with Walking path only fills empty paving. The Plaza tool
-// also lays the paving and can resurface an existing dirt path.
+// Ctrl-drag with Walking path fills existing paving around tree wells.
+// Plaza can also clear trees and pave an existing dirt path.
 export function plazaTiles(w, x0, y0, x1, y1, pave=false) {
   const tiles = [];
   if (![x0, y0, x1, y1].every(Number.isInteger)) return tiles;
@@ -28,9 +27,8 @@ export function plazaTiles(w, x0, y0, x1, y1, pave=false) {
   const camps = new Set(w.campers.filter(c => c.kind !== "scout").map(c => c.tile));
   for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
     const i = y * w.w + x;
-    // Rectangle fills go around tree wells. A deliberate path stroke
-    // across one is still a paid clearance, like a path through woods.
-    if (w.terrain[i]!==TERRAIN.GRASS || w.zone[i] || w.big[i] || w.cam[i] || w.flooded[i] || camps.has(i)) continue;
+    if (w.terrain[i]!==TERRAIN.GRASS && !(pave && w.terrain[i]===TERRAIN.TREE)) continue;
+    if (w.zone[i] || w.big[i] || w.cam[i] || w.flooded[i] || camps.has(i)) continue;
     if (w.footpath[i]) {
       if (pave && !isPavedGround(w,i) && !w.decoration[i] && !w.burning[i] && !w.rubble[i]) tiles.push(i);
     } else if ((pave || isPavedGround(w,i)) && canLayFootpath(w,i)) tiles.push(i);

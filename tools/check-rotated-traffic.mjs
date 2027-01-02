@@ -1,6 +1,6 @@
 // node tools/check-rotated-traffic.mjs
 import assert from "node:assert/strict";
-import { driveway } from "./parking-fixture.mjs";
+import { driveway, drivers, visitorStrip } from "./parking-fixture.mjs";
 import { keyOf } from "../js/iso/painter.js";
 import { art } from "../js/art/index.js";
 import { HEADINGS as CAR } from "../js/art/motorcars.js";
@@ -40,6 +40,9 @@ for (const [x,y,a,b] of [[6,3,8,14],[10,3,6,14],[3,10,14,6],[3,6,14,10],[12,14,8
 site(4,14,ZONE.C);
 site(12,3,ZONE.C);
 for (const [x,y] of [[5,3],[11,3],[3,11],[3,5],[11,14],[14,9]]) driveway(city,at(x,y));
+drivers(city);
+visitorStrip(city,at(14,11),true);
+visitorStrip(city,at(3,7),true);
 city.terrain[at(9,4)] = TERRAIN.WATER;
 city.road[at(9,4)] = ROAD.BRIDGE;
 for (let x=18;x<=26;x++) city.rail[at(x,4)]=1;
@@ -77,9 +80,9 @@ function compare(items, rotated, turns) {
     near(b.tx,x); near(b.ty,y);
     for (const k of ["liftY","alpha","ambientScale","tint"]) assert.equal(b[k],a[k]);
     if (a.keyAt) {
-      const side = a.footprint?.[0] || 1;
-      const [u,v] = a.keyAt;
-      assert.deepEqual(b.keyAt,point(u,v,turns,side));
+      const [side,depth=side]=a.footprint ?? [1];
+      const [u,v] = a.keyAt, corner=point(u+side-1,v+depth-1,turns);
+      assert.deepEqual(b.keyAt,point(u,v,turns).map((p,k)=>Math.min(p,corner[k])));
       if (a.sprite.tags.includes("train")) {
         const wall = city.wall[at(u,v)];
         const behind = wall || (u===26 ? turns<2 : turns===0 || turns===3);

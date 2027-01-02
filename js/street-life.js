@@ -4,6 +4,9 @@ import { CIVIC, ROAD, YARD_LENGTH, civicAnchorOf, civicHeight } from "./sim/worl
 import { hash01 } from "./sim/rng.js";
 import { marked, stopCars, impatient, streetTime, MONTH } from "./sim/signals.js";
 import { activeTrainCrashes } from "./sim/crossings.js";
+import { incidentStreet } from "./street-crossings.js";
+import { createStreetSpace, overlaps } from "./street-space.js";
+import { goodsPosition, goodsRouteOpen } from "./sim/goods.js";
 import { patrolView } from "./sim/traffic-stops.js";
 import { along, passingPose, tryPass } from "./overtaking.js";
 import { appendRiskWake } from "./art/risky-driving.js";
@@ -93,8 +96,6 @@ function position(road, t, width) {
   };
 }
 
-// The car occupies an oriented rectangle. Test along the two axes of each
-// body, with room for the fenders and a fraction of a tile between bumpers.
 // Scheduled freight uses the same right-hand corners and U-turns as
 // commuters. Its clock is owned by the city, including offscreen trips.
 export function freightPose(world,path,s) {
@@ -122,16 +123,6 @@ export function freightPose(world,path,s) {
   return pose;
 }
 
-function overlaps(a, b, pad = 0) {
-  const x = b.tx - a.tx, y = b.ty - a.ty;
-  if (Math.abs(x) > .85 || Math.abs(y) > .85) return false;
-  const c = Math.abs(a.cos * b.cos + a.sin * b.sin);
-  const s = Math.abs(a.cos * b.sin - a.sin * b.cos);
-  const length = .315 * (1 + c) + .125 * s + pad, width = .125 * (1 + c) + .315 * s + pad;
-  return Math.abs(x * a.cos + y * a.sin) < length && Math.abs(y * a.cos - x * a.sin) < width
-    && Math.abs(x * b.cos + y * b.sin) < length && Math.abs(y * b.cos - x * b.sin) < width;
-}
-
 export function createStreetLife(world, crossing = () => false) {
   const { w, h, seedNum } = world;
   const step = [1, w, -1, -w];
@@ -139,6 +130,8 @@ export function createStreetLife(world, crossing = () => false) {
   const wide = new Uint8Array(w*h), clear = new Uint8Array(w*h);
   const through = i => clear[i];
   let cars = [], serial = 0, freight = 0, target = 0, fleet = 0;
+  const space=createStreetSpace(world), freightQueue=new Map();
+  let roadCrashes=[],waiting=null;
   const departed = new Map(), garages = new Map();
 
   // A resident car belongs to a bay, even when no driver has a trip today.
@@ -259,7 +252,7 @@ export function createStreetLife(world, crossing = () => false) {
       if (!round || (merging.size && round.route.some(p => merging.has(p.i)))) continue;
       const incoming = direction(round.route.at(-1).i, depot.gate);
       const road = leg(round, 0, incoming), t = .4, pose = position(road, t, w);
-      if (cars.some(c => overlaps(pose, c.pose))) continue;
+      if (space.blocked(pose) || cars.some(c => overlaps(pose, c.pose))) continue;
       cars.push({ id: -1 - a, depot:a, road, t, pose, model:"tipper", speed:1.38,
         arrived:elapsed, trip:0, wait:0, drive:0, paint:1, round, index:0, hold:0, loaded:false });
     }
@@ -308,7 +301,7 @@ export function createStreetLife(world, crossing = () => false) {
       if (run.parking && !reserveVisitor(run,cars,lotSpaces(run.parking),reserved.get(run.parking.anchor)||0)) continue;
       const incoming = direction(run.route.at(-1).i, run.gate);
       const road = leg(run, 0, incoming), t = road.flow?.parkAt ?? .73, pose = position(road, t, w);
-      if (cars.some(c => run.spot ? overlaps(pose,c.pose) :
+      if (space.blocked(pose) || cars.some(c => run.spot ? overlaps(pose,c.pose) :
           Math.hypot(pose.tx-c.pose.tx,pose.ty-c.pose.ty)<gap && !resting(c))) continue;
       if (run.parking && !bookVisitor(loads,run.parking)) continue;
       const id = serial++;
@@ -529,7 +522,7 @@ export function createStreetLife(world, crossing = () => false) {
       run += road.length;
     }
     const t = run / road.length, pose = passingPose(car.pass,position(road,t,w));
-    if (!cars.some(b => b !== car && overlaps(pose, b.pose))) return { road, t, pose };
+    if (!space.blocked(pose) && !cars.some(b => b !== car && overlaps(pose, b.pose))) return { road, t, pose };
   }
 
   // Only intervene in a cycle of stopped drivers. A normal line behind a
@@ -632,6 +625,7 @@ export function createStreetLife(world, crossing = () => false) {
     const track=onward(car,car.road,car.round,car.index);
     const exit=onward(car,track.road,track.round,track.index);
     const a=position(track.road,.83,w), b=position(exit.road,.39,w);
+    if(space.blocked(a)||space.blocked(b))return true;
     for (const other of cars) if (other!==car &&
         (overlaps(a,other.pose,.04) || overlaps(b,other.pose,.04))) return other;
   }
@@ -647,7 +641,7 @@ export function createStreetLife(world, crossing = () => false) {
       // Rotate scarce slots at the address after a complete round trip.
       // No waiting driver, even in a long jam, ever times out.
       if (!car.hold && car.run && !car.index && car.trip)
-        car.parked = !!car.run.parking || requests.queue.length > target - fleet ||
+        car.parked = !car.run.freight || !!car.run.parking || requests.queue.length > target - fleet ||
           requests.upgrade(car.run,visitorLoads(cars));
       if (!car.hold) car.unloading = false;
       return true;
@@ -673,6 +667,11 @@ export function createStreetLife(world, crossing = () => false) {
     // Reserve enough speed for the lateral part of a lane change.
     const speed = (car.pass ? 1.62 : cruise ? Math.min(2, car.speed * 1.14) : car.speed) * car.drive * [1, .56, .5, .8][r.turn];
     let t = car.t + seconds * speed / r.length;
+    const queue=waiting?.get(car.run?.origin);
+    if(queue && queue[0]===r.i && queue[1]===next && (1-t)*r.length<.46 && toEdge(car)>.05) {
+      car.drive=0;
+      return true;
+    }
     car.atGate=false;
     if (toEdge(car)>=APPROACH && (1-t)*r.length<APPROACH) {
       const entry=approach(car);
@@ -686,7 +685,11 @@ export function createStreetLife(world, crossing = () => false) {
     // can finish clearing the rails. Nobody waits on the track.
     if (toEdge(car)>.06 && (1-t)*r.length<=.5 && !world.rail[r.i]) {
       if (closed(next)) return false;
-      if (world.rail[next]===1 && (car.blocked=exitBlocked(car))) return false;
+      if (world.rail[next]===1) {
+        const blocked=exitBlocked(car);
+        if(blocked===true){car.drive=0;return true;}
+        if(blocked){car.blocked=blocked;return false;}
+      }
     }
     // Stop at the line, never in the middle of the intersection or on
     // a railway. A legal wait is not gridlock and must not start a horn
@@ -746,6 +749,9 @@ export function createStreetLife(world, crossing = () => false) {
       return true;
     }
     const pose = passingPose(car.pass,position(r,t,w));
+    // The actual person crossing the lane has priority, including
+    // during a pass or an attempt to reverse out of a gridlock.
+    if (space.blocked(pose,car.pose)) { car.drive=0; return true; }
     car.blocked = obstruction(car, pose);
     if (car.blocked) return false;
     if (r !== car.road) {
@@ -810,12 +816,20 @@ export function createStreetLife(world, crossing = () => false) {
     }
   }
 
-  function update(dt,responders=[],at) {
-    priority=responders;
+  function update(dt,responders=[],at,people=[]) {
+    const fraction=(at-streetTime(world))/MONTH;
+    clocked=Number.isFinite(at);
+    const scenes=clocked ? incidentStreet(world,fraction) : {bodies:[],victims:new Set(),roads:[]};
+    roadCrashes=scenes.roads;
+    waiting=scenes.waiting;
     detained.clear();
     wreckOrigins.clear();
+    for(const {car} of scenes.bodies)wreckOrigins.add(car.origin);
     for (const b of responders) {
-      if (b.offender) detained.add(b.stop.driverId);
+      if (b.offender) {
+        if (b.stop.driverId) detained.add(b.stop.driverId);
+        wreckOrigins.add(b.stop.origin);
+      }
       if (b.other) {
         // An anonymous lorry still owns its depot slot. Never suppress
         // unrelated trips just because they have no assigned driver.
@@ -826,10 +840,39 @@ export function createStreetLife(world, crossing = () => false) {
     }
     if ((detained.size || wreckOrigins.size) && cars.some(c=>atScene(c.run)))
       cars=cars.filter(c=>!atScene(c.run));
-    clocked=Number.isFinite(at);
+    // Police and collision actors are assigned by the city. Other
+    // traffic approaches their occupied lane on the presentation clock.
+    for(const p of responders)if(p.stop)scenes.bodies.push(p);
+    space.start(people,scenes,dt,cars);
+    priority=[];
+    for(const p of responders){
+      if(p.stop || !p.r){priority.push(p);continue;}
+      const {kind,station,target}=p.r;
+      const pose=space.service(kind+":"+station+":"+target,p,cars,dt);
+      // A delayed fire engine opens its hose only once at the call.
+      if(pose)priority.push({...p,...pose,
+        spraying:p.spraying && Math.hypot(pose.tx-p.tx,pose.ty-p.ty)<.25});
+    }
+    freightQueue.clear();
+    if(clocked && world.goods?.runs?.length) {
+      const ordinal=new Map();
+      for(const r of world.goods.runs) {
+        if(r.kind==="walk")continue;
+        const s=goodsPosition(r,fraction);
+        if(s<0||s>=r.path.length-1||!goodsRouteOpen(world,r))continue;
+        const id=r.hub+":"+r.path[0]+":"+r.path.at(-1);
+        const n=ordinal.get(id)||0;
+        ordinal.set(id,n+1);
+        const target=freightPose(world,r.path,s);
+        const incident=scenes.timed.some(p=>p.car.origin===r.hub && Math.hypot(p.tx-target.tx,p.ty-target.ty)<1.5);
+        const pose=space.service(id+":"+n,target,cars,dt,incident);
+        if(pose)freightQueue.set(r,{...target,...pose});
+      }
+    }
+    space.finish();
     clearance=null;
     frameStart = elapsed;
-    if (!(dt > 0)) return;
+    if (!(dt > 0)) return priority;
     // Small steps keep the collision guard valid at high speed / low fps.
     const steps = Math.ceil(dt * 40), seconds = dt / steps;
     for (let n = 0; n < steps; n++) {
@@ -849,6 +892,7 @@ export function createStreetLife(world, crossing = () => false) {
     for (const [i, until] of cleared) if (until <= elapsed) cleared.delete(i);
     refill -= dt;
     if (cars.length < target && refill <= 0) { spawn(); refill = 2; }
+    return priority;
   }
 
   const deck = i => world.road[i] === ROAD.BRIDGE ? DECK_TOP : 0;
@@ -889,7 +933,7 @@ export function createStreetLife(world, crossing = () => false) {
         const x=anchor%w,y=Math.floor(anchor/w);
         if (x+3<=range.x0 || y+3<=range.y0 || x>range.x1 || y>range.y1) continue;
         for (const vehicle of bays) {
-          if (out.has(vehicle)) continue;
+          if (out.has(vehicle) || wreckOrigins.has(vehicle.home)) continue;
           const {space,pose,model,paint}=vehicle;
           const [tx,ty]=viewTile(world,pose.tx,pose.ty,turns);
           const heading=(Math.round(pose.angle*HEADINGS/(Math.PI*2))+HEADINGS+offset)%HEADINGS;
@@ -1054,7 +1098,7 @@ export function createStreetLife(world, crossing = () => false) {
     return trips;
   }
   refresh();
-  return { refresh, update, append, signals, steam, tripsAt, parkingAt, parkingSpotFor:i=>requests.homes.get(i)?.anchor ?? -1, passing: site => passing.has(site), list: () => cars };
+  return { refresh, update, append, signals, steam, tripsAt, parkingAt, onFoot:space.onFoot, freightQueue, roadCrashes:()=>roadCrashes, parkingSpotFor:i=>requests.homes.get(i)?.anchor ?? -1, passing: site => passing.has(site), list: () => cars };
 }
 
 // Look up the tallest exposed narrow stack in the actual industrial plan.

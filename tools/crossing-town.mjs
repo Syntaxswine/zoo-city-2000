@@ -47,6 +47,12 @@ export function avenue() {
 // All of the encounter, injury, rescue and market rolls still run live.
 export function legacyRailSample(month) {
   const town=sample(month);
+  if (month===15) {
+    // Keep this train/ambulance race isolated. Otherwise a lorry strikes
+    // citizen 15 a second earlier and dispatches the only ambulance.
+    town.w.motorPositions={"1888-21-1929-46":0};
+    return town;
+  }
   const held=new Map([[71,11.757126723066904],[127,22.757126723066904]]);
   assert.ok(held.has(month));
   town.w.safety.waits[13]=held.get(month);

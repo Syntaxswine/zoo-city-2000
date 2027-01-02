@@ -101,8 +101,25 @@ for (const zoom of [1,2,4]) {
     assert.ok(soil>=12*zoom*zoom,"Missing tree well at "+zoom+"×, rotation "+turns);
   }
 }
+// A Plaza quote replaces the trunk as well as the tree well. Plain concrete,
+// a rejected quote and a cancelled drag all keep the tree visible.
+const draft={tiles:[i],surface:"concrete",path:true};
+function crown(turns,drag) {
+  frame(turns,2,drag ? {drag} : null);
+  return Buffer.from(ctx.getImageData(130,8,60,48).data);
+}
+const proposed=[];
+for(let t=0;t<4;t++) {
+  const standing=crown(t);
+  assert.ok(crown(t,{...draft,path:false}).equals(standing));
+  proposed[t]=crown(t,draft);
+  assert.ok(!proposed[t].equals(standing));
+  assert.ok(crown(t,{...draft,refused:true}).equals(standing));
+  assert.ok(crown(t).equals(standing));
+}
 assert.ok(apply(w,{kind:"bulldoze",x0:x,y0:y,x1:x,y1:y}).ok);
 renderer.invalidate();
+for(let t=0;t<4;t++) assert.ok(crown(t).equals(proposed[t]));
 assert.ok(frame().equals(slab),"Removing the tree must leave unbroken concrete");
 for (const source of [art.rail(10), art.road(5,false), art.crossing(5,10,false)]) {
   const layer=withoutGrass(source);

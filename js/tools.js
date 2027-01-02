@@ -101,7 +101,7 @@ export const TOOLS = Object.freeze([
   row(59, "residentStrip", "PageUp", "Resident strip", {kind:"residentStrip"}, {kind:"civic",args:["residentStrip",3]},
     `1×3 · ${KNOBS.PARKING_STRIP_SPACES} cars · §${KNOBS.UPKEEP_PARKING_STRIP}/year. Place along three paved road tiles. Cars go to the nearest homes within ${KNOBS.PARKING_WALK} road steps.`),
   row(60, "plaza", "PageDown", "Plaza", {kind:"plaza"}, {kind:"sidewalk",args:[0,0]},
-    "Click or drag a rectangle to lay paved walking paths. Existing dirt paths are paved for free. Trees and plots stay in place."),
+    `Drag to pave paths. Dirt paths upgrade free. Clearing a tree adds §${KNOBS.COST.bulldozeTree}. Join a station to extend its entrance.`),
 ]);
 // Residential mansions (SPEC §9f) are never placed; the Governor’s Mansion is a separate public civic. A residential mansion rises, like a storey, where an address has become affluent —
 // the owner: "if there are enough positive things near you it happens naturally like when the building upgrades to an apartment building".

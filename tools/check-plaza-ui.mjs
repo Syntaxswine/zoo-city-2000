@@ -6,6 +6,7 @@ import {pathTile, pathPreview} from "../js/path-tiles.js";
 import {createHousehold, placeHousehold} from "../js/sim/citizens.js";
 import {apply, undo} from "../js/sim/ops.js";
 import {KNOBS} from "../js/sim/rules.js";
+import {RIDE} from "../js/sim/fields.js";
 import {art} from "../js/art/index.js";
 import {createInput} from "../js/input.js";
 import {createPalette} from "../js/palette.js";
@@ -66,13 +67,15 @@ function shortcut(key,extra={}) {
     q("#tools-"+group).children.find(b=>b.dataset.tool==="plaza").dispatch("click");
     assert.equal(app.input.tool,"plaza");
   }
+  app.doOp({kind:"tree",x0:20,y0:20,x1:20,y1:20});
   app.doOp({kind:"footpath",tiles:[at(21,20)]});
   const cash=w.cash;
   point("move",21,20);
   assert.match(read("#cost"),/1 tile · Free upgrade/);
   point("down",20,20);
   point("move",22,21);
-  assert.match(read("#cost"),/6 tiles.*§25.*1 paved free/);
+  assert.match(read("#cost"),/6 tiles.*§29.*Clears 1 tree.*1 paved free/);
+  assert.equal(w.terrain[at(20,20)],TERRAIN.TREE);
   const drag=app.input.hover().drag;
   assert.equal(drag.tiles.length,6);
   assert.ok(drag.path && drag.surface==="concrete");
@@ -80,13 +83,15 @@ function shortcut(key,extra={}) {
   const sprites=drag.tiles.map(i=>pathTile(w,i,0,preview).sprite);
   point("up",22,21);
   assert.equal(calls.at(-1).kind,"plaza");
-  assert.equal(w.cash,cash-25);
+  assert.equal(w.cash,cash-29);
+  assert.equal(w.terrain[at(20,20)],TERRAIN.GRASS);
   for (const [k,i] of drag.tiles.entries()) {
     assert.ok(w.footpath[i] && w.surface[i]===SURFACE.CONCRETE);
     assert.equal(pathTile(w,i,0).sprite,sprites[k]);
   }
   assert.ok(undo(w).ok);
   assert.equal(w.cash,cash);
+  assert.equal(w.terrain[at(20,20)],TERRAIN.TREE);
   assert.ok(w.footpath[at(21,20)] && !w.footpath[at(22,20)]);
   assert.equal(w.surface[at(21,20)],SURFACE.GRASS);
 }
@@ -237,8 +242,27 @@ delete walker.reading;
 assert.doesNotMatch(inspect(walker.tile),/Resting here|Reading here/);
 assert.equal(link(),null);
 assert.equal(w.tick,month);
+// The inspector explains the priced walking portion, not the rail or car distance.
+const resident = w.byId.get(walker.citizen);
+resident.job=at(14,15);
+for (const [path,label] of [
+  [[at(12,15),at(13,15),at(14,15)],/Commute · On foot · 2 walking steps/],
+  [[at(12,15),at(13,15),at(13,15)|RIDE,at(14,15)|RIDE,at(14,15)],/Commute · Train · 1 walking step\b/],
+  [Object.assign([],{mode:"car",walkSteps:3}),/Commute · Car · 3 walking steps/],
+]) {
+  resident.path=path;
+  inspect(walker.tile);
+  assert.match(profile(),label);
+}
+resident.path=null;
+resident.job=-1;
+app.doOp({kind:"rail",tiles:[11,12,13].map(x=>at(x,16))});
+app.doOp({kind:"station",tx:12,ty:16});
+assert.match(inspect(at(11,16)),/Station plaza · 4 paved tiles/);
+assert.match(inspect(at(14,15)),/Station entrance · This plaza connects to 1 station\./);
 q("#tabs").children.find(b=>b.dataset.tab==="rules").dispatch("click");
 assert.match(read("#tabBody"),/Pedestrian plazas.*Bench \(§12\).*Flower bed \(§8\).*Fountain \(§40\).*no upkeep.*Bulldoze once/s);
 assert.match(read("#tabBody"),/longer walks.*rest or read the paper.*three connected sidewalk steps.*waiting passengers/);
+assert.match(read("#tabBody"),/Choosing a commute.*nearest connected plaza edge.*visitor bay/);
 for (const kind of PLAZA_TOOLS) assert.ok(spriteForTool(art,kind).w>0);
 console.log("Plaza UI passed. Tools, prices, ghosts, protected paving, undo, inspection, train waits, resting and reading.");

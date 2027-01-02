@@ -18,6 +18,8 @@ import { computeInfrastructure, medicalLifespanModifier } from "./progression.js
 import { ZONE, CIVIC, TERRAIN, DECORATION, isWaterGarden, isWalkway, idx, inBounds, capacityOf, jobsOf, jobZone, absent, civicAnchorOf, anchorOf, smellAt } from "./world.js";
 import { useName } from "./use.js";
 import { crossable } from "./reach.js";
+import { setErrands } from "./walks.js";
+import { motorGrid, motorTrips } from "../motor-trips.js";
 import { walkDoorsOf, edgeRoads, commutePath, dial, WALK, nodePath, commuteTime } from "./fields.js";
 import { ageYears, ageMonths, isWorker } from "./census.js";
 import { neutralRate } from "./demand.js";
@@ -1357,7 +1359,7 @@ export function moodTerms(world, c, context = moodContext(world)) {
     const value = e.moodBySpecies && e.moodBySpecies[c.species];
     if (value) terms.push({ code: "EVENT", arg: e.id, value });
   }
-  if (c.path && commuteTime(c.path) <= sp.commute) terms.push({ code: "COMMUTE", value: 10 }); // a ride is KNOBS.RAIL_COST / WALK of a walk step
+  if (c.path && commuteTime(c.path) <= sp.commute) terms.push({ code: "COMMUTE", value: 10 });
   if (world.flags.campaign && world.infrastructure?.food < world.infrastructure?.population) terms.push({ code: "FOOD", value: -20 });
   if (c.grief && c.grief > world.tick) terms.push({ code: "GRIEF", value: -10 });
   if (c.moodPenalty && c.moodPenaltyUntil > world.tick) terms.push({ code: "PENALTY", value: c.moodPenalty });
@@ -1402,8 +1404,20 @@ function moods(world) {
  * So the rule is simply: NOTHING MAY END A TICK STALE.
  */
 export function replanStale(world, { release = true } = {}) {
+  // Reassign a lost space even when the road geometry did not change.
+  // Rebuild at simulation boundaries, never per frame or per resident.
+  let drives, errands;
+  const civic=world.civic;
+  if (civic.includes(CIVIC.PARKING) || civic.includes(CIVIC.PARKING_SPOT) || civic.includes(CIVIC.RESIDENT_STRIP)) {
+    const {exits,step}=motorGrid(world);
+    ({jobs:drives,errands}=motorTrips(world,exits,step).commutes());
+  }
+  setErrands(world,errands);
   for (const c of world.citizens) {
-    if (!c.stale || c.dead) continue;
+    if (c.dead) continue;
+    if (drives?.has(c.id)) { c.path=drives.get(c.id); c.stale=false; continue; }
+    if (c.path?.mode==="car") { c.path=null; c.stale=true; }
+    if (!c.stale) continue;
     if (c.job < 0 || c.home < 0) { c.stale = false; continue; }
     // The player's line: a lot repainted against its workers releases them (they search again under the gate).
     const barred = !admits(world.use[c.job], c.species);

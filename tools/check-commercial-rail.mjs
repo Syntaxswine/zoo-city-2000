@@ -72,7 +72,7 @@ for (let x = 5; x <= 35; x++) walking.w.road[walking.at(x, 9)] = ROAD.ROAD;
 refresh(walking.w);
 assert.equal(commercialCustomers(walking.w, walking.shop).rail, 0, "a road alone does not receive a rail bonus");
 const distant = fixture();
-// A long connected line still needs a sensible shopping journey.
+// The same two walks earn the same demand even over a very long line.
 distant.w.rail[distant.at(35, 10)] = 1;
 for (let x = 36; x <= 60; x++) distant.w.rail[distant.at(x, 10)] = 1;
 for (let y = 11; y <= 55; y++) distant.w.rail[distant.at(60, y)] = 1;
@@ -83,7 +83,7 @@ distant.w.rail[distant.at(57, 35)] = 2;
 distant.w.zone[distant.shop] = 0;
 const farShop = distant.at(57, 37);
 distant.w.zone[farShop] = ZONE.C; distant.w.road[distant.at(57, 36)] = ROAD.ROAD; refresh(distant.w);
-assert.equal(commercialCustomers(distant.w, farShop).rail, 0, "journeys beyond the budget provide no customers");
+assert.equal(commercialCustomers(distant.w, farShop).rail, initial.rail, "distance aboard the train never reduces the catchment");
 console.log("Commercial rail: connected, broken, stationless, isolated, restricted, empty, capped, local and long-distance cases passed.");
 
 const saveArg = process.argv.indexOf("--save");

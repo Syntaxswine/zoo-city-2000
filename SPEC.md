@@ -209,10 +209,14 @@ corresponding rates for other residents are 10%, 7% and 2.4%.
 
 Assign household journeys to an available adult, preferring a commuter
 with the matching job. Use an available employee for a commercial truck.
-Keep a trip anonymous when no driver qualifies. Risk-takers may steer
+A commercial trip can be anonymous when no employee qualifies. Risk-takers may steer
 around a stopped vehicle on a clear straight with room to merge. Honk
 earlier and leave a brief trail of tyre dust when accelerating.
 
+The road simulation advances at 24 steps per second. Drivers leave space
+in a queue and yield to crossing pedestrians and conflicting approaches.
+Check the moving vehicle bodies against pedestrians and perpendicular
+through traffic between steps. A near miss leaves both travellers unharmed.
 An accident requires a coinciding vehicle passage. Sample up to 64
 motor origins per month from active trip plans and include moving
 delivery and warehouse waybills. Exclude the driver's own pedestrian
@@ -831,12 +835,13 @@ Each developed R, C or I tile and each tile of a civic building, including farms
 - Resident and public lots share private aisles across any common edge, including a single tile in staggered rows. Diagonals, spots and strips do not link. The whole block shares all clear entrances. Prefer a connected street to an isolated stub when orienting the lot. Measure each home’s walk from its closest reachable entrance. Cars can leave through a different gate for the drive. Visitors compare the drive and walk between entrances to a block. All gates use the same bay reservations. No public road or through route is created. Fire, rubble, flooding or demolition can break a chain. Reroute to another gate where possible and reopen disconnected lots automatically when access returns. Standalone lots have eight bays. Each open linked lot has ten bays in two rows of five, with unchanged upkeep and meter rules. The private lanes run clockwise around each lot. Adjoining edges create two-way drives with a dashed yellow divider only along the shared stretch. Return to eight bays when a lot stands alone.
 - **Resident strip** (`residentStrip`, civic 41) opens in Chapter 3. It uses the public strip’s orientation, five bays, three kerb entrances, §75 price and §12 annual upkeep. Only residents use these bays. No metering applies.
 - Open resident spots, strips and lots start with one, five and eight cars respectively, rising to ten cars for a connected 3×3 lot. Match one car per occupied address within 20 connected road steps of its door, starting at the street entrance. Sort all candidate pairs by shortest walk first, then prefer affluent homes at equal distance. Break remaining ties by density (low for spots, high for strips and lots), then home index, number of private aisles and parking index. Unassigned cars wait at the site. Only the 3×3 lot yields unassigned bays to visitors. Rebuild matches on load, edits and monthly updates, independent of the traffic animation.
-- A private trip requires a reservation and leaves from that gate. Both the street renderer and crossing simulation use this rule. An absent resident keeps the bay. Freight, emergency services, sanitation and logistics operate independently. Old cities gain private trips as players add parking.
-- Visitors can claim a spare bay within 20 road steps of their destination. Keep the original trip purpose and use the kerb if there is no suitable bay. Drivers take turns on the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
+- Compare journeys to work and shops by the walking steps at both ends. Walking wins a tie with driving. A worker keeps their job destination. For shopping, compare reachable shop doors, including shops without a car park.
+- A private car needs a resident, a reserved bay at home, a connected street route and a free visitor bay. Both walks have a 20-step limit each. Count the walk to the car and the walk from the visitor bay to the destination. Driving takes time on screen and adds zero walking steps. An absent resident keeps the bay. Freight, emergency services, sanitation and logistics operate independently.
+- Drivers take turns in the shared aisle, pull into numbered bays, pause, reverse and return home. The simulation derives trips independently of frame rate.
 - **Public lot** (`publicParking`) opens in Chapter 3. It has the same cost, 3×3 footprint, driveway and capacity as a resident lot. Every space serves existing visitors. Neither public facility creates cars or accepts resident reservations.
 - **Public strip** (`parkingStrip`) opens in Chapter 3. The §75 strip costs §12 per year and automatically aligns its 1×3 footprint with three consecutive paved road tiles. Store the width on the anchor so removing the road cannot change the footprint. If neither long edge has a working frontage, the strip closes. Open-air parking has no utility demand.
-- Each public strip has five visitor bays and no residential reservations. They serve existing private trips within the same 20-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Drivers still at home may switch a planned kerb stop to a newly opened bay. Moving cars finish their planned journeys.
-- **Parking meters** in Governance start off. When enabled, each arrival at a public strip or public lot pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, kerb stops, resident spots and resident lots stay free. Occupancy animations and camera movement have no effect on receipts.
+- Each public strip has five visitor bays and no residential reservations. They serve existing private trips within the same 20-step limit. The two outer pairs turn from the end road tiles and the middle bay uses the centre road tile. Claim a specific bay when planning and release it as the driver backs out. Moving cars finish their planned journeys.
+- **Parking meters** in Governance start off. When enabled, each arrival at a public strip or public lot pays §2. Use the crossing simulation’s monthly trips and count the visit leg once, excluding interrupted journeys. Reservations, resident spots and resident lots stay free. Occupancy animations and camera movement have no effect on receipts.
 
 ### 6f. Ground
 
@@ -858,6 +863,12 @@ rail use limestone paving. Connected sidewalks share a border that opens
 onto streets, dirt paths and passenger stations. The same footpath costs
 §5 on either surface, with no upkeep. Repainting under a path is free and
 preserves its access rules. Grass or dirt restores a dirt path.
+
+Placing a plaza clears trees. Painting concrete alone preserves existing trees.
+An orthogonally connected plaza touching a station extends its entrance
+to every edge of that plaza. A passenger pays only for the walk up to
+the plaza and beyond the exit plaza. They still walk to and from the actual
+platform. A trip without a train counts all of those walking steps.
 
 The **Plaza** tool (Page Down) lays concrete and a pedestrian path in one
 operation, billed at §5 per new path. Existing dirt paths upgrade free.
@@ -1170,7 +1181,7 @@ the forecourt, including the step from either end to the boarding point.
 **The commute graph** uses walk
 nodes on roads, paths and stops (a step costs `WALK` 9, ×6 onto a forbidden
 road). Ground and elevated rail each have their own ride nodes. A step on
-either costs `RAIL_COST` 2, or 2/9 of a walk. Only ramps link rail layers.
+either costs zero walking steps. Only ramps link rail layers.
 At a station, boarding and alighting on its own level are free.
 `dial` settles nodes in cost order; with no rail and no line it is the BFS
 node for node. **The stored path** carries the ride bit (`fields.RIDE`, bit
@@ -1206,15 +1217,9 @@ takes `EMIT_ROAD` with its traffic term **and** `EMIT_RAIL` — a ruling, not
 an accident: both things are on the tile, so both are maintained and both
 smoke. The bulldozer takes the LINE first (the cheaper, later layer) and
 leaves the road; a second press takes the road; one undo step each. The
-owner's three verbs, one line each: *shortens commute
-times* — `commuteTime` (a walking segment 1, a riding segment 2/9, never
-the trespass penalty) sums the integer costs and divides by `WALK` once, so
-an exact threshold stays exact; it is what the mood's `≤ species.commute` reads;
-*lightens traffic* — `computeTraffic` counts walking entries only, and a
-rail tile emits `EMIT_RAIL` 1 flat with no traffic term; *neutral travel* —
-`exposure` counts walking entries only. `RIDE_SPEED` is derived as
-`WALK / RAIL_COST`, so walkers ride at ×4.5 — 50% faster than the former ×3 —
-and sit 3 px up on the train (no train sprite in v1 — BACKLOG).
+commute measure counts walking steps. Riding contributes zero. Train
+speed and the visible walks to the platform are independent of this cost.
+Only the walking parts contribute to foot traffic and exposure.
 
 ### 7.10 Lives and remembrance
 
@@ -1623,7 +1628,7 @@ boarding, alighting and every rail edge cost **zero**: an arbitrarily long
 ride adds physical path tiles and `RIDE` tags but no measured reach. The
 nearest hall is by walked steps, then anchor tile id. A missing station, cut
 track, disconnected door, or more than 120 walked steps gives no hall.
-Ordinary citizen `commutePath` uses `RAIL_COST / WALK` = 2/9. Land value,
+Ordinary citizen `commutePath` counts only the walks at the ends of a rail trip. Land value,
 parks, the Zoo, centre/plaque halos and dread never read `hallReach` or Dial:
 their distance is geographic/wall-aware and rail gives no distance discount
 (rail smoke and a physical rail tunnel retain their separately stated

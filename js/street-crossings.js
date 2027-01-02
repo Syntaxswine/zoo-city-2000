@@ -1,10 +1,11 @@
 // Stage the exact incident on the tile and clock picked by the simulation.
 // A survivor gets back up. The cart and grief rules belong to the next tick.
-import { crossingPlan, activeTrainCrashes, CLEARANCE_TIME } from "./sim/crossings.js";
+import { crossingPlan, activeTrainCrashes, activeRoadCrashes, CLEARANCE_TIME } from "./sim/crossings.js";
 import { MONTH } from "./sim/signals.js";
 import { crossingImpact } from "./art/crossings.js";
 import { aidMarker } from "./art/ambulance.js";
 import { railImpact } from "./art/rail-impact.js";
+import { appendImpact } from "./art/pursuit-impact.js";
 import { trainSteam } from "./art/trains.js";
 import { HEADINGS, motorcar, carPaint, roadPatch } from "./art/motorcars.js";
 import { viewTile } from "./iso/rotation.js";
@@ -13,18 +14,23 @@ import { viewTile } from "./iso/rotation.js";
 // Carry its exact direction, speed and lane through the impact. The
 // bonnet slews with the train, then the body rebounds on its springs.
 const soot=Object.freeze({Z:"^","(":"3","*":"2"});
-function strike(items,world,scene,t,turns,s,night) {
+function trainBody(world,scene,t) {
   const {tile,heading,at,car}=scene;
   const dx=(tile-car.from)%world.w, dy=Math.trunc((tile-car.from)/world.w);
   const hx=heading%world.w, hy=Math.trunc(heading/world.w);
   const hit=Math.max(0,t), recoil=1-Math.exp(-hit*6);
   const yaw=(dx*hy-dy*hx)*recoil*(1.17+.24*Math.sin(hit*10)/(1+hit*4));
   const angle=Math.atan2(dy,dx)+yaw;
-  const facing=(Math.round(angle*HEADINGS/(2*Math.PI))+HEADINGS+turns*HEADINGS/4)%HEADINGS;
   const lane=car.inner ? -.18 : .18;
   const along=(at-car.at+Math.min(t,0))*car.speed-.58*recoil;
   const x=tile%world.w+along*dx-lane*dy+.56*recoil*hx;
   const y=Math.floor(tile/world.w)+along*dy+lane*dx+.56*recoil*hy;
+  return body(car,x,y,angle);
+}
+function strike(items,world,scene,t,turns,s,night) {
+  const {tile,car}=scene;
+  const {tx:x,ty:y,angle}=trainBody(world,scene,t),hit=Math.max(0,t);
+  const facing=heading(angle,turns);
   const [tx,ty]=viewTile(world,x,y,turns);
   const alpha=Math.min(1,(t+.71)*6,(CLEARANCE_TIME-t)*4);
   const base={tx,ty,kind:"walker",ambientScale:s,alpha,liftY:0};
@@ -45,7 +51,83 @@ function strike(items,world,scene,t,turns,s,night) {
   }
 }
 
-export function accidentScenes(items,world,range,turns,scale,fraction,night) {
+function heading(angle,turns) {
+  return (Math.round(angle*HEADINGS/(2*Math.PI))+HEADINGS+turns*HEADINGS/4)%HEADINGS;
+}
+function body(car,tx,ty,angle){
+  return {car,tx,ty,angle,cos:Math.cos(angle),sin:Math.sin(angle)};
+}
+function pedestrianCar(w,scene,t) {
+  const {tile,car}=scene;
+  const x=tile%w.w,y=Math.floor(tile/w.w);
+  const dx=Math.sign(x-car.from%w.w),dy=Math.sign(y-Math.floor(car.from/w.w));
+  const speed=car.speed??1.95,lane=car.inner?-.18:.18;
+  const contact=(scene.at-(car.at??scene.at))*speed;
+  const dist=contact+(t<0?t*speed:scene.fled?t*3.2:.60*(1-Math.exp(-t*3.1)));
+  return body(car,x-lane*dy+dist*dx,y+lane*dx+dist*dy,Math.atan2(dy,dx));
+}
+// Both drivers keep their own approach speed and lane. The earlier
+// bumper contact is followed by recoil along the other driver's axis.
+export function roadBodies(w,scene,t) {
+  const {tile,at,car,other}=scene, x=tile%w.w,y=Math.floor(tile/w.w);
+  const skid=1-Math.exp(-Math.max(0,t)*6);
+  function landed(a,b) {
+    const dx=x-a.from%w.w,dy=y-Math.floor(a.from/w.w);
+    const hx=x-b.from%w.w,hy=y-Math.floor(b.from/w.w);
+    const lane=a.inner?-.18:.18;
+    const d=(at-a.at+Math.min(0,t))*a.speed-.19*skid;
+    const angle=Math.atan2(dy,dx)+(dx*hy-dy*hx)*skid*.52;
+    return body(a,x+dx*d-lane*dy+hx*skid*.26,y+dy*d+lane*dx+hy*skid*.26,angle);
+  }
+  return [landed(car,other),landed(other,car)];
+}
+// Snapshot before moving the ordinary fleet. No camera culling here:
+// both approaches remain blocked through the month boundary.
+export function incidentStreet(w,fraction) {
+  const bodies=[],victims=new Set(),roads=[],timed=[];
+  function add(scene,t){
+    if(t<-.78 || t>1.05)return;
+    victims.add(scene.id);
+    if(scene.car && !scene.pursuit) {
+      if(scene.car.scheduled)timed.push(pedestrianCar(w,scene,0));
+      else bodies.push(pedestrianCar(w,scene,t));
+    }
+  }
+  for(const s of w.incidents||[])add(s,(fraction+1)*MONTH-s.at);
+  const plan=crossingPlan(w);
+  for(const s of plan.crashes)add(s,fraction*MONTH-s.at);
+  activeTrainCrashes(w,fraction,(s,t)=>bodies.push(trainBody(w,s,t)));
+  activeRoadCrashes(w,fraction,(scene,t)=>{
+    const pair=roadBodies(w,scene,t);
+    bodies.push(...pair);
+    roads.push({scene,t,pair});
+  });
+  const waiting=new Map();
+  const f=Math.max(0,Math.min(35,Math.floor(fraction*MONTH*24+1e-7)));
+  for(const [origin,{trip,position}] of plan.junctions.cars) {
+    if(position[f+1]-position[f]>=1e-7)continue;
+    const route=trip.route,i=Math.floor(position[f])%route.length;
+    waiting.set(origin,[route[i].i,route[(i+1)%route.length].i]);
+  }
+  return {bodies,victims,roads,timed,waiting};
+}
+
+function paintRoadHit(items,w,{scene,t,pair},turns,scale,night) {
+  const alpha=Math.min(1,(t+.71)*6,(CLEARANCE_TIME-t)*4);
+  const x=scene.tile%w.w,y=Math.floor(scene.tile/w.w);
+  for(const p of pair){
+    const [tx,ty]=viewTile(w,p.tx,p.ty,turns),dir=heading(p.angle,turns);
+    const base={tx,ty,kind:"walker",ambientScale:scale,alpha,liftY:0};
+    items.push({...base,sprite:roadPatch(dir,scale),alpha:.45*alpha});
+    items.push({...base,sprite:motorcar(p.car.model,dir,scale),tint:carPaint(p.car.origin,night)});
+  }
+  const [tx,ty]=viewTile(w,x,y,turns);
+  const first=items.length;
+  appendImpact(items,tx,ty,heading(pair[0].angle,turns),scale,t,night,false,true);
+  for(let k=first;k<items.length;k++)items[k].alpha=(items[k].alpha??1)*alpha;
+}
+
+export function accidentScenes(items,world,range,turns,scale,fraction,night,roads=null) {
   const scenes=new Map();
   function add(scene,t) {
     // A crash early in the month can finish its impact animation
@@ -55,7 +137,7 @@ export function accidentScenes(items,world,range,turns,scale,fraction,night) {
     if (t<-.78 || (t>1.05 && !waiting)) return;
     const x=scene.tile%world.w, y=Math.floor(scene.tile/world.w);
     if (x<range.x0-2 || x>range.x1+2 || y<range.y0-2 || y>range.y1+2) return;
-    const {id,species,age,rail,from,car,fled}=scene;
+    const {id,species,age,rail,from,car}=scene;
     const dx=x-from%world.w, dy=y-Math.floor(from/world.w);
     let u=x,v=y;
     if (scene.pursuit) {
@@ -64,13 +146,14 @@ export function accidentScenes(items,world,range,turns,scale,fraction,night) {
       u-=scene.headingY*.18; v+=scene.headingX*.18;
     } else if (car) {
       const ax=Math.sign(x-car.from%world.w), ay=Math.sign(y-Math.floor(car.from/world.w));
-      u-=ay*.18; v+=ax*.18;
+      const lane=car.inner?-.18:.18;
+      u-=ay*lane; v+=ax*lane;
       if (!car.scheduled) {
         // A hit-and-run keeps going. The other driver brakes beside
         // the crossing. Freight already occupies its scheduled position.
         const angle=Math.atan2(ay,ax), heading=(HEADINGS+Math.round(HEADINGS*angle/(Math.PI*2))+turns*HEADINGS/4)%HEADINGS;
-        const dist=t<0 ? t*1.95 : fled ? t*3.2 : .60*(1-Math.exp(-t*3.1));
-        const [tx,ty]=viewTile(world,u+dist*ax,v+dist*ay,turns);
+        const pose=pedestrianCar(world,scene,t);
+        const [tx,ty]=viewTile(world,pose.tx,pose.ty,turns);
         const alpha=Math.min(1,Math.max(0,(t+.78)*5),Math.max(0,(1.05-t)*5));
         const base={tx,ty,kind:"walker",ambientScale:scale,liftY:0};
         items.push({...base,sprite:roadPatch(heading,scale),alpha:alpha*.42});
@@ -107,5 +190,10 @@ export function accidentScenes(items,world,range,turns,scale,fraction,night) {
     if (x<range.x0-2 || x>range.x1+2 || y<range.y0-2 || y>range.y1+2) return;
     strike(items,world,scene,t,turns,scale,night);
   });
+  for(const row of roads??incidentStreet(world,fraction).roads){
+    const x=row.scene.tile%world.w,y=Math.floor(row.scene.tile/world.w);
+    if(x>=range.x0-2&&x<=range.x1+2&&y>=range.y0-2&&y<=range.y1+2)
+      paintRoadHit(items,world,row,turns,scale,night);
+  }
   return scenes;
 }

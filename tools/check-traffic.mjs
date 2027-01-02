@@ -1,6 +1,6 @@
 // node tools/check-traffic.mjs
 import assert from "node:assert/strict";
-import { driveway, onStreet } from "./parking-fixture.mjs";
+import { drivers, visitorStrip, driveway, onStreet } from "./parking-fixture.mjs";
 import { createWorld, ROAD, TERRAIN, ZONE } from "../js/sim/world.js";
 import { CLASS } from "../js/sim/wealth.js";
 import { createStreetLife } from "../js/street-life.js";
@@ -44,6 +44,9 @@ function rushHour(w) {
   site(4,14,ZONE.C);
   site(12,3,ZONE.C);
   for (const [x,y] of [[5,3],[11,3],[3,11],[3,5],[11,14],[14,9]]) driveway(w,at(x,y));
+  drivers(w);
+  visitorStrip(w,at(14,11),true);
+  visitorStrip(w,at(3,7),true);
 }
 
 // Check the four separating axes independently of the motion controller.
@@ -65,7 +68,8 @@ function trace(seed, grid, fps, trucks, response = null) {
   const initial = [...street.list()];
   assert.equal(initial.filter(c => c.round).length, trucks);
   const record = (c, frame) => ({ pose: c.pose, delivered: 0, stops: new Set(), high: 0, frame });
-  const stats = initial.map(c => record(c, 0));
+  const stats = new Map(initial.map(c=>[c,record(c,0)]));
+  let previous=initial;
   let honks = 0, reverses = 0, squeezes = 0;
   // Include the drives to and from the street in the rush-hour run.
   // The four-leg shop route needs eleven rounds to exceed 40 road legs.
@@ -76,15 +80,15 @@ function trace(seed, grid, fps, trucks, response = null) {
       if (onset) honks++;
     });
     const cars = street.list();
-    // Cars initially wait for a free stretch of road before spawning.
-    assert(cars.length >= initial.length);
-    for (const c of cars.slice(initial.length)) {
-      initial.push(c);
-      stats.push(record(c, frame));
+    // Private vehicles return to their bays and release reservations.
+    // A queued vehicle must never vanish in the middle of a trip.
+    for(const old of previous) if(!cars.includes(old)){
+      assert.ok(old.parked && !old.index && old.trip>0 && old.run?.spot,"lost a vehicle");
     }
-    for (const [i, c] of cars.entries()) {
-      assert.equal(c, initial[i], "lost a vehicle");
-      const s = stats[i], p = c.pose;
+    previous=[...cars];
+    for (const [i,c] of cars.entries()) {
+      if(!stats.has(c)) stats.set(c,record(c,frame));
+      const s=stats.get(c), p=c.pose;
       onStreet(city,c.road,p);
       assert(city.road[c.road.i]);
       const dx = p.tx - s.pose.tx, dy = p.ty - s.pose.ty;
@@ -106,9 +110,10 @@ function trace(seed, grid, fps, trucks, response = null) {
       s.hold = c.hold;
     }
   }
-  for (const [i, c] of initial.entries()) {
-    assert(c.trip > 40);
-    if (c.round) assert(stats[i].delivered > 0, "truck did not reach tip");
+  for (const c of initial) {
+    if(c.run?.spot) assert.ok(c.parked && c.trip>0,"car did not return to its space");
+    else assert(c.trip > 40);
+    if (c.round) assert(stats.get(c).delivered > 0, "truck did not reach tip");
   }
   assert(honks && reverses && squeezes);
   assert(initial.some(c => c.run?.freight) && initial.some(c => c.run && !c.run.freight));

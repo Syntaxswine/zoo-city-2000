@@ -27,11 +27,12 @@ import { canExpand } from "./sim/expand.js";
 import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
-import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess } from "./sim/fields.js";
+import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess, commuteTime, rides } from "./sim/fields.js";
 import { crossingInfo, CLEARANCE_COST } from "./sim/crossings.js";
 import { isRiskTaker, RISK_SHARE, RISK_CRIME_WEIGHT } from "./sim/risk.js";
 import { elevatedAnchor, rampMask, groundApproach, underpassBlocked } from "./sim/elevated.js";
 import { groundStationAt } from "./sim/ground-station.js";
+import { stationPlazas } from "./sim/station-plazas.js";
 import { isPavedGround } from "./sim/sidewalk.js";
 import { aidReport, RISK_REDUCTION } from "./sim/aid.js";
 import { AMBULANCE_RANGE } from "./sim/aid-routes.js";
@@ -92,7 +93,6 @@ const el = (tag, cls, text) => {
 };
 const money = (v) => `§${Math.round(v).toLocaleString()}`;
 const f2 = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
-const railShare = () => (KNOBS.RAIL_COST / KNOBS.WALK).toFixed(2);
 const rideFactor = () => KNOBS.RIDE_SPEED.toFixed(1);
 const pct = (v) => `${Math.round(v * 100)}%`;
 // A collection rate just below the chapter target must not round up to it.
@@ -422,7 +422,7 @@ export function createUI(app) {
   function setCost(text, refused = false) {
     const hint = {
       footpath: `${money(KNOBS.COST.footpath)}/tile · Shift for straight · Ctrl-drag on concrete for a plaza`,
-      plaza: `${money(KNOBS.COST.footpath)}/tile · Drag a paved plaza · Existing paths upgrade for free`,
+      plaza: `${money(KNOBS.COST.footpath)}/tile · +${money(KNOBS.COST.bulldozeTree)}/tree · Dirt paths upgrade free · Extend station access`,
       parkingSpot: `1×1 · ${money(KNOBS.COST.parkingSpot)} · One car · Place beside a paved road.`,
       residentStrip: `1×3 · ${money(KNOBS.COST.residentStrip)} · ${KNOBS.PARKING_STRIP_SPACES} resident cars · Place along three paved road tiles.`,
       parking: `3×3 · ${money(KNOBS.COST.parking)} · ${KNOBS.PARKING_SPACES} cars · ${KNOBS.PARKING_LINKED_SPACES} per linked lot · Start on a paved road.`,
@@ -955,7 +955,7 @@ export function createUI(app) {
       const goods = goodsReport(w);
       if (goods.shops.size) line(brief, "Shops stocked for a month", `${goods.supplied} / ${goods.shops.size}`);
       if (goods.demand) line(brief, "Export demand · Industry", f2(goods.demand));
-    const accidents = w.safety.road + w.safety.rail + (w.safety.trainCars || 0);
+    const accidents = w.safety.road + w.safety.rail + (w.safety.trainCars || 0) + (w.safety.carCrashes || 0);
       if (accidents) line(brief, "Accidents since founding", accidents.toLocaleString());
     }
     atlas?.paint();
@@ -1377,7 +1377,8 @@ export function createUI(app) {
       : info.marked ? "Marked crossing" : "Unmarked road";
     const band = el("div", "crossing " + info.danger.toLowerCase());
     band.append(el("b", "", label), el("span", "", info.danger + " risk"));
-    if (info.incidents) band.append(el("span", "", plural(info.incidents, info.atGrade ? "pedestrian accident" : "accident") + " here"));
+    if (info.incidents) band.append(el("span", "", plural(info.incidents, "pedestrian accident") + " here"));
+    if (info.carCrashes) band.append(el("span", "", plural(info.carCrashes, "vehicle collision") + " here"));
     lines.push(band);
     if (info.atGrade) {
       const state = ["Gates open", "Stop · Train approaching", "Stop · Train passing"][info.gate];
@@ -1566,7 +1567,17 @@ export function createUI(app) {
     const pathDoor = canWalk && rep.doors.some(j => w.footpath[j]);
     const s = w.infrastructure;
     const gate = waste && s?.refuse && (rep.civic === CIVIC.SANITATION ? s.refuse.dumps : s.refuse.depots).get(site);
+    if (pinned && (centre >= 0 || w.rail[railTile] === 2 || rep.civic === CIVIC.PASSENGER_STATION)) {
+      const stop = centre >= 0 ? centre : rep.civic === CIVIC.PASSENGER_STATION
+        ? civicTiles(w,site).find(t => w.rail[t] === 2) : railTile;
+      const n = stationPlazas(w).tiles(stop).length;
+      if (n) lines.push(el("div","dim",`Station plaza · ${n} paved tile${n === 1 ? "" : "s"}. Riders count their walk to the nearest connected edge.`));
+    }
     if (w.footpath[i]) {
+      if (pinned && centre < 0 && isPavedGround(w,i)) {
+        const stops = stationPlazas(w).stations(i);
+        if (stops.length) lines.push(el("div","dim",`Station entrance · This plaza connects to ${stops.length} station${stops.length === 1 ? "" : "s"}.`));
+      }
       if (pinned && !decor && canPaint(w,i)) lines.push(el("div","dim",isPavedGround(w,i)
         ? "Add a bench, flower bed or fountain from Parks & parking. Grass or Dirt restores a dirt path."
         : "Paint Concrete (F9) for a free paved sidewalk."));
@@ -1850,9 +1861,9 @@ export function createUI(app) {
       // access line above has already given the distance and the direction,
       // Avoid repeating the same access warning.
       lines.push(el("div", rep.served ? "dim" : "warn", rep.served
-        ? `For a connected trip, riders board from ${rep.doors.length === 1 ? (pathDoor ? "the footpath at" : "the road at") : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}. Riding counts as ${railShare()} of the walking distance at ${rideFactor()}× speed. Hall carts ride for free. Rail leaves property distances unchanged.`
+        ? `For a connected trip, riders board from ${rep.doors.length === 1 ? (pathDoor ? "the footpath at" : "the road at") : `${rep.doors.length} sides,`} ${rep.doors.slice(0, 4).map((t) => `(${t % w.w},${(t / w.w) | 0})`).join(" ")}${court > 0 ? `, crossing ${court} tile${court === 1 ? "" : "s"} of forecourt on foot` : ""}. Only the walk to and from the train counts. Hall carts ride for free. Rail leaves property distances unchanged.`
         : "Without a link to a road or footpath, this is a station nobody can board."));
-    } else if (!railSite && w.rail[i] && !w.road[i]) lines.push(el("div", "dim", `rail: citizen commutes price it at ${railShare()} of a walk (×${rideFactor()} speed); hall logistics count it as free travel; it never shortens property-value distance`));
+    } else if (!railSite && w.rail[i] && !w.road[i]) lines.push(el("div", "dim", "Only the walk to and from a train counts toward a commute. Hall carts ride free. Rail leaves property distances unchanged."));
     if (w.cam[i]) lines.push(el("div", "dim", `a camera: it watches this street for ${KNOBS.CAM_REACH} blocks and the lots the street serves. It solves crimes — it does not prevent them, and it needs a police station to do anything at all`));
     if (w.camCov[i]) lines.push(el("div", "dim", `watched: ${w.camCov[i]}/${KNOBS.CAM_EFFECT}${w.policeCov[i] ? ` · police cover ${w.policeCov[i]}/${KNOBS.POLICE_EFFECT}` : " · no police cover, so the pictures go nowhere"}`));
     if (w.wall[i]) lines.push(el("div", "dim", w.road[i] !== ROAD.NONE ? "a tunnel: the road runs through the wall; smells, dread and cover pass along it and nowhere else" : "a wall: smells, dread, cover and land-value halos go round it, and a killer's reach stops at it; a road through it is a tunnel"));
@@ -2058,6 +2069,10 @@ export function createUI(app) {
         lines.push(el("div", "", household.join(" · ")));
       }
       lines.push(el("div", "", `Home ${homeS} · Job ${jobS}`));
+      if (c.job >= 0 && c.path) {
+        const mode = c.path.mode === "car" ? "Car" : rides(c.path) ? "Train" : "On foot";
+        lines.push(el("div", "dim", `Commute · ${mode} · ${plural(commuteTime(c.path), "walking step")}`));
+      }
       const status = [];
       const camp = w.campers.find(cp => cp.householdId === c.household);
       if (camp) status.push("camping at (" + camp.tile % w.w + "," + Math.floor(camp.tile / w.w) + ") — waiting for housing and economic recovery");
@@ -2431,9 +2446,10 @@ export function createUI(app) {
       el("p", "", `Drag a path for ${money(KNOBS.COST.footpath)} per new tile, plus any tree clearing. Shift keeps it straight. Concrete and the slab under elevated rail give you paved sidewalks. Other ground gives you dirt paths. Both are for pedestrians only and have no upkeep.`),
       el("p", "", `Homes, shops and passenger platforms can use a road or path within ${KNOBS.ROAD_REACH} tiles. Residents can commute up to ${KNOBS.COMMUTE_MAX} walking steps. A shorter trip earns a mood bonus based on the species. Residents can also carry goods and visit parks on foot. Factories, civic services and vehicles need roads. Paths cannot bridge water, tunnel through walls or cross ground rail.`),
       el("h3", "", "Pedestrian plazas"),
-      el("p", "", `Choose Plaza (Page Down) in Roads & transport or Parks & parking. Click a tile or drag a rectangle. Each new paved path costs ${money(KNOBS.COST.footpath)}. Upgrading dirt paths is free. One undo restores the whole area.`),
+      el("p", "", `Choose Plaza (Page Down) in Roads & transport or Parks & parking. Click a tile or drag a rectangle. Each new paved path costs ${money(KNOBS.COST.footpath)}. Clearing a tree adds ${money(KNOBS.COST.bulldozeTree)}. Upgrading dirt paths is free. One undo restores the whole area, including trees.`),
       el("p", "", `A road up to ${KNOBS.ROAD_REACH} tiles from the nearest edge can serve buildings across parking or a plaza. You can also place a building beside a paved sidewalk or parking space before connecting the street. Truck gates need direct road access. Adjoining 3×3 parking lots can share an entrance.`),
-      el("p", "", "Paint Concrete (F9) around a station or use the slab under elevated rail. Select Walking path, then Ctrl-drag a rectangle (Cmd-drag on Mac). The plaza skips trees, roads, plots and existing paths. A regular Walking path line through a tree clears it for the usual fee."),
+      el("p", "", "To keep trees, paint Concrete (F9) or use the slab under elevated rail. Select Walking path, then Ctrl-drag a rectangle (Cmd-drag on Mac). This plaza skips trees, roads, plots and existing paths. A regular Walking path line through a tree clears it for the usual fee."),
+      el("p", "", "A paved plaza touching a station extends its entrance to the nearest connected edge. Join paths side to side. Diagonal corners do not connect."),
       el("p", "", `Parks & parking offers a Bench (${money(KNOBS.COST.bench)}), Flower bed (${money(KNOBS.COST.flowers)}) and Fountain (${money(KNOBS.COST.fountain)}). Place one per outdoor paved sidewalk tile. Pedestrians can still walk through. There is no upkeep.`),
       el("p", "", `A fountain also meets the nearby water preference of beavers and pigs within ${KNOBS.WATER_NEAR_HOME} tiles. The blue outline marks this area. Homes still need water service from a well or pump.`),
       el("p", "", "On longer walks, residents may stop at a bench to rest or read the paper. Place benches within three connected sidewalk steps of a station entrance for waiting passengers. Pin an occupied bench to see who’s sitting there."),
@@ -2446,7 +2462,7 @@ export function createUI(app) {
       el("p", "", `Touch any part of an edge to a paved street. Each separate stretch of road gets an entrance. Join resident or public lots along shared edges to let drivers use all the entrances. Linked lots each hold ${KNOBS.PARKING_LINKED_SPACES} cars in two rows of five. The yellow divider marks a two-way driveway. Diagonal corners alone do not connect. Walking distance starts at the street entrance. If every route to a road closes, the lots reopen when you restore access.`),
       el("h3", "", `Public strip (${TOOL_BY_ID.parkingStrip.key}) & public lot (${TOOL_BY_ID.publicParking.key})`),
       el("p", "", `A 1×3 strip turns to follow three clear paved road tiles. It has ${KNOBS.PARKING_STRIP_SPACES} visitor bays for ${money(KNOBS.COST.parkingStrip)} plus ${money(KNOBS.UPKEEP_PARKING_STRIP)} a year. A 3×3 public lot offers ${KNOBS.PARKING_SPACES} visitor bays for ${money(KNOBS.COST.publicParking)} plus ${money(KNOBS.UPKEEP_PARKING)} a year.`),
-      el("p", "", `Homes cannot reserve public bays. Existing cars look for a visitor space within ${KNOBS.PARKING_WALK} connected road steps of their destination, then stop at the kerb if none are free. Freight vehicles skip parking.`),
+      el("p", "", `Homes cannot reserve public bays. A car trip needs reachable parking at both ends. Residents walk to the car and from a visitor bay within ${KNOBS.PARKING_WALK} connected road steps of their destination. A kerb does not count as a space. Freight vehicles skip parking.`),
       el("p", "", `Parking starts free. Under Governance, enact Parking meters to collect ${money(KNOBS.PARKING_FEE)} per visit at public lots and strips. Pin either to see its receipts for the past 12 months or open Budget for the city total.`),
       el("h3", "", "Crossing safety"),
       el("p", "", "At marked crossings, a green light tells pedestrians when to cross. Pedestrians can still cross against the light or midblock. Heavy traffic, erratic drivers and active tracks put walkers at risk. Lay footpaths to give them a route away from vehicles."),
@@ -2483,7 +2499,9 @@ export function createUI(app) {
       el("p", "", `Warehouse (}) · 9×9 · ${money(KNOBS.COST.warehouse)} · ${money(KNOBS.UPKEEP_WAREHOUSE)}/year. Stores ${KNOBS.WAREHOUSE_STOCK} goods and sends ${KNOBS.WAREHOUSE_TRUCKS} trucks up to ${KNOBS.WAREHOUSE_RANGE} road steps, carrying ${KNOBS.WAREHOUSE_LOAD} each.`),
       el("p", "", "Pin a depot, warehouse, business or road to see active routes in gold. Congestion slows deliveries. A shortage cuts that shop’s job tax by 35%. After two missed months, its growth score also falls by 0.22."),
       el("p", "", `Shops get first priority. Both fleets export surplus through a commercial rail yard. Warehouse trucks also use the outside road. Use the buttons below the minimap to find both exits. A pale sign means a missing link. One working rail export yard adds ${f2(KNOBS.RAIL_MARKET)} industrial demand. Actual shipments add more.`));
-    works.append(el("h3", "", "Steam trains (7 and 8)"),
+    works.append(el("h3", "", "Choosing a commute"),
+      el("p", "", "Residents compare the walking needed for each trip. Only the walk to and from a train or car counts. For trains, measure to the nearest connected plaza edge. For cars, link resident parking to a visitor bay near the job by road. Inspect a worker to see the chosen route and walking steps."),
+      el("h3", "", "Steam trains (7 and 8)"),
       el("p", "", `Lay rail with 7. Select Ground station (8) and click a stretch of three straight rail tiles. The 1×3 platform follows the track and shifts inward at line ends. Each stop costs ${money(KNOBS.COST.station)} plus ${money(KNOBS.UPKEEP_STATION_RAIL)} a year.`),
       el("p", "", `A steam train starts automatically between two connected stops. Give riders a clear walk to a road or footpath within ${KNOBS.ROAD_REACH} tiles of any platform edge. Riders board at the centre. Inspect any tile to check service. Bulldoze any platform tile to remove the stop and leave the rails.`));
     works.append(el("h3", "", "Elevated rail (^) and station (*)"),
@@ -2680,7 +2698,7 @@ export function createUI(app) {
         tr("stations with walking access", `${rail.served} / ${rail.stations}`);
       }
     }
-    if (c.commuteN) tr(`mean commute (walk-steps; a ride is ${railShare()})`, c.meanCommute.toFixed(1));
+    if (c.commuteN) tr("mean commute (walking steps)", c.meanCommute.toFixed(1));
     if (c.streetSellers || c.markets) heading("Meat trade");
     if (c.streetSellers) tr("the street trade", `${c.streetSellers} seller${c.streetSellers === 1 ? "" : "s"} off the kerb · ${c.streetUnserved} carnivores no market reaches`);
     if (c.markets) {
@@ -2722,8 +2740,9 @@ export function createUI(app) {
       tr("pursuits started", (stops?.chases || 0).toLocaleString());
       tr("drivers caught / escaped", `${(stops?.caught || 0).toLocaleString()} / ${(stops?.escaped || 0).toLocaleString()}`);
     }
-    if (stops || c.policeStations || safety.trainCars || c.railTiles || w.ledger.clearance) {
+    if (stops || c.policeStations || safety.trainCars || safety.carCrashes || c.railTiles || w.ledger.clearance) {
       heading("Crashes · since founding");
+      tr("road vehicle collisions", (safety.carCrashes || 0).toLocaleString());
       const cars = stops?.carCrashes || 0, pedestrians = stops?.pedestrianHits || 0;
       tr("pursuit crashes", (cars + pedestrians).toLocaleString());
       tr("— car collisions / pedestrians hit", `${cars.toLocaleString()} / ${pedestrians.toLocaleString()}`);

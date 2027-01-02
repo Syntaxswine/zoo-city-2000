@@ -28,16 +28,17 @@ export function parkedAt(w,fraction,range) {
   return sites;
 }
 
-export function appendGoods(items,w,range,scale,turns,night,fraction) {
+export function appendGoods(items,w,range,scale,turns,night,fraction,queue=null) {
   const passing=new Set();
   for (const r of w.goods.runs) {
     if (r.kind==="walk") continue;
     const s=goodsPosition(r,fraction);
     if (s<0 || s>=r.path.length-1) continue;
-    const i=r.path[Math.round(s)], x=i%w.w, y=Math.floor(i/w.w);
+    const pose=queue ? queue.get(r) : freightPose(w,r.path,s);
+    if(!pose)continue;
+    const {tx:x,ty:y}=pose, i=Math.round(x)+Math.round(y)*w.w;
     if (x<range.x0-2 || x>range.x1+2 || y<range.y0-2 || y>range.y1+2 ||
         !goodsRouteOpen(w,r)) continue;
-    const pose=freightPose(w,r.path,s);
     const [tx,ty]=viewTile(w,pose.tx,pose.ty,turns);
     const heading=(Math.round(pose.angle*HEADINGS/(Math.PI*2))+turns*HEADINGS/4+HEADINGS)%HEADINGS;
     const sprite=logisticsVehicle(r.kind,heading,scale);

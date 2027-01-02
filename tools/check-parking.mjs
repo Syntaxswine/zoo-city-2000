@@ -125,6 +125,8 @@ function lots(w,visitorKind="parking") {
   }
   life.refresh();
   assert.deepEqual(life.parkingAt(owner).homes,[edge]);
+  assert.equal(life.list().length,0,"a reserved car without an adult driver stays parked");
+  assert.equal(life.parkingAt(owner).parked,8);
   assert.equal(life.parkingAt(owner).waiting,7);
   assert.equal(life.parkingSpotFor(edge),owner);
   assert.equal(life.parkingSpotFor(far),-1);
@@ -182,6 +184,8 @@ for (const vertical of [false,true]) {
       assert.equal(new Set(items.filter(i=>i.tint && i.keyAt).map(i=>[i.tx,i.ty].join())).size,6);
     }
   }
+  const dest=tile(34,29);
+  assert.ok(apply(w,{kind:"parkingStrip",tx:dest%64,ty:dest>>6}).ok);
   for (let k=0;k<5;k++) {
     const home=tile(9+k,31), job=tile(33+k,31);
     w.zone[home]=ZONE.R;
@@ -193,6 +197,8 @@ for (const vertical of [false,true]) {
   }
   life.refresh();
   const cars=life.list();
+  assert.equal(life.parkingAt(dest).arriving,5);
+  assert.ok(cars.every(c=>c.run.parking?.anchor===dest));
   assert.equal(life.parkingAt(a).reserved,5);
   assert.equal(life.parkingAt(spot).waiting,1);
   assert.deepEqual(new Set(cars.map(c=>c.run.gate)),new Set(gates));
@@ -360,7 +366,8 @@ for (const visitorKind of ["parking","publicParking"]) {
   w.road[at(9)]=w.road[at(11)]=0;
   life.refresh();
   assert.equal(life.parkingAt(owner).reserved,0);
-  assert.equal(life.list().length,visitorKind==="parking" ? 4 : 0);
-  assert.ok(life.list().every(c=>c.run.spot.anchor===visitor),"only the remaining residential lot can supply cars");
+  assert.equal(life.parkingAt(visitor).reserved,visitorKind==="parking" ? 4 : 0,
+    "only the remaining residential lot can supply cars");
+  assert.equal(life.list().length,0,"drivers beside their jobs have no reason to move the car");
 }
 console.log("Parking costs, utilities, save, undo, reservations and two-way driveway traffic passed.");

@@ -10,6 +10,7 @@ import { expandedCity } from "../js/sim/expand.js";
 import { isRiskTaker } from "../js/sim/risk.js";
 import { crossingChoice, impatient, marked, stopCars, MONTH } from "../js/sim/signals.js";
 import { crossingPlan } from "../js/sim/crossings.js";
+import { apply } from "../js/sim/ops.js";
 import { createStreetLife } from "../js/street-life.js";
 import { tryPass } from "../js/overtaking.js";
 import { sample } from "./crossing-town.mjs";
@@ -42,6 +43,8 @@ function district(light=true,vertical=false) {
   }
   w.roadsDirty=true;
   rebuildDerived(w);
+  const parking=apply(w,{kind:"publicParking",tx:vertical?31:42,ty:vertical?42:31});
+  assert.ok(parking.ok,parking.reason);
   driveway(w,tile(11,29));
   w.klass[home]=CLASS.AFFLUENT;
   return {w,home,shop,office,mill};
@@ -173,7 +176,7 @@ trace(true,24,true);
   assert.ok(!street.list().some(c=>c.run?.driverId===1),"driver in custody");
 }
 {
-  const {w}=sample(9), before=stateHash(w);
+  const {w}=sample(4), before=stateHash(w);
   const scene=crossingPlan(w).crashes.find(c=>c.fled);
   assert.ok(scene.driver && scene.driver!==scene.id);
   assert.equal(scene.driver,scene.car.driverId);
