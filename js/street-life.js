@@ -131,7 +131,7 @@ export function createStreetLife(world, crossing = () => false) {
   const through = i => clear[i];
   let cars = [], serial = 0, freight = 0, target = 0, fleet = 0;
   const space=createStreetSpace(world), freightQueue=new Map();
-  let roadCrashes=[],waiting=null;
+  let roadCrashes=[],queues=[],waiting=null;
   const departed = new Map(), garages = new Map();
 
   // A resident car belongs to a bay, even when no driver has a trip today.
@@ -821,6 +821,8 @@ export function createStreetLife(world, crossing = () => false) {
     clocked=Number.isFinite(at);
     const scenes=clocked ? incidentStreet(world,fraction) : {bodies:[],victims:new Set(),roads:[]};
     roadCrashes=scenes.roads;
+    const previous=queues;
+    queues=scenes.queues||[];
     waiting=scenes.waiting;
     detained.clear();
     wreckOrigins.clear();
@@ -840,6 +842,29 @@ export function createStreetLife(world, crossing = () => false) {
     }
     if ((detained.size || wreckOrigins.size) && cars.some(c=>atScene(c.run)))
       cars=cars.filter(c=>!atScene(c.run));
+    // Restore the final queued pose to the continuous street clock once
+    // the tow has left. A new plan is needed if the city changed mid-tow.
+    for (const p of previous) {
+      const {origin,model}=p.car;
+      if(wreckOrigins.has(origin) || cars.some(c=>c.run?.origin===origin)) continue;
+      const source=requests.queue.find(s=>s.i===origin);
+      if(!source) continue;
+      const run=requests.plan(source,new Set(),false,visitorLoads(cars));
+      if(!run || atScene(run) || (run.parking &&
+          !reserveVisitor(run,cars,lotSpaces(run.parking),requests.reserved.get(run.parking.anchor)||0))) continue;
+      const tile=Math.round(p.tx)+Math.round(p.ty)*w;
+      const heading=(Math.round(p.angle/QUARTER)+4)%4;
+      const index=run.route.findIndex(({i},k,r)=>i===tile &&
+        i-r[(k+r.length-1)%r.length].i===step[heading] && r[(k+1)%r.length].i-i===step[heading]);
+      if(index<0) continue;
+      const road=leg(run,index,heading);
+      if(road.flow || road.inner || cars.some(c=>overlaps(c.pose,p,.01))) continue;
+      const t=.5+(p.tx-tile%w)*p.cos+(p.ty-Math.floor(tile/w))*p.sin;
+      const id=serial++, speed=(run.freight?1.24:1.50)+.36*roll(id,53,seedNum);
+      departed.set(origin,id);
+      cars.push({id,road,t,pose:p,model,speed,arrived:elapsed,trip:index,wait:0,drive:.7,
+        paint:origin,run,index,hold:0,loaded:false});
+    }
     // Police and collision actors are assigned by the city. Other
     // traffic approaches their occupied lane on the presentation clock.
     for(const p of responders)if(p.stop)scenes.bodies.push(p);
@@ -911,6 +936,14 @@ export function createStreetLife(world, crossing = () => false) {
         items.push(streetMarker("bin", ...viewTile(world, x, y, turns), scale));
     }
     const offset = (turns & 3) * HEADINGS / 4;
+    if(!trucksOnly) for(const p of queues) {
+      if(p.tx<range.x0-1 || p.tx>range.x1+1 || p.ty<range.y0-1 || p.ty>range.y1+1)continue;
+      const [tx,ty]=viewTile(world,p.tx,p.ty,turns);
+      const dir=(Math.round(p.angle*HEADINGS/(2*Math.PI))+HEADINGS+offset)%HEADINGS;
+      const base={tx,ty,kind:"walker",ambientScale:scale,liftY:0};
+      if(shadows) items.push({...base,sprite:roadPatch(dir,scale),alpha:.45*p.alpha});
+      items.push({...base,sprite:motorcar(p.car.model,dir,scale),alpha:p.alpha,tint:carPaint(p.car.origin,night)});
+    }
     // Parked cars with no active route live on the same lot as those
     // turning in and out. Give each car the lot's depth key so it stays
     // visible over the paving in all four views.

@@ -1,7 +1,9 @@
 // The street clock advances at 24 Hz even if the map is paused between
 // paints or the intersection is outside the camera. Fractions are in tiles.
-import { gateAt, impatient, marked, MONTH, streetTime, stopCars, crossingChoice } from "./signals.js";
+import { chance, driverRisk, gateAt, impatient, marked, MONTH, streetTime, stopCars, crossingChoice } from "./signals.js";
 import { walkClock } from "./walks.js";
+import { isRiskTaker } from "./risk.js";
+import { brake, closures, queueGap } from "./road-wrecks.js";
 import { ROAD } from "./world.js";
 
 const HZ=24, FRAMES=HZ*MONTH, CLOCK=1e6, GAP=.72, LANE=.18;
@@ -102,7 +104,38 @@ function reach(d,p) {
   return (lo-1+(p-row[lo-1])/(row[lo]-row[lo-1]))/HZ;
 }
 
-export function roadClock(w,moving,feet,meters) {
+// A late brake catches the bumper. A driver who pulls left but cuts
+// back before clearing the queue catches the side. A moving leader,
+// a different lane or a car already waiting safely cannot start a hit.
+function closing(w,d,leader,f,gap,attempts) {
+  if (!d.bold || d.tried || !f && gap<=GAP+1e-6 || gap<GAP-1e-6 || gap>GAP+d.speed/HZ ||
+      f && d.position[f]-d.position[f-1]<1e-7 || leader===d ||
+      leader.trip.driverId===d.trip.driverId || leader.block || d.block) return;
+  const q=leader.position[f], r=leader.trip.route, n=r.length;
+  if(f && q>leader.position[f-1]+1e-7) return;
+  const k=Math.round(q)%n, i=r[k].i, from=r[(k+n-1)%n].i;
+  const a=d.trip.route, j=Math.floor(d.position[f])%a.length;
+  if(!straight(w,r,k) || !straight(w,a,j) || a[(j+1)%a.length].i-a[j].i!==i-from ||
+     r[k].inner || a[j].inner || marked(w,i)) return;
+  d.tried=true;
+  // The decision is stable across frames and reloads. Most drivers
+  // still wait, even among the risk-takers.
+  const draw=chance(d.trip.driverId^w.seedNum,i,0x9c21+w.tick);
+  const odds=.36+.22*driverRisk(w,i);
+  if(draw>=odds) return;
+  const kind=draw<odds*.5 ? "rear-end":"sideswipe";
+  const at=f/HZ+(gap-queueGap(kind))/d.speed;
+  if (at>=MONTH) return;
+  const tail=q-Math.round(q);
+  function vehicle(v,offset) {
+    return {origin:v.trip.origin,driverId:v.trip.driverId,from,axis:Math.abs(i-from),
+      model:v.trip.freight?"lorry":"saloon",speed:v.speed,at:at-offset/v.speed,inner:false};
+  }
+  attempts.push({leader,q,hit:{tile:i,at,kind,car:vehicle(d,tail-queueGap(kind)),other:vehicle(leader,tail)}});
+}
+
+export function roadClock(w,moving,feet,meters,wrecks=[]) {
+  const {blocks,drivers}=closures(w,wrecks), attempts=[];
   const cars=new Map(), lanes=new Map(), near=new Map(), passes=new Map();
   const saved={};
   for (const {trip,speed,begin} of moving) {
@@ -111,7 +144,7 @@ export function roadClock(w,moving,feet,meters) {
     const old=w.motorPositions?.[key]/CLOCK;
     const position=new Float64Array(FRAMES+1);
     position[0]=old>=0 && old<n ? old : begin%n;
-    cars.set(origin,{trip,speed,key,position});
+    cars.set(origin,{trip,speed,key,position,bold:isRiskTaker(w,driverId),block:drivers.get(origin)});
   }
   if (!cars.size) return {cars,passes,saved};
   // Resolve reservations against a common snapshot, never against
@@ -122,7 +155,8 @@ export function roadClock(w,moving,feet,meters) {
     for (const d of cars.values()) {
       const p=d.position[f], route=d.trip.route,n=route.length;
       const j=Math.floor(p)%n,k=(j+1)%n,from=route[j].i,to=route[k].i;
-      add(lanes,from*N+to,p%1);
+      if (d.block && f/HZ>=d.block.start && (f/HZ<d.block.until || !d.block.prior)) continue;
+      add(lanes,from*N+to,d);
       if (straight(w,route,k)) add(near,to,{drive:d,from,left:1-p%1,inner:route[k].inner});
       if (p%1<REACH+LANE && straight(w,route,j))
         add(near,from,{drive:d,from:route[(j+n-1)%n].i,left:-(p%1),inner:route[j].inner});
@@ -132,6 +166,17 @@ export function roadClock(w,moving,feet,meters) {
       const p=position[f], u=p%1;
       const j=Math.floor(p)%n,k=(j+1)%n,from=route[j].i,to=route[k].i;
       let delta=speed/HZ;
+      const at=f/HZ;
+      if (d.block && at>=d.block.start && (at<d.block.until || !d.block.prior)) {
+        position[f+1]=p;
+        continue;
+      }
+      if (blocks.size) {
+        if (d.block && !d.block.prior) delta=Math.min(delta,Math.max(0,d.block.start-at)*speed);
+        const next=route[(k+1)%n].i;
+        delta=brake(blocks,to,to-from,1-u,at,delta);
+        if(next!==from) delta=brake(blocks,next,next-to,2-u,at,delta);
+      }
       if (!w.rail[from]) {
         const rail=w.rail[to]===1;
         const left=(rail ? .30 : .15)-u;
@@ -142,11 +187,20 @@ export function roadClock(w,moving,feet,meters) {
               marked(w,to) && !marked(w,from)) || (straight(w,route,k) && yields(w,d,k,f,near,feet)));
           if (stop) delta=Math.max(0,left);
         }
-        for (const ahead of lanes.get(from*N+to)) if (ahead>u)
-          delta=Math.min(delta,Math.max(0,ahead-u-GAP));
+        let gap=Infinity, leader;
+        for (const car of lanes.get(from*N+to)||[]) {
+          const left=car.position[f]%1-u;
+          if (left>0 && left<gap) {gap=left;leader=car;}
+        }
         const next=route[(k+1)%n].i;
-        if (u>.18 && next!==from) for (const ahead of lanes.get(to*N+next)||[])
-          delta=Math.min(delta,Math.max(0,1+ahead-u-GAP));
+        if (u>.18 && next!==from) for (const car of lanes.get(to*N+next)||[]) {
+          const left=1+car.position[f]%1-u;
+          if (left<gap) {gap=left;leader=car;}
+        }
+        if (leader) {
+          if (delta>1e-7 && gap<=GAP+delta) closing(w,d,leader,f,gap,attempts);
+          delta=Math.min(delta,Math.max(0,gap-GAP));
+        }
       }
       position[f+1]=p+delta;
     }
@@ -154,7 +208,7 @@ export function roadClock(w,moving,feet,meters) {
   for (const d of cars.values()) {
     const {key,trip,position,speed}=d, {origin,driverId,route,freight,parking}=trip,n=route.length;
     const end=position[FRAMES];
-    saved[key]=Math.round((end%n)*CLOCK)%(n*CLOCK);
+    saved[key]=d.block && !d.block.prior ? 0 : Math.round((end%n)*CLOCK)%(n*CLOCK);
     for (let s=Math.ceil(position[0]-REACH-LANE);s<=end+REACH+LANE;s++) {
       const k=(s+n)%n,leg=route[k],i=leg.i;
       if (meters && (parking?.strip || parking?.publicLot) && leg.visit && s>=position[0] && s<end)
@@ -165,7 +219,9 @@ export function roadClock(w,moving,feet,meters) {
       add(passes,i,{d,s,car});
     }
   }
-  return {cars,passes,saved};
+  const queue=attempts.filter(({leader,q,hit})=>
+    leader.position[Math.ceil(hit.at*HZ)]<=q+1e-7).map(a=>a.hit);
+  return {cars,passes,saved,queue};
 }
 
 export function pedestrianContact(foot,scheduled,rows,drivers) {
@@ -190,7 +246,7 @@ export function pedestrianContact(foot,scheduled,rows,drivers) {
 }
 
 export function roadContacts(clock,drivers,locations) {
-  const candidates=[],hits=[];
+  const candidates=[...(clock.queue||[])],hits=[];
   for (const [tile,row] of clock.passes) {
     for (let k=0;k<row.length;k++) for (let j=k+1;j<row.length;j++) {
       const a=row[k],b=row[j], car=a.car,other=b.car;
@@ -199,7 +255,7 @@ export function roadContacts(clock,drivers,locations) {
       const x=a.s+(other.inner?-shift:shift),y=b.s+(car.inner?shift:-shift);
       const at=Math.max(reach(a.d,x-REACH),reach(b.d,y-REACH));
       if (at<0 || at>=MONTH || at>Math.min(reach(a.d,x+REACH),reach(b.d,y+REACH))) continue;
-      candidates.push({tile,at,car,other});
+      candidates.push({tile,at,kind:"junction",car,other});
     }
   }
   for (const event of candidates.sort((a,b)=>a.at-b.at || a.tile-b.tile || a.car.origin-b.car.origin || a.other.origin-b.other.origin)) {

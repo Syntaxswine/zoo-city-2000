@@ -217,6 +217,22 @@ The road simulation advances at 24 steps per second. Drivers leave space
 in a queue and yield to crossing pedestrians and conflicting approaches.
 Check the moving vehicle bodies against pedestrians and perpendicular
 through traffic between steps. A near miss leaves both travellers unharmed.
+
+On a straight road, a risk-taker closing on a stationary vehicle can brake
+too late or try to pass and cut back too soon. A deterministic draw by
+driver, location and month gives a 36% chance of a mistake on a qualifying
+approach, rising to 58% under maximum traffic pressure. Split those mistakes
+evenly between a rear-end collision and a sideswipe. The lead vehicle must
+remain stopped through contact. A car already stopped at the safe gap
+does not initiate a crash when the month changes.
+
+Settle the earliest road collision before recalculating the following
+traffic. Each pair incurs one §25 clearance charge. Hold traffic for 1.45
+seconds of street time. A rear-end crash obstructs its lane, a sideswipe
+also obstructs the passing lane and a crossing collision closes the
+junction. Keep active wrecks and queue positions through save, reload
+and map expansion. Release following vehicles from their places in line.
+
 An accident requires a coinciding vehicle passage. Sample up to 64
 motor origins per month from active trip plans and include moving
 delivery and warehouse waybills. Exclude the driver's own pedestrian

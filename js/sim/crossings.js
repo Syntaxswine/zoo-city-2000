@@ -22,7 +22,9 @@ import { motorGrid, motorTrips } from "../motor-trips.js";
 import { bookVisitor } from "./parking.js";
 import { atGrade, marked, driverRisk, impatient, gateAt, operatingTrack, trainArrivals, streetTime, walkLight, MONTH, chance } from "./signals.js";
 
-export const CLEARANCE_COST=25, CLEARANCE_TIME=1.45;
+import { CLEARANCE_TIME } from "./road-wrecks.js";
+export { CLEARANCE_TIME };
+export const CLEARANCE_COST=25;
 
 // A late collision can still be clearing when the month turns. This is
 // presentation state, like pedestrian incidents, never an injury queue.
@@ -41,11 +43,22 @@ export function activeRoadCrashes(w,fraction,visit) {
   function show(rows,clock) {
     for (const scene of rows) {
       const t=clock-scene.at;
-      if (t>=-.71 && t<CLEARANCE_TIME && w.road[scene.tile]===ROAD.ROAD) visit(scene,t);
+      if (t>=-(scene.kind && scene.kind!=="junction" ? MONTH : .71) && t<CLEARANCE_TIME && w.road[scene.tile]===ROAD.ROAD) visit(scene,t);
     }
   }
   if (w.roadIncidents?.length) show(w.roadIncidents,(fraction+1)*MONTH);
   show(crossingPlan(w).roadCrashes,fraction*MONTH);
+}
+
+// Inspection reads the same cached timetable as the painted street.
+// Never announce a crash before the vehicles touch.
+export function roadClosureAt(w,i,fraction) {
+  if(w.road[i]!==ROAD.ROAD) return;
+  let result;
+  activeRoadCrashes(w,fraction,(hit,t)=>{
+    if(t>=0 && hit.tile===i) result=hit.kind||"junction";
+  });
+  return result;
 }
 
 export function crossingInfo(w,i,fraction=0) {
@@ -197,30 +210,45 @@ export function crossingPlan(w) {
     (w.civic.includes(CIVIC.PARKING_STRIP) || w.civic.includes(CIVIC.PUBLIC_PARKING)) ? [] : null;
   const moving=[];
   const passes=motorPasses(w,points,watch,pursuit,moving);
-  const junctions=roadClock(w,moving,feet,meters);
-  const drivers=new Set(), people=new Set(), locations=new Set();
-  for (const foot of risks) {
-    const {c,age,entry,rail=false,risky}=foot;
-    const {tile,from}=entry;
-    if (people.has(c.id) || locations.has(tile)) continue;
-    const contact=rail ? foot : pedestrianContact(foot,passes.get(tile),junctions.passes.get(tile),drivers);
-    if (!contact) continue;
-    const {at,car}=contact;
-    const rash=!!car && impatient(w,tile,car);
-    const fatal=chance(c.id,tile,salt^0xac37)<(rail ? .79 : rash ? .39 : .25);
-    const flight=isRiskTaker(w,car?.driverId) ? (rash ? .94 : .82) : (rash ? .84 : .55);
-    const fled=!rail && chance(c.id,tile,salt^0x9501)<flight;
-    // Keep an anonymous trip anonymous. Never implicate an unrelated
-    // neighbour or co-worker after an incident.
-    const driver=fled ? car.driverId || 0 : 0;
-    crashes.push({id:c.id,species:c.species,age,tile,from,at,rail,jay:rail || risky,
-      fatal,fled,driver,rash,car:car||null});
-    if (car) drivers.add(car.origin);
-    locations.add(tile);
-    people.add(c.id);
+  // Commit the earliest pair, then recompute following traffic. A queue
+  // can prevent a later impact or delay a metered arrival past month end.
+  const roadCrashes=[], drivers=new Set(), people=new Set(), locations=new Set();
+  let junctions,trainCrashes;
+  for (;;) {
+    crashes.length=0;
+    if(meters) meters.length=0;
+    people.clear(); drivers.clear(); locations.clear();
+    for(const hit of roadCrashes) {
+      locations.add(hit.tile);
+      drivers.add(hit.car.origin);
+      drivers.add(hit.other.origin);
+    }
+    junctions=roadClock(w,moving,feet,meters,roadCrashes);
+    for (const foot of risks) {
+      const {c,age,entry,rail=false,risky}=foot;
+      const {tile,from}=entry;
+      if (people.has(c.id) || locations.has(tile)) continue;
+      const contact=rail ? foot : pedestrianContact(foot,passes.get(tile),junctions.passes.get(tile),drivers);
+      if (!contact) continue;
+      const {at,car}=contact;
+      const rash=!!car && impatient(w,tile,car);
+      const fatal=chance(c.id,tile,salt^0xac37)<(rail ? .79 : rash ? .39 : .25);
+      const flight=isRiskTaker(w,car?.driverId) ? (rash ? .94 : .82) : (rash ? .84 : .55);
+      const fled=!rail && chance(c.id,tile,salt^0x9501)<flight;
+      // Keep an anonymous trip anonymous. Never implicate an unrelated
+      // neighbour or co-worker after an incident.
+      const driver=fled ? car.driverId || 0 : 0;
+      crashes.push({id:c.id,species:c.species,age,tile,from,at,rail,jay:rail || risky,
+        fatal,fled,driver,rash,car:car||null});
+      if (car) drivers.add(car.origin);
+      locations.add(tile);
+      people.add(c.id);
+    }
+    trainCrashes=railEncounters(w,arrivals,passes,drivers,locations);
+    const next=roadContacts(junctions,drivers,locations)[0];
+    if(!next) break;
+    roadCrashes.push(next);
   }
-  const trainCrashes=railEncounters(w,arrivals,passes,drivers,locations);
-  const roadCrashes=roadContacts(junctions,drivers,locations);
   // Reserve both drivers during a two-car incident. Police may neither
   // intercept one of those trips nor record the same impact twice.
   const vehicles=roadCrashes.length ? [...trainCrashes,...roadCrashes.flatMap(({tile,at,car,other})=>
@@ -339,14 +367,16 @@ export function crossingMonth(w) {
       openFile(w,{tile,culpritId:driver,victimId:id,cause:"hit-and-run",line});
     report("accident",scene,line);
   }
-  for (const {tile,car,other} of roadCrashes) {
+  for (const {tile,kind,car,other} of roadCrashes) {
     const s=w.safety;
     s.carCrashes=(s.carCrashes||0)+1;
     const spots=s.carSpots??={};
     spots[tile]=(spots[tile]||0)+1;
     post(w,"clearance",-CLEARANCE_COST);
-    const line="ROAD COLLISION — A "+car.model+" and a "+other.model+" collided at "+address(tile)+
-      ". Crews cleared the road for §"+CLEARANCE_COST+".";
+    const cause=kind==="rear-end" ? "rear-ended a stopped" :
+      kind==="sideswipe" ? "sideswiped a stopped" : "collided with a";
+    const line="ROAD COLLISION — A "+car.model+" "+cause+" "+other.model+" at "+address(tile)+
+      ". Road blocked during clearance (§"+CLEARANCE_COST+").";
     out.notices.push(line);
     w.events.log.push({t:w.tick,id:"carCollision",tile,line});
   }

@@ -28,7 +28,7 @@ import { dateOf, characterLine } from "./sim/tick.js";
 import { eventTitle } from "./sim/events.js";
 import { lotReport, REASON } from "./sim/lots.js";
 import { exposure, asksAccess, nearReach, campusReach, allowsFootAccess, commuteTime, rides } from "./sim/fields.js";
-import { crossingInfo, CLEARANCE_COST } from "./sim/crossings.js";
+import { crossingInfo, roadClosureAt, CLEARANCE_COST } from "./sim/crossings.js";
 import { isRiskTaker, RISK_SHARE, RISK_CRIME_WEIGHT } from "./sim/risk.js";
 import { elevatedAnchor, rampMask, groundApproach, underpassBlocked } from "./sim/elevated.js";
 import { groundStationAt } from "./sim/ground-station.js";
@@ -1378,6 +1378,11 @@ export function createUI(app) {
     const band = el("div", "crossing " + info.danger.toLowerCase());
     band.append(el("b", "", label), el("span", "", info.danger + " risk"));
     if (info.incidents) band.append(el("span", "", plural(info.incidents, "pedestrian accident") + " here"));
+    if (info.closure) {
+      const message = info.closure==="rear-end" ? "Rear-end collision · Lane blocked" :
+        info.closure==="sideswipe" ? "Sideswipe · Both directions blocked" : "Collision · Junction blocked";
+      lines.push(serviceStatus(message,"Crews are clearing the wreck. Traffic will resume when the road reopens."));
+    }
     if (info.carCrashes) band.append(el("span", "", plural(info.carCrashes, "vehicle collision") + " here"));
     lines.push(band);
     if (info.atGrade) {
@@ -2173,8 +2178,10 @@ export function createUI(app) {
     }
     // A delivery can depart or park between ticks, including on a pinned road.
     const tile = info?.tile;
-    const crossing = tile != null && w.rail[tile] && w.road[tile]
+    const crossing = tile != null && (w.rail[tile] || info.pinned) && w.road[tile]
       ? crossingInfo(w, tile, (app.acc || 0) * app.speed / KNOBS.MONTH_SECONDS) : null;
+    if (crossing && info.pinned)
+      crossing.closure=roadClosureAt(w,tile,(app.acc || 0)*(app.speed || 1)/KNOBS.MONTH_SECONDS);
     const site = tile == null ? -1 : w.civic[tile] ? civicAnchorOf(w,tile) : anchorOf(w,tile);
     // A car can turn in or leave between ticks. Sample only the inspected
     // lot, and rebuild the card only if the counts or entrance have changed.
@@ -2211,7 +2218,7 @@ export function createUI(app) {
       stop.impact?.kind,stop.impact?.id].join("/")
       : run ? `${run.phase}/${run.target}/${responseETA(run)}/${!!run.patrol}/${!!run.traffic}` : "";
     const walk = pauseActivity(info?.walker) || info?.target?.line || info?.walker?.kind || "";
-    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}|${occupancy}|${walk}|${sitter?.citizen}|${!!sitter?.reading.resting}`;
+    const stamp = `${key}|${w.tick}|${w.cash}|${info && info.pinned ? 1 : 0}|${routes}|${justSeen}|${dispatchKey}|${crossing?.gate}|${crossing?.closure}|${occupancy}|${walk}|${sitter?.citizen}|${!!sitter?.reading.resting}`;
     if (stamp === lastHoverKey) return;
     lastHoverKey = stamp;
     const pinned = !!info?.pinned;

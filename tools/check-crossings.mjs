@@ -47,11 +47,17 @@ import { purchaseAccident } from "../js/sim/meat.js";
 
 {
   const {w}=avenue(),street=createStreetLife(w);
-  let stopped=0,rushed=0;
+  let stopped=0,rushed=0,furthest=0;
+  const moving=new Set(), progress=new Map();
   for (let k=0;k<1200;k++) {
     w.tick=Math.floor(k/30);
     street.update(.05,[],k*.05);
     for (const car of street.list()) {
+      // The timed queue takes over its own cars during a wreck. Check
+      // forward motion throughout the minute, including after a tow.
+      furthest=Math.max(furthest,car.trip);
+      if(car.trip>(progress.get(car)||0)) moving.add(Math.floor(k/120));
+      progress.set(car,car.trip);
       if (car.atLight) {
         assert.ok(!marked(w,car.road.i) && !w.rail[car.road.i]);
         stopped++;
@@ -60,7 +66,8 @@ import { purchaseAccident } from "../js/sim/meat.js";
     }
   }
   assert.ok(stopped && rushed,"both patient drivers and drivers forcing the light");
-  assert.ok(street.list().some(c=>c.trip>20));
+  assert.ok(furthest>20);
+  assert.equal(moving.size,10,"vehicles advance in every six-second interval");
   assert.equal(w.safety.road,0,"drawing traffic must never cause an accident");
 }
 

@@ -38,6 +38,7 @@ export function visitorStrip(w,a,vertical=false) {
     assert.ok(!w.civic[i] && !w.road[i] && !w.zone[i] && !w.rail[i],"Clear space for strip at "+i);
     w.terrain[i]=TERRAIN.GRASS;
     w.civic[i]=k ? CIVIC.PART:CIVIC.PARKING_STRIP;
+    if (k) w.civicSize[i]=128 | (vertical ? k<<2 : k);
   }
   w.civicSize[a]=vertical ? 1:3;
 }

@@ -1,6 +1,7 @@
 // Stage the exact incident on the tile and clock picked by the simulation.
 // A survivor gets back up. The cart and grief rules belong to the next tick.
 import { crossingPlan, activeTrainCrashes, activeRoadCrashes, CLEARANCE_TIME } from "./sim/crossings.js";
+import { queueGap } from "./sim/road-wrecks.js";
 import { MONTH } from "./sim/signals.js";
 import { crossingImpact } from "./art/crossings.js";
 import { aidMarker } from "./art/ambulance.js";
@@ -71,6 +72,23 @@ function pedestrianCar(w,scene,t) {
 export function roadBodies(w,scene,t) {
   const {tile,at,car,other}=scene, x=tile%w.w,y=Math.floor(tile/w.w);
   const skid=1-Math.exp(-Math.max(0,t)*6);
+  if (scene.kind==="rear-end" || scene.kind==="sideswipe") {
+    const dx=x-other.from%w.w, dy=y-Math.floor(other.from/w.w);
+    const side=scene.kind==="sideswipe", base=(at-other.at)*other.speed;
+    const gap=queueGap(scene.kind)-Math.min(0,t)*car.speed;
+    // Pull out before drawing alongside, then turn back too early.
+    // At contact the bodies share exactly a bumper or a side edge.
+    const u=Math.max(0,Math.min(1,(1.36-gap)/.56));
+    const v=Math.max(0,Math.min(1,(gap-.36)/.27));
+    const shift=side ? u*u*(3-2*u)*(.25+.09*v*v*(3-2*v))+.12*skid : 0;
+    function pose(a,d,lane,yaw) {
+      return body(a,x+dx*d-lane*dy,y+dy*d+lane*dx,Math.atan2(dy,dx)+yaw);
+    }
+    return [
+      pose(car,base-gap+(side ? .04 : -.042)*skid,.18-shift,side ? -1.55*u*(1-u)-.18*skid : -.12*skid),
+      pose(other,base+.045*skid,.18+.04*skid,.11*skid)
+    ];
+  }
   function landed(a,b) {
     const dx=x-a.from%w.w,dy=y-Math.floor(a.from/w.w);
     const hx=x-b.from%w.w,hy=y-Math.floor(b.from/w.w);
@@ -102,18 +120,54 @@ export function incidentStreet(w,fraction) {
     bodies.push(...pair);
     roads.push({scene,t,pair});
   });
+  // Take over nearby through cars from the ambient fleet. Their brakes
+  // and restart follow the same frame samples used for the next save.
+  const queues=[], near=[];
+  function closures(rows,elapsed) {
+    for(const h of rows||[]) {
+      const age=elapsed-h.at;
+      if(age>=-MONTH && age<CLEARANCE_TIME+.6 && w.road[h.tile]===1)
+        near.push({h,age});
+    }
+  }
+  closures(w.roadIncidents,(fraction+1)*MONTH);
+  closures(plan.roadCrashes,fraction*MONTH);
   const waiting=new Map();
   const f=Math.max(0,Math.min(35,Math.floor(fraction*MONTH*24+1e-7)));
   for(const [origin,{trip,position}] of plan.junctions.cars) {
+    if(near.length && !bodies.some(b=>b.car.origin===origin)) {
+      const p=position[f]+(position[f+1]-position[f])*Math.max(0,Math.min(1,fraction*MONTH*24-f));
+      const n=trip.route.length, j=Math.floor(p)%n;
+      const a=trip.route[j],b=trip.route[(j+1)%n], stride=b.i-a.i;
+      if(!a.flow && !a.inner && !a.home && !a.visit && !w.rail[a.i] &&
+          (Math.abs(stride)===1 || Math.abs(stride)===w.w) &&
+          a.i-trip.route[(j+n-1)%n].i===stride) {
+        const dx=stride%w.w,dy=Math.trunc(stride/w.w);
+        const x=a.i%w.w+dx*(p%1),y=Math.floor(a.i/w.w)+dy*(p%1);
+        for(const {h,age} of near) {
+          if(h.car.origin===origin || h.other.origin===origin) continue;
+          const u=h.tile%w.w-x,v=Math.floor(h.tile/w.w)-y;
+          const left=dx*u+dy*v;
+          if(Math.abs(dx*v-dy*u)>.01 || left< -1.4 || left>4.75) continue;
+          if(h.kind==="rear-end" && stride!==h.tile-h.other.from) continue;
+          const car={origin,model:trip.freight?"lorry":"saloon"};
+          const tail=body(car,x-.18*dy,y+.18*dx,Math.atan2(dy,dx));
+          tail.alpha=Math.min(1,(4.75-left)*3);
+          bodies.push(tail);
+          queues.push(tail);
+          break;
+        }
+      }
+    }
     if(position[f+1]-position[f]>=1e-7)continue;
     const route=trip.route,i=Math.floor(position[f])%route.length;
     waiting.set(origin,[route[i].i,route[(i+1)%route.length].i]);
   }
-  return {bodies,victims,roads,timed,waiting};
+  return {bodies,victims,roads,timed,waiting,queues};
 }
 
 function paintRoadHit(items,w,{scene,t,pair},turns,scale,night) {
-  const alpha=Math.min(1,(t+.71)*6,(CLEARANCE_TIME-t)*4);
+  const alpha=Math.min(1,scene.kind && scene.kind!=="junction"?1:(t+.71)*6,(CLEARANCE_TIME-t)*4);
   const x=scene.tile%w.w,y=Math.floor(scene.tile/w.w);
   for(const p of pair){
     const [tx,ty]=viewTile(w,p.tx,p.ty,turns),dir=heading(p.angle,turns);
@@ -121,7 +175,10 @@ function paintRoadHit(items,w,{scene,t,pair},turns,scale,night) {
     items.push({...base,sprite:roadPatch(dir,scale),alpha:.45*alpha});
     items.push({...base,sprite:motorcar(p.car.model,dir,scale),tint:carPaint(p.car.origin,night)});
   }
-  const [tx,ty]=viewTile(w,x,y,turns);
+  const [a,b]=pair;
+  const [tx,ty]=scene.kind && scene.kind!=="junction"
+    ? viewTile(w,(a.tx+b.tx)/2,(a.ty+b.ty)/2,turns)
+    : viewTile(w,x,y,turns);
   const first=items.length;
   appendImpact(items,tx,ty,heading(pair[0].angle,turns),scale,t,night,false,true);
   for(let k=first;k<items.length;k++)items[k].alpha=(items[k].alpha??1)*alpha;

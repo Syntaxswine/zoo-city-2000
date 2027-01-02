@@ -2,6 +2,7 @@ import { readGoods } from "./goods.js";
 import { readCampaign } from "./charter.js";
 import { restoreCivic } from "./civic-progress.js";
 import { validateGreatWork } from "./great-work.js";
+import { packWrecks, readWrecks } from "./road-wrecks.js";
 import { readSafety } from "./crossings.js";
 import { legacyOutside } from "./outside.js";
 import { readResponses } from "./responses.js";
@@ -112,6 +113,10 @@ export function toPlain(world) {
   if (safety.road || safety.rail || safety.trainCars || safety.carCrashes || Object.keys(safety.waits).length)
     o.safety={...safety,spots:{...safety.spots},trainSpots:{...safety.trainSpots},waits:{...safety.waits}};
   if (safety.carCrashes) o.safety.carSpots={...safety.carSpots};
+  if (world.roadIncidents?.length) {
+    const rows=packWrecks(world.roadIncidents);
+    if(rows.length) o.roadWrecks=rows;
+  }
   if (world.motorPositions && Object.keys(world.motorPositions).length) o.motorPositions={...world.motorPositions};
   if (o.safety && safety.rests) o.safety.rests=structuredClone(safety.rests);
   if (world.goods.runs.length || Object.keys(world.goods.inventory).length || world.goods.totals.railExports || world.goods.totals.roadExports)
@@ -233,6 +238,7 @@ export function fromPlain(o) {
   if (world.outside < -1 || world.outside>=world.rail.length) throw Error("Invalid outside connection");
   world.goods=readGoods(world,o.goods);
   world.safety=readSafety(world,o.safety);
+  if (o.roadWrecks!==undefined) world.roadIncidents=readWrecks(world,o.roadWrecks);
   if (o.motorPositions!==undefined) {
     const rows=o.motorPositions, size=world.road.length;
     if (!rows || typeof rows!=="object" || Array.isArray(rows) || Object.keys(rows).length>64)
